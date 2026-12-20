@@ -1,6 +1,6 @@
-# Architecture de référence proposée
+# Architecture native
 
-Aucune pile technique n’a été imposée. Proposition de départ : application web responsive, API JSON versionnée, moteur déterministe isolé, base relationnelle, stockage privé des images/PDF et traitement asynchrone pour OCR, IA et synchronisation. Les données locales du brouillon ne constituent pas une base multi-utilisateur.
+Voir la [décision d’architecture](adr-001.md). Les contrats HTTP ci-dessous concernent les futurs services facultatifs. Les révisions locales passent directement par les cas d’usage Rust.
 
 ## Modèle logique
 

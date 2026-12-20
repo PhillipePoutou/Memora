@@ -8,7 +8,7 @@ Aucune
 
 ## Conception technique
 
-Inventorier sources disponibles, autorisations, sessions, compatibilité web et champs réellement accessibles. Documenter les limites sans secrets.
+Inventorier sources disponibles, autorisations, sessions, compatibilité des clients natifs et champs réellement accessibles. Documenter les limites sans secrets.
 
 ## Critères de recette
 

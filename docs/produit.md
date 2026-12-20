@@ -2,7 +2,7 @@
 
 ## Identité et inscription
 
-Memora remplace Méthodolo J. Un seul produit web pour collégiens (6e à 3e), lycéens (seconde à terminale, voie et spécialités), étudiants en médecine (notamment PASS, LAS, puis année) et autres filières (formation, année et modules libres). À la première connexion demander profil puis niveau, proposer matières et programmes correspondants, laisser corriger. Une modification de niveau conserve l’historique. Pas de génération de cours complets. L’élève apporte ses cours.
+Memora remplace Méthodolo J. Une application native pour collégiens (6e à 3e), lycéens (seconde à terminale, voie et spécialités), étudiants en médecine (notamment PASS, LAS, puis année) et autres filières (formation, année et modules libres). À la première connexion demander profil puis niveau, proposer matières et programmes correspondants, laisser corriger. Une modification de niveau conserve l’historique. Pas de génération de cours complets. L’élève apporte ses cours.
 
 ## Navigation
 
