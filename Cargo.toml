@@ -1,0 +1,8 @@
+[package]
+name = "memora"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }

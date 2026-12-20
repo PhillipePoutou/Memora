@@ -8,11 +8,11 @@ Lot proposé — Extensions · À réaliser
 
 ## Conception technique
 
-Étudier séparément la faisabilité web et native. Afficher le nombre de J sans données sensibles et ouvrir Aujourd’hui.
+Étudier séparément la faisabilité sur chaque plateforme native. Afficher le nombre de J sans données sensibles et ouvrir Aujourd’hui.
 
 ## Critères de recette
 
-- [ ] Solution de repli web sur plateforme incompatible.
+- [ ] Accès depuis Aujourd’hui sur plateforme incompatible.
 - [ ] Couvrir les erreurs et vérifier les [contrats communs](../docs/technique.md).
 
 [Scénarios](../tests/scenarios.md) · [Arbitrages](../docs/decisions.md) · [Backlog](README.md)
