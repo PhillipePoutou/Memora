@@ -1,0 +1,50 @@
+# Moteur des J
+
+## Données et invariants
+
+Un J chronologique est la différence en dates civiles locales depuis l’apprentissage initial. Le palier désigne l’objectif en cours. Un rattrapage au jour 6 peut donc viser J3. La dernière étape reste J100, même si sa validation arrive après cent jours. Aucun J160.
+
+| Palier | J0 | J1 | J3 | J7 | J15 | J30 | J60 | J100 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Seuil initial expérimental (%) | 0 | 50 | 60 | 70 | 80 | 90 | 95 | 97 |
+| Délai nominal suivant (jours) | 1 | 2 | 4 | 8 | 15 | 30 | 40 | fin |
+
+Ces quotas proposés sont des paramètres à calibrer. Ils ne constituent pas une courbe scientifique universelle. Stocker le seuil et la version de règle au moment de la décision. Les paliers personnalisés doivent être croissants. Les dates suivantes sont des projections jusqu’à validation de la séance précédente.
+
+## Transition pure proposée
+
+Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire.
+
+```text
+si score absent ou hors [0,100] : rejeter la validation
+si préparation supplémentaire : enregistrer sans avancer le cycle
+si J0 : viser J1 demain, même avec 0 %
+si S = 0 :
+    conserver le jour d’origine et le palier à reconquérir
+    reprendre demain au seuil de J1
+si S < seuil : revoir demain le même palier
+si dernier palier validé : archiver, aucune prochaine échéance
+si reprise en cours et objectif non atteint :
+    viser le palier suivant demain
+sinon :
+    sortir de reprise
+    calculer la différence entre les deux paliers de référence
+    appliquer les ajustements autorisés depuis D
+    proposer la date et son motif
+```
+
+La reprise quotidienne jusqu’au palier perdu est une hypothèse. Un deuxième zéro conserve l’objectif d’origine. Un J15 à 0 % mène à J16 avec seuil 50 %, puis J17 à 60 % si le premier est validé. Un résultat positif insuffisant au palier J100 déclenche un nouvel essai le lendemain. Après plusieurs difficultés, proposer une méthode de rappel, des cartes ciblées ou un découpage du cours, sans conclure que l’élève triche.
+
+## Personnalisation expérimentale de la maquette
+
+Conserver tous les essais par utilisateur, matière, cours et palier. Exclure démos et simulations. Pour reproduire le prototype, retenir les cinq essais précédents du même palier et de la même matière. Dès trois observations, raccourcir de 20 % si au moins deux scores sont sous le seuil, ou allonger de 10 % si tous sont au moins trois points au-dessus. Sinon conserver le délai de base. Arrondir au jour le plus proche, minimum un jour.
+
+Si le score atteint le minimum entre 100 et le seuil majoré de 20 points, autoriser jusqu’à un quart du délai nominal supplémentaire arrondi au supérieur. Choisir la date la moins chargée dans cette fenêtre, la plus tardive à égalité. Ne pas sauter de palier. Ces coefficients sont provisoires. Avant production, intégrer aussi les échecs au dernier palier au profil de l’intervalle qui y mène, car J100 ne possède aucun intervalle sortant. Comparer les résultats avec les intervalles non ajustés.
+
+## Priorités et charge
+
+Le score trie les J dus, sans modifier leur maîtrise. Proposition non validée, chaque entrée étant normalisée sur 100 : 0,35 × proximité du contrôle + 0,30 × difficulté du cours + 0,20 × retard + 0,15 × difficulté historique de la matière. À titre de test, (100,80,20,60) donne 72 et (0,60,100,40) donne 44. Définir les normalisations avant activation. En absence de données, proposer un tri explicable par contrôle imminent, rattrapage, échéance initiale puis identifiant stable. Une révision tardive réussie ne subit aucune pénalité de mémoire.
+
+Sept plafonds indépendants en nombre de J, modifiables dans Réglages, zéro pour un jour indisponible. Sur surcharge, protéger d’abord les plus prioritaires. Pour chaque excédent, chercher une place compatible avec le prochain contrôle, la disponibilité, les choix manuels et la capacité restante. Présenter avant/après, explications et conflits. Aucune redistribution avant accord. Sans place, laisser visible et proposer un arbitrage. Ne jamais abandonner une tâche silencieusement.
+
+Le glisser-déposer exprime un choix explicite. Autoriser les dates en conflit avec avertissement et confirmation. Conserver date initiale et nouvelle date, recalculer la priorité. Attendre la réalisation effective pour recalculer la suite. Distinguer report choisi et oubli. Si « demain » est indisponible, signaler le conflit et proposer la première date libre sans l’imposer.

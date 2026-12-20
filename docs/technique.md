@@ -1,0 +1,42 @@
+# Architecture de référence proposée
+
+Aucune pile technique n’a été imposée. Proposition de départ : application web responsive, API JSON versionnée, moteur déterministe isolé, base relationnelle, stockage privé des images/PDF et traitement asynchrone pour OCR, IA et synchronisation. Les données locales du brouillon ne constituent pas une base multi-utilisateur.
+
+## Modèle logique
+
+Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler les relations au sein du même compte.
+
+| Objet | Attributs et contraintes |
+|---|---|
+| Profil, préférences | niveau, filière, fuseau, thème, sept plafonds entiers ≥ 0, séquence de référence versionnée |
+| Matière | libellé, HEX, icône, enseignant facultatif, coefficient, difficulté. Identifiant indépendant du nom |
+| Chapitre, cours, notion | parent, titre, description, date, ordre, signal difficile. Un cours sans titre peut reprendre celui du chapitre |
+| Cycle | cible, jour initial, indice de palier, objectif de reprise nullable, état, version. Un cycle actif par cible et utilisateur |
+| Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
+| Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |
+| Évaluation | date, type, note, maximum, coefficient, chapitres via table de liaison, préparations |
+| Supports | cartes recto/verso, fiches, pièces, analyse par question, origine et statut de validation |
+| Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
+| Proposition | révisions avant/après, explication, versions sources, statut et décision explicite |
+
+## Contrats proposés
+
+API sous /v1. Déduire le compte de la session authentifiée. Dates métier au format AAAA-MM-JJ, instants techniques UTC. Les noms ci-dessous définissent les responsabilités, sans prétendre que le serveur existe.
+
+| Opération | Entrée | Résultat |
+|---|---|---|
+| POST /courses | matière, chapitre, date optionnelle, notions | cours, cycle et date J0 |
+| GET /planning | début et fin inclusifs | séances passées, prochaines échéances, contrôles et groupes |
+| POST /cycles/{id}/simulate | date, score | étape, seuil, date et motif, sans écriture |
+| POST /reviews/{id}/complete | version, clé unique, score avant révision, items cochés | séance et prochain J ou archivage |
+| PATCH /reviews/{id}/date | version, date, confirmation des conflits | déplacement ou avertissements |
+| POST /plans/preview puis POST /plans/{id}/accept | périmètre puis version | différences puis application atomique |
+| GET /courses/{id}/history | cours autorisé | points datés, seuils et sources |
+| POST /exams et POST /documents | métadonnées et dépôt privé | identifiant, état de traitement et erreurs récupérables |
+| POST /analyses/{id}/confirm | transcription vérifiée et éléments choisis | enregistrement des seuls éléments acceptés |
+
+Dans une seule transaction verrouiller la version, vérifier l’unicité, écrire la séance, fermer l’échéance puis ouvrir la suivante ou archiver. Une répétition réseau renvoie le résultat initial. Refuser les conflits de version (409) et valeurs invalides (422). Réessayer une tâche asynchrone sans dupliquer les supports. Le client ne décide jamais seul des permissions.
+
+## Données scolaires
+
+Ne pas publier de documents, notes, identifiants scolaires ni journaux nominatifs. Accès privé par défaut, documents isolés, durée de conservation et suppression explicites. Avant un envoi IA, proposer recadrage et masquage des noms, présenter le traitement et permettre une saisie manuelle. Traiter le texte extrait comme donnée non fiable. Prévoir les contrôles de confidentialité adaptés aux mineurs avant ouverture réelle. Vérifier les droits de connexion et la portée des services tiers avant intégration. Tests avec données fictives uniquement.
