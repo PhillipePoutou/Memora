@@ -6,6 +6,7 @@ use std::{
 };
 
 mod capacity;
+mod courses;
 mod migrations;
 mod profiles;
 mod subjects;

@@ -1,6 +1,8 @@
 //! Types et calculs purs. Un fichier par sujet.
 pub mod capacity;
 pub mod color;
+pub mod course;
+pub mod cycle;
 pub mod preferences;
 pub mod profile;
 pub mod program;
