@@ -30,10 +30,12 @@ impl Limit {
 impl FromStr for Limit {
     type Err = InvalidCapacity;
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        text.trim()
-            .parse()
-            .map(Self)
-            .map_err(|_| InvalidCapacity::Limit)
+        let text = text.trim();
+        // `u32` accepterait aussi un « + » en tête.
+        if !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(InvalidCapacity::Limit);
+        }
+        text.parse().map(Self).map_err(|_| InvalidCapacity::Limit)
     }
 }
 

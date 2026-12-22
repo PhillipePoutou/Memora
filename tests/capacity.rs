@@ -100,6 +100,25 @@ fn each_change_reaches_only_its_weekday_and_survives_restart() {
 }
 
 #[test]
+fn saving_one_profile_leaves_the_others_untouched() {
+    let db = TempDb::new("capacity-isolation");
+    let store = Store::open(db.path()).unwrap();
+    let a = student(&store, "A");
+    let b = student(&store, "B");
+    let mut capacity = uniform(6);
+    capacity.add_leave(jan(5), jan(6)).unwrap();
+    let kept = save(&store, &a, 0, &capacity).unwrap();
+    let saved = save(&store, &b, 0, &capacity).unwrap();
+    // Même date de congé chez les deux, puis B retire tout.
+    let emptied = save(&store, &b, saved.version, &Capacity::default()).unwrap();
+    drop(store);
+
+    let store = Store::open(db.path()).unwrap();
+    assert_eq!(settings(&store, &a).unwrap(), kept);
+    assert_eq!(settings(&store, &b).unwrap(), emptied);
+}
+
+#[test]
 fn leave_overrides_the_week_until_removed() {
     let db = TempDb::new("leave");
     let store = Store::open(db.path()).unwrap();
@@ -246,6 +265,8 @@ fn negative_or_fractional_values_are_refused() {
     for text in [
         "-1",
         "-0",
+        "+5",
+        "+0",
         "1.5",
         "1,5",
         "3.0",

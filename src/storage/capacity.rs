@@ -137,6 +137,19 @@ mod tests {
     }
 
     #[test]
+    fn the_base_refuses_unknown_weekdays_and_dates() {
+        let (store, id) = store_with_profile();
+        for sql in [
+            "INSERT INTO weekly_limits VALUES (?, 0, 1)",
+            "INSERT INTO weekly_limits VALUES (?, 8, 1)",
+            "INSERT INTO leave_days VALUES (?, '2027-02-30')",
+            "INSERT INTO leave_days VALUES (?, '4 janvier')",
+        ] {
+            assert!(store.0.execute(sql, [id.as_str()]).is_err(), "{sql}");
+        }
+    }
+
+    #[test]
     fn failed_save_writes_nothing() {
         let (store, id) = store_with_profile();
         let mut capacity = Capacity::default();
