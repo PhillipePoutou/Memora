@@ -20,7 +20,7 @@ Options prudentes et réversibles, à confirmer.
 
 | Sujet | Choix provisoire |
 |---|---|
-| Taille des bulles | Compacte 120 × 64, standard 160 × 88, grande 208 × 120 pixels logiques, espacées de 16. Au plus 6, 4 et 3 J visibles. Les 4 J en taille standard suivent la référence de #52. Les 6 J en taille compacte dérogent aux « quatre J au maximum » de [produit.md](produit.md) et à T14, écrits avant le choix de taille. Si le plafond de quatre doit s’appliquer partout, seul `CardSize::most` change. À valider sur maquette |
+| Taille des bulles | Compacte 120 × 64, standard 160 × 88, grande 208 × 120 pixels logiques, espacées de 16. Au plus 6, 4 et 3 J visibles. Les 4 J en taille standard suivent la référence de #52. Les plafonds de 6 et 3 J restent provisoires. À valider sur maquette |
 | Profils d’un même appareil | Séparation des données, sans mot de passe local. Quiconque utilise l’appareil peut changer de profil |
 | Changement de niveau | Chaque programme s’ajoute à l’historique daté, y compris pour une simple correction. Aucun passage automatique à la classe supérieure |
 | Lycée | Voie facultative tant qu’elle n’est pas connue. Spécialités en texte libre, sans nombre imposé |
