@@ -17,7 +17,7 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | T11 | 2 cases sur 5, score 80 % | Terminaison autorisée, avancement 40 %, score 80 %, cases vierges au prochain J |
 | T12 | Simulation 0 % puis fermeture | Aucun nouvel historique, aucune modification du planning |
 | T13 | Double validation, deux onglets puis reprise réseau | Une seule séance et une seule échéance ouverte |
-| T14 | Six J dus puis un terminé | Quatre satellites visibles, le cinquième remplace celui terminé, progression 1/6 |
+| T14 | Six J dus puis un terminé, bulles en taille standard sur ordinateur | Quatre satellites visibles, le cinquième remplace celui terminé, progression 1/6 |
 | T15 | Contrôle J10, préparation J9, prochain palier J15 | Le J15 subsiste. Aucun rappel de préparation après contrôle |
 | T16 | Compte B demande le document de A | Aucun contenu ni lien accessible. A peut supprimer son document |
 | T17 | Note très basse après auto-évaluation élevée | Suggestion explicable. Refus sans changement de cycle |
