@@ -26,7 +26,9 @@ Options les plus prudentes, à confirmer. Détail et sources dans [Confidentiali
 | Pronote avant 15 ans | Écran parent et accord déclaré avant la première connexion |
 | Identifiants Pronote | Stockage sécurisé de l’appareil, jamais synchronisés. « Rester connecté » décoché au départ, jeton préféré au mot de passe |
 | Établissement, noms d’enseignants et correspondances Pronote | Restent sur l’appareil |
-| Conservation sur serveur | Sauvegardes 30 jours, journaux 6 mois, relais d’analyse 24 heures, fournisseur d’IA 30 jours au plus, session inactive 90 jours, compte inactif 12 mois puis préavis de 30 jours |
+| Conservation sur serveur | Sauvegardes 30 jours, journaux 6 mois, relais d’analyse 24 heures, fournisseur d’IA 30 jours au plus, session inactive 90 jours, compte inactif 12 mois puis préavis de 30 jours, appareil révoqué 12 mois sans son nom |
+| Brouillon d’analyse abandonné | Effacé de l’appareil après 30 jours |
+| Recherche d’établissement par position | Accord à part à chaque usage, position non conservée. Saisie de l’adresse ou code QR toujours possibles |
 | Effacement d’une pièce | Tous les dérivés partent avec elle, en 24 heures au plus sur le serveur. Pour les supports déjà acceptés, l’élève choisit. Marque de suppression sans contenu gardée 12 mois |
 | Appareil révoqué | Accès coupé en 15 minutes au plus. Secrets et pièces reçues par synchronisation effacés au prochain contact, J gardés |
 | Archive exportée | Pièces décochées, chiffrement proposé, avertissement avant écriture |
