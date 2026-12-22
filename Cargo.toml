@@ -7,3 +7,7 @@ publish = false
 [dependencies]
 chrono-tz = { version = "0.10.4", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
+
+# Le client ordinateur est un crate à part. `cargo test` seul ne vise que le cœur.
+[workspace]
+members = ["desktop"]
