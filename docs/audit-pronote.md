@@ -1,20 +1,40 @@
 # Audit de la connexion Pronote (MJ-SYNC-001)
 
-Établi le 22 décembre 2026, à partir de sources publiques seulement.
+Établi les 22 et 23 décembre 2026, à partir de sources publiques et de la lecture du POC.
 
 ## Conclusion
 
 - Aucune API publique destinée à une application d'élève n'a été trouvée.
-- **Recommandé, à confirmer** : la saisie manuelle pour tous les champs. Le seul import à étudier est le **lien iCal officiel** de l'emploi du temps, activé par l'élève, si son établissement le propose et après vérification sur un fichier réel.
-- **Déconseillé en l'état** : la reproduction du protocole privé de Pronote (bibliothèques non officielles) et la collecte des identifiants Pronote, ENT ou ÉduConnect.
-- **À instruire avant d'espérer les notes ou les devoirs** : un partenariat avec Index Éducation.
+- **La lecture directe par le protocole non officiel fonctionne pour l'emploi du temps** : le POC déclare l'avoir validée sur un compte élève réel. L'obstacle n'est pas technique.
+- **Recommandé, à confirmer** : garder la saisie manuelle comme base pour tous les champs, et étudier d'abord le **lien iCal officiel** de l'emploi du temps.
+- **Déconseillé sans avis juridique** : reprendre dans Memora le protocole non officiel du POC et la collecte des identifiants. C'est un arbitrage du porteur du produit, pas une impossibilité.
+- **À instruire pour un accès autorisé** aux notes et aux devoirs : un partenariat avec Index Éducation.
 
 Cet audit n'est pas un avis juridique.
 
+## POC examiné
+
+Le POC est l'application [J-Method, renommée Méthodolo J][poc] (dépôt public, lu au commit `2a42af6` du 13 décembre 2026). Sa première version web, avec un connecteur Python local, reste au tag [`web-poc-final`][poc-web].
+
+| Élément | Ce que fait le code | Validation déclarée par ses auteurs |
+|---|---|---|
+| Emploi du temps (iOS, Android) | Page officielle masquée, QR d'association, puis client HTTPS natif en lecture seule ([contrat][poc-native]) | **Compte élève réel**, 17 novembre 2026, iPhone et Samsung |
+| Connexion directe (ordinateur) | Identifiant et mot de passe envoyés par le protocole natif | [Démonstration publique][poc-desktop] seulement |
+| Connexion par ENT ou ÉduConnect | [Page mobile officielle][poc-ent], qui remet un jeton mobile | Comportement de la page observé le 4 décembre 2026. Aucune validation sur compte réel notée |
+| Cahier de textes : contenus, devoirs, pièces jointes | [Lecture native][poc-notebook] | Données synthétiques. Aucun téléchargement réel validé |
+| Notes et moyennes publiées | [`DernieresNotes`][poc-grades], période courante | Aucune validation sur compte réel notée |
+| Recherche d'établissement | [Annuaire non documenté][poc-directory] d'Index Éducation, à partir d'une position | Observé le 4 décembre 2026 |
+| iCal (version web seulement) | [Lecteur partiel][poc-ical], qui suppose les annulations marquées « annulé » ou `STATUS:CANCELLED` | Aucune trace d'un essai sur un fichier réel |
+
+Contrôles, absences d'enseignants : aucune lecture dédiée trouvée. Pour les annulations, le code lit `estAnnule` ; aucun cas réel n'est rapporté.
+
+Sessions, d'après la [référence du protocole][poc-protocol] : jeton renouvelé à chaque connexion ; session perdue après environ deux heures d'inactivité (erreur 8, absente de la liste de pronotepy) ; erreur 25 après trop d'essais, avec arrêt d'au moins une heure ; double authentification non prise en charge en connexion directe. Secrets dans le Trousseau, Android Keystore ou DPAPI. Avec « Rester connecté », activé par défaut, le formulaire natif enregistre aussi le mot de passe.
+
+Vérifications rejouées pour cet audit, sur données fictives et avec le réseau externe bloqué : les 10 tests Python du connecteur web et les 9 tests navigateur du script d'association passent. Les tests Swift et JVM des applications n'ont pas été lancés.
+
 ## Ce qui n'a pas pu être vérifié
 
-- **Application existante (POC)** : elle n'a pas été examinée. Son code n'est pas dans ce dépôt, et la recherche dans le code des dépôts GitHub du même propriétaire n'a rien donné. Son connecteur, sa méthode d'authentification et les champs qu'il lisait restent inconnus.
-- **Aucune connexion** n'a été faite à un serveur Pronote, d'établissement ou de démonstration. Rien ci-dessous n'a été observé sur un compte réel.
+- **Aucune connexion** n'a été faite à un serveur Pronote, d'établissement ou de démonstration. Les validations ci-dessus sont celles que le POC déclare, je ne les ai pas reproduites.
 - Le contenu exact du fichier iCal élève : matière, salle, cours annulés, évaluations, devoirs, fenêtre couverte, fréquence de mise à jour, expiration et révocation du lien.
 - Les conditions propres au programme partenaire et aux connecteurs (tarif, délai, contrat, liste exacte des champs exportés), et l'ouverture d'un tel accès à une application installée sur l'appareil de l'élève.
 - Les conditions d'utilisation d'ÉduConnect et des ENT régionaux sur la saisie d'identifiants dans une application tierce.
@@ -29,6 +49,7 @@ Cet audit n'est pas un avis juridique.
 | Lien iCal de l'espace élève | Officiel | Emploi du temps et événements de l'agenda ([fiche Index Éducation][ical-sync]) | Dépend de l'établissement ([guide tiers][takt]). La fiche citée se trouve dans la rubrique de l'Espace Professeurs : le parcours élève est à confirmer. Le guide tiers décrit un export depuis l'emploi du temps lui-même |
 | Connecteurs partenaires | Officiel, sur contrat | Exports chiffrés « données de vie scolaire » et « emploi du temps » ([CGVU][cgvu], [page partenaires][partenaires]) | Voir ci-dessous |
 | API HYPERPLANNING | Officielle | Inaccessible aux élèves, selon [pronotepy][pronotepy] | Hors périmètre |
+| POC J-Method / Méthodolo J | Non officiel | Voir « POC examiné » | Dépend de la version de Pronote |
 | Bibliothèques non officielles ([pronotepy][pronotepy] en Python, Pawnote en JavaScript, [essais en Rust][rust]) | Non officiel, protocole reconstitué | Cours, annulations, devoirs, notes, moyennes, évaluations, absences de l'élève, selon le code de pronotepy | Voir autorisations et maintenance |
 | Forum de l'éditeur | — | Une [question d'avril 2025 sur une API][forum] n'a reçu aucune annonce d'API | Réponse d'un participant du forum, pas un engagement de l'éditeur |
 
@@ -59,19 +80,19 @@ Dans tous les cas : secret dans le trousseau du système, seule une référence 
 
 ## Clients natifs
 
-Clients prévus par l'[ADR 001](adr-001.md) : GPUI (Windows, macOS, Linux), SwiftUI (iOS), Kotlin (Android).
+Clients prévus par l'[ADR 001](adr-001.md) : GPUI (Windows, macOS, Linux), SwiftUI (iOS), Kotlin (Android). Linux n'est pas couvert par le POC.
 
-| Voie | Compatibilité attendue (non testée) |
+| Voie | Compatibilité attendue (non testée par cet audit) |
 |---|---|
 | iCal | Requête HTTPS et lecture d'un format texte standard : réalisable une fois dans le cœur Rust pour tous les clients |
 | Partenaire | Une authentification CAS suppose une vue web ou un service intermédiaire, à préciser avec l'éditeur. Un service intermédiaire contredirait le fonctionnement local et demanderait une décision |
-| Non officielle | pronotepy (Python) et Pawnote (JavaScript) ne s'intègrent pas tels quels à un cœur Rust : réécriture ou moteur embarqué. Les [projets Rust publics][rust] n'ont pas été évalués |
+| Non officielle | Le POC l'a réalisée deux fois, en Swift et en Kotlin, avec des vecteurs de test communs. Pour un cœur Rust, il faudrait une troisième implémentation. Les [projets Rust publics][rust] n'ont pas été évalués |
 
 La synchronisation en arrière-plan sur iOS et Android n'a pas été étudiée. Une actualisation à l'ouverture et à la demande suffit pour un premier lot.
 
 ## Compatibilité web
 
-La maquette Orbite est web, les clients prévus sont natifs.
+La maquette Orbite est web, les clients prévus sont natifs. Le POC web ne se connectait pas depuis le navigateur seul : il passait par un [connecteur Python sur la machine][poc-connector], et son import iCal prévoyait le blocage par le navigateur.
 
 | Voie | Depuis une page web (non testé) |
 |---|---|
@@ -81,18 +102,18 @@ La maquette Orbite est web, les clients prévus sont natifs.
 
 ## Matrice de capacités et décision par champ
 
-« Code » signifie qu'une bibliothèque non officielle prévoit la lecture. Ce n'est pas la preuve qu'un établissement publie la donnée.
+Colonne « Non officiel » : **Réel** = validé sur un compte élève réel selon le POC ; **POC** = lu par le POC, sans validation réelle notée ; **Code** = prévu par pronotepy seulement. Aucune de ces mentions ne prouve qu'un établissement donné publie la donnée.
 
 | Champ | iCal officiel | Partenaire | Non officiel | Décision |
 |---|---|---|---|---|
-| Horaires | Annoncé (emploi du temps) | Export « emploi du temps » annoncé | Code (`Lesson.start`, `end`) | **Import iCal candidat**, à vérifier sur un fichier réel. Saisie manuelle sinon |
-| Annulations | Non vérifié | Non vérifié | Code (`Lesson.canceled`, `status`) | **Inconnu** tant qu'un fichier réel n'a pas montré comment elles sont marquées. La disparition d'un événement ne vaut pas annulation |
-| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | Code (`Subject`) | **Saisie manuelle**. L'import pourra seulement proposer une correspondance à confirmer |
-| Devoirs | Non annoncé | Non vérifié | Code (`Homework`) | **Saisie manuelle** |
+| Horaires | Annoncé (emploi du temps) | Export « emploi du temps » annoncé | **Réel** | **Import iCal candidat**, à vérifier sur un fichier réel. Saisie manuelle sinon |
+| Annulations | Non vérifié | Non vérifié | POC (`estAnnule`) | **Inconnu** tant qu'un fichier réel n'a pas montré comment elles sont marquées. La disparition d'un événement ne vaut pas annulation |
+| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | **Réel** (avec l'emploi du temps) | **Saisie manuelle**. L'import pourra seulement proposer une correspondance à confirmer |
+| Devoirs | Non annoncé | Non vérifié | POC | **Saisie manuelle** |
 | Contrôles | Non vérifié (les événements d'agenda ne sont pas des contrôles garantis) | Non vérifié | Code partiel (`Lesson.test`, signalement sur un cours) | **Saisie manuelle** |
-| Notes | Non annoncé | Non vérifié | Code (`Grade`) | **Saisie manuelle** |
-| Moyennes | Non annoncé | Non vérifié | Code (`Average`) | **Pas d'import**. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
-| Absences d'enseignants | Non vérifié | Non vérifié | Pas de champ dédié trouvé, au mieux le texte libre `Lesson.status` | **Pas d'import**, saisie manuelle du cours annulé |
+| Notes | Non annoncé | Non vérifié | POC | **Saisie manuelle** |
+| Moyennes | Non annoncé | Non vérifié | POC (moyennes publiées) | **Pas d'import**. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
+| Absences d'enseignants | Non vérifié | Non vérifié | Pas de champ dédié trouvé, au mieux le texte libre `Statut` | **Pas d'import**, saisie manuelle du cours annulé |
 
 La disponibilité varie selon l'établissement pour toutes les voies : options activées, contenus publiés, mode d'hébergement et ENT.
 
@@ -115,7 +136,7 @@ Appréciations qualitatives, sans chiffrage en jours.
 | Manuel | Nul au titre de la connexion | — |
 | iCal | Faible à moyen | Format standard, mais libellés variables selon les établissements et lien à ressaisir s'il change |
 | Partenaire | Élevé au départ, puis contractuel | Dossier, critères de la société, activation établissement par établissement |
-| Non officiel | Élevé et non maîtrisable | pronotepy est en [maintenance seule][pronotepy] et a publié des correctifs de compatibilité en septembre 2025, puis en mars, août et septembre 2026 ([versions][releases]). Une nouvelle version de Pronote peut couper l'accès. Les ENT ajoutent des parcours à entretenir |
+| Non officiel | Élevé et non maîtrisable | pronotepy est en [maintenance seule][pronotepy] et a publié des correctifs de compatibilité en septembre 2025, puis en mars, août et septembre 2026 ([versions][releases]). Une nouvelle version de Pronote peut couper l'accès. Les ENT ajoutent des parcours à entretenir. Entre le 17 novembre et le 5 décembre 2026, le POC a dû traiter l'expiration de session, les redirections ENT et un navigateur refusé par Pronote |
 
 ## Interface de lecture et faux fournisseur
 
@@ -136,12 +157,14 @@ Le faux fournisseur simule les sept lectures pour que les écrans et l'import pu
 
 Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), qui n'est pas importée, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
+Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. Si la voie non officielle est retenue, MJ-SYNC-002 devra compléter le port (salle, indicateurs bonus et facultatif des notes).
+
 ## Suite proposée
 
-1. Obtenir le code du POC, ou confirmer qu'il est abandonné.
+1. Arbitrer : reprendre ou non le protocole non officiel du POC, après avis juridique sur les CGVU et les mineurs.
 2. Faire vérifier un fichier iCal élève réel par son titulaire (ou son représentant légal), hors dépôt, et n'en rapporter que la structure avec des valeurs fictives.
 3. Décider s'il faut contacter le programme partenaire.
-4. Réduire MJ-SYNC-002 à l'emploi du temps tant que les autres champs n'ont pas de source autorisée. La partie « cours ensuite annulé » de T18 dépend du point 2.
+4. Cadrer MJ-SYNC-002 selon le point 1. Sans le protocole non officiel, le réduire à l'emploi du temps ; la partie « cours ensuite annulé » de T18 dépend alors du point 2.
 
 [cgvu]: https://www.index-education.com/contenu/telechargement/doc/CGVU-INDEX-EDUCATION-2026.pdf
 [partenaires]: https://www.index-education.com/fr/pronote-info326-connecteurs-partenaires.php
@@ -156,3 +179,14 @@ Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus port
 [amiens]: https://college-compere-morel-breteuil.60.ac-amiens.fr/recommandations-relatives-a-lapplication-papillon/
 [wiki]: https://fr.wikipedia.org/wiki/Pronote
 [rust]: https://github.com/julesjung/libellule
+[poc]: https://github.com/hadrienl/jmethod/tree/2a42af6833b305f33dca8305d642ee1344fd736d
+[poc-web]: https://github.com/hadrienl/jmethod/tree/web-poc-final
+[poc-native]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/README.md
+[poc-desktop]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/apps/android/README.md
+[poc-ent]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/ent-login.md
+[poc-notebook]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/notebook-reference.md
+[poc-grades]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/docs/today-dashboard.md
+[poc-directory]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/school-directory.md
+[poc-protocol]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/protocol-reference.md
+[poc-ical]: https://github.com/hadrienl/jmethod/blob/web-poc-final/src/lib/icalParser.ts
+[poc-connector]: https://github.com/hadrienl/jmethod/blob/web-poc-final/docs/pronote-unofficial.md
