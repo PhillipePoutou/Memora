@@ -60,6 +60,13 @@ pub enum Invalid {
     MissingProgram,
     EmptyCourse,
     StudyYear,
+    EmptySubjectName,
+    /// Une autre matière du profil porte déjà ce nom.
+    DuplicateSubject,
+    Color,
+    Icon,
+    Coefficient,
+    Difficulty,
 }
 
 impl ProfileDetails {
@@ -80,6 +87,12 @@ impl fmt::Display for Invalid {
             Self::MissingProgram => "le niveau n'est pas renseigné",
             Self::EmptyCourse => "la formation n'est pas renseignée",
             Self::StudyYear => "l'année d'études commence à 1",
+            Self::EmptySubjectName => "le nom de la matière est vide",
+            Self::DuplicateSubject => "une matière porte déjà ce nom",
+            Self::Color => "la couleur n'est pas valide",
+            Self::Icon => "l'identifiant d'icône n'est pas valide",
+            Self::Coefficient => "le coefficient va de 0,01 à 100",
+            Self::Difficulty => "la difficulté va de 1 à 5",
         })
     }
 }

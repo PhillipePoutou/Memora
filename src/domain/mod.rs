@@ -1,7 +1,9 @@
 //! Types et calculs purs. Un fichier par sujet.
+pub mod color;
 pub mod preferences;
 pub mod profile;
 pub mod program;
 pub mod session;
+pub mod subject;
 pub mod time_zone;
 pub mod today;
