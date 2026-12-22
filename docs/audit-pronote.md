@@ -6,9 +6,9 @@
 
 - Aucune API publique destinée à une application d'élève n'a été trouvée.
 - **La lecture directe par le protocole non officiel fonctionne pour l'emploi du temps** : le POC déclare l'avoir validée sur un compte élève réel. Sur le cas testé, l'obstacle principal n'est pas la faisabilité.
-- **Recommandé, à confirmer** : garder la saisie manuelle comme base pour tous les champs, et étudier d'abord le **lien iCal officiel** de l'emploi du temps.
-- **Déconseillé sans avis juridique** : reprendre dans Memora le protocole non officiel du POC et la collecte des identifiants. C'est un arbitrage du porteur du produit, pas une impossibilité.
-- **À instruire pour un accès autorisé** aux notes et aux devoirs : un partenariat avec Index Éducation.
+- **Décision du porteur du produit (23 décembre 2026)** : reprendre dans Memora l'intégration Pronote du POC. La saisie manuelle reste complète pour tous les champs.
+- **Risques qui demeurent** : le protocole n'est pas officiel, les CGVU n'autorisent ni l'ingénierie inversée ni le partage des identifiants, et une nouvelle version de Pronote peut couper l'accès. L'audit recommandait un avis juridique avant cette reprise, en particulier pour les mineurs.
+- **Voies autorisées** : le lien iCal officiel pour l'emploi du temps et le partenariat avec Index Éducation restent les seules identifiées.
 
 Cet audit n'est pas un avis juridique.
 
@@ -31,6 +31,10 @@ Contrôles, absences d'enseignants : aucune lecture dédiée trouvée. Pour les 
 Sessions, d'après la [référence du protocole][poc-protocol] : jeton renouvelé à chaque connexion ; session perdue après environ deux heures d'inactivité (erreur 8, absente de la liste de pronotepy) ; erreur 25 après trop d'essais, avec arrêt d'au moins une heure ; double authentification non prise en charge en connexion directe. Secrets dans le Trousseau, Android Keystore ou DPAPI. Avec « Rester connecté », activé par défaut, le formulaire natif enregistre aussi le mot de passe.
 
 Vérifications rejouées pour cet audit, sur données fictives et avec le réseau externe bloqué : les 10 tests Python du connecteur web et les 9 tests navigateur du script d'association passent. Les tests Swift et JVM des applications n'ont pas été lancés.
+
+### Provenance et licences
+
+La [déclaration des tiers][poc-third-party] du POC indique que ses implémentations du protocole sont fondées sur pronotepy (licence MIT, dont l'avis doit accompagner la reprise) et qu'aucune dépendance Pawnote sous GPL n'est introduite. Elle ne mentionne pas de code de Papillon (GPL-3.0). Ne reprendre aucun code sous GPL sans décision sur la licence de Memora, qui n'en a pas à ce jour.
 
 ## Ce qui n'a pas pu être vérifié
 
@@ -106,13 +110,13 @@ Colonne « Non officiel » : **Réel** = validé sur un compte élève réel sel
 
 | Champ | iCal officiel | Partenaire | Non officiel | Décision |
 |---|---|---|---|---|
-| Horaires | Annoncé (emploi du temps) | Export « emploi du temps » annoncé | **Réel** | **Import iCal candidat**, à vérifier sur un fichier réel. Saisie manuelle sinon |
-| Annulations | Non vérifié | Non vérifié | POC (`estAnnule`) | **Inconnu** tant qu'un fichier réel n'a pas montré comment elles sont marquées. La disparition d'un événement ne vaut pas annulation |
-| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | POC (avec l'emploi du temps ; la validation réelle ne détaille pas les champs) | **Saisie manuelle**. L'import pourra seulement proposer une correspondance à confirmer |
-| Devoirs | Non annoncé | Non vérifié | POC (cahier de textes : voir la divergence dans « POC examiné ») | **Saisie manuelle** |
+| Horaires | Annoncé (emploi du temps) | Export « emploi du temps » annoncé | **Réel** | **Reprise du POC**. Saisie manuelle sinon ; iCal en repli, à vérifier sur un fichier réel |
+| Annulations | Non vérifié | Non vérifié | POC (`estAnnule`) | Reprise de `estAnnule`, à valider sur un cas réel. En iCal, inconnu. La disparition d'un événement ne vaut pas annulation |
+| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | POC (avec l'emploi du temps ; la validation réelle ne détaille pas les champs) | Import en correspondance à confirmer, saisie manuelle toujours possible |
+| Devoirs | Non annoncé | Non vérifié | POC (cahier de textes : voir la divergence dans « POC examiné ») | Reprise à valider sur compte réel, saisie manuelle toujours possible |
 | Contrôles | Non vérifié (les événements d'agenda ne sont pas des contrôles garantis) | Non vérifié | Code partiel (`Lesson.test`, signalement sur un cours) | **Saisie manuelle** |
-| Notes | Non annoncé | Non vérifié | POC | **Saisie manuelle** |
-| Moyennes | Non annoncé | Non vérifié | POC (moyennes publiées) | **Pas d'import**. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
+| Notes | Non annoncé | Non vérifié | POC | Reprise à valider sur compte réel, saisie manuelle toujours possible |
+| Moyennes | Non annoncé | Non vérifié | POC (moyennes publiées) | Reprise des seules moyennes publiées, à valider. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
 | Absences d'enseignants | Non vérifié | Non vérifié | Pas de champ dédié trouvé, au mieux le texte libre `Statut` | **Pas d'import**, saisie manuelle du cours annulé |
 
 La disponibilité varie selon l'établissement pour toutes les voies : options activées, contenus publiés, mode d'hébergement et ENT.
@@ -157,14 +161,14 @@ Le faux fournisseur simule les sept lectures pour que les écrans et l'import pu
 
 Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), qui n'est pas importée, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
-Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. Si la voie non officielle est retenue, MJ-SYNC-002 devra compléter le port (salle, indicateurs bonus et facultatif des notes).
+Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. MJ-SYNC-002 devra compléter le port (salle, indicateurs bonus et facultatif des notes).
 
 ## Suite proposée
 
-1. Arbitrer : reprendre ou non le protocole non officiel du POC, après avis juridique sur les CGVU et les mineurs.
-2. Faire vérifier un fichier iCal élève réel par son titulaire (ou son représentant légal), hors dépôt, et n'en rapporter que la structure avec des valeurs fictives.
-3. Décider s'il faut contacter le programme partenaire.
-4. Cadrer MJ-SYNC-002 selon le point 1. Sans le protocole non officiel, le réduire à l'emploi du temps ; la partie « cours ensuite annulé » de T18 dépend alors du point 2.
+1. MJ-SYNC-002 : partir du POC, pour l'emploi du temps d'abord (seule lecture dont la validation réelle est claire), avec l'avis MIT de pronotepy.
+2. Valider sur compte réel chaque champ ajouté ensuite, dont une annulation pour la partie « cours ensuite annulé » de T18. Aucune donnée réelle dans le dépôt.
+3. Prévoir avant ouverture à des mineurs : information, accord du représentant légal et avis juridique.
+4. Facultatif : vérifier un fichier iCal réel et contacter le programme partenaire, comme voies de repli autorisées.
 
 [cgvu]: https://www.index-education.com/contenu/telechargement/doc/CGVU-INDEX-EDUCATION-2026.pdf
 [partenaires]: https://www.index-education.com/fr/pronote-info326-connecteurs-partenaires.php
@@ -190,6 +194,7 @@ Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec
 [poc-contract]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/CONTRACT.md
 [poc-download]: https://github.com/hadrienl/jmethod/commit/5e95ddb
 [poc-ios-fix]: https://github.com/hadrienl/jmethod/commit/d1997ae
+[poc-third-party]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/THIRD_PARTY.md
 [poc-protocol]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/protocol-reference.md
 [poc-ical]: https://github.com/hadrienl/jmethod/blob/web-poc-final/src/lib/icalParser.ts
 [poc-connector]: https://github.com/hadrienl/jmethod/blob/web-poc-final/docs/pronote-unofficial.md
