@@ -83,9 +83,22 @@ impl AppState {
         cx.notify();
     }
 
-    /// Vrai si le profil est créé et ouvert.
+    /// Vrai si le profil est créé, même s'il n'a pas pu s'ouvrir.
     pub fn create(&mut self, details: ProfileDetails, cx: &mut Context<Self>) -> bool {
-        self.run(cx, |session| session.create(details))
+        let Ok(session) = &mut self.session else {
+            return false;
+        };
+        let result = session.create(details);
+        self.notice = match &result {
+            Ok(None) => None,
+            Ok(Some(cause)) => {
+                let cause = message(cause);
+                Some(format!("Profil créé. Ouvre-le depuis la liste. {cause}").into())
+            }
+            Err(cause) => Some(message(cause)),
+        };
+        cx.notify();
+        result.is_ok()
     }
 
     pub fn switch(&mut self, id: &ProfileId, cx: &mut Context<Self>) {
@@ -100,14 +113,11 @@ impl AppState {
         &mut self,
         cx: &mut Context<Self>,
         action: impl FnOnce(&mut Session) -> Result<(), Problem>,
-    ) -> bool {
-        let Ok(session) = &mut self.session else {
-            return false;
-        };
-        let result = action(session);
-        self.notice = result.as_ref().err().map(message);
-        cx.notify();
-        result.is_ok()
+    ) {
+        if let Ok(session) = &mut self.session {
+            self.notice = action(session).err().as_ref().map(message);
+            cx.notify();
+        }
     }
 
     pub fn zoom_percent(&self) -> u16 {

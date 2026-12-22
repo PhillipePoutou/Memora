@@ -3233,6 +3233,7 @@ dependencies = [
  "gpui_platform",
  "iana-time-zone",
  "memora",
+ "rusqlite",
  "unicode-segmentation",
 ]
 

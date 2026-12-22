@@ -38,7 +38,7 @@ impl Session {
     /// les autres restent accessibles et l'erreur est rendue à côté.
     pub fn open(folder: Option<&Path>) -> Result<(Self, Option<Problem>), OpenError> {
         let folder = folder.ok_or(OpenError::NoHome)?;
-        fs::create_dir_all(folder).map_err(|e| OpenError::Folder(folder.into(), e))?;
+        create_private(folder).map_err(|e| OpenError::Folder(folder.into(), e))?;
         let file = folder.join(FILE);
         let failed = |e| OpenError::Store(file.clone(), e);
         let store = Store::open(&file).map_err(failed)?;
@@ -65,14 +65,15 @@ impl Session {
         self.current.as_ref()
     }
 
-    /// Crée un profil puis l'ouvre.
-    pub fn create(&mut self, details: ProfileDetails) -> Result<(), Problem> {
+    /// Crée un profil puis l'ouvre. Un problème rendu dans `Ok` signifie qu'il est
+    /// bien créé, mais pas ouvert : il ne faut pas recommencer.
+    pub fn create(&mut self, details: ProfileDetails) -> Result<Option<Problem>, Problem> {
         let created = profiles::create(&self.store, details)?;
         self.profiles.push(ProfileSummary {
             id: created.id.clone(),
             name: created.details.name.clone(),
         });
-        self.switch(&created.id)
+        Ok(self.switch(&created.id).err())
     }
 
     /// En cas d'échec, le profil ouvert le reste.
@@ -105,6 +106,16 @@ impl Session {
             Err(other) => Err(other),
         }
     }
+}
+
+/// Dossier fermé aux autres comptes de l'ordinateur. Un dossier existant garde ses
+/// droits.
+fn create_private(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)
 }
 
 impl fmt::Display for OpenError {

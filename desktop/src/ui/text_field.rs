@@ -224,8 +224,7 @@ impl TextField {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            let line = text.replace("\r\n", " ").replace(['\n', '\r'], " ");
-            self.replace_text_in_range(None, &line, window, cx);
+            self.replace_text_in_range(None, &text.replace("\r\n", " "), window, cx);
         }
     }
 
@@ -296,8 +295,10 @@ impl TextField {
     }
 
     /// Remplace la plage donnée, sinon la composition en cours, sinon la sélection.
-    /// Rend le début du texte inséré.
+    /// Rend le début du texte inséré. Un saut de ligne, même dicté, devient une
+    /// espace de même longueur.
     fn splice(&mut self, range: Option<Range<usize>>, text: &str) -> usize {
+        let text = text.replace(['\n', '\r'], " ");
         let range = range
             .map(|range| self.range_utf8(&range))
             .or(self.marked.take())
