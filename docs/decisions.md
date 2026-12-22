@@ -46,6 +46,19 @@ Options prudentes et réversibles, à confirmer.
 | Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
 | Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
 
+## Choix provisoires des plafonds (#13)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour jamais réglé | Aucun plafond : rien n’est signalé ni proposé au déplacement. Aucune valeur n’est inventée |
+| Exception datée | Indisponibilité seulement (capacité zéro), sans plafond particulier. Elle l’emporte sur le jour de la semaine. Saisie par période de 366 jours au plus |
+| Valeur d’un plafond | Entier de 0 à 4 294 967 295, sans maximum métier. « 3.0 » et « 3,5 » sont refusés dans un champ de saisie |
+| Bulle regroupée | Chaque cycle compte pour une révision |
+| Tâche en retard | Comptée et signalée le jour même, sa date prévue étant conservée |
+| Ordre des tâches d’un jour | Celui reçu. Lesquelles dépassent le plafond relève de la redistribution (#17) |
+
 ## Choix provisoires de la structure des connaissances (#5)
 
 Options prudentes et réversibles, à confirmer.

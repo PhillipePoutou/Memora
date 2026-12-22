@@ -1,10 +1,10 @@
 //! Matière → chapitre → cours daté → notions ordonnées.
 use super::{
-    date::Date,
     profile::Invalid,
     program::text,
     subject::{SubjectId, spaced},
 };
+use chrono::NaiveDate;
 
 /// Identifiant stable d'un chapitre, qui ne change pas avec son titre.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -62,11 +62,11 @@ impl ChapterDetails {
 pub struct CourseDetails {
     pub title: Option<String>,
     pub description: Option<String>,
-    pub date: Date,
+    pub date: NaiveDate,
 }
 
 impl CourseDetails {
-    pub fn new(date: Date) -> Self {
+    pub fn new(date: NaiveDate) -> Self {
         Self {
             title: None,
             description: None,

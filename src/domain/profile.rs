@@ -67,7 +67,6 @@ pub enum Invalid {
     Icon,
     Coefficient,
     Difficulty,
-    Date,
     EmptyChapterTitle,
     EmptyNotionTitle,
     /// La matière a déjà un chapitre de ce titre.
@@ -106,7 +105,6 @@ impl fmt::Display for Invalid {
             Self::Icon => "l'identifiant d'icône n'est pas valide",
             Self::Coefficient => "le coefficient va de 0,01 à 100",
             Self::Difficulty => "la difficulté va de 1 à 5",
-            Self::Date => "la date attendue est de la forme AAAA-MM-JJ",
             Self::EmptyChapterTitle => "le titre du chapitre est vide",
             Self::EmptyNotionTitle => "le titre de la notion est vide",
             Self::DuplicateChapter => "un chapitre porte déjà ce titre",

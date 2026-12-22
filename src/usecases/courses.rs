@@ -5,10 +5,10 @@ use crate::domain::{
         NotionId,
     },
     cycle::{Cycle, CycleId, Target},
-    date::Date,
     profile::{Invalid, ProfileId},
     subject::SubjectId,
 };
+use chrono::NaiveDate;
 
 /// Résultat d'une écriture dans la structure des connaissances.
 #[derive(Debug, PartialEq)]
@@ -106,7 +106,7 @@ pub trait Courses {
         &self,
         owner: &ProfileId,
         target: &Target,
-        start: Date,
+        start: NaiveDate,
     ) -> Result<Write<Cycle>, Self::Error>;
     fn load_cycle(&self, owner: &ProfileId, id: &CycleId) -> Result<Option<Cycle>, Self::Error>;
     /// Cycles de cette seule cible, du plus ancien au plus récent.
@@ -249,7 +249,7 @@ pub fn open_cycle<S: Courses>(
     store: &S,
     owner: &ProfileId,
     target: &Target,
-    start: Date,
+    start: NaiveDate,
 ) -> Result<Cycle, Error<S::Error>> {
     written(store.insert_cycle(owner, target, start))
 }
