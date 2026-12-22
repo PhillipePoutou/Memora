@@ -28,6 +28,13 @@ pub struct Profile {
     pub details: ProfileDetails,
 }
 
+/// De quoi choisir un profil, lisible même si le reste du profil ne l'est pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileSummary {
+    pub id: ProfileId,
+    pub name: String,
+}
+
 /// Ce que l'élève renseigne et peut corriger. Aucun identifiant de connexion n'y
 /// figure : un compte distant reste facultatif et séparé.
 #[derive(Debug, Clone, PartialEq, Eq)]

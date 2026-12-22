@@ -2,7 +2,7 @@ use super::{Result, Store, StoreError};
 use crate::{
     domain::{
         preferences::{CardSize, Preferences, Theme},
-        profile::{Profile, ProfileDetails, ProfileId, ProgramPeriod},
+        profile::{Profile, ProfileDetails, ProfileId, ProfileSummary, ProgramPeriod},
         program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
     },
     usecases::profiles::{Profiles, Update},
@@ -36,13 +36,17 @@ impl Profiles for Store {
         read(&*self.reading()?, id)
     }
 
-    fn list(&self) -> Result<Vec<Profile>> {
-        let tx = self.reading()?;
-        let ids = tx
-            .prepare("SELECT id FROM profiles ORDER BY created_utc, rowid")?
-            .query_map([], |r| r.get(0).map(|id: String| ProfileId::new(id)))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        ids.iter().map(|id| require(&tx, id)).collect()
+    fn list(&self) -> Result<Vec<ProfileSummary>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT id, name FROM profiles ORDER BY created_utc, rowid")?;
+        let rows = statement.query_map([], |r| {
+            Ok(ProfileSummary {
+                id: ProfileId::new(r.get::<_, String>(0)?),
+                name: r.get(1)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     fn update(&self, id: &ProfileId, version: i64, details: &ProfileDetails) -> Result<Update> {
@@ -77,18 +81,23 @@ impl Profiles for Store {
         Ok(Update::Done(profile))
     }
 
-    fn program_history(&self, id: &ProfileId) -> Result<Vec<ProgramPeriod>> {
-        read_programs(&*self.reading()?, id, i64::MAX)
+    fn program_history(&self, id: &ProfileId) -> Result<Option<Vec<ProgramPeriod>>> {
+        let tx = self.reading()?;
+        let known: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
+            [id.as_str()],
+            |r| r.get(0),
+        )?;
+        known.then(|| read_programs(&tx, id, i64::MAX)).transpose()
     }
 
-    fn active(&self) -> Result<Option<Profile>> {
-        let tx = self.reading()?;
-        let id = tx
+    fn active(&self) -> Result<Option<ProfileId>> {
+        Ok(self
+            .0
             .query_row("SELECT profile_id FROM active_profile", [], |r| {
                 r.get(0).map(|id: String| ProfileId::new(id))
             })
-            .optional()?;
-        id.map(|id| require(&tx, &id)).transpose()
+            .optional()?)
     }
 
     fn activate(&self, id: &ProfileId) -> Result<Option<Profile>> {
@@ -373,7 +382,7 @@ fn write_preferences(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::migrations, *};
     use crate::usecases::profiles as usecases;
 
     fn store() -> Store {
@@ -538,19 +547,27 @@ mod tests {
 
     #[test]
     fn profile_from_the_first_schema_stays_usable() {
-        let store = store();
-        // Une ligne du schéma 1 n'a ni programme ni fuseau choisi.
-        let id: String = store
-            .0
-            .query_row(
-                "INSERT INTO profiles(name) VALUES ('Ancien') RETURNING id",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let id = ProfileId::new(id);
+        let mut db = Connection::open_in_memory().unwrap();
+        migrations::run_first(&mut db, 1).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name, version, created_utc) VALUES ('ancien', 'Ancien', 3, 42)",
+        )
+        .unwrap();
+        let store = Store::prepare(db).unwrap();
+        let id = ProfileId::new("ancien");
         let old = store.load(&id).unwrap().unwrap();
-        assert_eq!(old.details.program, None);
+        let expected = Profile {
+            id: id.clone(),
+            version: 3,
+            created_utc: 42,
+            details: ProfileDetails {
+                program: None,
+                ..troisieme("Ancien")
+            },
+        };
+        assert_eq!(old, expected);
+        assert_eq!(usecases::program_history(&store, &id), Ok(vec![]));
+
         let renamed = ProfileDetails {
             name: "Renommé".into(),
             ..old.details
@@ -558,5 +575,28 @@ mod tests {
         let renamed = usecases::update(&store, &id, old.version, renamed).unwrap();
         let completed = usecases::update(&store, &id, renamed.version, troisieme("Renommé"));
         assert!(completed.unwrap().details.program.is_some());
+    }
+
+    #[test]
+    fn unreadable_profile_does_not_block_the_others() {
+        let store = store();
+        let a = store.insert(&troisieme("A")).unwrap();
+        for damage in [
+            "UPDATE profiles SET time_zone = 'Mars/Olympus' WHERE id = ?",
+            "UPDATE profile_programs SET kind = 'futur' WHERE profile_id = ?",
+        ] {
+            let b = store.insert(&troisieme("B")).unwrap();
+            usecases::switch(&store, &b.id).unwrap();
+            store.0.execute(damage, [b.id.as_str()]).unwrap();
+
+            assert_eq!(store.active().unwrap(), Some(b.id.clone()));
+            assert!(matches!(store.load(&b.id), Err(StoreError::Unreadable(_))));
+            let listed: Vec<ProfileId> = store.list().unwrap().into_iter().map(|p| p.id).collect();
+            assert!(listed.contains(&a.id) && listed.contains(&b.id));
+            assert_eq!(usecases::switch(&store, &a.id).unwrap(), a);
+            // Un profil illisible ne remplace pas le profil actif.
+            assert!(usecases::switch(&store, &b.id).is_err());
+            assert_eq!(store.active().unwrap(), Some(a.id.clone()));
+        }
     }
 }

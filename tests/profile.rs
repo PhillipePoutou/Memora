@@ -6,13 +6,12 @@ use memora::{
         preferences::{CardSize, Preferences, Theme},
         profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
-        session::SessionStatus,
         today::{Surface, visible_capacity},
     },
     storage::Store,
     usecases::{
         Error,
-        profiles::{Profiles, create, switch, update},
+        profiles::{Profiles, create, program_history, switch, update},
     },
 };
 
@@ -60,11 +59,13 @@ fn each_profile_finds_its_preferences_after_restart_and_switch() {
     drop(store);
 
     let store = Store::open(db.path()).unwrap();
-    assert_eq!(store.active().unwrap(), Some(a.clone()));
+    assert_eq!(store.active().unwrap(), Some(a.id.clone()));
     assert_eq!(switch(&store, &b.id).unwrap(), b);
-    assert_eq!(store.active().unwrap(), Some(b.clone()));
+    assert_eq!(store.active().unwrap(), Some(b.id.clone()));
     assert_eq!(switch(&store, &a.id).unwrap(), a);
-    assert_eq!(store.list().unwrap(), [a, b]);
+    let listed = store.list().unwrap();
+    let listed: Vec<_> = listed.iter().map(|p| (&p.id, p.name.as_str())).collect();
+    assert_eq!(listed, [(&a.id, "A"), (&b.id, "B")]);
 }
 
 #[test]
@@ -110,7 +111,7 @@ fn changing_level_keeps_the_profile_and_its_past_programs() {
 
     let store = Store::open(db.path()).unwrap();
     let programs = |id| -> Vec<Program> {
-        let history = store.program_history(id).unwrap();
+        let history = program_history(&store, id).unwrap();
         history.into_iter().map(|period| period.program).collect()
     };
     let troisieme = Program::College(CollegeGrade::Troisieme);
@@ -119,22 +120,18 @@ fn changing_level_keeps_the_profile_and_its_past_programs() {
     assert_eq!(store.load(&b.id).unwrap(), Some(b));
 }
 
+/// Aucun cas d'usage local ne reçoit de session : ni compte ni connexion requis.
 #[test]
-fn student_works_offline_without_establishment_or_valid_session() {
+fn student_profile_needs_no_establishment() {
     let db = TempDb::new("student");
     let store = Store::open(db.path()).unwrap();
-    for session in [
-        SessionStatus::at(None, 100),
-        SessionStatus::at(Some(50), 100),
-    ] {
-        assert!(!session.allows_remote());
-        let program = Program::Medicine(MedicineStage::Pass);
-        let student = create(&store, details("Étudiant", program)).unwrap();
-        assert_eq!(student.details.establishment, None);
-        assert_eq!(switch(&store, &student.id).unwrap(), student);
-        let larger = with_size(&student.details, CardSize::Large);
-        update(&store, &student.id, student.version, larger).unwrap();
-    }
+    let program = Program::Medicine(MedicineStage::Pass);
+    let student = create(&store, details("Étudiant", program)).unwrap();
+    assert_eq!(student.details.establishment, None);
+    assert_eq!(switch(&store, &student.id).unwrap(), student);
+    let larger = with_size(&student.details, CardSize::Large);
+    let saved = update(&store, &student.id, student.version, larger).unwrap();
+    assert_eq!(store.load(&student.id).unwrap(), Some(saved));
 }
 
 #[test]
@@ -212,9 +209,10 @@ fn stale_or_unknown_profile_is_refused() {
 
     let unknown = ProfileId::new("inconnu");
     assert_eq!(switch(&store, &unknown), Err(Error::NotFound));
+    assert_eq!(program_history(&store, &unknown), Err(Error::NotFound));
     assert_eq!(
         update(&store, &unknown, 1, troisieme("Élève")),
         Err(Error::NotFound)
     );
-    assert_eq!(store.active().unwrap(), Some(saved));
+    assert_eq!(store.active().unwrap(), Some(saved.id));
 }

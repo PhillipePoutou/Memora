@@ -1,5 +1,7 @@
 use super::Error;
-use crate::domain::profile::{Invalid, Profile, ProfileDetails, ProfileId, ProgramPeriod};
+use crate::domain::profile::{
+    Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary, ProgramPeriod,
+};
 
 /// Résultat d'une écriture soumise à une version attendue.
 #[derive(Debug, PartialEq)]
@@ -14,8 +16,9 @@ pub trait Profiles {
     type Error;
     fn insert(&self, details: &ProfileDetails) -> Result<Profile, Self::Error>;
     fn load(&self, id: &ProfileId) -> Result<Option<Profile>, Self::Error>;
-    /// Du plus ancien au plus récent.
-    fn list(&self) -> Result<Vec<Profile>, Self::Error>;
+    /// Du plus ancien au plus récent. Un profil illisible y figure aussi, sans
+    /// empêcher d'ouvrir les autres.
+    fn list(&self) -> Result<Vec<ProfileSummary>, Self::Error>;
     /// Remplace les informations si `version` est encore la version courante.
     /// Un programme différent s'ajoute à l'historique sans effacer le précédent.
     fn update(
@@ -24,9 +27,10 @@ pub trait Profiles {
         version: i64,
         details: &ProfileDetails,
     ) -> Result<Update, Self::Error>;
-    /// Du plus ancien au programme actuel.
-    fn program_history(&self, id: &ProfileId) -> Result<Vec<ProgramPeriod>, Self::Error>;
-    fn active(&self) -> Result<Option<Profile>, Self::Error>;
+    /// Du plus ancien au programme actuel, `None` si le profil n'existe pas.
+    fn program_history(&self, id: &ProfileId) -> Result<Option<Vec<ProgramPeriod>>, Self::Error>;
+    /// Profil ouvert en dernier, à charger ensuite avec `load`.
+    fn active(&self) -> Result<Option<ProfileId>, Self::Error>;
     /// Rend `None`, sans rien changer, si le profil n'existe pas.
     fn activate(&self, id: &ProfileId) -> Result<Option<Profile>, Self::Error>;
 }
@@ -63,6 +67,17 @@ pub fn update<S: Profiles>(
         Update::Missing => Err(Error::NotFound),
         Update::Stale => Err(Error::Conflict),
     }
+}
+
+/// Programmes suivis, du plus ancien à l'actuel.
+pub fn program_history<S: Profiles>(
+    store: &S,
+    id: &ProfileId,
+) -> Result<Vec<ProgramPeriod>, Error<S::Error>> {
+    store
+        .program_history(id)
+        .map_err(Error::Storage)?
+        .ok_or(Error::NotFound)
 }
 
 /// Change de profil actif. Le choix est retrouvé au prochain lancement.
