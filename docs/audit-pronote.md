@@ -5,7 +5,7 @@
 ## Conclusion
 
 - Aucune API publique destinée à une application d'élève n'a été trouvée.
-- **La lecture directe par le protocole non officiel fonctionne pour l'emploi du temps** : le POC déclare l'avoir validée sur un compte élève réel. L'obstacle n'est pas technique.
+- **La lecture directe par le protocole non officiel fonctionne pour l'emploi du temps** : le POC déclare l'avoir validée sur un compte élève réel. Sur le cas testé, l'obstacle principal n'est pas la faisabilité.
 - **Recommandé, à confirmer** : garder la saisie manuelle comme base pour tous les champs, et étudier d'abord le **lien iCal officiel** de l'emploi du temps.
 - **Déconseillé sans avis juridique** : reprendre dans Memora le protocole non officiel du POC et la collecte des identifiants. C'est un arbitrage du porteur du produit, pas une impossibilité.
 - **À instruire pour un accès autorisé** aux notes et aux devoirs : un partenariat avec Index Éducation.
@@ -18,10 +18,10 @@ Le POC est l'application [J-Method, renommée Méthodolo J][poc] (dépôt public
 
 | Élément | Ce que fait le code | Validation déclarée par ses auteurs |
 |---|---|---|
-| Emploi du temps (iOS, Android) | Page officielle masquée, QR d'association, puis client HTTPS natif en lecture seule ([contrat][poc-native]) | **Compte élève réel**, 17 novembre 2026, iPhone et Samsung |
+| Emploi du temps (iOS, Android) | Page officielle masquée, QR d'association, puis client HTTPS natif en lecture seule ([contrat][poc-contract]) | **Compte élève réel**, 17 novembre 2026, iPhone et Samsung, avec le [POC de connexion][poc-native] `native/` que les applications reprennent. ENT, double authentification et compte parent restaient à éprouver |
 | Connexion directe (ordinateur) | Identifiant et mot de passe envoyés par le protocole natif | [Démonstration publique][poc-desktop] seulement |
 | Connexion par ENT ou ÉduConnect | [Page mobile officielle][poc-ent], qui remet un jeton mobile | Comportement de la page observé le 4 décembre 2026. Aucune validation sur compte réel notée |
-| Cahier de textes : contenus, devoirs, pièces jointes | [Lecture native][poc-notebook] | Données synthétiques. Aucun téléchargement réel validé |
+| Cahier de textes : contenus, devoirs, pièces jointes | [Lecture native][poc-notebook] | Sources divergentes. Un [message de commit][poc-download] déclare le téléchargement de pièces jointes vérifié sur compte réel (Android) ; la référence du protocole, rédigée juste avant, dit qu'aucun ne l'était. Un [défaut iOS][poc-ios-fix] de ce téléchargement a été corrigé le lendemain |
 | Notes et moyennes publiées | [`DernieresNotes`][poc-grades], période courante | Aucune validation sur compte réel notée |
 | Recherche d'établissement | [Annuaire non documenté][poc-directory] d'Index Éducation, à partir d'une position | Observé le 4 décembre 2026 |
 | iCal (version web seulement) | [Lecteur partiel][poc-ical], qui suppose les annulations marquées « annulé » ou `STATUS:CANCELLED` | Aucune trace d'un essai sur un fichier réel |
@@ -102,14 +102,14 @@ La maquette Orbite est web, les clients prévus sont natifs. Le POC web ne se co
 
 ## Matrice de capacités et décision par champ
 
-Colonne « Non officiel » : **Réel** = validé sur un compte élève réel selon le POC ; **POC** = lu par le POC, sans validation réelle notée ; **Code** = prévu par pronotepy seulement. Aucune de ces mentions ne prouve qu'un établissement donné publie la donnée.
+Colonne « Non officiel » : **Réel** = validé sur un compte élève réel selon le POC ; **POC** = lu par le POC, sans validation réelle établie ; **Code** = prévu par pronotepy seulement. Aucune de ces mentions ne prouve qu'un établissement donné publie la donnée.
 
 | Champ | iCal officiel | Partenaire | Non officiel | Décision |
 |---|---|---|---|---|
 | Horaires | Annoncé (emploi du temps) | Export « emploi du temps » annoncé | **Réel** | **Import iCal candidat**, à vérifier sur un fichier réel. Saisie manuelle sinon |
 | Annulations | Non vérifié | Non vérifié | POC (`estAnnule`) | **Inconnu** tant qu'un fichier réel n'a pas montré comment elles sont marquées. La disparition d'un événement ne vaut pas annulation |
-| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | **Réel** (avec l'emploi du temps) | **Saisie manuelle**. L'import pourra seulement proposer une correspondance à confirmer |
-| Devoirs | Non annoncé | Non vérifié | POC | **Saisie manuelle** |
+| Matières | Non vérifié (au mieux dans le libellé des cours) | Non vérifié | POC (avec l'emploi du temps ; la validation réelle ne détaille pas les champs) | **Saisie manuelle**. L'import pourra seulement proposer une correspondance à confirmer |
+| Devoirs | Non annoncé | Non vérifié | POC (cahier de textes : voir la divergence dans « POC examiné ») | **Saisie manuelle** |
 | Contrôles | Non vérifié (les événements d'agenda ne sont pas des contrôles garantis) | Non vérifié | Code partiel (`Lesson.test`, signalement sur un cours) | **Saisie manuelle** |
 | Notes | Non annoncé | Non vérifié | POC | **Saisie manuelle** |
 | Moyennes | Non annoncé | Non vérifié | POC (moyennes publiées) | **Pas d'import**. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
@@ -187,6 +187,9 @@ Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec
 [poc-notebook]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/notebook-reference.md
 [poc-grades]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/docs/today-dashboard.md
 [poc-directory]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/school-directory.md
+[poc-contract]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/CONTRACT.md
+[poc-download]: https://github.com/hadrienl/jmethod/commit/5e95ddb
+[poc-ios-fix]: https://github.com/hadrienl/jmethod/commit/d1997ae
 [poc-protocol]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/protocol-reference.md
 [poc-ical]: https://github.com/hadrienl/jmethod/blob/web-poc-final/src/lib/icalParser.ts
 [poc-connector]: https://github.com/hadrienl/jmethod/blob/web-poc-final/docs/pronote-unofficial.md
