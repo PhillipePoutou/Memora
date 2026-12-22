@@ -11,8 +11,28 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
 | Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
 | Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
-| Connexions | Mode autonome et intégration Pronote souhaitée | Audit du POC, fournisseur IA, coûts, conservation, prise en charge par établissement |
+| Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
+
+## Choix provisoires de confidentialité (#54)
+
+Options les plus prudentes, à confirmer. Détail et sources dans [Confidentialité](confidentialite.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Services externes | Désactivés au départ pour tous. Un accord et un retrait par usage |
+| Âge | Demandé seulement à l’activation d’un service externe : moins de 15 ans, ou 15 ans et plus. Sans réponse, règle des moins de 15 ans. Jamais déduit du niveau. Question reposée une fois par an, sans date de naissance |
+| Serveur et IA avant 15 ans | Fermés tant que le recueil de l’accord parental n’est pas validé par un juriste |
+| Pronote avant 15 ans | Écran parent et accord déclaré avant la première connexion |
+| Identifiants Pronote | Stockage sécurisé de l’appareil, jamais synchronisés. « Rester connecté » décoché au départ, jeton préféré au mot de passe |
+| Établissement, noms d’enseignants et correspondances Pronote | Restent sur l’appareil |
+| Conservation sur serveur | Sauvegardes 30 jours, journaux 6 mois, relais d’analyse 24 heures, fournisseur d’IA 30 jours au plus, session inactive 90 jours, compte inactif 12 mois puis préavis de 30 jours, appareil révoqué 12 mois sans son nom |
+| Brouillon d’analyse abandonné | Effacé de l’appareil après 30 jours |
+| Recherche d’établissement par position | Accord à part à chaque usage, position non conservée. Saisie de l’adresse ou code QR toujours possibles |
+| Effacement d’une pièce | Tous les dérivés partent avec elle, en 24 heures au plus sur le serveur. Pour les supports déjà acceptés, l’élève choisit. Marque de suppression sans contenu gardée 12 mois |
+| Appareil révoqué | Accès coupé en 15 minutes au plus. Secrets et pièces reçues par synchronisation effacés au prochain contact, J gardés |
+| Archive exportée | Pièces décochées, chiffrement proposé, avertissement avant écriture |
+| Hébergement | Union européenne |
 
 ## Choix provisoires du socle profil (#3)
 
@@ -29,6 +49,36 @@ Options prudentes et réversibles, à confirmer.
 | Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée. Choisir ce même défaut n’est pas vu comme un changement : il faut passer par une autre valeur pour remplacer celle qui est illisible |
 | Suppression d’un profil | Non proposée. La base refuse d’effacer un profil qui possède des données |
 
+## Choix provisoires des matières (#4)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Matières proposées | Listes indicatives par niveau, plus les spécialités et modules déclarés. Elles ne reprennent pas les programmes officiels. Rien n’est ajouté sans le choix de l’élève |
+| Changement de niveau | Les matières déjà ajoutées restent. Seules les propositions changent |
+| Nom en double | Refusé dans un même profil, sans tenir compte de la casse, des espaces ni du codage des accents |
+| Suppression d’une matière | Non proposée tant que son effet sur les cours et les cycles n’est pas décidé |
+| Couleur | Opaque, saisie HEX à six chiffres. Le choix est enregistré tel quel et peut se répéter d’une matière à l’autre |
+| Lisibilité | Contraste d’au moins 4,5 (WCAG AA). Sur le fond d’un thème, la couleur est éclaircie ou assombrie à l’affichage seulement. Sur un aplat, texte noir ou blanc |
+| Fonds des thèmes | Clair #F7F5FF, sombre #120F1F, en attendant l’interface (#38). Les surfaces des cartes restent à vérifier |
+| Coefficient | De 0,01 à 100, au centième, 1 par défaut. Zéro refusé |
+| Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
+| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
+
+## Choix provisoires des plafonds (#13)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour jamais réglé | Aucun plafond : rien n’est signalé ni proposé au déplacement. Aucune valeur n’est inventée |
+| Exception datée | Indisponibilité seulement (capacité zéro), sans plafond particulier. Elle l’emporte sur le jour de la semaine. Saisie par période de 366 jours au plus |
+| Valeur d’un plafond | Entier de 0 à 4 294 967 295, sans maximum métier. « 3.0 » et « 3,5 » sont refusés dans un champ de saisie |
+| Bulle regroupée | Chaque cycle compte pour une révision |
+| Tâche en retard | Comptée et signalée le jour même, sa date prévue étant conservée |
+| Ordre des tâches d’un jour | Celui reçu. Lesquelles dépassent le plafond relève de la redistribution (#17) |
+
 ## Choix provisoires du client ordinateur (#38)
 
 Options réversibles, à confirmer.
@@ -36,7 +86,7 @@ Options réversibles, à confirmer.
 | Sujet | Choix provisoire |
 |---|---|
 | Version de GPUI | 0.3.0, depuis crates.io, sans correctif Git. Version antérieure à 1.0 : chaque mise à jour peut casser l’interface de programmation |
-| Couleurs | Palettes sombre et claire propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
+| Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
 | Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |

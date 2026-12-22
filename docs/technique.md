@@ -39,4 +39,6 @@ Dans une seule transaction verrouiller la version, vérifier l’unicité, écri
 
 ## Données scolaires
 
+Exigences détaillées, durées et contrôles : [Confidentialité](confidentialite.md).
+
 Ne pas publier de documents, notes, identifiants scolaires ni journaux nominatifs. Accès privé par défaut, documents isolés, durée de conservation et suppression explicites. Avant un envoi IA, proposer recadrage et masquage des noms, présenter le traitement et permettre une saisie manuelle. Traiter le texte extrait comme donnée non fiable. Prévoir les contrôles de confidentialité adaptés aux mineurs avant ouverture réelle. Vérifier les droits de connexion et la portée des services tiers avant intégration. Tests avec données fictives uniquement.
