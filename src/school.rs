@@ -134,7 +134,8 @@ pub trait SchoolSource {
 }
 
 /// `None` représente le mode manuel. Le fournisseur peut être choisi à
-/// l'exécution avec `Option<Box<dyn SchoolSource>>`.
+/// l'exécution avec `Option<Box<dyn SchoolSource>>` ; un fournisseur possédé
+/// se place dans un `Box`.
 impl<P> SchoolSource for Option<P>
 where
     P: Deref,

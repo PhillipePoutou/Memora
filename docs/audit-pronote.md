@@ -38,7 +38,7 @@ La [brochure 2026][brochure] annonce des partenariats sans exclusivité, avec un
 
 Les connecteurs sont activés par l'établissement, pas par l'élève. La page partenaires les présente pour les établissements en mode hébergé, et signale en note que certains existent aussi en mode non hébergé. Les [CGVU][cgvu] comprennent notamment un export « emploi du temps opérationnel » depuis EDT non hébergé.
 
-Les exports sont conçus pour des environnements numériques de travail : « Export des données de vie scolaire **vers un ENT** » et « Export automatisé de l'emploi du temps **vers un socle ENT** ». Memora n'est pas un ENT, et rien de consulté ne dit qu'un tel accès lui serait ouvert. L'export des données de vie scolaire passe par une délégation d'authentification CAS depuis un service tiers, « dans le but de les afficher » : cela ne permet pas de conclure que Memora pourrait conserver ces données sur l'appareil.
+Les deux exports depuis PRONOTE hébergé sont conçus pour des environnements numériques de travail (ENT) : « Export des données de vie scolaire **vers un ENT** » et « Export automatisé de l'emploi du temps **vers un socle ENT** ». Memora n'est pas un ENT, et rien de consulté ne dit qu'un tel accès lui serait ouvert. L'export des données de vie scolaire passe par une délégation d'authentification CAS depuis un service tiers, « dans le but de les afficher » : cela ne permet pas de conclure que Memora pourrait conserver ces données sur l'appareil.
 
 ## Autorisations
 
@@ -75,7 +75,7 @@ La maquette Orbite est web, les clients prévus sont natifs.
 
 | Voie | Depuis une page web (non testé) |
 |---|---|
-| iCal | Un navigateur ne laisse lire la réponse d'un autre site que si celui-ci l'autorise (CORS). Ce n'est pas vérifié pour Pronote. À défaut : import d'un fichier `.ics` choisi par l'élève, ou relais serveur, qui recevrait l'adresse secrète |
+| iCal | Un navigateur ne laisse lire la réponse d'un autre site que si celui-ci l'autorise (CORS). Ce n'est pas vérifié pour Pronote. À défaut : import d'un fichier `.ics` choisi par l'élève. Un relais serveur recevrait l'adresse secrète, contre la règle de la section « Sessions » : déconseillé sans décision explicite |
 | Partenaire | Parcours CAS à préciser avec l'éditeur, avec un service côté serveur probable |
 | Non officielle | Même contrainte CORS, et les identifiants transiteraient par une page ou un relais : déconseillé |
 
