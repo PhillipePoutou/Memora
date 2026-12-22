@@ -7,6 +7,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_profiles.sql"),
     include_str!("migrations/0002_profile_details.sql"),
     include_str!("migrations/0003_subjects.sql"),
+    include_str!("migrations/0004_capacity.sql"),
 ];
 
 pub(super) fn run(db: &mut Connection) -> Result<()> {
@@ -47,6 +48,7 @@ mod tests {
         2274391539875865387,
         6893719095578898052,
         14076036914453513312,
+        6521072690474375468,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
