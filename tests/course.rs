@@ -1,6 +1,7 @@
 mod common;
 
 use common::TempDb;
+use memora::domain::capacity::NaiveDate;
 use memora::{
     domain::{
         course::{
@@ -8,7 +9,6 @@ use memora::{
             NotionId,
         },
         cycle::{CycleId, CycleState, Target},
-        date::Date,
         preferences::Preferences,
         profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
@@ -21,7 +21,7 @@ use memora::{
 const MONDAY: &str = "2026-12-21";
 const THURSDAY: &str = "2026-12-24";
 
-fn date(day: &str) -> Date {
+fn date(day: &str) -> NaiveDate {
     day.parse().unwrap()
 }
 

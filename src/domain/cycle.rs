@@ -1,9 +1,7 @@
 //! Cycle de révision : ce qu'il suit et son état. Les paliers et les échéances
 //! relèvent du moteur.
-use super::{
-    course::{ChapterId, CourseId, NotionId},
-    date::Date,
-};
+use super::course::{ChapterId, CourseId, NotionId};
+use chrono::NaiveDate;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CycleId(String);
@@ -39,7 +37,7 @@ pub struct Cycle {
     pub id: CycleId,
     pub target: Target,
     /// Jour de l'apprentissage initial, J0.
-    pub start: Date,
+    pub start: NaiveDate,
     pub state: CycleState,
     pub version: i64,
     pub created_utc: i64,

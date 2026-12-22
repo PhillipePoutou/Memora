@@ -6,12 +6,12 @@ use crate::{
             NotionDetails, NotionId,
         },
         cycle::{Cycle, CycleId, CycleState, Target},
-        date::Date,
         profile::{Invalid, ProfileId},
         subject::{SubjectId, name_key},
     },
     usecases::courses::{Courses, Write},
 };
+use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashSet;
 
@@ -102,7 +102,7 @@ impl Record for Cycle {
     }
 }
 
-fn day(text: String) -> Result<Date> {
+fn day(text: String) -> Result<NaiveDate> {
     text.parse().map_err(|_| StoreError::Unreadable("date"))
 }
 
@@ -519,7 +519,7 @@ impl Courses for Store {
         &self,
         owner: &ProfileId,
         target: &Target,
-        start: Date,
+        start: NaiveDate,
     ) -> Result<Write<Cycle>> {
         let (column, table, target_id) = target_parts(target);
         let tx = self.writing()?;
@@ -604,7 +604,7 @@ mod tests {
 
     #[test]
     fn subjects_from_the_previous_schema_can_receive_chapters() {
-        let db = open(3);
+        let db = open(4);
         db.execute_batch(
             "INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
              VALUES ('m', 'a', 'Maths', '#000000', 'generic', 100)",
@@ -619,7 +619,7 @@ mod tests {
     /// Les contraintes tiennent sans passer par les cas d'usage.
     #[test]
     fn the_database_refuses_cross_profile_links_and_invalid_cycles() {
-        let store = Store::prepare(open(4)).unwrap();
+        let store = Store::prepare(open(5)).unwrap();
         let (_, subject, chapter, course, notion) = filled(&store);
         let run = |sql: &str, values: &[&str]| {
             store
@@ -703,7 +703,7 @@ mod tests {
 
     #[test]
     fn an_archived_cycle_stays_readable_beside_the_active_one() {
-        let store = Store::prepare(open(4)).unwrap();
+        let store = Store::prepare(open(5)).unwrap();
         let (a, _, _, course, _) = filled(&store);
         let target = Target::Course(course);
         let day = DAY.parse().unwrap();
@@ -729,7 +729,7 @@ mod tests {
 
     #[test]
     fn a_failed_reorder_keeps_the_saved_order_and_version() {
-        let store = Store::prepare(open(4)).unwrap();
+        let store = Store::prepare(open(5)).unwrap();
         let (a, _, _, course, first) = filled(&store);
         let second = usecases::add_notion(&store, &a, &course, NotionDetails::new("Produit"))
             .unwrap()
