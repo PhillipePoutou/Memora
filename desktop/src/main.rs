@@ -1,0 +1,31 @@
+//! Client ordinateur de Memora.
+//!
+//! - `paths` et `session` : dossier de données et cas d'usage du cœur, sans interface.
+//! - `state` : état partagé par les écrans.
+//! - `window` : fenêtre, menus, raccourcis et navigation.
+//! - `screens` : un fichier par écran.
+//! - `ui` : couleurs et contrôles communs.
+// Pas de console derrière la fenêtre sous Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod draft;
+mod labels;
+mod orbit;
+mod paths;
+mod screens;
+mod session;
+mod state;
+#[cfg(test)]
+mod tests;
+mod ui;
+mod window;
+
+fn main() {
+    // Sert aussi de contrôle en CI : sous Windows, un exécutable sans manifeste
+    // Common Controls v6 échoue avant même d'arriver ici.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("Memora {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    window::run(paths::data_dir());
+}

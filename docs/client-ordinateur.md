@@ -1,0 +1,58 @@
+# Client ordinateur
+
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il ouvre ou crée un profil local, en change, et règle le thème, la taille des bulles et le zoom. Les matières, les cours et les J viendront avec leurs tickets.
+
+## Lancer
+
+```sh
+cargo run -p memora-desktop
+```
+
+Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossier`. Sans cette variable, la base `memora.sqlite3` se trouve ici :
+
+| OS | Dossier |
+|---|---|
+| macOS | `~/Library/Application Support/Memora` |
+| Windows | `%LOCALAPPDATA%\Memora` |
+| Linux | `$XDG_DATA_HOME/memora`, sinon `~/.local/share/memora` |
+
+Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran, `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
+
+## Organisation
+
+| Fichier | Rôle |
+|---|---|
+| `paths.rs`, `session.rs` | Dossier de données et appels aux cas d’usage. Seuls à toucher le disque, sans dépendance à GPUI |
+| `state.rs` | État partagé par les écrans : session, dernier message, zoom |
+| `window.rs` | Fenêtre, menus, raccourcis, navigation |
+| `screens/` | Un fichier par écran |
+| `ui/` | Couleurs et contrôles accessibles communs |
+| `orbit.rs` | Emplacements des bulles. Leur nombre vient de `visible_capacity`, dans le cœur |
+
+Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu et le premier écran s’ouvre au lancement. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
+
+Les accès à la base se font dans le fil de l’interface. Ils sont brefs, mais une base verrouillée par une autre instance peut figer la fenêtre jusqu’à cinq secondes.
+
+## Dépendances
+
+`gpui` et `gpui_platform` 0.3.0, licence Apache-2.0, depuis crates.io. Aucune dépendance n’impose la GPL. Trois sont sous MPL-2.0, sans modification de notre part : `option-ext`, `dwrote` (Windows) et `cbindgen` (outil de compilation). Le champ de texte adapte un exemple de GPUI : sa licence est dans `desktop/licenses`. Un exécutable publié devra être accompagné des licences de ses dépendances.
+
+| OS | Pour compiler |
+|---|---|
+| macOS | Xcode complet, avec la chaîne Metal |
+| Windows | Outils C++ MSVC et SDK Windows, dont `fxc.exe` en mode `release` |
+| Linux | `pkg-config libfontconfig-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev` sous Debian et Ubuntu, et un pilote Vulkan ou OpenGL à l’exécution |
+
+## Limites par OS
+
+| OS | Limites connues | Vérifié |
+|---|---|---|
+| macOS | Pas de paquet `.app`, ni signature, ni icône. Version minimale de macOS non établie par GPUI | Tests et lancement sur Apple Silicon |
+| Windows | Direct3D 11 obligatoire. Le manifeste Common Controls v6, fourni par GPUI, est indispensable : sans lui l’exécutable échoue sur `TaskDialogIndirect`. Pas d’installeur ni de signature | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre. Mode `release` non essayé |
+| Linux | Wayland choisi dès que `WAYLAND_DISPLAY` est défini, sinon X11, sans repli de l’un vers l’autre. Sélecteur de fichiers dépendant de `xdg-desktop-portal`. | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre |
+
+Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et les écrans suffisent.
+
+Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations n’est pas lu, car le client n’en a aucune. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
+
+La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer » après #7 et #8. Le sélecteur de fichiers et l’impression attendent les écrans qui en ont besoin.

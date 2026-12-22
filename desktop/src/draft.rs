@@ -1,0 +1,195 @@
+//! Saisie d'un profil, avant toute vérification par le cœur.
+use memora::domain::{
+    preferences::Preferences,
+    profile::{Invalid, ProfileDetails},
+    program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
+    time_zone::UnknownTimeZone,
+};
+use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    College,
+    Lycee,
+    Medicine,
+    Other,
+}
+
+impl Stage {
+    pub const ALL: [Self; 4] = [Self::College, Self::Lycee, Self::Medicine, Self::Other];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medicine {
+    Pass,
+    Las,
+    Year,
+}
+
+impl Medicine {
+    pub const ALL: [Self; 3] = [Self::Pass, Self::Las, Self::Year];
+}
+
+/// Choix faits dans le formulaire. Passer d'un niveau à l'autre n'en perd aucun.
+#[derive(Debug, Clone, Default)]
+pub struct Choices {
+    pub stage: Option<Stage>,
+    pub college: Option<CollegeGrade>,
+    pub lycee: Option<LyceeGrade>,
+    pub track: Option<LyceeTrack>,
+    pub medicine: Option<Medicine>,
+}
+
+/// Textes saisis, tels quels.
+#[derive(Debug, Clone, Default)]
+pub struct Texts {
+    pub name: String,
+    pub specialties: String,
+    pub medicine_year: String,
+    pub course: String,
+    pub course_year: String,
+    pub modules: String,
+    pub establishment: String,
+    pub time_zone: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Unusable {
+    Invalid(Invalid),
+    TimeZone(UnknownTimeZone),
+}
+
+/// Le nom vide ou le niveau absent sont laissés au cœur, qui les refuse.
+pub fn details(choices: &Choices, texts: Texts) -> Result<ProfileDetails, Unusable> {
+    Ok(ProfileDetails {
+        program: program(choices, &texts)?,
+        time_zone: texts.time_zone.trim().parse().map_err(Unusable::TimeZone)?,
+        name: texts.name,
+        establishment: Some(texts.establishment),
+        preferences: Preferences::default(),
+    })
+}
+
+fn program(choices: &Choices, texts: &Texts) -> Result<Option<Program>, Unusable> {
+    let Some(stage) = choices.stage else {
+        return Ok(None);
+    };
+    Ok(match stage {
+        Stage::College => choices.college.map(Program::College),
+        Stage::Lycee => choices.lycee.map(|grade| Program::Lycee {
+            grade,
+            track: choices.track,
+            specialties: list(&texts.specialties),
+        }),
+        Stage::Medicine => match choices.medicine {
+            None => None,
+            Some(Medicine::Pass) => Some(MedicineStage::Pass),
+            Some(Medicine::Las) => Some(MedicineStage::Las),
+            Some(Medicine::Year) => {
+                let year = texts.medicine_year.trim().parse();
+                let year = year.map_err(|_| Unusable::Invalid(Invalid::StudyYear))?;
+                Some(MedicineStage::Year(year))
+            }
+        }
+        .map(Program::Medicine),
+        Stage::Other => Some(Program::Other {
+            course: texts.course.clone(),
+            year: Some(texts.course_year.clone()),
+            modules: list(&texts.modules),
+        }),
+    })
+}
+
+fn list(text: &str) -> Vec<String> {
+    text.split(',').map(str::to_owned).collect()
+}
+
+impl fmt::Display for Unusable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(cause) => cause.fmt(f),
+            Self::TimeZone(cause) => cause.fmt(f),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn texts() -> Texts {
+        Texts {
+            name: "Alix".into(),
+            time_zone: " Europe/Paris ".into(),
+            ..Texts::default()
+        }
+    }
+
+    fn program_of(choices: Choices, texts: Texts) -> Option<Program> {
+        details(&choices, texts).unwrap().program
+    }
+
+    #[test]
+    fn only_the_chosen_stage_is_kept() {
+        let mut choices = Choices {
+            stage: Some(Stage::Lycee),
+            college: Some(CollegeGrade::Troisieme),
+            lycee: Some(LyceeGrade::Premiere),
+            ..Choices::default()
+        };
+        let mut texts = texts();
+        texts.specialties = "Maths,NSI".into();
+        assert_eq!(
+            program_of(choices.clone(), texts.clone()),
+            Some(Program::Lycee {
+                grade: LyceeGrade::Premiere,
+                track: None,
+                specialties: vec!["Maths".into(), "NSI".into()],
+            })
+        );
+        choices.stage = Some(Stage::College);
+        assert_eq!(
+            program_of(choices, texts),
+            Some(Program::College(CollegeGrade::Troisieme))
+        );
+    }
+
+    #[test]
+    fn an_unfinished_choice_leaves_the_level_missing() {
+        for stage in [
+            None,
+            Some(Stage::College),
+            Some(Stage::Lycee),
+            Some(Stage::Medicine),
+        ] {
+            let choices = Choices {
+                stage,
+                ..Choices::default()
+            };
+            assert_eq!(program_of(choices, texts()), None);
+        }
+    }
+
+    #[test]
+    fn unreadable_text_is_refused() {
+        let choices = Choices {
+            stage: Some(Stage::Medicine),
+            medicine: Some(Medicine::Year),
+            ..Choices::default()
+        };
+        for year in ["", "deux", "-1", "999"] {
+            let mut texts = texts();
+            texts.medicine_year = year.into();
+            assert_eq!(
+                details(&choices, texts),
+                Err(Unusable::Invalid(Invalid::StudyYear))
+            );
+        }
+        let mut texts = texts();
+        texts.time_zone = "Paris".into();
+        assert_eq!(
+            details(&Choices::default(), texts),
+            Err(Unusable::TimeZone(UnknownTimeZone))
+        );
+    }
+}
