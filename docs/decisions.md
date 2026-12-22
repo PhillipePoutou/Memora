@@ -52,7 +52,7 @@ Options prudentes et réversibles, à confirmer.
 
 | Sujet | Choix provisoire |
 |---|---|
-| Chapitre en double | Titre refusé dans une même matière, sans tenir compte de la casse, des espaces ni du codage des accents |
+| Chapitre en double | Titre refusé dans une même matière, sans tenir compte de la casse, des espaces, du codage des accents ni de la forme de l’apostrophe. Vaut aussi pour les cours, les notions et les noms de matières |
 | Cours en double | Refusé dans un chapitre si le titre affiché et la date sont les mêmes. Un cours sans titre porte celui du chapitre. Renommer un chapitre est refusé s'il crée un tel doublon. Deux cours du même jour se distinguent par leur titre |
 | Notion en double | Titre refusé dans un même cours |
 | Ordre | Notions réordonnables. Cours classés par date, chapitres par ordre de saisie |
