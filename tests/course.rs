@@ -247,10 +247,19 @@ fn chapters_and_notions_are_cleaned_and_not_repeated() {
             Err(Error::Invalid(cause))
         );
     }
+    // L'apostrophe typographique de la saisie automatique vaut l'apostrophe droite.
+    let water = chapter(&store, &owner, &maths, "L'eau");
+    assert_eq!(
+        create_chapter(&store, &owner, &maths, ChapterDetails::new("L\u{2019}eau")),
+        Err(Error::Invalid(Invalid::DuplicateChapter))
+    );
     // Le même titre est libre dans une autre matière.
     let physics = subject(&store, &owner, "Physique");
     chapter(&store, &owner, &physics, "Théorème de Thalès");
-    assert_eq!(chapters(&store, &owner, &maths), Ok(vec![thales.clone()]));
+    assert_eq!(
+        chapters(&store, &owner, &maths),
+        Ok(vec![thales.clone(), water])
+    );
 
     let details = CourseDetails {
         description: Some("  Configuration en papillon  ".into()),
@@ -296,9 +305,11 @@ fn courses_come_by_date_and_notions_in_the_chosen_order() {
     let chapter = chapter(&store, &owner, &maths, "Fractions");
     let late = lesson(&store, &owner, &chapter.id, THURSDAY);
     let early = lesson(&store, &owner, &chapter.id, MONDAY);
+    // À date égale, l'ordre de saisie et non celui des titres.
+    let second = create_course(&store, &owner, &chapter.id, titled("Avant", MONDAY)).unwrap();
     assert_eq!(
         courses(&store, &owner, &chapter.id),
-        Ok(vec![early.clone(), late.clone()])
+        Ok(vec![early.clone(), second, late.clone()])
     );
 
     let [a, b, c] = ["A", "B", "C"]

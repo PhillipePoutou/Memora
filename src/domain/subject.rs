@@ -164,9 +164,12 @@ pub(super) fn spaced(name: &str) -> String {
 }
 
 /// Forme comparée pour repérer un doublon : ni la casse, ni les espaces, ni la
-/// façon de coder les accents ne comptent.
+/// façon de coder les accents, ni la forme de l'apostrophe ne comptent.
 pub fn name_key(name: &str) -> String {
-    spaced(name).to_lowercase()
+    // La saisie automatique remplace souvent l'apostrophe droite.
+    spaced(name)
+        .to_lowercase()
+        .replace(['\u{2018}', '\u{2019}', '\u{2BC}'], "'")
 }
 
 /// Couleurs de départ, attribuées à tour de rôle.
