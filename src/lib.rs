@@ -1,4 +1,5 @@
 //! Cas d'usage indépendants de GPUI.
+pub mod school;
 pub mod storage;
 
 #[derive(Debug, PartialEq)]
