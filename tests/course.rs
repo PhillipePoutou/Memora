@@ -456,3 +456,20 @@ fn stale_or_unknown_writes_are_refused() {
         Err(Error::NotFound)
     );
 }
+
+#[test]
+fn chapters_and_cycles_follow_a_renamed_and_recolored_subject() {
+    let db = TempDb::new("course-subject");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let chapter = chapter(&store, &owner, &maths, "Fractions");
+    let target = Target::Chapter(chapter.id.clone());
+    let followed = open_cycle(&store, &owner, &target, date(MONDAY)).unwrap();
+    let saved = subjects::get(&store, &owner, &maths).unwrap();
+    let details = SubjectDetails::new("Algèbre", PALETTE[1]);
+    let renamed = subjects::update(&store, &owner, &maths, saved.version, details).unwrap();
+
+    assert_eq!(renamed.id, chapter.subject_id);
+    assert_eq!(chapters(&store, &owner, &maths), Ok(vec![chapter]));
+    assert_eq!(cycles(&store, &owner, &target), Ok(vec![followed]));
+}
