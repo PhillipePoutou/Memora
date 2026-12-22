@@ -4,6 +4,7 @@ use std::{fmt, path::Path};
 
 mod migrations;
 mod profiles;
+mod subjects;
 
 pub struct Store(Connection);
 

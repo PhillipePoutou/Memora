@@ -6,6 +6,7 @@ use rusqlite::{Connection, TransactionBehavior};
 const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_profiles.sql"),
     include_str!("migrations/0002_profile_details.sql"),
+    include_str!("migrations/0003_subjects.sql"),
 ];
 
 pub(super) fn run(db: &mut Connection) -> Result<()> {
@@ -42,7 +43,11 @@ mod tests {
 
     /// Empreintes FNV-1a des migrations livrées. Ajouter une ligne par migration,
     /// ne jamais en changer une.
-    const DELIVERED: &[u64] = &[2274391539875865387, 6893719095578898052];
+    const DELIVERED: &[u64] = &[
+        2274391539875865387,
+        6893719095578898052,
+        14076036914453513312,
+    ];
 
     fn fingerprint(sql: &str) -> u64 {
         sql.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
