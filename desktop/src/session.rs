@@ -40,6 +40,8 @@ impl Session {
         let folder = folder.ok_or(OpenError::NoHome)?;
         create_private(folder).map_err(|e| OpenError::Folder(folder.into(), e))?;
         let file = folder.join(FILE);
+        #[cfg(unix)]
+        keep_private(&file).map_err(|e| OpenError::Folder(file.clone(), e))?;
         let failed = |e| OpenError::Store(file.clone(), e);
         let store = Store::open(&file).map_err(failed)?;
         let profiles = store.list().map_err(failed)?;
@@ -109,13 +111,31 @@ impl Session {
 }
 
 /// Dossier fermé aux autres comptes de l'ordinateur. Un dossier existant garde ses
-/// droits.
+/// droits : il peut servir à autre chose. Sous Windows, celui du profil est privé.
 fn create_private(folder: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     builder.create(folder)
+}
+
+/// Réserve la base au compte de l'élève, même dans un dossier ouvert à tous. SQLite
+/// donne ensuite les mêmes droits à ses fichiers temporaires.
+#[cfg(unix)]
+fn keep_private(file: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut options = fs::OpenOptions::new();
+    match options.write(true).create_new(true).mode(0o600).open(file) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            let shared = fs::metadata(file)?.permissions().mode() & 0o077 != 0;
+            if shared {
+                fs::set_permissions(file, fs::Permissions::from_mode(0o600))?;
+            }
+            Ok(())
+        }
+        created => created.map(drop),
+    }
 }
 
 impl fmt::Display for OpenError {

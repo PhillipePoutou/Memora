@@ -16,6 +16,8 @@ Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossi
 | Windows | `%LOCALAPPDATA%\Memora` |
 | Linux | `$XDG_DATA_HOME/memora`, sinon `~/.local/share/memora` |
 
+Sur macOS et Linux, le dossier est créé en 0700 et la base reste en 0600. Un dossier existant garde ses droits. Sous Windows, la protection est celle du dossier de l’utilisateur : un autre emplacement choisi avec `MEMORA_DATA_DIR` n’est pas protégé. La base n’est pas chiffrée, et les sauvegardes du système comme Time Machine la copient. L’élève n’en est pas encore informé dans l’application.
+
 Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran, `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
 
 ## Organisation
