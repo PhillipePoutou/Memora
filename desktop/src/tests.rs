@@ -265,12 +265,25 @@ fn a_profile_created_but_not_opened_is_not_a_failure() {
 
 #[cfg(unix)]
 #[test]
-fn the_data_folder_is_closed_to_other_accounts() {
+fn data_is_closed_to_other_accounts() {
     use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let open_up = |path: &PathBuf, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
     let folder = Folder::new();
+    let file = folder.0.join(FILE);
     folder.session();
-    let mode = fs::metadata(&folder.0).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o700);
+    assert_eq!((mode(&folder.0), mode(&file)), (0o700, 0o600));
+
+    // Base et dossier trop ouverts, puis dossier ouvert mais encore vide.
+    open_up(&folder.0, 0o755);
+    open_up(&file, 0o644);
+    folder.session().create(details("Alix")).unwrap();
+    assert_eq!(mode(&file), 0o600);
+    fs::remove_file(&file).unwrap();
+    folder.session();
+    assert_eq!(mode(&file), 0o600);
 }
 
 #[gpui::test]
