@@ -105,8 +105,8 @@ pub struct Grade {
     pub coefficient: Option<f64>,
 }
 
-/// Moyenne publiée par la source, jamais recalculée. Sans identifiant externe
-/// et non importée : voir l'audit.
+/// Moyenne publiée par la source, jamais recalculée. Sans identifiant externe :
+/// la clé d'import reste à définir (MJ-SYNC-002).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Average {
     pub subject_id: Option<String>,

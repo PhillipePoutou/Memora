@@ -6,8 +6,9 @@
 
 - Aucune API publique destinée à une application d'élève n'a été trouvée.
 - **La lecture directe par le protocole non officiel fonctionne pour l'emploi du temps** : le POC déclare l'avoir validée sur un compte élève réel. Sur le cas testé, l'obstacle principal n'est pas la faisabilité.
-- **Décision du porteur du produit (23 décembre 2026)** : reprendre dans Memora l'intégration Pronote du POC. La saisie manuelle reste complète pour tous les champs.
+- **Décision du porteur du produit (23 décembre 2026)** : reprendre dans Memora l'intégration Pronote du POC. La saisie manuelle reste complète pour tous les champs, l'accès à Pronote reste en lecture seule et les secrets vont dans le stockage sécurisé de la plateforme. Ce choix remplace l'orientation « iCal officiel d'abord » de la première version de cet audit.
 - **Risques qui demeurent** : le protocole n'est pas officiel, les CGVU n'autorisent ni l'ingénierie inversée ni le partage des identifiants, et une nouvelle version de Pronote peut couper l'accès. L'audit recommandait un avis juridique avant cette reprise, en particulier pour les mineurs.
+- **Vérification reportée** : les [contrats communs](technique.md) demandent de vérifier les droits de connexion avant intégration. La décision engage la reprise sans cette vérification ; elle reste à faire.
 - **Voies autorisées** : le lien iCal officiel pour l'emploi du temps et le partenariat avec Index Éducation restent les seules identifiées.
 
 Cet audit n'est pas un avis juridique.
@@ -34,7 +35,14 @@ Vérifications rejouées pour cet audit, sur données fictives et avec le résea
 
 ### Provenance et licences
 
-La [déclaration des tiers][poc-third-party] du POC indique que ses implémentations du protocole sont fondées sur pronotepy (licence MIT, dont l'avis doit accompagner la reprise) et qu'aucune dépendance Pawnote sous GPL n'est introduite. Elle ne mentionne pas de code de Papillon (GPL-3.0). Ne reprendre aucun code sous GPL sans décision sur la licence de Memora, qui n'en a pas à ce jour.
+La [déclaration des tiers][poc-third-party] du POC indique que ses implémentations du protocole sont fondées sur pronotepy (licence MIT, dont l'avis doit accompagner la reprise) et qu'aucune dépendance Pawnote sous GPL n'est introduite. Pour la recherche d'établissement et la connexion ENT, elle déclare qu'aucun code de Papillon (GPL-3.0) ni de Pawnote 0.19+ (GPL-3.0 ou ultérieure) n'a été repris. #27 (MJ-SYNC-002) devra reprendre l'avis MIT de pronotepy et n'importer aucun code GPL sans décision sur la licence de Memora, qui n'en a pas à ce jour. Le dépôt `jmethod` n'a pas non plus de fichier de licence pour son propre code : son auteur doit confirmer les droits de reprise.
+
+Le porteur du produit pensait que ce code venait de Papillon. Comparaison rapide du 23 décembre 2026 entre `jmethod` (`2a42af6`) et [Papillon][papillon] (`f807308`, GPL-3.0) :
+
+- aucune ligne identique d'au moins 40 caractères (espaces ignorés, imports et commentaires exclus) entre les fichiers TypeScript, JavaScript, Swift et Kotlin ;
+- la connexion par ENT repose sur le même mécanisme dans les deux projets : point d'entrée `hookAccesDepuisAppli`, `loginState` et cookies de la page mobile de Pronote. Ces noms appartiennent à la page officielle, et le script de `jmethod` est rédigé différemment.
+
+Rien ne contredit la déclaration. Cette comparaison ne prouve pas l'origine du code : elle ne détecte ni traduction ni reformulation, et les bibliothèques Pawnote, dont Papillon dépend, n'ont pas été comparées.
 
 ## Ce qui n'a pas pu être vérifié
 
@@ -159,9 +167,28 @@ Appréciations qualitatives, sans chiffrage en jours.
 
 Le faux fournisseur simule les sept lectures pour que les écrans et l'import puissent être développés. Cela ne dit rien de ce qu'un fournisseur réel saura lire : la matrice ci-dessus fait foi.
 
-Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), qui n'est pas importée, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
+Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), dont la clé d'import reste à définir dans MJ-SYNC-002, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
 Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. MJ-SYNC-002 devra compléter le port (salle, indicateurs bonus et facultatif des notes).
+
+## Ce que MJ-SYNC-002 (#27) devra porter
+
+Chemins dans `jmethod` à `2a42af6`. Aucun code n'est porté par cet audit. `…/pronote` désigne `apps/android/shared/src/commonMain/kotlin/fr/jmethod/app/pronote`.
+
+| Chemin | Rôle |
+|---|---|
+| `native/shared/protocol-reference.md`, `protocol-vectors.json` | Protocole, sessions, erreurs, vecteurs synthétiques : référence pour le cœur Rust |
+| `…/pronote/PronoteCrypto.kt`, `PronoteClient.kt` ; `apps/ios/JMethod/Pronote/ProtocolCrypto.swift`, `ProtocolCodec.swift`, `PronoteClient.swift` | Chiffrement, transport, lecture de l'emploi du temps |
+| `…/pronote/PronotePolicy.kt`, `PronoteGuards.kt`, `PronoteSessionGuard.kt` | Liste blanche en lecture seule, contrôle des adresses, expiration et blocage après trop d'essais |
+| `native/shared/CONTRACT.md`, `PronoteAutomation.js` | Association par la page officielle et QR (téléphone) |
+| `native/shared/ent-login.md`, `PronoteEntHook.js`, `apps/desktop-helpers/` | Connexion ENT ou ÉduConnect, dont les auxiliaires macOS et Windows |
+| `native/shared/school-directory.md`, `…/pronote/SchoolDirectory.kt` | Recherche d'établissement (envoie une position approximative à Index Éducation) |
+| `…/pronote/LoginStore.kt`, `SessionVault.kt` ; `KeystoreSealer.kt`, `TokenVault.kt` (Android), `DesktopStores.kt` (macOS, Windows), `PronoteKeychain.swift` (iOS) | Secrets dans le stockage sécurisé. Rien pour Linux : à écrire |
+| `native/shared/notebook-reference.md`, `notebook-vectors.json`, `…/pronote/Notebook.kt` | Devoirs, contenus, pièces jointes |
+| `…/pronote/SchoolGradeRules.kt`, `docs/today-dashboard.md` | Notes et moyennes publiées |
+| `…/pronote/PronoteEventMapper.kt`, `apps/ios/JMethod/Pronote/LessonConverter.swift` | Correspondance vers les créneaux locaux |
+
+À décider dans #27 : conserver ou non le mot de passe (le POC le fait par défaut avec « Rester connecté »), et la synchronisation en arrière-plan.
 
 ## Suite proposée
 
@@ -195,6 +222,7 @@ Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec
 [poc-download]: https://github.com/hadrienl/jmethod/commit/5e95ddb
 [poc-ios-fix]: https://github.com/hadrienl/jmethod/commit/d1997ae
 [poc-third-party]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/THIRD_PARTY.md
+[papillon]: https://github.com/PapillonApp/Papillon/tree/f807308
 [poc-protocol]: https://github.com/hadrienl/jmethod/blob/2a42af6833b305f33dca8305d642ee1344fd736d/native/shared/protocol-reference.md
 [poc-ical]: https://github.com/hadrienl/jmethod/blob/web-poc-final/src/lib/icalParser.ts
 [poc-connector]: https://github.com/hadrienl/jmethod/blob/web-poc-final/docs/pronote-unofficial.md
