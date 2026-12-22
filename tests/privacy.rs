@@ -10,7 +10,7 @@ use memora::{
         program::{LyceeGrade, Program},
         subject::SubjectDetails,
     },
-    storage::Store,
+    storage::{Store, StoreError},
     usecases::{
         Error,
         profiles::{Profiles, create, program_history, switch, update},
@@ -18,7 +18,10 @@ use memora::{
     },
 };
 use rusqlite::Connection;
-use std::fmt::{Debug, Display};
+use std::{
+    fmt::{Debug, Display},
+    path::PathBuf,
+};
 
 /// Marque placée dans chaque texte saisi, à ne retrouver dans aucune erreur.
 const MARK: &str = "ZZFICTIF";
@@ -77,6 +80,8 @@ fn a_forged_identifier_reaches_no_profile() {
 }
 
 /// Règle de l'ADR 001, vérifiée aussi pour les tables des migrations à venir.
+/// Une relation sans clé étrangère déclarée échappe à ce test. Une table virtuelle
+/// (index de recherche) y échoue : l'exempter ici après avoir vérifié son accès.
 #[test]
 fn every_table_belongs_to_a_profile() {
     let db = TempDb::new("owner");
@@ -107,7 +112,8 @@ fn every_table_belongs_to_a_profile() {
         // Une relation sans le propriétaire pourrait relier deux profils.
         let unowned = names(
             "SELECT \"table\" FROM pragma_foreign_key_list(?) GROUP BY id, \"table\"
-             HAVING NOT max(\"from\" = 'profile_id')",
+             HAVING NOT max(\"from\" = 'profile_id'
+                 AND (\"to\" = 'profile_id' OR (\"table\" = 'profiles' AND \"to\" = 'id')))",
             &table,
         );
         assert_eq!(unowned, [""; 0], "relation de {table} sans propriétaire");
@@ -162,6 +168,8 @@ fn opening_error_hides_the_path() {
     let db = TempDb::new("path");
     let missing = db.path().with_file_name(MARK).join("memora.sqlite");
     assert_silent(&Store::open(missing).err().unwrap(), MARK);
+    // L'erreur d'origine donne ici le chemin en octets : comparer à une erreur vide.
     let invalid = db.path().with_file_name(format!("{MARK}\0"));
-    assert_silent(&Store::open(invalid).err().unwrap(), MARK);
+    let hidden = StoreError::Sqlite(rusqlite::Error::InvalidPath(PathBuf::new()));
+    assert_eq!(Store::open(invalid).err(), Some(hidden));
 }
