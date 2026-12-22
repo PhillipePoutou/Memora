@@ -2,7 +2,8 @@
 
 Établi le 23 décembre 2026 pour le ticket [#54](https://github.com/PhillipePoutou/Memora/issues/54). **Ce document n’est pas un avis juridique.** Il prépare le travail et liste ce qu’un juriste doit trancher.
 
-- **[Règle]** : texte officiel, cité en lien.
+- **[Règle]** : texte officiel contraignant, cité en lien.
+- **[CNIL]** : recommandation ou guide de la CNIL. Non contraignant, mais c’est la référence retenue.
 - **[Interprétation]** : lecture faite pour Memora, qui peut être fausse.
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
@@ -22,12 +23,14 @@ Aujourd’hui, seul le stockage local existe : profils, programmes, préférence
 | | Stockage local | Synchronisation des J | Synchronisation des copies | Envoi ponctuel pour analyse |
 |---|---|---|---|---|
 | Finalité | Réviser sur cet appareil | Retrouver ses révisions sur un autre appareil | Retrouver ses pièces sur un autre appareil | Extraire ou expliquer une pièce choisie |
-| Ce qui sort de l’appareil | Rien | Cours, cycles, séances, scores, préférences | Fichiers et dérivés choisis | Les pages choisies, recadrées et masquées |
+| Ce qui sort de l’appareil | Rien | Nom de profil, niveau et historique des programmes, préférences, matières, cours, notions, fiches, cartes, cycles, séances, scores et notes, y compris ceux importés de Pronote | Pièces et leurs dérivés | Les pages choisies, recadrées et masquées, ou les passages choisis pour créer des supports |
 | Destinataire | Personne | Serveur Memora et son hébergeur | Les mêmes | Serveur Memora s’il sert de relais, puis fournisseur d’IA |
 | Accord | Aucun service à accepter | Création du compte, puis activation | Activation distincte | À chaque envoi, après aperçu |
 | Retrait | Suppression dans l’application | Désactivation, ou suppression du compte | Désactivation, qui efface les copies du serveur | Annulation avant envoi, puis suppression du résultat |
 | Si refusé | — | L’appareil garde tout, export possible (#42) | Les J se synchronisent sans aucun document | Saisie manuelle |
 | Ticket | #3, livré en partie | #43, #44 | #44 | #28 à #32 |
+
+L’écran d’accord de chaque usage reprend la ligne « Ce qui sort de l’appareil » en entier, et rien d’autre ne sort.
 
 La lecture de Pronote (#27) est un cinquième flux, de l’appareil vers le serveur de l’établissement, sans passer par Memora. Voir [plus bas](#27--pronote).
 
@@ -47,11 +50,16 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Cycles, séances, scores, notes | Calculer les J, statistiques | Appareil, puis compte. Équipe : aucun accès courant | Idem | Vie du compte | Avec le cours ou le profil |
 | Pièces : photos de cahier, copies, sujets | Garder et analyser ses documents | Appareil. Compte si copies synchronisées | Jusqu’à suppression par l’élève | Tant que la synchronisation des copies est active | À l’unité, avec tous les dérivés |
 | Dérivés : recadrage, vignette, texte extrait, transcription, analyse, brouillon, index | Comprendre la pièce | Comme la pièce | Comme la pièce. Brouillon abandonné : 30 jours | Comme la pièce | Avec la pièce |
-| Pages envoyées pour analyse | Une seule analyse | Relais, fournisseur d’IA | Copie de travail effacée à la fin | Relais : 24 heures au plus, pour reprendre un échec. Fournisseur : aucune conservation, ou 30 jours au plus par contrat | Automatique |
-| Secrets Pronote | Lire l’emploi du temps et les champs retenus | Stockage sécurisé du système | Jusqu’à déconnexion | **Jamais envoyés** | Déconnexion |
+| Pages ou passages envoyés pour analyse | Une seule analyse | Relais, fournisseur d’IA | Copie de travail effacée à la fin | Relais : 24 heures au plus, pour reprendre un échec. Fournisseur : aucune conservation, ou 30 jours au plus par contrat | Automatique |
+| Secrets et identifiant de connexion Pronote, adresse de l’instance | Lire l’emploi du temps et les champs retenus | Stockage sécurisé du système | Jusqu’à déconnexion | **Jamais envoyés** | Déconnexion |
+| Correspondances Pronote (établissement, source, identifiants distants) | Éviter les doublons | Appareil seulement | Jusqu’à déconnexion, ou jusqu’à l’effacement de l’objet lié | **Jamais envoyées** | Avec les données importées, ou à la déconnexion |
 | Données importées de Pronote | Préremplir | Appareil, puis compte comme leurs équivalents saisis | Comme leurs équivalents saisis | Idem | Choix à la déconnexion : garder ou effacer |
 | Adresse de courriel du compte, sessions | Se connecter | Compte, équipe habilitée | Session dans le stockage sécurisé | Vie du compte. Session inactive : 90 jours | Avec le compte |
-| Accord parental | Prouver l’accord | Équipe habilitée | — | Vie du compte, puis durée à fixer **[Juriste]** | Après cette durée |
+| Tranche d’âge déclarée | Appliquer le bon parcours d’accord | Appareil, compte, équipe habilitée | Tant qu’un service externe est actif | Vie du compte | Avec le compte, ou au retrait du dernier service |
+| Preuve des accords, du mineur et du parent : usage, date, version du texte, retrait | Prouver l’accord ([RGPD, art. 7.1][rgpd2]) | Compte, équipe habilitée | Tant que le service est actif | Vie du compte, puis durée à fixer **[Juriste]** | Après cette durée |
+| Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
+| Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom | Automatique |
+| Marques de suppression : identifiant et date, sans contenu | Empêcher le retour d’une donnée effacée | Serveur et appareils du compte | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
 
@@ -61,17 +69,17 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 ### Ce que disent les textes
 
-| Sujet | [Règle] |
+| Sujet | Contenu |
 |---|---|
-| Âge du consentement | En France, un mineur consent seul à partir de 15 ans pour un service en ligne proposé directement. Avant 15 ans, il faut l’accord **conjoint** du mineur et d’un titulaire de l’autorité parentale ([loi Informatique et Libertés, art. 45][lil], [RGPD, art. 8][rgpd2]) |
-| Quel parent | Selon la CNIL, l’accord d’un seul parent suffit en principe. L’autre doit pouvoir s’opposer ([recommandation 4][r4]) |
-| Vérification | « Efforts raisonnables » pour vérifier l’accord parental, compte tenu des moyens disponibles ([RGPD, art. 8.2][rgpd2]). Méthode proportionnée au risque, collecte minimale, rien conservé après vérification ([recommandation 7][r7]) |
-| Contrat | Il n’existe pas de majorité numérique générale à 15 ans, et un mineur est en principe incapable de contracter. La CNIL juge cohérent d’admettre certains contrats dès 15 ans, sous conditions et sous réserve des juges ([recommandation 1][r1]) |
-| Information | Termes clairs, simples et compréhensibles par un enfant ([RGPD, art. 12][rgpd3], [loi, art. 45 et 48][lil]) |
-| Exercice des droits | La CNIL estime que le mineur peut agir lui-même quand la démarche est un acte courant, sans priver les parents de ce droit ([recommandation 2][r2]) |
-| Réglages | Protection par défaut ([RGPD, art. 25][rgpd4]). Services supplémentaires et profilage désactivés, pas de réutilisation commerciale ([recommandation 8][r8]). Pas d’interface trompeuse ([recommandation 6][r6]) |
-| Consentement | Libre, distinct, prouvable, aussi simple à retirer qu’à donner ([RGPD, art. 7][rgpd2]) |
-| Effacement | Droit à l’effacement, qui vise expressément les données collectées auprès d’un enfant par un service en ligne ([RGPD, art. 17.1.f][rgpd3]) |
+| Âge du consentement | **[Règle]** Quand un service en ligne proposé directement au mineur repose sur le consentement, il consent seul à partir de 15 ans. Avant, il faut l’accord **conjoint** du mineur et « du ou des titulaires de l’autorité parentale » ([loi Informatique et Libertés, art. 45][lil], [RGPD, art. 8][rgpd2]) |
+| Quel parent | **[CNIL]** L’accord d’un seul parent suffit en principe. L’autre doit pouvoir s’opposer ([recommandation 4][r4]) |
+| Vérification | **[Règle]** « S’efforcer raisonnablement » de vérifier l’accord parental, compte tenu des moyens disponibles ([RGPD, art. 8.2][rgpd2]). **[CNIL]** Méthode proportionnée au risque, collecte minimale, données de vérification non conservées ensuite ([recommandation 7][r7]) |
+| Contrat | **[CNIL]** Il n’existe pas de majorité numérique générale à 15 ans, et un mineur est en principe incapable de contracter. La CNIL juge cohérent d’admettre certains contrats dès 15 ans, sous conditions et sous réserve des juges ([recommandation 1][r1], page signalée « en cours de mise à jour ») |
+| Information | **[Règle]** Termes clairs, simples et compréhensibles par un enfant ([RGPD, art. 12][rgpd3], [loi, art. 45 et 48][lil]) |
+| Exercice des droits | **[CNIL]** Le mineur devrait pouvoir agir lui-même quand la démarche est un acte courant, sans priver les parents de ce droit ([recommandation 2][r2]) |
+| Réglages | **[Règle]** Protection par défaut ([RGPD, art. 25][rgpd4]). **[CNIL]** Services supplémentaires et profilage désactivés, pas de réutilisation commerciale sauf raison impérieuse liée à l’intérêt supérieur de l’enfant ([recommandation 8][r8]). Pas d’interface trompeuse ([recommandation 6][r6]) |
+| Consentement | **[Règle]** Libre, distinct, prouvable, aussi simple à retirer qu’à donner ([RGPD, art. 7][rgpd2]) |
+| Effacement | **[Règle]** Droit à l’effacement, qui vise expressément les données collectées auprès d’un enfant par un service en ligne ([RGPD, art. 17.1.f][rgpd3]) |
 
 ### Lecture pour Memora
 
@@ -90,14 +98,14 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 4. **Serveur et IA, 15 à 17 ans** : accord du mineur, information que ses parents peuvent s’opposer et demander la suppression. Création du compte par le mineur seul : **[Juriste]**.
 5. **Pronote, moins de 15 ans** : écran destiné au parent, avec accord déclaré avant la première connexion. Rien n’est envoyé à Memora.
 6. **Retrait** : par le mineur ou le parent, en autant d’étapes que l’activation, sans perte des données locales.
-7. **Passage à 15 ans** : redemander l’accord au mineur seul, sans couper le service.
+7. **Passage à 15 ans** : l’élève change lui-même sa tranche dans les réglages. L’application lui repose la question une fois par an, sans demander de date. Son accord seul est alors recueilli, sans couper le service. Le parent déjà associé en est informé.
 8. **Information** : un écran court par usage, au moment du choix, relu avec des collégiens avant ouverture.
 
 ## Export, révocation, effacement
 
 ### Export
 
-- **[Règle]** Droit d’accès et droit de recevoir ses données dans un format structuré et lisible par machine, notamment quand le traitement repose sur le consentement ou un contrat ([RGPD, art. 15 et 20][rgpd3]).
+- **[Règle]** Droit d’accès à ses données dans tous les cas ([RGPD, art. 15][rgpd3]). Droit de recevoir dans un format structuré et lisible par machine les données que l’on a fournies, seulement si le traitement est automatisé et repose sur le consentement ou un contrat ([art. 20][rgpd3]).
 - L’archive de #42 remplit ce rôle pour les données locales. Le serveur doit fournir un export équivalent, avec les accords donnés.
 - Les secrets n’y figurent jamais. Les pièces sont un choix séparé. L’archive n’est pas chiffrée par défaut : l’application avertit qu’elle contient des données personnelles et que Memora ne pourra pas l’effacer.
 
@@ -120,24 +128,24 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 2. L’effacement couvre l’original, les recadrages, les vignettes, le texte extrait, la transcription, l’analyse, les brouillons, les index, les fichiers temporaires et les PDF produits.
 3. Les supports déjà acceptés (cartes, fiches) sont listés. L’élève choisit explicitement de les garder ou de les effacer. S’ils restent, l’extrait et le lien vers la pièce disparaissent.
 4. Une suppression annule les tâches en cours. Un résultat arrivé après est jeté.
-5. Sur serveur : inaccessible immédiatement, effacé du stockage actif en 24 heures **[Provisoire]**, demandé au fournisseur s’il conserve quelque chose. **[Règle]** Chaque destinataire est informé de l’effacement ([RGPD, art. 19][rgpd3]).
+5. Sur serveur : inaccessible immédiatement, effacé du stockage actif en 24 heures **[Provisoire]**, demandé au fournisseur s’il conserve quelque chose. **[Règle]** Chaque destinataire est informé de l’effacement, sauf si c’est impossible ou exige des efforts disproportionnés ([RGPD, art. 19][rgpd3]).
 6. Une marque de suppression sans contenu (identifiant, date) empêche un autre appareil de renvoyer la pièce. Elle est gardée 12 mois. Un appareil absent plus longtemps repart de l’état du serveur, après avoir présenté ses différences. **[Provisoire]**
 7. En local, SQLite ne réécrit pas toujours l’espace libéré. Le ticket qui livre la première suppression active `secure_delete`, traite le journal d’écriture et vérifie que le contenu a disparu du fichier. L’usure des disques SSD et les sauvegardes du système restent hors de portée, à signaler.
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
-**Manque actuel** : aucun profil ne peut être supprimé ([décision #3](decisions.md)). C’est à résoudre avant toute mise en service. Aucun ticket ne le couvre explicitement.
+**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes ne peuvent être supprimés ([décisions #3 et #4](decisions.md)). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
 
 ## Sauvegardes
 
 | Sauvegarde | Règle proposée |
 |---|---|
 | Serveur | Chiffrée, 30 jours glissants, puis effacée. Une copie isolée du réseau. Restauration testée avant ouverture, puis chaque trimestre **[Provisoire]** |
-| Donnée effacée encore présente dans une sauvegarde | Jamais remise en service. La liste des suppressions, tenue hors de la sauvegarde, est rejouée avant de rouvrir après une restauration. Disparition totale en 31 jours au plus |
+| Donnée effacée encore présente dans une sauvegarde | Jamais remise en service. Les marques de suppression, tenues hors de la sauvegarde et gardées 12 mois, sont rejouées avant de rouvrir après une restauration. Disparition totale en 31 jours au plus |
 | Archive exportée par l’élève (#42) | Sous son contrôle. Durée libre, aucun effacement possible par Memora |
 | Sauvegarde automatique du système (iCloud, Google, Time Machine) | Sur mobile, base et pièces exclues ou chiffrées sans la clé. Secrets toujours exclus. Sur ordinateur, informer l’élève |
 
-**[Règle]** Protéger les sauvegardes comme les données d’origine, en isoler une hors ligne, tester la restauration, et prévoir les sauvegardes automatiques du système ([guide de sécurité CNIL][guide], fiches 17 et 23). La CNIL signale que la suppression dans les sauvegardes est une difficulté courante ([bilan][bilan]). Aucune durée chiffrée n’y a été trouvée : 30 jours est notre choix, à confirmer par un juriste.
+**[CNIL]** Protéger les sauvegardes comme les données d’origine, en isoler une hors ligne, tester la restauration, et prévoir les sauvegardes automatiques du système ([guide de sécurité CNIL][guide], fiches 17 et 23). La CNIL signale que la suppression dans les sauvegardes est une difficulté courante ([bilan][bilan]). Aucune durée chiffrée n’y a été trouvée : 30 jours est notre choix, à confirmer par un juriste.
 
 Pour les journaux, le guide recommande une durée glissante de six mois à un an (fiche 16). Memora retient la borne basse.
 
@@ -152,16 +160,17 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | ID | Exigence | Vérification |
 |---|---|---|
 | P1 | Seules les fonctions de lecture d’une liste fermée sont appelables | Test : toute autre fonction est refusée avant le réseau |
-| P2 | Mot de passe, jeton, code QR, code à 4 chiffres et identifiant d’appareil sont absents de la base, des exports, des journaux et des erreurs | Test avec des secrets marqués, recherchés dans chaque sortie, y compris en `Debug` |
+| P2 | Nom d’utilisateur, mot de passe, jeton, code QR, code à 4 chiffres, identifiant d’appareil et adresse de l’instance sont absents de la base, des exports, des journaux et des erreurs | Test avec des valeurs marquées, recherchées dans chaque sortie, y compris en `Debug` |
 | P3 | Secrets uniquement dans le stockage sécurisé du système, liés à l’appareil et non synchronisés. S’il est indisponible, rien n’est enregistré et la connexion est redemandée | Test avec un stockage fictif en échec, revue par plateforme |
 | P4 | « Rester connecté » décoché au départ. Le jeton renouvelable est préféré au mot de passe, qui n’est gardé que si aucune autre voie n’existe et avec un accord explicite **[Provisoire]** | Test du réglage initial et du contenu enregistré |
-| P5 | Connexion HTTPS avec certificat vérifié, seulement vers l’adresse choisie par l’élève et la page d’identification officielle. Aucun relais Memora | Test : HTTP, certificat invalide et redirection vers un autre domaine refusés |
+| P5 | Connexion HTTPS avec certificat vérifié, seulement vers une liste fermée : l’instance choisie par l’élève et, s’il y en a un, le domaine d’identification (ENT, ÉduConnect) annoncé par cette instance. Ce domaine est affiché et confirmé par l’élève à la première connexion. Aucun relais Memora | Test : HTTP, certificat invalide et toute redirection hors de la liste refusés. Redirection vers le domaine confirmé acceptée |
 | P6 | Un secret appartient à un seul profil. Un autre profil ne peut ni l’utiliser ni savoir qu’il existe | Test à deux profils |
 | P7 | La déconnexion efface les secrets et la session, y compris hors ligne, et arrête tout rafraîchissement | Test : stockage vide, aucun appel après déconnexion |
 | P8 | Ne sont pas conservés : messagerie, absences et sanctions de l’élève, données d’autres élèves, réponses brutes. Nom d’enseignant local seulement | Test sur réponse fictive contenant ces champs |
 | P9 | Après trop d’essais, arrêt sans relance automatique. Ne pas contourner la double authentification | Test des erreurs correspondantes |
 | P10 | Avant la connexion : dire que l’accès n’est pas officiel, où vont les identifiants, comment se déconnecter. Écran parent avant 15 ans | Relecture de l’écran |
-| P11 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
+| P11 | Les correspondances (établissement, source, identifiants distants) restent sur l’appareil, par profil | Test à deux profils, puis test du contenu synchronisé (#44) |
+| P12 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
 
 ### #28 à #32 — IA et documents
 
@@ -169,13 +178,13 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 |---|---|---|---|
 | I1 | T16 : une pièce d’un autre profil est introuvable, comme une pièce absente. Aucun chemin ni lien direct n’est exposé | #28 | Test à deux profils sur chaque lecture, écriture et suppression |
 | I2 | Aucun envoi sans aperçu exact de ce qui part, recadrage et masquage proposés, puis accord pour cet envoi | #28 | Test : sans accord, aucun appel réseau |
-| I3 | Le fichier envoyé est l’image masquée aplatie, sans métadonnées (lieu, appareil, date), sans nom de fichier d’origine | #28 | Test sur une image fictive avec métadonnées |
-| I4 | La requête ne contient ni nom de profil, ni établissement, ni enseignant, ni identifiant stable, ni autre cours | #28 à #32 | Test du contenu exact de la requête |
+| I3 | Pour une pièce, le fichier envoyé est l’image masquée aplatie, sans métadonnées (lieu, appareil, date), sans nom de fichier d’origine | #28 | Test sur une image fictive avec métadonnées |
+| I4 | La requête ne contient ni nom de profil, ni établissement, ni enseignant, ni identifiant stable, ni autre cours. Pour les supports assistés, seuls les passages choisis partent | #28 à #32 | Test du contenu exact de la requête |
 | I5 | Refus, absence de réseau ou panne : saisie manuelle disponible, rien de perdu | #28 à #32 | Test avec fournisseur fictif en échec |
 | I6 | Suppression d’une pièce et de tous ses dérivés, même pendant une analyse | #28, #30 à #32 | Test : aucun reste en base, sur disque ni dans la file |
 | I7 | Reprise d’une tâche sans second envoi inutile | #28 | Test : un seul appel pour une même clé |
 | I8 | Le texte extrait est une donnée non fiable : il ne déclenche aucune action, lecture ou envoi | #28 à #32 | Test avec une consigne piégée dans une copie |
-| I9 | Rien n’est enregistré avant validation par l’élève. Un brouillon abandonné disparaît | #29, #32 | Test d’annulation et de purge |
+| I9 | Aucun cours, cycle, carte ni fiche n’est créé avant validation. Le brouillon reste local et séparé, récupérable après une panne, effacé à l’annulation ou après 30 jours | #29, #32 | Test d’annulation, de reprise et de purge |
 | I10 | Une analyse ne change jamais seule un cycle ou une note. Ni classement, ni comparaison entre élèves | #30, #31 | T17, T20 |
 | I11 | Les sujets d’exemple viennent du seul profil et ne sont jamais mis en commun | #31 | Test à deux profils |
 | I12 | Fournisseur : contrat de sous-traitance, aucun entraînement, conservation nulle ou de 30 jours au plus, lieu de traitement connu, liste des sous-traitants ([RGPD, art. 28][rgpd4], [chapitre V][rgpd5]). Traitement sur l’appareil à étudier d’abord, comme la CNIL le recommande aux établissements ([FAQ][edu]) | #28 | Fiche fournisseur signée avant activation |
@@ -211,7 +220,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 | ID | Exigence | Vérification |
 |---|---|---|
-| N1 | Deux réglages indépendants : J et copies. Copies désactivées au départ | Test du réglage initial |
+| N1 | Deux réglages indépendants : J et copies. Copies désactivées au départ. Une pièce ne part que si les deux sont actifs, car elle se rattache à un cours. Désactiver les J suspend les copies sans changer leur réglage | Test des quatre combinaisons |
 | N2 | Copies désactivées : aucun fichier, vignette, nom de fichier, texte extrait ni analyse ne part | Test du contenu exact envoyé |
 | N3 | Désactiver les copies les efface du serveur et arrête les transferts en cours | Test avec transfert interrompu |
 | N4 | Une suppression se propage. Un appareil resté hors ligne ne fait pas réapparaître la donnée | Test à deux appareils, l’un en retard |
@@ -254,7 +263,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3) et les ma
 
 | Point | Constat |
 |---|---|
-| Isolation entre profils | Chaque lecture et écriture demande le propriétaire. Les matières d’un autre profil sont introuvables (`tests/subject.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire (`tests/privacy.rs`) |
+| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
 | Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie |
 | Journaux | Aucun. Clippy refuse désormais les écritures sur les sorties du programme dans le cœur |
 | `Debug` des objets | `Profile` et `Subject` affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
@@ -278,7 +287,7 @@ Textes consultés le 23 décembre 2026 sur cnil.fr. Les recommandations sur les 
 - [Loi Informatique et Libertés][lil], articles 45 et 48.
 - CNIL, droits numériques des mineurs : recommandations [1][r1], [2][r2], [4][r4], [6][r6], [7][r7] et [8][r8].
 - CNIL, [recommandation relative aux applications mobiles][mobile], version du 8 avril 2025.
-- CNIL, [guide de la sécurité des données personnelles][guide], version 2024.
+- CNIL, [guide de la sécurité des données personnelles][guide], version 2024 mise à jour en 2026.
 - CNIL, [faut-il faire une AIPD ?][aipd]
 - CNIL, [systèmes d’IA dans l’éducation][edu]. Cette FAQ vise les établissements : Memora s’en inspire sans y être directement soumis.
 - CNIL, [bilan des contrôles sur le droit à l’effacement][bilan].
