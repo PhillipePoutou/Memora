@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences et matières. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds et indisponibilités. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 
@@ -23,7 +23,7 @@ Aujourd’hui, seul le stockage local existe : profils, programmes, préférence
 | | Stockage local | Synchronisation des J | Synchronisation des copies | Envoi ponctuel pour analyse |
 |---|---|---|---|---|
 | Finalité | Réviser sur cet appareil | Retrouver ses révisions sur un autre appareil | Retrouver ses pièces sur un autre appareil | Extraire ou expliquer une pièce choisie |
-| Ce qui sort de l’appareil | Rien | Nom de profil, niveau et historique des programmes, préférences, matières, cours, notions, fiches, cartes, cycles, séances, scores et notes, y compris ceux importés de Pronote | Pièces et leurs dérivés | Les pages choisies, recadrées et masquées, ou les passages choisis pour créer des supports |
+| Ce qui sort de l’appareil | Rien | Nom de profil, niveau et historique des programmes, préférences, matières, plafonds et indisponibilités, cours, notions, fiches, cartes, cycles, séances, scores et notes, y compris ceux importés de Pronote | Pièces et leurs dérivés | Les pages choisies, recadrées et masquées, ou les passages choisis pour créer des supports |
 | Destinataire | Personne | Serveur Memora et son hébergeur | Les mêmes | Serveur Memora s’il sert de relais, puis fournisseur d’IA |
 | Accord | Aucun service à accepter | Création du compte, puis activation | Activation distincte | À chaque envoi, après aperçu |
 | Retrait | Suppression dans l’application | Désactivation, ou suppression du compte | Désactivation, qui efface les copies du serveur | Annulation avant envoi, puis suppression du résultat |
@@ -46,6 +46,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Niveau, spécialités, historique des programmes | Proposer les matières | Idem | Idem | Vie du compte | Idem |
 | Établissement (facultatif) | Repère de l’élève, connexion Pronote | Appareil seulement | Idem | **Jamais envoyé** | En vidant le champ |
 | Matières, dont nom d’enseignant (facultatif, donnée d’un tiers) | Organiser les cours | Appareil, puis compte. Nom d’enseignant : appareil seulement | Idem | Vie du compte, sans le nom d’enseignant | Avec la matière ou le profil |
+| Plafonds et jours d’indisponibilité (dates seulement, sans motif) | Répartir la charge | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
 | Cours, notions, fiches, cartes | Réviser | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
 | Cycles, séances, scores, notes | Calculer les J, statistiques | Appareil, puis compte. Équipe : aucun accès courant | Idem | Vie du compte | Avec le cours ou le profil |
 | Pièces : photos de cahier, copies, sujets | Garder et analyser ses documents | Appareil. Compte si copies synchronisées | Jusqu’à suppression par l’élève | Tant que la synchronisation des copies est active | À l’unité, avec tous les dérivés |
@@ -155,7 +156,7 @@ Chaque exigence doit devenir un test ou un contrôle consigné dans la PR du tic
 
 ### #27 — Pronote
 
-La reprise de l’intégration du POC, par un protocole non officiel et en lecture seule, est décidée. Ces exigences encadrent les identifiants.
+La reprise de l’intégration du POC, par un protocole non officiel et en lecture seule, est décidée. L’[audit](audit-pronote.md) décrit les voies d’accès et leurs risques. Ces exigences encadrent les identifiants.
 
 | ID | Exigence | Vérification |
 |---|---|---|
@@ -166,7 +167,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | P5 | Connexion HTTPS avec certificat vérifié, seulement vers une liste fermée : l’instance choisie par l’élève et, s’il y en a un, le domaine d’identification (ENT, ÉduConnect) annoncé par cette instance. Ce domaine est affiché et confirmé par l’élève à la première connexion. Aucun relais Memora | Test : HTTP, certificat invalide et toute redirection hors de la liste refusés. Redirection vers le domaine confirmé acceptée |
 | P6 | Un secret appartient à un seul profil. Un autre profil ne peut ni l’utiliser ni savoir qu’il existe | Test à deux profils |
 | P7 | La déconnexion efface les secrets et la session, y compris hors ligne, et arrête tout rafraîchissement | Test : stockage vide, aucun appel après déconnexion |
-| P8 | Ne sont pas conservés : messagerie, absences et sanctions de l’élève, données d’autres élèves, réponses brutes. Nom d’enseignant local seulement | Test sur réponse fictive contenant ces champs |
+| P8 | Ne sont pas conservés : messagerie, absences et sanctions de l’élève, données d’autres élèves, réponses brutes. La mention portée à la place d’une note (« absent ») reste avec cette note. Nom d’enseignant local seulement | Test sur réponse fictive contenant ces champs |
 | P9 | Après trop d’essais, arrêt sans relance automatique. Ne pas contourner la double authentification | Test des erreurs correspondantes |
 | P10 | Avant la connexion : dire que l’accès n’est pas officiel, où vont les identifiants, comment se déconnecter. Écran parent avant 15 ans | Relecture de l’écran |
 | P11 | Les correspondances (établissement, source, identifiants distants) restent sur l’appareil, par profil | Test à deux profils, puis test du contenu synchronisé (#44) |
@@ -259,14 +260,14 @@ Rien n’est coché. « Local » : première version distribuée sans service. �
 
 ## Examen du code actuel
 
-Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3) et les matières (#4).
+Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
 
 | Point | Constat |
 |---|---|
-| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
-| Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie |
+| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
+| Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie. Celles du port scolaire (`ReadError`) ne transportent aucun texte |
 | Journaux | Aucun. Clippy refuse désormais les écritures sur les sorties du programme dans le cœur |
-| `Debug` des objets | `Profile` et `Subject` affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
+| `Debug` des objets | `Profile`, `Subject` et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
 | Réseau | Aucune dépendance réseau. `SessionStatus` ne conditionne aucun cas d’usage local |
 
