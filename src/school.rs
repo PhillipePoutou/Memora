@@ -8,14 +8,15 @@
 //! - `Ok(Reading::Unavailable(..))` : la source ne fournit pas ce champ ;
 //! - `Err(..)` : la lecture a échoué, on ne sait rien de nouveau.
 //!
-//! Seule une liste `Available` renseigne sur le contenu de la source. Aucune des
-//! deux autres issues ne doit faire effacer ou modifier une donnée locale.
+//! L'absence d'un élément ne vaut jamais suppression ni annulation, y compris
+//! dans une liste `Available` : la période couverte par la source n'est pas
+//! connue. Les deux autres issues ne modifient aucune donnée locale.
 //!
 //! Les dates sont civiles (`AAAA-MM-JJ`), les heures locales (`HH:MM`), les
 //! bornes `from` et `to` sont incluses. Aucun identifiant de connexion ne passe
 //! par cette interface : l'authentification appartient au fournisseur.
 
-use std::time::Duration;
+use std::{ops::Deref, time::Duration};
 
 mod fake;
 pub use fake::FakeSource;
@@ -104,7 +105,8 @@ pub struct Grade {
     pub coefficient: Option<f64>,
 }
 
-/// Moyenne publiée par la source, jamais recalculée.
+/// Moyenne publiée par la source, jamais recalculée. Sans identifiant externe
+/// et non importée : voir l'audit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Average {
     pub subject_id: Option<String>,
@@ -131,28 +133,34 @@ pub trait SchoolSource {
     fn teacher_absences(&self, from: &str, to: &str) -> Read<TeacherAbsence>;
 }
 
-/// `None` représente le mode manuel.
-impl<S: SchoolSource> SchoolSource for Option<S> {
+/// `None` représente le mode manuel. Le fournisseur peut être choisi à
+/// l'exécution avec `Option<Box<dyn SchoolSource>>`.
+impl<P> SchoolSource for Option<P>
+where
+    P: Deref,
+    P::Target: SchoolSource,
+{
     fn subjects(&self) -> Read<Subject> {
-        self.as_ref().map_or_else(manual, S::subjects)
+        self.as_deref().map_or_else(manual, |s| s.subjects())
     }
     fn lessons(&self, from: &str, to: &str) -> Read<Lesson> {
-        self.as_ref().map_or_else(manual, |s| s.lessons(from, to))
+        self.as_deref().map_or_else(manual, |s| s.lessons(from, to))
     }
     fn homework(&self, from: &str, to: &str) -> Read<Homework> {
-        self.as_ref().map_or_else(manual, |s| s.homework(from, to))
+        self.as_deref()
+            .map_or_else(manual, |s| s.homework(from, to))
     }
     fn tests(&self, from: &str, to: &str) -> Read<Test> {
-        self.as_ref().map_or_else(manual, |s| s.tests(from, to))
+        self.as_deref().map_or_else(manual, |s| s.tests(from, to))
     }
     fn grades(&self, from: &str, to: &str) -> Read<Grade> {
-        self.as_ref().map_or_else(manual, |s| s.grades(from, to))
+        self.as_deref().map_or_else(manual, |s| s.grades(from, to))
     }
     fn averages(&self) -> Read<Average> {
-        self.as_ref().map_or_else(manual, S::averages)
+        self.as_deref().map_or_else(manual, |s| s.averages())
     }
     fn teacher_absences(&self, from: &str, to: &str) -> Read<TeacherAbsence> {
-        self.as_ref()
+        self.as_deref()
             .map_or_else(manual, |s| s.teacher_absences(from, to))
     }
 }
