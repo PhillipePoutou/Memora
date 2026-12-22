@@ -11,7 +11,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
 | Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
 | Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
-| Connexions | Mode autonome et intégration Pronote souhaitée | Audit du POC, fournisseur IA, coûts, conservation, prise en charge par établissement |
+| Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
 ## Choix provisoires de confidentialité (#54)
@@ -63,5 +63,18 @@ Options prudentes et réversibles, à confirmer.
 | Coefficient | De 0,01 à 100, au centième, 1 par défaut. Zéro refusé |
 | Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
 | Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
+
+## Choix provisoires des plafonds (#13)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour jamais réglé | Aucun plafond : rien n’est signalé ni proposé au déplacement. Aucune valeur n’est inventée |
+| Exception datée | Indisponibilité seulement (capacité zéro), sans plafond particulier. Elle l’emporte sur le jour de la semaine. Saisie par période de 366 jours au plus |
+| Valeur d’un plafond | Entier de 0 à 4 294 967 295, sans maximum métier. « 3.0 » et « 3,5 » sont refusés dans un champ de saisie |
+| Bulle regroupée | Chaque cycle compte pour une révision |
+| Tâche en retard | Comptée et signalée le jour même, sa date prévue étant conservée |
+| Ordre des tâches d’un jour | Celui reçu. Lesquelles dépassent le plafond relève de la redistribution (#17) |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

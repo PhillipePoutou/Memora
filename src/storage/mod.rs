@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod capacity;
 mod migrations;
 mod profiles;
 mod subjects;
