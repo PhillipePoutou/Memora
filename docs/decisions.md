@@ -20,13 +20,13 @@ Options prudentes et réversibles, à confirmer.
 
 | Sujet | Choix provisoire |
 |---|---|
-| Taille des bulles | Compacte 120 × 64, standard 160 × 88, grande 208 × 120 pixels logiques, espacées de 16. Au plus 6, 4 et 3 J visibles. Seuls les 4 J en taille standard sur ordinateur sont une référence du produit. À valider sur maquette |
+| Taille des bulles | Compacte 120 × 64, standard 160 × 88, grande 208 × 120 pixels logiques, espacées de 16. Au plus 6, 4 et 3 J visibles. Les 4 J en taille standard suivent la référence de #52. Les 6 J en taille compacte dérogent aux « quatre J au maximum » de [produit.md](produit.md) et à T14, écrits avant le choix de taille. Si le plafond de quatre doit s’appliquer partout, seul `CardSize::most` change. À valider sur maquette |
 | Profils d’un même appareil | Séparation des données, sans mot de passe local. Quiconque utilise l’appareil peut changer de profil |
 | Changement de niveau | Chaque programme s’ajoute à l’historique daté, y compris pour une simple correction. Aucun passage automatique à la classe supérieure |
 | Lycée | Voie facultative tant qu’elle n’est pas connue. Spécialités en texte libre, sans nombre imposé |
 | Médecine | PASS, LAS ou numéro d’année, à partir de 1 |
 | Profil créé avant l’ajout du fuseau | Europe/Paris, modifiable. Le niveau reste à compléter |
-| Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée |
+| Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée. Choisir ce même défaut n’est pas vu comme un changement : il faut passer par une autre valeur pour remplacer celle qui est illisible |
 | Suppression d’un profil | Non proposée. La base refuse d’effacer un profil qui possède des données |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

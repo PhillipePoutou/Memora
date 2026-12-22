@@ -12,6 +12,12 @@ pub(super) fn run(db: &mut Connection) -> Result<()> {
     run_all(db, MIGRATIONS)
 }
 
+/// Base telle que la laissait une version antérieure.
+#[cfg(test)]
+pub(super) fn run_first(db: &mut Connection, count: usize) -> Result<()> {
+    run_all(db, &MIGRATIONS[..count])
+}
+
 /// Chaque migration et son numéro de schéma sont validés ensemble.
 fn run_all(db: &mut Connection, migrations: &[&str]) -> Result<()> {
     loop {
@@ -71,7 +77,7 @@ mod tests {
     #[test]
     fn failed_upgrade_keeps_the_previous_schema_and_data() -> Result<()> {
         let mut db = Connection::open_in_memory()?;
-        run_all(&mut db, &MIGRATIONS[..1])?;
+        run_first(&mut db, 1)?;
         db.execute_batch(
             "INSERT INTO profiles(name) VALUES ('Élève'); CREATE TABLE active_profile(x);",
         )?;
