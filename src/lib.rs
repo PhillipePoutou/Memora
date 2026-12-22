@@ -4,5 +4,6 @@
 //! - `usecases` : opérations offertes aux clients, et interfaces de stockage.
 //! - `storage` : adaptateur SQLite de ces interfaces.
 pub mod domain;
+pub mod school;
 pub mod storage;
 pub mod usecases;
