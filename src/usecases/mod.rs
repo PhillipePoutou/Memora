@@ -4,6 +4,7 @@ use crate::domain::profile::Invalid;
 use std::fmt;
 
 pub mod profiles;
+pub mod subjects;
 
 /// Échec d'un cas d'usage, `E` étant l'erreur propre au stockage.
 #[derive(Debug, PartialEq)]
