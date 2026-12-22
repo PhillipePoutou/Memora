@@ -190,51 +190,6 @@ mod tests {
         assert!(usecases::create(&store, &owner, details).is_ok());
     }
 
-    /// Les cycles n'existent pas encore : une table fictive tient lieu d'objet
-    /// rattaché à la matière.
-    #[test]
-    fn linked_rows_follow_a_renamed_and_recolored_subject() {
-        let store = Store::prepare(open(3)).unwrap();
-        let a = ProfileId::new("a");
-        let subject =
-            usecases::create(&store, &a, SubjectDetails::new("Maths", PALETTE[0])).unwrap();
-        store
-            .0
-            .execute_batch(
-                "CREATE TABLE cycles(profile_id TEXT NOT NULL, subject_id TEXT NOT NULL, step,
-                 FOREIGN KEY (profile_id, subject_id) REFERENCES subjects(profile_id, id))",
-            )
-            .unwrap();
-        let link = |profile: &str| {
-            store.0.execute(
-                "INSERT INTO cycles VALUES (?, ?, 'J7')",
-                [profile, subject.id.as_str()],
-            )
-        };
-        link("a").unwrap();
-        assert!(link("b").is_err(), "aucune liaison entre profils");
-
-        let renamed = SubjectDetails {
-            name: "Mathématiques".into(),
-            color: PALETTE[1],
-            ..subject.details.clone()
-        };
-        usecases::update(&store, &a, &subject.id, subject.version, renamed.clone()).unwrap();
-        let (name, color, step): (String, String, String) = store
-            .0
-            .query_row(
-                "SELECT name, color, step FROM cycles
-                 JOIN subjects ON subjects.id = subject_id",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(
-            (name, color, step),
-            (renamed.name, renamed.color.to_string(), "J7".into())
-        );
-    }
-
     #[test]
     fn an_unknown_stored_icon_is_kept_and_blocks_nothing() {
         let store = Store::prepare(open(3)).unwrap();

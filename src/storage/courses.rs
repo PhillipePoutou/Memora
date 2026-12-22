@@ -1,0 +1,751 @@
+use super::{Result, Store, StoreError};
+use crate::{
+    domain::{
+        course::{
+            Chapter, ChapterDetails, ChapterId, Course, CourseDetails, CourseId, Notion,
+            NotionDetails, NotionId,
+        },
+        cycle::{Cycle, CycleId, CycleState, Target},
+        profile::{Invalid, ProfileId},
+        subject::{SubjectId, name_key},
+    },
+    usecases::courses::{Courses, Write},
+};
+use chrono::NaiveDate;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use std::collections::HashSet;
+
+/// Table et colonnes d'un objet, dans l'ordre attendu par `decode`.
+trait Record: Sized {
+    const TABLE: &'static str;
+    const COLUMNS: &'static str;
+    fn decode(row: &Row<'_>) -> Result<Self>;
+}
+
+impl Record for Chapter {
+    const TABLE: &'static str = "chapters";
+    const COLUMNS: &'static str = "id, subject_id, version, created_utc, title, description";
+    fn decode(row: &Row<'_>) -> Result<Self> {
+        Ok(Self {
+            id: ChapterId::new(row.get::<_, String>(0)?),
+            subject_id: SubjectId::new(row.get::<_, String>(1)?),
+            version: row.get(2)?,
+            created_utc: row.get(3)?,
+            details: ChapterDetails {
+                title: row.get(4)?,
+                description: row.get(5)?,
+            },
+        })
+    }
+}
+
+impl Record for Course {
+    const TABLE: &'static str = "courses";
+    const COLUMNS: &'static str = "id, chapter_id, version, created_utc, title, description, day";
+    fn decode(row: &Row<'_>) -> Result<Self> {
+        Ok(Self {
+            id: CourseId::new(row.get::<_, String>(0)?),
+            chapter_id: ChapterId::new(row.get::<_, String>(1)?),
+            version: row.get(2)?,
+            created_utc: row.get(3)?,
+            details: CourseDetails {
+                title: row.get(4)?,
+                description: row.get(5)?,
+                date: day(row.get(6)?)?,
+            },
+        })
+    }
+}
+
+impl Record for Notion {
+    const TABLE: &'static str = "notions";
+    const COLUMNS: &'static str = "id, course_id, version, created_utc, title, difficult";
+    fn decode(row: &Row<'_>) -> Result<Self> {
+        Ok(Self {
+            id: NotionId::new(row.get::<_, String>(0)?),
+            course_id: CourseId::new(row.get::<_, String>(1)?),
+            version: row.get(2)?,
+            created_utc: row.get(3)?,
+            details: NotionDetails {
+                title: row.get(4)?,
+                difficult: row.get(5)?,
+            },
+        })
+    }
+}
+
+impl Record for Cycle {
+    const TABLE: &'static str = "cycles";
+    const COLUMNS: &'static str =
+        "id, chapter_id, course_id, notion_id, start_day, state, version, created_utc";
+    fn decode(row: &Row<'_>) -> Result<Self> {
+        let ids: [Option<String>; 3] = [row.get(1)?, row.get(2)?, row.get(3)?];
+        let target = match ids {
+            [Some(id), None, None] => Target::Chapter(ChapterId::new(id)),
+            [None, Some(id), None] => Target::Course(CourseId::new(id)),
+            [None, None, Some(id)] => Target::Notion(NotionId::new(id)),
+            _ => return Err(StoreError::Unreadable("cible du cycle")),
+        };
+        let state = match row.get::<_, String>(5)?.as_str() {
+            "active" => CycleState::Active,
+            "archived" => CycleState::Archived,
+            _ => return Err(StoreError::Unreadable("état du cycle")),
+        };
+        Ok(Self {
+            id: CycleId::new(row.get::<_, String>(0)?),
+            target,
+            start: day(row.get(4)?)?,
+            state,
+            version: row.get(6)?,
+            created_utc: row.get(7)?,
+        })
+    }
+}
+
+fn day(text: String) -> Result<NaiveDate> {
+    text.parse().map_err(|_| StoreError::Unreadable("date"))
+}
+
+/// Colonne de `cycles`, table de la cible et identifiant.
+fn target_parts(target: &Target) -> (&'static str, &'static str, &str) {
+    match target {
+        Target::Chapter(id) => ("chapter_id", Chapter::TABLE, id.as_str()),
+        Target::Course(id) => ("course_id", Course::TABLE, id.as_str()),
+        Target::Notion(id) => ("notion_id", Notion::TABLE, id.as_str()),
+    }
+}
+
+fn exists(db: &Connection, table: &str, owner: &ProfileId, id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE profile_id = ? AND id = ?)"),
+        [owner.as_str(), id],
+        |r| r.get(0),
+    )?)
+}
+
+fn read<T: Record>(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<T>> {
+    db.query_row(
+        &format!(
+            "SELECT {} FROM {} WHERE profile_id = ? AND id = ?",
+            T::COLUMNS,
+            T::TABLE
+        ),
+        [owner.as_str(), id],
+        |r| Ok(T::decode(r)),
+    )
+    .optional()?
+    .transpose()
+}
+
+fn require<T: Record>(db: &Connection, owner: &ProfileId, id: &str) -> Result<T> {
+    read(db, owner, id)?.ok_or(StoreError::Unreadable("élément écrit"))
+}
+
+/// Objets du profil dont `column` vaut `parent`.
+fn children<T: Record>(
+    db: &Connection,
+    owner: &ProfileId,
+    column: &str,
+    parent: &str,
+    order: &str,
+) -> Result<Vec<T>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {} FROM {} WHERE profile_id = ? AND {column} = ? ORDER BY {order}",
+        T::COLUMNS,
+        T::TABLE
+    ))?;
+    let mut rows = statement.query([owner.as_str(), parent])?;
+    let mut records = Vec::new();
+    while let Some(row) = rows.next()? {
+        records.push(T::decode(row)?);
+    }
+    Ok(records)
+}
+
+fn chapters_of(db: &Connection, owner: &ProfileId, subject: &str) -> Result<Vec<Chapter>> {
+    children(db, owner, "subject_id", subject, "created_utc, rowid")
+}
+
+fn courses_of(db: &Connection, owner: &ProfileId, chapter: &str) -> Result<Vec<Course>> {
+    children(db, owner, "chapter_id", chapter, "day, created_utc, rowid")
+}
+
+fn notions_of(db: &Connection, owner: &ProfileId, course: &str) -> Result<Vec<Notion>> {
+    children(db, owner, "course_id", course, "position, rowid")
+}
+
+// Les titres sont comparés ici : SQLite ne met pas les lettres accentuées en
+// minuscules.
+
+fn chapter_taken(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    title: &str,
+    except: Option<&ChapterId>,
+) -> Result<bool> {
+    let key = name_key(title);
+    Ok(chapters_of(db, owner, subject.as_str())?
+        .iter()
+        .any(|c| Some(&c.id) != except && name_key(&c.details.title) == key))
+}
+
+/// Deux cours d'un chapitre ne partagent pas à la fois le titre affiché et la date.
+fn course_taken(
+    db: &Connection,
+    owner: &ProfileId,
+    chapter: &Chapter,
+    details: &CourseDetails,
+    except: Option<&CourseId>,
+) -> Result<bool> {
+    let key = name_key(details.title_in(&chapter.details));
+    Ok(courses_of(db, owner, chapter.id.as_str())?.iter().any(|c| {
+        Some(&c.id) != except
+            && c.details.date == details.date
+            && name_key(c.details.title_in(&chapter.details)) == key
+    }))
+}
+
+/// Un nouveau titre de chapitre change celui des cours qui le reprennent.
+fn courses_collide(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &ChapterId,
+    renamed: &ChapterDetails,
+) -> Result<bool> {
+    let mut seen = HashSet::new();
+    Ok(courses_of(db, owner, id.as_str())?
+        .iter()
+        .any(|c| !seen.insert((c.details.date, name_key(c.details.title_in(renamed))))))
+}
+
+fn notion_taken(
+    db: &Connection,
+    owner: &ProfileId,
+    course: &CourseId,
+    title: &str,
+    except: Option<&NotionId>,
+) -> Result<bool> {
+    let key = name_key(title);
+    Ok(notions_of(db, owner, course.as_str())?
+        .iter()
+        .any(|n| Some(&n.id) != except && name_key(&n.details.title) == key))
+}
+
+impl Courses for Store {
+    type Error = StoreError;
+
+    fn insert_chapter(
+        &self,
+        owner: &ProfileId,
+        subject: &SubjectId,
+        details: &ChapterDetails,
+    ) -> Result<Write<Chapter>> {
+        let tx = self.writing()?;
+        if !exists(&tx, "subjects", owner, subject.as_str())? {
+            return Ok(Write::Missing);
+        }
+        if chapter_taken(&tx, owner, subject, &details.title, None)? {
+            return Ok(Write::Refused(Invalid::DuplicateChapter));
+        }
+        let id: String = tx.query_row(
+            "INSERT INTO chapters(profile_id, subject_id, title, description)
+             VALUES (?, ?, ?, ?) RETURNING id",
+            params![
+                owner.as_str(),
+                subject.as_str(),
+                details.title,
+                details.description
+            ],
+            |r| r.get(0),
+        )?;
+        let chapter = require(&tx, owner, &id)?;
+        tx.commit()?;
+        Ok(Write::Done(chapter))
+    }
+
+    fn load_chapter(&self, owner: &ProfileId, id: &ChapterId) -> Result<Option<Chapter>> {
+        read(&self.0, owner, id.as_str())
+    }
+
+    fn list_chapters(
+        &self,
+        owner: &ProfileId,
+        subject: &SubjectId,
+    ) -> Result<Option<Vec<Chapter>>> {
+        let tx = self.reading()?;
+        if !exists(&tx, "subjects", owner, subject.as_str())? {
+            return Ok(None);
+        }
+        chapters_of(&tx, owner, subject.as_str()).map(Some)
+    }
+
+    fn update_chapter(
+        &self,
+        owner: &ProfileId,
+        id: &ChapterId,
+        version: i64,
+        details: &ChapterDetails,
+    ) -> Result<Write<Chapter>> {
+        let tx = self.writing()?;
+        let Some(current) = read::<Chapter>(&tx, owner, id.as_str())? else {
+            return Ok(Write::Missing);
+        };
+        if current.version != version {
+            return Ok(Write::Stale);
+        }
+        if current.details == *details {
+            return Ok(Write::Done(current));
+        }
+        if chapter_taken(&tx, owner, &current.subject_id, &details.title, Some(id))? {
+            return Ok(Write::Refused(Invalid::DuplicateChapter));
+        }
+        if courses_collide(&tx, owner, id, details)? {
+            return Ok(Write::Refused(Invalid::DuplicateCourse));
+        }
+        tx.execute(
+            "UPDATE chapters SET title = ?, description = ?, version = version + 1
+             WHERE profile_id = ? AND id = ?",
+            params![
+                details.title,
+                details.description,
+                owner.as_str(),
+                id.as_str()
+            ],
+        )?;
+        let chapter = require(&tx, owner, id.as_str())?;
+        tx.commit()?;
+        Ok(Write::Done(chapter))
+    }
+
+    fn insert_course(
+        &self,
+        owner: &ProfileId,
+        chapter: &ChapterId,
+        details: &CourseDetails,
+    ) -> Result<Write<Course>> {
+        let tx = self.writing()?;
+        let Some(chapter) = read::<Chapter>(&tx, owner, chapter.as_str())? else {
+            return Ok(Write::Missing);
+        };
+        if course_taken(&tx, owner, &chapter, details, None)? {
+            return Ok(Write::Refused(Invalid::DuplicateCourse));
+        }
+        let id: String = tx.query_row(
+            "INSERT INTO courses(profile_id, chapter_id, title, description, day)
+             VALUES (?, ?, ?, ?, ?) RETURNING id",
+            params![
+                owner.as_str(),
+                chapter.id.as_str(),
+                details.title,
+                details.description,
+                details.date.to_string()
+            ],
+            |r| r.get(0),
+        )?;
+        let course = require(&tx, owner, &id)?;
+        tx.commit()?;
+        Ok(Write::Done(course))
+    }
+
+    fn load_course(&self, owner: &ProfileId, id: &CourseId) -> Result<Option<Course>> {
+        read(&self.0, owner, id.as_str())
+    }
+
+    fn list_courses(&self, owner: &ProfileId, chapter: &ChapterId) -> Result<Option<Vec<Course>>> {
+        let tx = self.reading()?;
+        if !exists(&tx, Chapter::TABLE, owner, chapter.as_str())? {
+            return Ok(None);
+        }
+        courses_of(&tx, owner, chapter.as_str()).map(Some)
+    }
+
+    fn update_course(
+        &self,
+        owner: &ProfileId,
+        id: &CourseId,
+        version: i64,
+        details: &CourseDetails,
+    ) -> Result<Write<Course>> {
+        let tx = self.writing()?;
+        let Some(current) = read::<Course>(&tx, owner, id.as_str())? else {
+            return Ok(Write::Missing);
+        };
+        if current.version != version {
+            return Ok(Write::Stale);
+        }
+        if current.details == *details {
+            return Ok(Write::Done(current));
+        }
+        let chapter = require(&tx, owner, current.chapter_id.as_str())?;
+        if course_taken(&tx, owner, &chapter, details, Some(id))? {
+            return Ok(Write::Refused(Invalid::DuplicateCourse));
+        }
+        tx.execute(
+            "UPDATE courses SET title = ?, description = ?, day = ?, version = version + 1
+             WHERE profile_id = ? AND id = ?",
+            params![
+                details.title,
+                details.description,
+                details.date.to_string(),
+                owner.as_str(),
+                id.as_str()
+            ],
+        )?;
+        let course = require(&tx, owner, id.as_str())?;
+        tx.commit()?;
+        Ok(Write::Done(course))
+    }
+
+    fn insert_notion(
+        &self,
+        owner: &ProfileId,
+        course: &CourseId,
+        details: &NotionDetails,
+    ) -> Result<Write<Notion>> {
+        let tx = self.writing()?;
+        if !exists(&tx, Course::TABLE, owner, course.as_str())? {
+            return Ok(Write::Missing);
+        }
+        if notion_taken(&tx, owner, course, &details.title, None)? {
+            return Ok(Write::Refused(Invalid::DuplicateNotion));
+        }
+        let id: String = tx.query_row(
+            "INSERT INTO notions(profile_id, course_id, position, title, difficult)
+             VALUES (?1, ?2,
+                 (SELECT coalesce(max(position) + 1, 0) FROM notions
+                  WHERE profile_id = ?1 AND course_id = ?2),
+                 ?3, ?4)
+             RETURNING id",
+            params![
+                owner.as_str(),
+                course.as_str(),
+                details.title,
+                details.difficult
+            ],
+            |r| r.get(0),
+        )?;
+        let notion = require(&tx, owner, &id)?;
+        tx.commit()?;
+        Ok(Write::Done(notion))
+    }
+
+    fn list_notions(&self, owner: &ProfileId, course: &CourseId) -> Result<Option<Vec<Notion>>> {
+        let tx = self.reading()?;
+        if !exists(&tx, Course::TABLE, owner, course.as_str())? {
+            return Ok(None);
+        }
+        notions_of(&tx, owner, course.as_str()).map(Some)
+    }
+
+    fn update_notion(
+        &self,
+        owner: &ProfileId,
+        id: &NotionId,
+        version: i64,
+        details: &NotionDetails,
+    ) -> Result<Write<Notion>> {
+        let tx = self.writing()?;
+        let Some(current) = read::<Notion>(&tx, owner, id.as_str())? else {
+            return Ok(Write::Missing);
+        };
+        if current.version != version {
+            return Ok(Write::Stale);
+        }
+        if current.details == *details {
+            return Ok(Write::Done(current));
+        }
+        if notion_taken(&tx, owner, &current.course_id, &details.title, Some(id))? {
+            return Ok(Write::Refused(Invalid::DuplicateNotion));
+        }
+        tx.execute(
+            "UPDATE notions SET title = ?, difficult = ?, version = version + 1
+             WHERE profile_id = ? AND id = ?",
+            params![
+                details.title,
+                details.difficult,
+                owner.as_str(),
+                id.as_str()
+            ],
+        )?;
+        let notion = require(&tx, owner, id.as_str())?;
+        tx.commit()?;
+        Ok(Write::Done(notion))
+    }
+
+    fn reorder_notions(
+        &self,
+        owner: &ProfileId,
+        course: &CourseId,
+        version: i64,
+        order: &[NotionId],
+    ) -> Result<Write<Course>> {
+        let tx = self.writing()?;
+        let Some(current) = read::<Course>(&tx, owner, course.as_str())? else {
+            return Ok(Write::Missing);
+        };
+        if current.version != version {
+            return Ok(Write::Stale);
+        }
+        let saved: Vec<NotionId> = notions_of(&tx, owner, course.as_str())?
+            .into_iter()
+            .map(|n| n.id)
+            .collect();
+        let known: HashSet<&NotionId> = saved.iter().collect();
+        let asked: HashSet<&NotionId> = order.iter().collect();
+        // Une notion répétée, étrangère ou oubliée.
+        if asked.len() != order.len() || asked != known {
+            return Ok(Write::Refused(Invalid::NotionOrder));
+        }
+        if saved == order {
+            return Ok(Write::Done(current));
+        }
+        for (position, id) in (0_i64..).zip(order) {
+            tx.execute(
+                "UPDATE notions SET position = ? WHERE profile_id = ? AND id = ?",
+                params![position, owner.as_str(), id.as_str()],
+            )?;
+        }
+        tx.execute(
+            "UPDATE courses SET version = version + 1 WHERE profile_id = ? AND id = ?",
+            [owner.as_str(), course.as_str()],
+        )?;
+        let course = require(&tx, owner, course.as_str())?;
+        tx.commit()?;
+        Ok(Write::Done(course))
+    }
+
+    fn insert_cycle(
+        &self,
+        owner: &ProfileId,
+        target: &Target,
+        start: NaiveDate,
+    ) -> Result<Write<Cycle>> {
+        let (column, table, target_id) = target_parts(target);
+        let tx = self.writing()?;
+        if !exists(&tx, table, owner, target_id)? {
+            return Ok(Write::Missing);
+        }
+        let active: bool = tx.query_row(
+            &format!(
+                "SELECT EXISTS(SELECT 1 FROM cycles
+                 WHERE profile_id = ? AND {column} = ? AND state = 'active')"
+            ),
+            [owner.as_str(), target_id],
+            |r| r.get(0),
+        )?;
+        if active {
+            return Ok(Write::Refused(Invalid::ActiveCycle));
+        }
+        let id: String = tx.query_row(
+            &format!(
+                "INSERT INTO cycles(profile_id, {column}, start_day) VALUES (?, ?, ?)
+                 RETURNING id"
+            ),
+            params![owner.as_str(), target_id, start.to_string()],
+            |r| r.get(0),
+        )?;
+        let cycle = require(&tx, owner, &id)?;
+        tx.commit()?;
+        Ok(Write::Done(cycle))
+    }
+
+    fn load_cycle(&self, owner: &ProfileId, id: &CycleId) -> Result<Option<Cycle>> {
+        read(&self.0, owner, id.as_str())
+    }
+
+    fn list_cycles(&self, owner: &ProfileId, target: &Target) -> Result<Option<Vec<Cycle>>> {
+        let (column, table, target_id) = target_parts(target);
+        let tx = self.reading()?;
+        if !exists(&tx, table, owner, target_id)? {
+            return Ok(None);
+        }
+        children(&tx, owner, column, target_id, "created_utc, rowid").map(Some)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::migrations, *};
+    use crate::{
+        domain::subject::{PALETTE, SubjectDetails},
+        usecases::{Error, courses as usecases, subjects},
+    };
+
+    const DAY: &str = "2026-12-21";
+
+    /// Base au schéma `schema`, avec deux profils.
+    fn open(schema: usize) -> Connection {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrations::run_first(&mut db, schema).unwrap();
+        db.execute_batch("INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B')")
+            .unwrap();
+        db
+    }
+
+    fn filled(store: &Store) -> (ProfileId, SubjectId, ChapterId, CourseId, NotionId) {
+        let a = ProfileId::new("a");
+        let subject = subjects::create(store, &a, SubjectDetails::new("Maths", PALETTE[0]))
+            .unwrap()
+            .id;
+        let chapter =
+            usecases::create_chapter(store, &a, &subject, ChapterDetails::new("Fractions"))
+                .unwrap()
+                .id;
+        let details = CourseDetails::new(DAY.parse().unwrap());
+        let course = usecases::create_course(store, &a, &chapter, details)
+            .unwrap()
+            .id;
+        let notion = usecases::add_notion(store, &a, &course, NotionDetails::new("Somme"))
+            .unwrap()
+            .id;
+        (a, subject, chapter, course, notion)
+    }
+
+    #[test]
+    fn subjects_from_the_previous_schema_can_receive_chapters() {
+        let db = open(4);
+        db.execute_batch(
+            "INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('m', 'a', 'Maths', '#000000', 'generic', 100)",
+        )
+        .unwrap();
+        let store = Store::prepare(db).unwrap();
+        let (a, subject) = (ProfileId::new("a"), SubjectId::new("m"));
+        let details = ChapterDetails::new("Fractions");
+        assert!(usecases::create_chapter(&store, &a, &subject, details).is_ok());
+    }
+
+    /// Les contraintes tiennent sans passer par les cas d'usage.
+    #[test]
+    fn the_database_refuses_cross_profile_links_and_invalid_cycles() {
+        let store = Store::prepare(open(5)).unwrap();
+        let (_, subject, chapter, course, notion) = filled(&store);
+        let run = |sql: &str, values: &[&str]| {
+            store
+                .0
+                .execute(sql, rusqlite::params_from_iter(values))
+                .map_err(|e| e.to_string())
+        };
+        let refused = |sql: &str, values: &[&str], constraint: &str| {
+            let error = run(sql, values).expect_err(sql);
+            assert!(error.contains(constraint), "{sql} : {error}");
+        };
+        for (sql, parent) in [
+            (
+                "INSERT INTO chapters(profile_id, subject_id, title) VALUES ('b', ?, 'x')",
+                subject.as_str(),
+            ),
+            (
+                "INSERT INTO courses(profile_id, chapter_id, day) VALUES ('b', ?, '2026-12-21')",
+                chapter.as_str(),
+            ),
+            (
+                "INSERT INTO notions(profile_id, course_id, position, title, difficult)
+                 VALUES ('b', ?, 0, 'x', 0)",
+                course.as_str(),
+            ),
+            (
+                "INSERT INTO cycles(profile_id, chapter_id, start_day)
+                 VALUES ('b', ?, '2026-12-21')",
+                chapter.as_str(),
+            ),
+            (
+                "INSERT INTO cycles(profile_id, course_id, start_day)
+                 VALUES ('b', ?, '2026-12-21')",
+                course.as_str(),
+            ),
+            (
+                "INSERT INTO cycles(profile_id, notion_id, start_day)
+                 VALUES ('b', ?, '2026-12-21')",
+                notion.as_str(),
+            ),
+        ] {
+            refused(sql, &[parent], "FOREIGN KEY");
+        }
+        refused(
+            "INSERT INTO cycles(profile_id, start_day) VALUES ('a', '2026-12-21')",
+            &[],
+            "CHECK",
+        );
+        refused(
+            "INSERT INTO cycles(profile_id, chapter_id, course_id, start_day)
+             VALUES ('a', ?, ?, '2026-12-21')",
+            &[chapter.as_str(), course.as_str()],
+            "CHECK",
+        );
+        refused(
+            "UPDATE courses SET day = ?",
+            &["2026-02-30"],
+            "CHECK constraint",
+        );
+
+        for (column, id) in [
+            ("chapter_id", chapter.as_str()),
+            ("course_id", course.as_str()),
+            ("notion_id", notion.as_str()),
+        ] {
+            let insert = format!(
+                "INSERT INTO cycles(profile_id, {column}, start_day)
+                 VALUES ('a', ?, '2026-12-21')"
+            );
+            run(&insert, &[id]).unwrap();
+            refused(&insert, &[id], "UNIQUE");
+            // Un cycle archivé reste, et ne compte plus comme actif.
+            run(
+                &format!("UPDATE cycles SET state = 'archived' WHERE {column} = ?"),
+                &[id],
+            )
+            .unwrap();
+            run(&insert, &[id]).unwrap();
+        }
+    }
+
+    #[test]
+    fn an_archived_cycle_stays_readable_beside_the_active_one() {
+        let store = Store::prepare(open(5)).unwrap();
+        let (a, _, _, course, _) = filled(&store);
+        let target = Target::Course(course);
+        let day = DAY.parse().unwrap();
+        let first = usecases::open_cycle(&store, &a, &target, day).unwrap();
+        store
+            .0
+            .execute("UPDATE cycles SET state = 'archived'", [])
+            .unwrap();
+        let second = usecases::open_cycle(&store, &a, &target, day).unwrap();
+        let states: Vec<_> = usecases::cycles(&store, &a, &target)
+            .unwrap()
+            .into_iter()
+            .map(|c| (c.id, c.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                (first.id, CycleState::Archived),
+                (second.id, CycleState::Active)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_reorder_keeps_the_saved_order_and_version() {
+        let store = Store::prepare(open(5)).unwrap();
+        let (a, _, _, course, first) = filled(&store);
+        let second = usecases::add_notion(&store, &a, &course, NotionDetails::new("Produit"))
+            .unwrap()
+            .id;
+        let before = usecases::notions(&store, &a, &course).unwrap();
+        let version = usecases::course(&store, &a, &course).unwrap().version;
+        // La panne survient après le déplacement des notions.
+        store
+            .0
+            .execute_batch(
+                "CREATE TRIGGER panne BEFORE UPDATE ON courses
+                 BEGIN SELECT RAISE(ABORT, 'panne'); END",
+            )
+            .unwrap();
+        let result = usecases::reorder_notions(&store, &a, &course, version, &[second, first]);
+        assert!(matches!(result, Err(Error::Storage(_))));
+        assert_eq!(usecases::notions(&store, &a, &course).unwrap(), before);
+    }
+}

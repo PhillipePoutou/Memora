@@ -79,4 +79,18 @@ Options prudentes et réversibles, à confirmer.
 | Tâche en retard | Comptée et signalée le jour même, sa date prévue étant conservée |
 | Ordre des tâches d’un jour | Celui reçu. Lesquelles dépassent le plafond relève de la redistribution (#17) |
 
+## Choix provisoires de la structure des connaissances (#5)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Chapitre en double | Titre refusé dans une même matière, sans tenir compte de la casse, des espaces, du codage des accents ni de la forme de l’apostrophe. Vaut aussi pour les cours, les notions et les noms de matières |
+| Cours en double | Refusé dans un chapitre si le titre affiché et la date sont les mêmes. Un cours sans titre porte celui du chapitre. Renommer un chapitre est refusé s'il crée un tel doublon. Deux cours du même jour se distinguent par leur titre |
+| Notion en double | Titre refusé dans un même cours |
+| Ordre | Notions réordonnables. Cours classés par date, chapitres par ordre de saisie |
+| Cible d'un cycle | Un chapitre, un cours ou une notion, choisi explicitement. Suivre l'un n'ouvre ni ne ferme le cycle des autres, et rien n'empêche de suivre à la fois un chapitre et ses cours |
+| Date d'un cycle | Jour J0 donné à l'ouverture. Corriger ensuite la date du cours ne le déplace pas |
+| Suppression et déplacement | Ni suppression de chapitre, de cours ou de notion, ni changement de parent, tant que l'effet sur les cycles et l'historique n'est pas décidé |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
