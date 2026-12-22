@@ -4,6 +4,8 @@ Application native de révision espacée du collège au supérieur. L’élève 
 
 **Livraison de conception · 20 décembre 2026.** Le socle Rust est en développement. Cette branche ne livre pas encore d’exécutable. Méthodolo J est le nom historique du projet. Le premier prototype et la maquette Orbite servent de références. Ne pas traiter les valeurs de démonstration comme des résultats réels.
 
+La [CI GitHub Actions](.github/workflows/ci.yml) vérifie le formatage, Clippy et les tests (Linux, macOS, Windows) sur chaque PR et sur `main`.
+
 ## Par où commencer ?
 
 1. [Parcours et vues](docs/produit.md) — fonctionnalités retenues et périmètre.
