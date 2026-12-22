@@ -484,3 +484,32 @@ fn chapters_and_cycles_follow_a_renamed_and_recolored_subject() {
     assert_eq!(chapters(&store, &owner, &maths), Ok(vec![chapter]));
     assert_eq!(cycles(&store, &owner, &target), Ok(vec![followed]));
 }
+
+#[test]
+fn dates_outside_four_digit_years_are_refused_as_input() {
+    let db = TempDb::new("course-years");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let chapter = chapter(&store, &owner, &maths, "Fractions");
+    let target = Target::Chapter(chapter.id.clone());
+    let on = |year| NaiveDate::from_ymd_opt(year, 1, 5).unwrap();
+    let course = create_course(&store, &owner, &chapter.id, CourseDetails::new(on(1))).unwrap();
+    let invalid = Error::Invalid(Invalid::Date);
+    for year in [-5000, -1, 0, 10_000] {
+        let details = CourseDetails::new(on(year));
+        assert_eq!(
+            create_course(&store, &owner, &chapter.id, details.clone()).as_ref(),
+            Err(&invalid)
+        );
+        assert_eq!(
+            update_course(&store, &owner, &course.id, course.version, details).as_ref(),
+            Err(&invalid)
+        );
+        assert_eq!(
+            open_cycle(&store, &owner, &target, on(year)).as_ref(),
+            Err(&invalid)
+        );
+    }
+    assert_eq!(courses(&store, &owner, &chapter.id), Ok(vec![course]));
+    assert!(open_cycle(&store, &owner, &target, on(9999)).is_ok());
+}

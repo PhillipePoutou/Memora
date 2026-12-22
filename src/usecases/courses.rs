@@ -8,7 +8,7 @@ use crate::domain::{
     profile::{Invalid, ProfileId},
     subject::SubjectId,
 };
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 
 /// Résultat d'une écriture dans la structure des connaissances.
 #[derive(Debug, PartialEq)]
@@ -167,6 +167,14 @@ pub fn update_chapter<S: Courses>(
     written(store.update_chapter(owner, id, version, &details))
 }
 
+fn storable<E>(date: NaiveDate) -> Result<(), Error<E>> {
+    if (1..=9999).contains(&date.year()) {
+        Ok(())
+    } else {
+        Err(Error::Invalid(Invalid::Date))
+    }
+}
+
 /// Ajoute un cours daté, sans ouvrir de cycle.
 pub fn create_course<S: Courses>(
     store: &S,
@@ -174,6 +182,7 @@ pub fn create_course<S: Courses>(
     chapter: &ChapterId,
     details: CourseDetails,
 ) -> Result<Course, Error<S::Error>> {
+    storable(details.date)?;
     written(store.insert_course(owner, chapter, &details.normalized()))
 }
 
@@ -201,6 +210,7 @@ pub fn update_course<S: Courses>(
     version: i64,
     details: CourseDetails,
 ) -> Result<Course, Error<S::Error>> {
+    storable(details.date)?;
     written(store.update_course(owner, id, version, &details.normalized()))
 }
 
@@ -251,6 +261,7 @@ pub fn open_cycle<S: Courses>(
     target: &Target,
     start: NaiveDate,
 ) -> Result<Cycle, Error<S::Error>> {
+    storable(start)?;
     written(store.insert_cycle(owner, target, start))
 }
 
