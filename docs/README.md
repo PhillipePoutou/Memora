@@ -3,5 +3,7 @@
 - [Spécifications fonctionnelles et parcours](produit.md)
 - [Algorithme adaptatif des J](moteur.md)
 - [Architecture technique](technique.md)
+- [Confidentialité des données scolaires et des mineurs](confidentialite.md)
 - [Décisions et arbitrages du brainstorming](decisions.md)
+- [Audit de la connexion Pronote](audit-pronote.md)
 - [Client ordinateur : lancement, écrans et limites par OS](client-ordinateur.md)
