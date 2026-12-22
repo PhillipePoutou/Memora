@@ -30,7 +30,7 @@ Aujourd’hui, seul le stockage local existe : profils, programmes, préférence
 | Si refusé | — | L’appareil garde tout, export possible (#42) | Les J se synchronisent sans aucun document | Saisie manuelle |
 | Ticket | #3, livré en partie | #43, #44 | #44 | #28 à #32 |
 
-L’écran d’accord de chaque usage reprend la ligne « Ce qui sort de l’appareil » en entier, et rien d’autre ne sort.
+L’écran d’accord de chaque usage reprend la ligne « Ce qui sort de l’appareil » en entier. Aucune autre donnée scolaire ne sort. La création du compte annonce à part les données de compte et techniques : courriel, tranche d’âge, preuve des accords, contact du parent, appareils enregistrés, marques de suppression, journaux.
 
 La lecture de Pronote (#27) est un cinquième flux, de l’appareil vers le serveur de l’établissement, sans passer par Memora. Voir [plus bas](#27--pronote).
 
@@ -53,14 +53,15 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Dérivés : recadrage, vignette, texte extrait, transcription, analyse, brouillon, index | Comprendre la pièce | Comme la pièce | Comme la pièce. Brouillon abandonné : 30 jours | Comme la pièce | Avec la pièce |
 | Pages ou passages envoyés pour analyse | Une seule analyse | Relais, fournisseur d’IA | Copie de travail effacée à la fin | Relais : 24 heures au plus, pour reprendre un échec. Fournisseur : aucune conservation, ou 30 jours au plus par contrat | Automatique |
 | Secrets et identifiant de connexion Pronote, adresse de l’instance | Lire l’emploi du temps et les champs retenus | Stockage sécurisé du système | Jusqu’à déconnexion | **Jamais envoyés** | Déconnexion |
-| Correspondances Pronote (établissement, source, identifiants distants) | Éviter les doublons | Appareil seulement | Jusqu’à déconnexion, ou jusqu’à l’effacement de l’objet lié | **Jamais envoyées** | Avec les données importées, ou à la déconnexion |
+| Correspondances Pronote (référence locale de l’établissement, sans son adresse, source, identifiants distants) | Éviter les doublons, y compris après une reconnexion | Appareil seulement | Tant que l’objet importé existe | **Jamais envoyées** | Avec l’objet importé |
 | Données importées de Pronote | Préremplir | Appareil, puis compte comme leurs équivalents saisis | Comme leurs équivalents saisis | Idem | Choix à la déconnexion : garder ou effacer |
 | Adresse de courriel du compte, sessions | Se connecter | Compte, équipe habilitée | Session dans le stockage sécurisé | Vie du compte. Session inactive : 90 jours | Avec le compte |
 | Tranche d’âge déclarée | Appliquer le bon parcours d’accord | Appareil, compte, équipe habilitée | Tant qu’un service externe est actif | Vie du compte | Avec le compte, ou au retrait du dernier service |
 | Preuve des accords, du mineur et du parent : usage, date, version du texte, retrait | Prouver l’accord ([RGPD, art. 7.1][rgpd2]) | Compte, équipe habilitée | Tant que le service est actif | Vie du compte, puis durée à fixer **[Juriste]** | Après cette durée |
+| Contact du parent (courriel), avant 15 ans | Recueillir l’accord, prévenir d’un changement | Équipe habilitée | — | Jusqu’aux 15 ans déclarés ou à la suppression du compte | Automatique, après l’avoir prévenu |
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
 | Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom | Automatique |
-| Marques de suppression : identifiant et date, sans contenu | Empêcher le retour d’une donnée effacée | Serveur et appareils du compte | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
+| Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
 
@@ -131,7 +132,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 4. Une suppression annule les tâches en cours. Un résultat arrivé après est jeté.
 5. Sur serveur : inaccessible immédiatement, effacé du stockage actif en 24 heures **[Provisoire]**, demandé au fournisseur s’il conserve quelque chose. **[Règle]** Chaque destinataire est informé de l’effacement, sauf si c’est impossible ou exige des efforts disproportionnés ([RGPD, art. 19][rgpd3]).
 6. Une marque de suppression sans contenu (identifiant, date) empêche un autre appareil de renvoyer la pièce. Elle est gardée 12 mois. Un appareil absent plus longtemps repart de l’état du serveur, après avoir présenté ses différences. **[Provisoire]**
-7. En local, SQLite ne réécrit pas toujours l’espace libéré. Le ticket qui livre la première suppression active `secure_delete`, traite le journal d’écriture et vérifie que le contenu a disparu du fichier. L’usure des disques SSD et les sauvegardes du système restent hors de portée, à signaler.
+7. En local, SQLite ne réécrit pas toujours l’espace libéré. C’est déjà le cas des dates d’indisponibilité retirées (#13), peu sensibles. Au plus tard avec la suppression d’un profil ou d’une pièce (#28), activer `secure_delete`, traiter le journal d’écriture et vérifier que le contenu a disparu du fichier. L’usure des disques SSD et les sauvegardes du système restent hors de portée, à signaler.
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
@@ -161,16 +162,16 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | ID | Exigence | Vérification |
 |---|---|---|
 | P1 | Seules les fonctions de lecture d’une liste fermée sont appelables | Test : toute autre fonction est refusée avant le réseau |
-| P2 | Nom d’utilisateur, mot de passe, jeton, code QR, code à 4 chiffres, identifiant d’appareil et adresse de l’instance sont absents de la base, des exports, des journaux et des erreurs | Test avec des valeurs marquées, recherchées dans chaque sortie, y compris en `Debug` |
+| P2 | Nom d’utilisateur, mot de passe, jeton, code QR, code à 4 chiffres, identifiant d’appareil, adresse de l’instance et adresse iCal, si elle sert un jour de repli, sont absents de la base, des exports, des journaux et des erreurs | Test avec des valeurs marquées, recherchées dans chaque sortie, y compris en `Debug` |
 | P3 | Secrets uniquement dans le stockage sécurisé du système, liés à l’appareil et non synchronisés. S’il est indisponible, rien n’est enregistré et la connexion est redemandée | Test avec un stockage fictif en échec, revue par plateforme |
 | P4 | « Rester connecté » décoché au départ. Le jeton renouvelable est préféré au mot de passe, qui n’est gardé que si aucune autre voie n’existe et avec un accord explicite **[Provisoire]** | Test du réglage initial et du contenu enregistré |
-| P5 | Connexion HTTPS avec certificat vérifié, seulement vers une liste fermée : l’instance choisie par l’élève et, s’il y en a un, le domaine d’identification (ENT, ÉduConnect) annoncé par cette instance. Ce domaine est affiché et confirmé par l’élève à la première connexion. Aucun relais Memora | Test : HTTP, certificat invalide et toute redirection hors de la liste refusés. Redirection vers le domaine confirmé acceptée |
+| P5 | Connexion HTTPS avec certificat vérifié, seulement vers une liste fermée : l’instance choisie par l’élève et, s’il y en a un, le domaine d’identification (ENT, ÉduConnect) annoncé par cette instance. Ce domaine est affiché et confirmé par l’élève à la première connexion. Aucun relais Memora. L’adresse de l’instance est saisie ou lue dans le code QR. La recherche d’établissement du POC envoie une position approximative à l’annuaire d’Index Éducation : elle demande un accord à part, au moment de l’utiliser, et la position n’est pas conservée **[Provisoire]** | Test : aucun appel à l’annuaire sans accord. HTTP, certificat invalide et toute redirection hors de la liste refusés. Redirection vers le domaine confirmé acceptée |
 | P6 | Un secret appartient à un seul profil. Un autre profil ne peut ni l’utiliser ni savoir qu’il existe | Test à deux profils |
 | P7 | La déconnexion efface les secrets et la session, y compris hors ligne, et arrête tout rafraîchissement | Test : stockage vide, aucun appel après déconnexion |
-| P8 | Ne sont pas conservés : messagerie, absences et sanctions de l’élève, données d’autres élèves, réponses brutes. La mention portée à la place d’une note (« absent ») reste avec cette note. Nom d’enseignant local seulement | Test sur réponse fictive contenant ces champs |
+| P8 | Ne sont pas conservés : messagerie, absences et sanctions de l’élève, données d’autres élèves, réponses brutes. Noms d’enseignants non importés, comme le prévoit l’audit. La mention portée à la place d’une note (« absent ») reste avec cette note | Test sur réponse fictive contenant ces champs |
 | P9 | Après trop d’essais, arrêt sans relance automatique. Ne pas contourner la double authentification | Test des erreurs correspondantes |
 | P10 | Avant la connexion : dire que l’accès n’est pas officiel, où vont les identifiants, comment se déconnecter. Écran parent avant 15 ans | Relecture de l’écran |
-| P11 | Les correspondances (établissement, source, identifiants distants) restent sur l’appareil, par profil | Test à deux profils, puis test du contenu synchronisé (#44) |
+| P11 | Les correspondances (référence locale de l’établissement, source, identifiants distants) restent sur l’appareil, par profil. Après déconnexion, elles restent avec les données gardées, pour qu’une reconnexion ne crée pas de doublon | Test à deux profils, déconnexion puis nouvel import, puis contenu synchronisé (#44) |
 | P12 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
 
 ### #28 à #32 — IA et documents
@@ -207,12 +208,12 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 |---|---|---|
 | V1 | T16 : propriétaire déduit de la session, jamais de la requête. Une ressource d’autrui répond comme une ressource absente | Test à deux comptes sur **chaque** route |
 | V2 | Liens de fichiers courts, liés à la session et inutilisables par un autre compte | Test : lien copié refusé |
-| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs | Test : aucune ligne ni fichier restant |
+| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs. Subsistent seulement, pour leur durée, la marque de suppression du compte et la preuve des accords | Test : aucune donnée scolaire, pièce, session ni courriel restant |
 | V4 | Révocation d’un appareil effective en 15 minutes au plus | Test à deux sessions |
 | V5 | Journaux : identifiant pseudonyme, route sans paramètres, code de réponse. Ni corps, ni nom, ni note, ni courriel, ni jeton, ni adresse IP complète. Purge à 6 mois | Test avec données marquées, contrôle de la purge |
 | V6 | Export complet par le titulaire | Comparaison avec la base de test |
 | V7 | Chiffrement en transit et au repos, sauvegardes comprises. Hébergement dans l’Union européenne **[Provisoire]** | Contrôle de configuration |
-| V8 | Restauration : les suppressions sont rejouées avant réouverture | Exercice : supprimer, restaurer, constater l’absence |
+| V8 | Restauration : les suppressions sont rejouées avant réouverture | Exercice : supprimer une pièce et un compte, restaurer, constater l’absence des deux |
 | V9 | Accès de l’équipe nominatif, avec double authentification, tracé et justifié | Revue des accès |
 | V10 | Le parcours d’accord par âge est appliqué par le serveur, pas seulement par le client | Test : requête directe refusée sans accord |
 | V11 | L’aperçu avant rattachement d’un profil local liste ce qui part. L’établissement et les enseignants restent locaux | Test du contenu envoyé |
@@ -275,7 +276,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les mati
 
 | Critère | État | Débloqué par |
 |---|---|---|
-| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils et les matières. Documents non vérifiables | #28 (local), #43 (serveur) |
+| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières et les plafonds. Documents non vérifiables | #28 (local), #43 (serveur) |
 | Révocation sur un second appareil | Non vérifiable. Exigences V4 et N5 | #43 et #44 |
 | Refuser les services externes laisse le parcours manuel | Vérifié dans le cœur : aucun service n’existe ni n’est requis. Écrans non vérifiables | #38 (client), #27, #28, #43 |
 | Conservation des sauvegardes et contrôles avant mise en service | Documentés ici. Valeurs provisoires | Décision, puis #42 et #43 |
