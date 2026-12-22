@@ -7,7 +7,8 @@ use memora::{
         profile::{Invalid, Profile, ProfileDetails, ProfileId},
         program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
         subject::{
-            Coefficient, Difficulty, IconId, SubjectDetails, SubjectId, name_key, suggested_names,
+            Coefficient, Difficulty, IconId, PALETTE, SubjectDetails, SubjectId, name_key,
+            suggested_names,
         },
     },
     storage::Store,
@@ -136,7 +137,19 @@ fn names_are_cleaned_and_not_repeated_in_a_profile() {
         create(&store, &owner, subject("éducation MUSICALE")),
         Err(Error::Invalid(Invalid::DuplicateSubject))
     );
-    let other = create(&store, &owner, subject("Latin")).unwrap();
+    // Accents décomposés, comme après certains copier-coller.
+    assert_eq!(
+        create(&store, &owner, subject("E\u{301}ducation musicale")),
+        Err(Error::Invalid(Invalid::DuplicateSubject))
+    );
+    for invisible in ["\u{200B}", "\0", "\u{200D}", "\u{FEFF} \u{2060}"] {
+        assert_eq!(
+            create(&store, &owner, subject(invisible)),
+            Err(Error::Invalid(Invalid::EmptySubjectName))
+        );
+    }
+    let other = create(&store, &owner, subject("La\0tin\u{200B}")).unwrap();
+    assert_eq!(other.details.name, "Latin");
     assert_eq!(
         update(
             &store,
@@ -250,6 +263,23 @@ fn suggestions_follow_the_level_without_writing_or_removing() {
     }
     assert_eq!(list(&store, &student.id), Ok(vec![added]));
     assert!(store.load(&student.id).unwrap().is_some());
+}
+
+#[test]
+fn suggested_colors_avoid_those_already_worn() {
+    let db = TempDb::new("subject-palette");
+    let store = Store::open(db.path()).unwrap();
+    let owner = troisieme(&store);
+    // Même en sautant la première proposition tant que deux couleurs sont libres,
+    // les huit premières matières diffèrent.
+    let mut worn = Vec::new();
+    for left in (1..=PALETTE.len()).rev() {
+        let proposed = suggestions(&store, &owner).unwrap();
+        let added = create(&store, &owner, proposed[usize::from(left > 1)].clone()).unwrap();
+        let color = added.details.color;
+        assert!(!worn.contains(&color), "{}", added.details.name);
+        worn.push(color);
+    }
 }
 
 #[test]

@@ -5,6 +5,7 @@ use super::{
     program::{LyceeGrade, LyceeTrack, MedicineStage, Program, text},
 };
 use std::str::FromStr;
+use unicode_normalization::UnicodeNormalization;
 
 /// Identifiant stable : il ne change ni avec le nom, ni avec la couleur.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -27,6 +28,12 @@ pub struct IconId(String);
 impl IconId {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// Valeur déjà enregistrée, reprise sans contrôle : une icône qu'une autre
+    /// version a écrite ne doit pas rendre la matière illisible.
+    pub(crate) fn stored(id: String) -> Self {
+        Self(id)
     }
 }
 
@@ -133,11 +140,29 @@ pub struct Subject {
     pub details: SubjectDetails,
 }
 
+/// Forme enregistrée d'un nom : accents composés (NFC), espaces simples, sans
+/// caractère de contrôle ni espace de largeur nulle. Vide s'il ne reste rien de
+/// visible.
 fn spaced(name: &str) -> String {
-    name.split_whitespace().collect::<Vec<_>>().join(" ")
+    let kept: String = name
+        .nfc()
+        .filter(|c| c.is_whitespace() || !c.is_control())
+        .filter(|c| !matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}'))
+        .collect();
+    let spaced = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Les liants ne se voient qu'entre d'autres caractères.
+    if spaced
+        .chars()
+        .all(|c| matches!(c, ' ' | '\u{200C}' | '\u{200D}'))
+    {
+        String::new()
+    } else {
+        spaced
+    }
 }
 
-/// Forme comparée pour repérer un doublon : ni la casse ni les espaces ne comptent.
+/// Forme comparée pour repérer un doublon : ni la casse, ni les espaces, ni la
+/// façon de coder les accents ne comptent.
 pub fn name_key(name: &str) -> String {
     spaced(name).to_lowercase()
 }

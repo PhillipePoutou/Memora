@@ -132,15 +132,13 @@ where
     };
     let added = list(store, owner)?;
     let taken: Vec<String> = added.iter().map(|s| name_key(&s.details.name)).collect();
+    // Les couleurs les moins portées d'abord.
+    let mut colors = PALETTE;
+    colors.sort_by_key(|color| added.iter().filter(|s| s.details.color == *color).count());
     Ok(suggested_names(&program)
         .into_iter()
         .filter(|name| !taken.contains(&name_key(name)))
-        .zip(
-            PALETTE
-                .into_iter()
-                .cycle()
-                .skip(added.len() % PALETTE.len()),
-        )
+        .zip(colors.into_iter().cycle())
         .map(|(name, color)| SubjectDetails::new(name, color))
         .collect())
 }
