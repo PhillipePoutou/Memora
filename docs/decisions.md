@@ -11,7 +11,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
 | Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
 | Interface | Orbite, quatre satellites, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
-| Connexions | Mode autonome et intégration Pronote souhaitée | [Audit](audit-pronote.md), recommandation à confirmer : saisie manuelle, pas de protocole non officiel ni de collecte d’identifiants sans avis juridique, même si le POC lit l’emploi du temps par cette voie. Vérification d’un iCal réel, programme partenaire, fournisseur IA, coûts, conservation, prise en charge par établissement |
+| Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
