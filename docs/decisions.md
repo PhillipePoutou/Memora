@@ -29,4 +29,21 @@ Options prudentes et réversibles, à confirmer.
 | Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée. Choisir ce même défaut n’est pas vu comme un changement : il faut passer par une autre valeur pour remplacer celle qui est illisible |
 | Suppression d’un profil | Non proposée. La base refuse d’effacer un profil qui possède des données |
 
+## Choix provisoires des matières (#4)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Matières proposées | Listes indicatives par niveau, plus les spécialités et modules déclarés. Elles ne reprennent pas les programmes officiels. Rien n’est ajouté sans le choix de l’élève |
+| Changement de niveau | Les matières déjà ajoutées restent. Seules les propositions changent |
+| Nom en double | Refusé dans un même profil, sans tenir compte de la casse, des espaces ni du codage des accents |
+| Suppression d’une matière | Non proposée tant que son effet sur les cours et les cycles n’est pas décidé |
+| Couleur | Opaque, saisie HEX à six chiffres. Le choix est enregistré tel quel et peut se répéter d’une matière à l’autre |
+| Lisibilité | Contraste d’au moins 4,5 (WCAG AA). Sur le fond d’un thème, la couleur est éclaircie ou assombrie à l’affichage seulement. Sur un aplat, texte noir ou blanc |
+| Fonds des thèmes | Clair #F7F5FF, sombre #120F1F, en attendant l’interface (#38). Les surfaces des cartes restent à vérifier |
+| Coefficient | De 0,01 à 100, au centième, 1 par défaut. Zéro refusé |
+| Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
+| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
