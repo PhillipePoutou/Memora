@@ -9,5 +9,6 @@
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
 pub mod domain;
+pub mod school;
 pub mod storage;
 pub mod usecases;
