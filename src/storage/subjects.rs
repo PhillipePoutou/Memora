@@ -2,7 +2,7 @@ use super::{Result, Store, StoreError};
 use crate::{
     domain::{
         profile::ProfileId,
-        subject::{Coefficient, Difficulty, Subject, SubjectDetails, SubjectId, name_key},
+        subject::{Coefficient, Difficulty, IconId, Subject, SubjectDetails, SubjectId, name_key},
     },
     usecases::subjects::{Subjects, Write},
 };
@@ -146,7 +146,6 @@ fn read(db: &Connection, owner: &ProfileId, id: &SubjectId) -> Result<Option<Sub
 /// Lit une ligne dans l'ordre de `COLUMNS`.
 fn decode(row: &Row<'_>) -> Result<Subject> {
     let color: String = row.get(4)?;
-    let icon: String = row.get(5)?;
     let difficulty: Option<u8> = row.get(8)?;
     Ok(Subject {
         id: SubjectId::new(row.get::<_, String>(0)?),
@@ -157,7 +156,7 @@ fn decode(row: &Row<'_>) -> Result<Subject> {
             color: color
                 .parse()
                 .map_err(|_| StoreError::Unreadable("couleur"))?,
-            icon: icon.parse().map_err(|_| StoreError::Unreadable("icône"))?,
+            icon: IconId::stored(row.get(5)?),
             teacher: row.get(6)?,
             coefficient: Coefficient::from_hundredths(row.get(7)?)
                 .map_err(|_| StoreError::Unreadable("coefficient"))?,
@@ -234,6 +233,21 @@ mod tests {
             (name, color, step),
             (renamed.name, renamed.color.to_string(), "J7".into())
         );
+    }
+
+    #[test]
+    fn an_unknown_stored_icon_is_kept_and_blocks_nothing() {
+        let store = Store::prepare(open(3)).unwrap();
+        let a = ProfileId::new("a");
+        let subject =
+            usecases::create(&store, &a, SubjectDetails::new("Maths", PALETTE[0])).unwrap();
+        store
+            .0
+            .execute("UPDATE subjects SET icon = 'Math_01'", [])
+            .unwrap();
+        assert_eq!(usecases::list(&store, &a).unwrap().len(), 1);
+        let saved = usecases::recolor(&store, &a, &subject.id, subject.version, "#000000").unwrap();
+        assert_eq!(saved.details.icon.as_str(), "Math_01");
     }
 
     #[test]

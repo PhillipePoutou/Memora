@@ -37,7 +37,7 @@ Options prudentes et réversibles, à confirmer.
 |---|---|
 | Matières proposées | Listes indicatives par niveau, plus les spécialités et modules déclarés. Elles ne reprennent pas les programmes officiels. Rien n’est ajouté sans le choix de l’élève |
 | Changement de niveau | Les matières déjà ajoutées restent. Seules les propositions changent |
-| Nom en double | Refusé dans un même profil, sans tenir compte de la casse ni des espaces |
+| Nom en double | Refusé dans un même profil, sans tenir compte de la casse, des espaces ni du codage des accents |
 | Suppression d’une matière | Non proposée tant que son effet sur les cours et les cycles n’est pas décidé |
 | Couleur | Opaque, saisie HEX à six chiffres. Le choix est enregistré tel quel et peut se répéter d’une matière à l’autre |
 | Lisibilité | Contraste d’au moins 4,5 (WCAG AA). Sur le fond d’un thème, la couleur est éclaircie ou assombrie à l’affichage seulement. Sur un aplat, texte noir ou blanc |
