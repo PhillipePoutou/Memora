@@ -143,7 +143,7 @@ pub struct Subject {
 /// Forme enregistrée d'un nom : accents composés (NFC), espaces simples, sans
 /// caractère de contrôle ni espace de largeur nulle. Vide s'il ne reste que des
 /// espaces et des liants. Les autres caractères invisibles sont conservés.
-fn spaced(name: &str) -> String {
+pub(super) fn spaced(name: &str) -> String {
     // Composer après le retrait : un caractère retiré peut séparer un accent.
     let kept: String = name
         .chars()
