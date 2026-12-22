@@ -14,6 +14,24 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Connexions | Mode autonome et intégration Pronote souhaitée | Audit du POC, fournisseur IA, coûts, conservation, prise en charge par établissement |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
+## Choix provisoires de confidentialité (#54)
+
+Options les plus prudentes, à confirmer. Détail et sources dans [Confidentialité](confidentialite.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Services externes | Désactivés au départ pour tous. Un accord et un retrait par usage |
+| Âge | Demandé seulement à l’activation d’un service externe : moins de 15 ans, ou 15 ans et plus. Sans réponse, règle des moins de 15 ans. Jamais déduit du niveau |
+| Serveur et IA avant 15 ans | Fermés tant que le recueil de l’accord parental n’est pas validé par un juriste |
+| Pronote avant 15 ans | Écran parent et accord déclaré avant la première connexion |
+| Identifiants Pronote | Stockage sécurisé de l’appareil, jamais synchronisés. « Rester connecté » décoché au départ, jeton préféré au mot de passe |
+| Établissement et noms d’enseignants | Restent sur l’appareil |
+| Conservation sur serveur | Sauvegardes 30 jours, journaux 6 mois, relais d’analyse 24 heures, fournisseur d’IA 30 jours au plus, session inactive 90 jours, compte inactif 12 mois puis préavis de 30 jours |
+| Effacement d’une pièce | Tous les dérivés partent avec elle, en 24 heures au plus sur le serveur. Pour les supports déjà acceptés, l’élève choisit. Marque de suppression sans contenu gardée 12 mois |
+| Appareil révoqué | Accès coupé en 15 minutes au plus. Secrets et pièces effacés au prochain contact, J gardés |
+| Archive exportée | Pièces décochées, chiffrement proposé, avertissement avant écriture |
+| Hébergement | Union européenne |
+
 ## Choix provisoires du socle profil (#3)
 
 Options prudentes et réversibles, à confirmer.
