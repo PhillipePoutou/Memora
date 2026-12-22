@@ -1,6 +1,9 @@
 //! Adaptateur SQLite. Un fichier par interface de stockage.
 use rusqlite::{Connection, Transaction, TransactionBehavior};
-use std::{fmt, path::Path};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+};
 
 mod capacity;
 mod courses;
@@ -23,7 +26,7 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::prepare(Connection::open(path)?)
+        Self::prepare(Connection::open(path).map_err(without_path)?)
     }
 
     fn prepare(mut db: Connection) -> Result<Self> {
@@ -43,6 +46,15 @@ impl Store {
             &self.0,
             TransactionBehavior::Immediate,
         )?)
+    }
+}
+
+/// Le chemin contient souvent le nom de l'élève, par son compte système : il ne
+/// doit pas partir dans un journal avec l'erreur.
+fn without_path(error: rusqlite::Error) -> rusqlite::Error {
+    match error {
+        rusqlite::Error::SqliteFailure(cause, _) => rusqlite::Error::SqliteFailure(cause, None),
+        _ => rusqlite::Error::InvalidPath(PathBuf::new()),
     }
 }
 
