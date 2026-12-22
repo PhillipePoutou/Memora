@@ -5,15 +5,15 @@
 ## Conclusion
 
 - Aucune API publique destinée à une application d'élève n'a été trouvée.
-- **Retenu** : la saisie manuelle pour tous les champs. Le seul import à étudier est le **lien iCal officiel** de l'emploi du temps, activé par l'élève, si son établissement le propose et après vérification sur un fichier réel.
-- **Écarté en l'état** : la reproduction du protocole privé de Pronote (bibliothèques non officielles) et la collecte des identifiants Pronote, ENT ou ÉduConnect.
+- **Recommandé, à confirmer** : la saisie manuelle pour tous les champs. Le seul import à étudier est le **lien iCal officiel** de l'emploi du temps, activé par l'élève, si son établissement le propose et après vérification sur un fichier réel.
+- **Déconseillé en l'état** : la reproduction du protocole privé de Pronote (bibliothèques non officielles) et la collecte des identifiants Pronote, ENT ou ÉduConnect.
 - **À instruire avant d'espérer les notes ou les devoirs** : un partenariat avec Index Éducation.
 
 Cet audit n'est pas un avis juridique.
 
 ## Ce qui n'a pas pu être vérifié
 
-- **Code du POC** : il n'est pas dans ce dépôt, et la recherche dans le code des dépôts GitHub du même propriétaire n'a rien donné. Son connecteur, sa méthode d'authentification et les champs qu'il lisait restent inconnus.
+- **Application existante (POC)** : elle n'a pas été examinée. Son code n'est pas dans ce dépôt, et la recherche dans le code des dépôts GitHub du même propriétaire n'a rien donné. Son connecteur, sa méthode d'authentification et les champs qu'il lisait restent inconnus.
 - **Aucune connexion** n'a été faite à un serveur Pronote, d'établissement ou de démonstration. Rien ci-dessous n'a été observé sur un compte réel.
 - Le contenu exact du fichier iCal élève : matière, salle, cours annulés, évaluations, devoirs, fenêtre couverte, fréquence de mise à jour, expiration et révocation du lien.
 - Les conditions propres au programme partenaire et aux connecteurs (tarif, délai, contrat, liste exacte des champs exportés), et l'ouverture d'un tel accès à une application installée sur l'appareil de l'élève.
@@ -29,19 +29,21 @@ Cet audit n'est pas un avis juridique.
 | Lien iCal de l'espace élève | Officiel | Emploi du temps et événements de l'agenda ([fiche Index Éducation][ical-sync]) | Dépend de l'établissement ([guide tiers][takt]). La fiche citée se trouve dans la rubrique de l'Espace Professeurs : le parcours élève est à confirmer. Le guide tiers décrit un export depuis l'emploi du temps lui-même |
 | Connecteurs partenaires | Officiel, sur contrat | Exports chiffrés « données de vie scolaire » et « emploi du temps » ([CGVU][cgvu], [page partenaires][partenaires]) | Voir ci-dessous |
 | API HYPERPLANNING | Officielle | Inaccessible aux élèves, selon [pronotepy][pronotepy] | Hors périmètre |
-| Bibliothèques non officielles ([pronotepy][pronotepy] en Python, Pawnote en JavaScript, essais en Rust) | Non officiel, protocole reconstitué | Cours, annulations, devoirs, notes, moyennes, évaluations, absences de l'élève, selon le code de pronotepy | Voir autorisations et maintenance |
+| Bibliothèques non officielles ([pronotepy][pronotepy] en Python, Pawnote en JavaScript, [essais en Rust][rust]) | Non officiel, protocole reconstitué | Cours, annulations, devoirs, notes, moyennes, évaluations, absences de l'élève, selon le code de pronotepy | Voir autorisations et maintenance |
 | Forum de l'éditeur | — | Une [question d'avril 2025 sur une API][forum] n'a reçu aucune annonce d'API | Réponse d'un participant du forum, pas un engagement de l'éditeur |
 
 ### Voie partenaire
 
 La [brochure 2026][brochure] annonce des partenariats sans exclusivité, avec une évaluation portant sur la pertinence, la sécurité, la conformité, la qualité de service, l'accessibilité et l'éthique. Elle exige des sociétés détenues à au moins 76 % par des acteurs européens et des données hébergées en France ou en Europe. Contact publié : `contact.partenaire@index-education.fr`.
 
-Les connecteurs sont activés par l'établissement, pas par l'élève. La page partenaires les réserve aux établissements en mode hébergé. Les [CGVU][cgvu] décrivent l'export « données de vie scolaire » par une délégation d'authentification CAS depuis un service tiers, « dans le but de les afficher ». Elles ne permettent pas de conclure que Memora pourrait conserver ces données sur l'appareil.
+Les connecteurs sont activés par l'établissement, pas par l'élève. La page partenaires les présente pour les établissements en mode hébergé, et signale en note que certains existent aussi en mode non hébergé. Les [CGVU][cgvu] comprennent notamment un export « emploi du temps opérationnel » depuis EDT non hébergé.
+
+Les exports sont conçus pour des environnements numériques de travail : « Export des données de vie scolaire **vers un ENT** » et « Export automatisé de l'emploi du temps **vers un socle ENT** ». Memora n'est pas un ENT, et rien de consulté ne dit qu'un tel accès lui serait ouvert. L'export des données de vie scolaire passe par une délégation d'authentification CAS depuis un service tiers, « dans le but de les afficher » : cela ne permet pas de conclure que Memora pourrait conserver ces données sur l'appareil.
 
 ## Autorisations
 
 - **Contrat Pronote** ([CGVU du 16 septembre 2026][cgvu]) : l'identifiant et le mot de passe sont strictement personnels et ne doivent pas être divulgués à des tiers (§ 10.1). L'éditeur rappelle aux clients et aux utilisateurs qu'il n'autorise pas l'ingénierie inversée du logiciel (§ 17). La saisie d'un mot de passe dans une application locale qui ne le transmet à personne d'autre que Pronote est une question d'interprétation, à soumettre à un juriste.
-- **Position publique de l'éditeur** : en janvier 2025, des établissements ont relayé [sa mise en garde contre l'application Papillon][amiens] (statut non officiel, risque pour les identifiants, contournement des choix pédagogiques comme le calcul d'une moyenne non publiée). Le même courrier indique que « cette pratique n'est pas illégale en soi ».
+- **Position publique de l'éditeur** : en janvier 2025, des établissements ont relayé [sa mise en garde contre l'application Papillon][amiens] (statut non officiel, risque pour les identifiants, contournement des choix pédagogiques comme le calcul d'une moyenne non publiée). Le même courrier indique : « Cette pratique n'est pas illégale en soi, car justifiée par le fait que l'utilisateur renseigne volontairement ses informations de connexion et aussi par le fait que Papillon n'a pas de finalité commerciale. » La seconde condition ne vaudrait pas forcément pour Memora.
 - **Précédent** : en 2021, le développement de la bibliothèque `pronote-api` a été interrompu à la demande de l'éditeur ([Wikipédia][wiki], source secondaire).
 - **Mineurs** : le public comprend des collégiens. Avant tout import : information lisible, accord du représentant légal lorsqu'il est requis, déconnexion et suppression des données importées.
 
@@ -63,9 +65,19 @@ Clients prévus par l'[ADR 001](adr-001.md) : GPUI (Windows, macOS, Linux), Swif
 |---|---|
 | iCal | Requête HTTPS et lecture d'un format texte standard : réalisable une fois dans le cœur Rust pour tous les clients |
 | Partenaire | Une authentification CAS suppose une vue web ou un service intermédiaire, à préciser avec l'éditeur. Un service intermédiaire contredirait le fonctionnement local et demanderait une décision |
-| Non officielle | pronotepy (Python) et Pawnote (JavaScript) ne s'intègrent pas tels quels à un cœur Rust : réécriture ou moteur embarqué. Les projets Rust publics n'ont pas été évalués |
+| Non officielle | pronotepy (Python) et Pawnote (JavaScript) ne s'intègrent pas tels quels à un cœur Rust : réécriture ou moteur embarqué. Les [projets Rust publics][rust] n'ont pas été évalués |
 
 La synchronisation en arrière-plan sur iOS et Android n'a pas été étudiée. Une actualisation à l'ouverture et à la demande suffit pour un premier lot.
+
+## Compatibilité web
+
+La maquette Orbite est web, les clients prévus sont natifs.
+
+| Voie | Depuis une page web (non testé) |
+|---|---|
+| iCal | Un navigateur ne laisse lire la réponse d'un autre site que si celui-ci l'autorise (CORS). Ce n'est pas vérifié pour Pronote. À défaut : import d'un fichier `.ics` choisi par l'élève, ou relais serveur, qui recevrait l'adresse secrète |
+| Partenaire | Parcours CAS à préciser avec l'éditeur, avec un service côté serveur probable |
+| Non officielle | Même contrainte CORS, et les identifiants transiteraient par une page ou un relais : déconseillé |
 
 ## Matrice de capacités et décision par champ
 
@@ -82,6 +94,8 @@ La synchronisation en arrière-plan sur iOS et Android n'a pas été étudiée. 
 | Moyennes | Non annoncé | Non vérifié | Code (`Average`) | **Pas d'import**. Ne jamais présenter un calcul de Memora comme une moyenne officielle |
 | Absences d'enseignants | Non vérifié | Non vérifié | Pas de champ dédié trouvé, au mieux le texte libre `Lesson.status` | **Pas d'import**, saisie manuelle du cours annulé |
 
+La disponibilité varie selon l'établissement pour toutes les voies : options activées, contenus publiés, mode d'hébergement et ENT.
+
 « Non annoncé » : la fiche officielle ne cite que l'emploi du temps et l'agenda. « Non vérifié » : aucune source consultée ne permet de répondre. Les absences *de l'élève*, lues par pronotepy, ne sont pas demandées par le produit et ne doivent pas être collectées.
 
 ## Restrictions
@@ -89,7 +103,7 @@ La synchronisation en arrière-plan sur iOS et Android n'a pas été étudiée. 
 - Lecture seule. Les bibliothèques non officielles savent aussi écrire (devoir marqué comme fait, messages) : ne rien reprendre de cela.
 - Aucune couverture promise à l'utilisateur : elle varie selon l'établissement, ses publications et son mode d'hébergement.
 - Minimisation : ni messagerie, ni absences ou sanctions de l'élève, ni noms d'enseignants ou de camarades.
-- Une lecture ratée ou un champ indisponible ne supprime ni ne modifie aucune donnée locale. Les révisions manuelles restent prioritaires (scénario T18).
+- Une lecture ratée ou un champ indisponible ne supprime ni ne modifie aucune donnée locale. L'absence d'un élément dans une liste lue ne vaut jamais suppression ni annulation : la période couverte par la source n'est pas connue. Les révisions manuelles restent prioritaires (scénario T18).
 - Données fictives uniquement dans le dépôt et les tests.
 
 ## Coût de maintenance
@@ -120,7 +134,7 @@ Appréciations qualitatives, sans chiffrage en jours.
 
 Le faux fournisseur simule les sept lectures pour que les écrans et l'import puissent être développés. Cela ne dit rien de ce qu'un fournisseur réel saura lire : la matrice ci-dessus fait foi.
 
-Contrats communs : les dates restent au format `AAAA-MM-JJ`, chaque objet porte un identifiant externe, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
+Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), qui n'est pas importée, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
 ## Suite proposée
 
@@ -141,3 +155,4 @@ Contrats communs : les dates restent au format `AAAA-MM-JJ`, chaque objet porte 
 [releases]: https://github.com/bain3/pronotepy/releases
 [amiens]: https://college-compere-morel-breteuil.60.ac-amiens.fr/recommandations-relatives-a-lapplication-papillon/
 [wiki]: https://fr.wikipedia.org/wiki/Pronote
+[rust]: https://github.com/julesjung/libellule
