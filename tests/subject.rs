@@ -150,6 +150,7 @@ fn names_are_cleaned_and_not_repeated_in_a_profile() {
     }
     let other = create(&store, &owner, subject("La\0tin\u{200B}")).unwrap();
     assert_eq!(other.details.name, "Latin");
+    assert_eq!(name_key("E\u{200B}\u{301}cole"), "\u{e9}cole");
     assert_eq!(
         update(
             &store,

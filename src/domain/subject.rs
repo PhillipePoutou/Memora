@@ -141,13 +141,15 @@ pub struct Subject {
 }
 
 /// Forme enregistrée d'un nom : accents composés (NFC), espaces simples, sans
-/// caractère de contrôle ni espace de largeur nulle. Vide s'il ne reste rien de
-/// visible.
+/// caractère de contrôle ni espace de largeur nulle. Vide s'il ne reste que des
+/// espaces et des liants. Les autres caractères invisibles sont conservés.
 fn spaced(name: &str) -> String {
+    // Composer après le retrait : un caractère retiré peut séparer un accent.
     let kept: String = name
-        .nfc()
+        .chars()
         .filter(|c| c.is_whitespace() || !c.is_control())
         .filter(|c| !matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}'))
+        .nfc()
         .collect();
     let spaced = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     // Les liants ne se voient qu'entre d'autres caractères.
