@@ -1,0 +1,31 @@
+//! Opérations offertes aux clients. Un fichier par sujet, avec son interface de
+//! stockage.
+use crate::domain::profile::Invalid;
+use std::fmt;
+
+pub mod profiles;
+
+/// Échec d'un cas d'usage, `E` étant l'erreur propre au stockage.
+#[derive(Debug, PartialEq)]
+pub enum Error<E> {
+    /// Saisie refusée, rien n'est écrit (422 côté service).
+    Invalid(Invalid),
+    /// Aucun objet de cet identifiant pour ce propriétaire.
+    NotFound,
+    /// L'objet a changé depuis sa lecture, rien n'est écrit (409 côté service).
+    Conflict,
+    Storage(E),
+}
+
+impl<E: fmt::Display> fmt::Display for Error<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(cause) => cause.fmt(f),
+            Self::NotFound => f.write_str("élément introuvable"),
+            Self::Conflict => f.write_str("élément modifié entre-temps"),
+            Self::Storage(cause) => cause.fmt(f),
+        }
+    }
+}
+
+impl<E: std::error::Error> std::error::Error for Error<E> {}

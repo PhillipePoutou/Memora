@@ -5,4 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
+chrono-tz = { version = "0.10.4", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
