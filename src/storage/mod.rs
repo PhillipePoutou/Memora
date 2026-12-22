@@ -2,6 +2,7 @@
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::{fmt, path::Path};
 
+mod capacity;
 mod migrations;
 mod profiles;
 mod subjects;
