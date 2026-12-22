@@ -14,4 +14,19 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Connexions | Mode autonome et intégration Pronote souhaitée | Audit du POC, fournisseur IA, coûts, conservation, prise en charge par établissement |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
+## Choix provisoires du socle profil (#3)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Taille des bulles | Compacte 120 × 64, standard 160 × 88, grande 208 × 120 pixels logiques, espacées de 16. Au plus 6, 4 et 3 J visibles. Seuls les 4 J en taille standard sur ordinateur sont une référence du produit. À valider sur maquette |
+| Profils d’un même appareil | Séparation des données, sans mot de passe local. Quiconque utilise l’appareil peut changer de profil |
+| Changement de niveau | Chaque programme s’ajoute à l’historique daté, y compris pour une simple correction. Aucun passage automatique à la classe supérieure |
+| Lycée | Voie facultative tant qu’elle n’est pas connue. Spécialités en texte libre, sans nombre imposé |
+| Médecine | PASS, LAS ou numéro d’année, à partir de 1 |
+| Profil créé avant l’ajout du fuseau | Europe/Paris, modifiable. Le niveau reste à compléter |
+| Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée |
+| Suppression d’un profil | Non proposée. La base refuse d’effacer un profil qui possède des données |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

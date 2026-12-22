@@ -1,0 +1,99 @@
+use super::{Result, StoreError};
+use rusqlite::{Connection, TransactionBehavior};
+
+/// Migrations dans l'ordre : la première mène au schéma 1. Une migration livrée
+/// n'est jamais modifiée, on en ajoute une à la suite.
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_profiles.sql"),
+    include_str!("migrations/0002_profile_details.sql"),
+];
+
+pub(super) fn run(db: &mut Connection) -> Result<()> {
+    run_all(db, MIGRATIONS)
+}
+
+/// Chaque migration et son numéro de schéma sont validés ensemble.
+fn run_all(db: &mut Connection, migrations: &[&str]) -> Result<()> {
+    loop {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let done = usize::try_from(version)
+            .ok()
+            .filter(|done| *done <= migrations.len())
+            .ok_or(StoreError::UnsupportedSchema(version))?;
+        let Some(sql) = migrations.get(done) else {
+            return Ok(());
+        };
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", version + 1)?;
+        tx.commit()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Empreintes FNV-1a des migrations livrées. Ajouter une ligne par migration,
+    /// ne jamais en changer une.
+    const DELIVERED: &[u64] = &[2274391539875865387, 6893719095578898052];
+
+    fn fingerprint(sql: &str) -> u64 {
+        sql.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    fn version(db: &Connection) -> i64 {
+        db.pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn delivered_migrations_are_frozen() {
+        let current: Vec<u64> = MIGRATIONS.iter().map(|sql| fingerprint(sql)).collect();
+        assert_eq!(current, DELIVERED);
+    }
+
+    #[test]
+    fn first_migration_rolls_back_after_ddl_failure() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        db.execute_batch("CREATE TABLE old(x); CREATE INDEX profiles_created ON old(x);")?;
+        assert!(run(&mut db).is_err());
+        assert_eq!(version(&db), 0);
+        assert!(!db.table_exists(None, "profiles")?);
+        db.execute_batch("DROP INDEX profiles_created;")?;
+        run(&mut db)?;
+        assert!(db.table_exists(None, "profiles")?);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_upgrade_keeps_the_previous_schema_and_data() -> Result<()> {
+        let mut db = Connection::open_in_memory()?;
+        run_all(&mut db, &MIGRATIONS[..1])?;
+        db.execute_batch(
+            "INSERT INTO profiles(name) VALUES ('Élève'); CREATE TABLE active_profile(x);",
+        )?;
+        assert!(run(&mut db).is_err());
+        assert_eq!(version(&db), 1);
+        assert!(!db.column_exists(None, "profiles", "time_zone")?);
+        assert!(!db.table_exists(None, "profile_programs")?);
+        db.execute_batch("DROP TABLE active_profile;")?;
+        run(&mut db)?;
+        let kept: i64 = db.query_row("SELECT count(*) FROM profiles", [], |r| r.get(0))?;
+        assert_eq!(kept, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_unknown_schema() -> Result<()> {
+        for unknown in [MIGRATIONS.len() as i64 + 1, -1] {
+            let mut db = Connection::open_in_memory()?;
+            db.pragma_update(None, "user_version", unknown)?;
+            assert_eq!(run(&mut db), Err(StoreError::UnsupportedSchema(unknown)));
+            assert_eq!(version(&db), unknown);
+        }
+        Ok(())
+    }
+}

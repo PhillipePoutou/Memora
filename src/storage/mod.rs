@@ -1,0 +1,64 @@
+//! Adaptateur SQLite. Un fichier par interface de stockage.
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+use std::{fmt, path::Path};
+
+mod migrations;
+mod profiles;
+
+pub struct Store(Connection);
+
+#[derive(Debug, PartialEq)]
+pub enum StoreError {
+    Sqlite(rusqlite::Error),
+    /// Base écrite par une version plus récente de Memora, laissée intacte.
+    UnsupportedSchema(i64),
+    /// Valeur enregistrée que cette version ne sait pas lire.
+    Unreadable(&'static str),
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+impl Store {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::prepare(Connection::open(path)?)
+    }
+
+    fn prepare(mut db: Connection) -> Result<Self> {
+        db.pragma_update(None, "foreign_keys", true)?;
+        migrations::run(&mut db)?;
+        Ok(Self(db))
+    }
+
+    /// Lectures cohérentes entre elles.
+    fn reading(&self) -> Result<Transaction<'_>> {
+        Ok(self.0.unchecked_transaction()?)
+    }
+
+    /// Verrou pris dès le départ : ce qui est lu reste vrai jusqu'à l'écriture.
+    fn writing(&self) -> Result<Transaction<'_>> {
+        Ok(Transaction::new_unchecked(
+            &self.0,
+            TransactionBehavior::Immediate,
+        )?)
+    }
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sqlite(error)
+    }
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sqlite(cause) => cause.fmt(f),
+            Self::UnsupportedSchema(version) => {
+                write!(f, "schéma {version} non pris en charge par cette version")
+            }
+            Self::Unreadable(what) => write!(f, "valeur illisible : {what}"),
+        }
+    }
+}
+
+impl std::error::Error for StoreError {}
