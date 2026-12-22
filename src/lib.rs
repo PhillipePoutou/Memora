@@ -1,24 +1,8 @@
-//! Cas d'usage indépendants de GPUI.
+//! Cœur de Memora, indépendant de toute interface.
+//!
+//! - `domain` : types et calculs purs, sans horloge, réseau ni base.
+//! - `usecases` : opérations offertes aux clients, et interfaces de stockage.
+//! - `storage` : adaptateur SQLite de ces interfaces.
+pub mod domain;
 pub mod storage;
-
-#[derive(Debug, PartialEq)]
-pub struct Profile {
-    pub id: String,
-    pub name: String,
-    pub version: i64,
-    pub created_utc: i64,
-}
-
-pub trait Profiles {
-    type Error;
-    fn insert(&self, name: &str) -> Result<Profile, Self::Error>;
-    fn load(&self, id: &str) -> Result<Option<Profile>, Self::Error>;
-}
-
-pub fn create_profile<S: Profiles>(store: &S, name: &str) -> Result<Option<Profile>, S::Error> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Ok(None);
-    }
-    store.insert(name).map(Some)
-}
+pub mod usecases;

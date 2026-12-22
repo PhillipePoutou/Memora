@@ -1,0 +1,87 @@
+use super::{
+    preferences::Preferences,
+    program::{Program, text},
+    time_zone::TimeZone,
+};
+use std::fmt;
+
+/// Identifiant stable, propriétaire de tous les objets de l'élève. Il ne change
+/// ni avec le nom, ni avec le niveau.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProfileId(String);
+
+impl ProfileId {
+    pub fn new(id: impl Into<String>) -> Self {
+        Self(id.into())
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: ProfileId,
+    /// Augmente à chaque modification, pour refuser une écriture périmée.
+    pub version: i64,
+    pub created_utc: i64,
+    pub details: ProfileDetails,
+}
+
+/// De quoi choisir un profil, lisible même si le reste du profil ne l'est pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileSummary {
+    pub id: ProfileId,
+    pub name: String,
+}
+
+/// Ce que l'élève renseigne et peut corriger. Aucun identifiant de connexion n'y
+/// figure : un compte distant reste facultatif et séparé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileDetails {
+    pub name: String,
+    /// Absent seulement pour un profil créé avant l'ajout du niveau.
+    pub program: Option<Program>,
+    pub establishment: Option<String>,
+    pub time_zone: TimeZone,
+    pub preferences: Preferences,
+}
+
+/// Programme suivi à partir d'un instant. Les précédents restent consultables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramPeriod {
+    pub program: Program,
+    pub since_utc: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Invalid {
+    EmptyName,
+    MissingProgram,
+    EmptyCourse,
+    StudyYear,
+}
+
+impl ProfileDetails {
+    pub fn normalized(self) -> Result<Self, Invalid> {
+        Ok(Self {
+            name: text(&self.name).ok_or(Invalid::EmptyName)?,
+            program: self.program.map(Program::normalized).transpose()?,
+            establishment: self.establishment.as_deref().and_then(text),
+            ..self
+        })
+    }
+}
+
+impl fmt::Display for Invalid {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::EmptyName => "le nom du profil est vide",
+            Self::MissingProgram => "le niveau n'est pas renseigné",
+            Self::EmptyCourse => "la formation n'est pas renseignée",
+            Self::StudyYear => "l'année d'études commence à 1",
+        })
+    }
+}
+
+impl std::error::Error for Invalid {}
