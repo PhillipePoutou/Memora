@@ -5,7 +5,7 @@ use crate::{
     labels,
     state::AppState,
     ui::{
-        controls::{Button, heading, options, panel, paragraph},
+        controls::{Button, PageScroll, heading, options, panel, paragraph},
         palette::Palette,
         text_field::TextField,
     },
@@ -121,12 +121,19 @@ impl Profiles {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let details = draft::details(&self.choices, self.fields.texts(cx));
-        self.state.update(cx, |state, cx| match details {
-            Ok(details) => {
-                state.create(details, cx);
+        let created = self.state.update(cx, |state, cx| match details {
+            Ok(details) => state.create(details, cx),
+            Err(unusable) => {
+                state.refuse(&unusable.to_string(), cx);
+                false
             }
-            Err(unusable) => state.refuse(&unusable.to_string(), cx),
         });
+        if created {
+            // Ne pas laisser de quoi créer deux fois le même profil.
+            self.choices = Choices::default();
+            self.fields = Fields::new(cx);
+            self.creating = false;
+        }
     }
 
     /// Options d'un choix du formulaire.
@@ -301,6 +308,7 @@ impl Render for Profiles {
             this.creating = true;
             let name = this.fields.name.read(cx).focus_handle(cx);
             window.focus(&name, cx);
+            cx.default_global::<PageScroll>().follow_focus = true;
             cx.notify();
         });
         div()

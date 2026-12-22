@@ -10,8 +10,8 @@ use crate::{
 };
 use gpui::{
     Action, AnyView, App, Bounds, Context, Div, Entity, FocusHandle, KeyBinding, Menu, MenuItem,
-    Pixels, QuitMode, Role, Size, Stateful, Subscription, Window, WindowBounds, WindowOptions,
-    actions, div, prelude::*, px, rems, size,
+    Pixels, QuitMode, Rems, Role, Size, Stateful, Subscription, Window, WindowBounds,
+    WindowOptions, actions, canvas, div, prelude::*, px, rems, size,
 };
 use memora::domain::profile::ProfileId;
 use std::path::PathBuf;
@@ -272,6 +272,7 @@ impl Render for Shell {
         window.set_rem_size(px(BASE * f32::from(state.zoom_percent()) / 100.));
         let compact = is_compact(window);
 
+        let margin = rems(if compact { 0.75 } else { 1.5 });
         let menu = self.owner.is_some() && failure.is_none();
         let page = match failure {
             Some(cause) => self.unavailable(cause, colors, cx).into_any_element(),
@@ -328,8 +329,9 @@ impl Render for Shell {
                             })
                             .child(
                                 div()
-                                    .map(|el| if compact { el.p_3() } else { el.p_6() })
+                                    .p(margin)
                                     .max_w(rems(60.))
+                                    .child(measure(menu && compact, margin))
                                     .child(page),
                             ),
                     ),
@@ -349,12 +351,29 @@ fn is_compact(window: &Window) -> bool {
     view.width < ROOMY.width * BASE || view.height < ROOMY.height * BASE
 }
 
+/// Retient la place réelle d'un écran, et redessine si elle a changé.
+fn measure(under_menu: bool, margin: Rems) -> impl IntoElement {
+    canvas(
+        move |_, window, cx| {
+            let margins = margin.to_pixels(window.rem_size()) * 2.;
+            let page = cx.global_mut::<PageScroll>();
+            let menu = page.handle.bounds_for_item(0).filter(|_| under_menu);
+            let taken = menu.map_or(px(0.), |menu| menu.size.height);
+            let view = page.handle.bounds().size;
+            let room = size(view.width - margins, view.height - margins - taken);
+            if room != page.room {
+                page.room = room;
+                window.defer(cx, |window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
 /// Place offerte à un écran, en pixels logiques avant zoom.
-pub fn page_size(window: &Window) -> Size<f32> {
-    let view = unzoomed(window);
-    if is_compact(window) {
-        view
-    } else {
-        size(view.width - MENU * BASE, view.height)
-    }
+pub fn page_size(window: &Window, cx: &App) -> Size<f32> {
+    let (room, zoom) = (cx.global::<PageScroll>().room, window.rem_size() / px(BASE));
+    size(room.width / px(1.) / zoom, room.height / px(1.) / zoom)
 }

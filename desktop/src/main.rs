@@ -23,7 +23,10 @@ mod window;
 fn main() {
     // Sert aussi de contrôle en CI : sous Windows, un exécutable sans manifeste
     // Common Controls v6 échoue avant même d'arriver ici.
-    if std::env::args().nth(1).as_deref() == Some("--version") {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--version")
+    {
         println!("Memora {}", env!("CARGO_PKG_VERSION"));
         return;
     }

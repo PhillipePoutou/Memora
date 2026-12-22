@@ -98,7 +98,7 @@ impl Render for Display {
         let state = self.state.read(cx);
         let (colors, preferences) = (state.colors(), state.preferences());
         let zoom = state.zoom_percent();
-        let page = page_size(window);
+        let page = page_size(window, cx);
         let surface = orbit::surface(page.width, page.height);
 
         let themes = [

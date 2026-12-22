@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn a_computer_window_shows_the_three_references() {
-        let surface = surface(956., 760.);
+        let surface = surface(908., 712.);
         let counts = CardSize::ALL.map(|size| place(surface, size).len());
         assert_eq!(counts, [6, 4, 3]);
     }

@@ -2,7 +2,7 @@
 use crate::{
     session::{FILE, Problem, Session},
     state::AppState,
-    window::{self, Shell},
+    window::{self, Shell, page_size},
 };
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
@@ -199,6 +199,78 @@ async fn every_control_stays_visible_when_zoomed_in_a_small_window(cx: &mut Test
             "{focused:?}"
         );
     }
+}
+
+#[gpui::test]
+async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    folder.session().create(details("Alix")).unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    window.simulate_resize(size(px(420.), px(300.)));
+    tabs(&mut window, 3); // deux écrans, puis « Nouveau profil »
+    press(&mut window, "enter");
+    window.run_until_parked();
+    let focused = window.debug_bounds("focus").expect("champ du nom");
+    assert!(focused.top() >= px(0.) && focused.bottom() <= px(300.));
+}
+
+#[gpui::test]
+async fn the_preview_only_counts_the_room_left_by_the_menu(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    folder.session().create(details("Alix")).unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    let room = |window: &mut VisualTestContext| {
+        window.run_until_parked();
+        window.update(|window, cx| page_size(window, cx))
+    };
+    // Menu de 14 rem à gauche, marges de 1,5 rem.
+    assert_eq!(room(&mut window), size(1180. - 224. - 48., 760. - 48.));
+    window.simulate_resize(size(px(420.), px(420.)));
+    let small = room(&mut window);
+    assert_eq!(small.width, 420. - 24.);
+    assert!(small.height < 420. - 24. - 40., "{small:?}");
+}
+
+#[gpui::test]
+async fn a_line_break_never_enters_a_field(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let (state, mut window) = launch(&folder, cx).await;
+    tabs(&mut window, 1);
+    // Une dictée ou un service du système insère le texte sans passer par « Coller ».
+    window.simulate_input("Zoé\nÀ");
+    tabs(&mut window, 1);
+    press(&mut window, "space");
+    tabs(&mut window, 4);
+    press(&mut window, "space");
+    tabs(&mut window, 4);
+    window.simulate_keystrokes("enter");
+    assert_eq!(name(&state, &window).as_deref(), Some("Zoé À"));
+}
+
+#[test]
+fn a_profile_created_but_not_opened_is_not_a_failure() {
+    let folder = Folder::new();
+    let mut session = folder.session();
+    let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER refus BEFORE INSERT ON active_profile
+         BEGIN SELECT RAISE(ABORT, 'refus'); END",
+    )
+    .unwrap();
+    let opened = session.create(details("Alix")).unwrap();
+    assert!(matches!(opened, Some(Problem::Storage(_))));
+    assert_eq!(session.profiles().len(), 1);
+    assert!(session.current().is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_data_folder_is_closed_to_other_accounts() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    folder.session();
+    let mode = fs::metadata(&folder.0).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
 }
 
 #[gpui::test]

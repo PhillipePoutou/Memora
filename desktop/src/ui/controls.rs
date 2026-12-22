@@ -2,8 +2,8 @@
 use super::palette::Palette;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle, Global, Pixels, RenderOnce,
-    Role, ScrollHandle, SharedString, Stateful, Toggled, Window, canvas, div, point, prelude::*,
-    px, rems,
+    Role, ScrollHandle, SharedString, Size, Stateful, Toggled, Window, canvas, div, point,
+    prelude::*, px, rems,
 };
 
 /// Zone défilante de la page, pour que Tab n'emmène jamais hors de l'écran.
@@ -12,6 +12,8 @@ pub struct PageScroll {
     pub handle: ScrollHandle,
     /// Vrai entre un déplacement au clavier et l'affichage du contrôle atteint.
     pub follow_focus: bool,
+    /// Place d'un écran sans défilement, menu et marges exclus.
+    pub room: Size<Pixels>,
 }
 
 impl Global for PageScroll {}
