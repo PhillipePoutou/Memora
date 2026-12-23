@@ -371,6 +371,7 @@ pub(super) fn add_cycle(
     owner: &ProfileId,
     target: &Target,
     start: NaiveDate,
+    rules: RuleVersion,
 ) -> Result<Write<Cycle>> {
     let (column, table, target_id) = target_parts(target);
     if !exists(db, table, owner, target_id)? {
@@ -387,7 +388,7 @@ pub(super) fn add_cycle(
     if active {
         return Ok(Write::Refused(Invalid::ActiveCycle));
     }
-    let first = RuleVersion::CURRENT.first();
+    let first = rules.first();
     let id: String = db.query_row(
         &format!(
             "INSERT INTO cycles(profile_id, {column}, start_day, due_day, rule_version, step)
@@ -646,7 +647,7 @@ impl Courses for Store {
         target: &Target,
         start: NaiveDate,
     ) -> Result<Write<Cycle>> {
-        self.committed(|tx| add_cycle(tx, owner, target, start))
+        self.committed(|tx| add_cycle(tx, owner, target, start, RuleVersion::CURRENT))
     }
 
     fn load_cycle(&self, owner: &ProfileId, id: &CycleId) -> Result<Option<Cycle>> {

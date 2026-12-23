@@ -16,7 +16,7 @@ pub const FAILURES_BEFORE_HELP: usize = 3;
 pub fn failure_streak(newest_first: impl IntoIterator<Item = (Step, Score)>) -> usize {
     newest_first
         .into_iter()
-        .filter(|(step, _)| *step != step.rules().first())
+        .filter(|(step, _)| !step.is_learning())
         .take_while(|(step, score)| *score < step.threshold())
         .count()
 }
@@ -25,6 +25,12 @@ pub fn failure_streak(newest_first: impl IntoIterator<Item = (Step, Score)>) -> 
 /// prochaine réussite. `newest_first` commence par la séance jugée.
 pub fn is_offered(newest_first: impl IntoIterator<Item = (Step, Score)>) -> bool {
     failure_streak(newest_first) == FAILURES_BEFORE_HELP
+}
+
+/// Vrai tant que les échecs d'affilée d'un entretien justifient de proposer une
+/// reprise en apprentissage. `newest_first` comme pour [`failure_streak`].
+pub fn suggests_relearning(newest_first: impl IntoIterator<Item = (Step, Score)>) -> bool {
+    failure_streak(newest_first) >= FAILURES_BEFORE_HELP
 }
 
 /// Piste proposée à l'élève.

@@ -7,7 +7,7 @@ use memora::{
         preparation::Preparation,
         reschedule::Postponement,
     },
-    usecases::reschedule,
+    usecases::{archives, maintenance, reschedule},
 };
 
 const WEEK: [Weekday; 7] = [
@@ -606,4 +606,60 @@ async fn exams_and_moves_stay_visible_when_zoomed_in_a_small_window(cx: &mut Tes
     write(w, "Nouvelle date", "26/12/2026");
     w.simulate_keystrokes("enter");
     tour(w, 16);
+}
+
+/// Un J réactivé après son dernier palier (#45) suit les mêmes écrans que les autres.
+#[gpui::test]
+async fn a_maintenance_review_is_prepared_moved_and_scored(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    let cycle = first_bubble(&session).sections[0]
+        .session
+        .review
+        .cycle_id
+        .clone();
+    // Tous les paliers, jusqu'au J fini.
+    loop {
+        let agenda = session.agenda().unwrap();
+        if !agenda.groups.is_empty() {
+            pass_bubble(&session, 100);
+        } else if let Some(next) = agenda.upcoming.first() {
+            pass_days((next.date - agenda.today).num_days());
+        } else {
+            break;
+        }
+    }
+    pass_days(1);
+    let store = Store::open(folder.0.join(FILE)).unwrap();
+    let owner = &session.current().unwrap().id;
+    let request = archives::prepare_reactivation(&store, owner, &cycle).unwrap();
+    maintenance::reactivate(&store, owner, &request, clock()).unwrap();
+    let today = session.today().unwrap();
+    let later = |days| today + chrono::Days::new(days);
+    // Contrôle le lendemain : la préparation rejoint le J1 d'entretien.
+    prepare_exam(&folder, &session, &later(1).to_string());
+
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(
+        w,
+        &["Le J1 prévu ce jour reste à faire", "0 J terminé sur 1"],
+    );
+    command(w, "2");
+    choose(w, "Déplacer : Maths, Fractions");
+    write(w, "Nouvelle date", &crate::labels::short_date(later(3)));
+    w.simulate_keystrokes("enter");
+    choose(w, "Déplacer quand même");
+    assert_eq!(planned(&session, "Fractions").0, later(3));
+    choose(w, "Déplacer : Maths, Fractions");
+    choose(w, "Annuler le déplacement");
+    assert_eq!(planned(&session, "Fractions"), (today, None));
+
+    command(w, "1");
+    choose(w, "J1 · Maths · Fractions");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    choose(w, "J terminé");
+    sees(w, &["J1 terminé", "Score : 100 %.", "J3, "]);
 }
