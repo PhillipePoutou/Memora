@@ -14,7 +14,7 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Créneau, exception | matière, jour de semaine, heures locales, toutes les semaines ou A/B, période, lieu facultatif, source. Exception par date prévue : annulation ou déplacement. Repères A/B datés par profil. Distinct des cours à réviser |
 | Cycle | cible, jour initial, version des règles, palier visé (jour nominal : 3 pour J3), palier perdu nullable, date prévue, état, version. Un cycle actif par cible et utilisateur |
 | Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
-| Résultat de cycle | cycle et version du cycle, date locale effective, palier, seuil appliqué, version des règles, score entier 0–100. Un par séance, jamais modifié |
+| Résultat de cycle | cycle et version du cycle, date prévue, date locale effective, palier, seuil appliqué, version des règles, score entier 0–100. Un par séance, jamais modifié |
 | Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |
 | Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. Préparations à venir (#19) |
 | Supports | cartes recto/verso, fiches, pièces, analyse par question, origine et statut de validation |
