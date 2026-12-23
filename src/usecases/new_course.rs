@@ -16,7 +16,8 @@ pub trait NewCourses {
     fn new_request_key(&self) -> Result<RequestKey, Self::Error>;
     /// Crée en une seule transaction le chapitre s'il manque, le cours, ses
     /// notions et le cycle du cours à sa date. Une clé déjà aboutie pour ce
-    /// profil rend le résultat initial sans rien écrire.
+    /// profil rend, sans rien écrire, le cours et le cycle créés alors, dans leur
+    /// état actuel.
     fn insert_new_course(
         &self,
         owner: &ProfileId,
