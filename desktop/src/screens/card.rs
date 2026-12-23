@@ -141,9 +141,9 @@ impl CardViewer {
     fn turn(&mut self, id: &SupportId, window: &mut Window, cx: &mut Context<Self>) {
         if self.answer.take().is_none() {
             let id = id.clone();
-            let found = self
-                .state
-                .update(cx, |state, cx| state.run(cx, |session| session.reveal(&id)));
+            let found = self.state.update(cx, |state, cx| {
+                state.consult(cx, |session| session.reveal(&id))
+            });
             let Ok(answer) = found else { return };
             self.answer = Some(answer);
         }

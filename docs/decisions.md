@@ -455,7 +455,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires de la sauvegarde (#42)
 
-Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses choix à la [suite](#écran-de-sauvegarde-38).
 
 | Sujet | Choix provisoire |
 |---|---|
@@ -476,6 +476,17 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Export | L'archive est écrite dans le fichier choisi puis relue comme à l'import : un profil aux données incohérentes n'est pas exporté, et le fichier entamé est retiré. Une application fermée en plein export peut laisser un fichier incomplet, que la restauration refuse |
 | Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
 | Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
+
+### Écran de sauvegarde (#38)
+
+| Sujet | Choix provisoire |
+|---|---|
+| Accès | Écran « Sauvegarde » au menu. Sans profil, on l’atteint depuis Profils, pour restaurer sur un appareil neuf |
+| Images | Case décochée. Le nombre et le poids sont donnés avant |
+| Pendant l’opération | Lecture permise, tout enregistrement refusé avec un message : la base n’admet pas d’écrire pendant qu’elle est lue en entier, et la fenêtre se figerait. Ni arrêt, ni durée limite, ni seconde opération |
+| Après restauration | Le profil actif ne change pas. Un bouton propose d’ouvrir le profil ajouté |
+| Résultat | Gardé en mémoire jusqu’au changement de profil ou à la fermeture, jamais enregistré |
+| Date affichée | Dans le fuseau du profil ouvert, sinon celui de Paris |
 
 ## Choix provisoires de la saisie groupée (#24)
 

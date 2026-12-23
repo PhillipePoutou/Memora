@@ -107,7 +107,7 @@ impl Archives {
 
     fn open(&mut self, id: &CycleId, window: &mut Window, cx: &mut Context<Self>) {
         let opened = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.open_archive(id))
+            state.consult(cx, |session| session.open_archive(id))
         });
         if let Ok(opened) = opened {
             self.show(Mode::Open(Box::new(opened)), window, cx);
@@ -116,7 +116,7 @@ impl Archives {
 
     fn prepare(&mut self, entry: &ArchivedCycle, window: &mut Window, cx: &mut Context<Self>) {
         let request = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.prepare_reactivation(&entry.cycle.id))
+            state.consult(cx, |session| session.prepare_reactivation(&entry.cycle.id))
         });
         if let Ok(request) = request {
             self.show(Mode::Confirm(request, Box::new(entry.clone())), window, cx);

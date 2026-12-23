@@ -10,6 +10,7 @@ use crate::{
 use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
 
 pub mod archives;
+pub mod backup;
 mod batch;
 mod card;
 mod display;
@@ -103,6 +104,7 @@ pub fn sections() -> Vec<Section> {
         archives::SECTION,
         statistics::SECTION,
         profiles::SECTION,
+        backup::SECTION,
         display::SECTION,
     ];
     all.sort_by_key(|section| section.order);

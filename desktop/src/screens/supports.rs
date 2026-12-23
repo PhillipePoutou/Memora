@@ -290,7 +290,7 @@ impl Supports {
             Some(support) => {
                 let id = support.id.clone();
                 let opened = self.state.update(cx, |state, cx| {
-                    state.run(cx, |session| session.open_sheet(&id))
+                    state.consult(cx, |session| session.open_sheet(&id))
                 });
                 let Ok(opened) = opened else { return };
                 Some((id, opened))
@@ -495,7 +495,7 @@ impl Supports {
         }
         let id = support.id.clone();
         let page = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.print_sheet(&id))
+            state.consult(cx, |session| session.print_sheet(&id))
         });
         let Ok(page) = page else { return };
         let Some(data) = self.state.read(cx).data_folder().map(PathBuf::from) else {
@@ -531,9 +531,9 @@ impl Supports {
     /// Ouvrir la saisie montre ce que la carte cache : c'est demandé.
     fn edit(&mut self, support: &Support, window: &mut Window, cx: &mut Context<Self>) {
         let id = support.id.clone();
-        let found = self
-            .state
-            .update(cx, |state, cx| state.run(cx, |session| session.reveal(&id)));
+        let found = self.state.update(cx, |state, cx| {
+            state.consult(cx, |session| session.reveal(&id))
+        });
         let Ok(answer) = found else { return };
         let (front, back, text, gaps) = match (&support.face, answer) {
             (Face::Card { front }, Answer::Back(back)) => {

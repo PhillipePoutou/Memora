@@ -202,7 +202,12 @@ impl RenderOnce for Button {
             .gap_2()
             .max_w_full()
             .px_3()
-            .py_2()
+            // Les treize entrées du menu tiennent ainsi dans la plus basse fenêtre où il
+            // reste vertical.
+            .map(|el| match self.kind {
+                Kind::Link(_) => el.py_1(),
+                _ => el.py_2(),
+            })
             .rounded_lg()
             .border_2()
             .border_color(if filled { c.accent } else { c.border })

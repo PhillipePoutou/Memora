@@ -131,7 +131,7 @@ impl MoveView {
             return self.state.update(cx, |state, cx| state.refuse(reason, cx));
         };
         let preview = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.preview_move(&self.cycle, to))
+            state.consult(cx, |session| session.preview_move(&self.cycle, to))
         });
         if let Ok(preview) = preview {
             self.show(preview, window, cx);
