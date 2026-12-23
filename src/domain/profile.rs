@@ -147,7 +147,7 @@ pub enum Invalid {
     StartedReview,
     /// Déplacement avec des conflits, sans l'accord de l'élève.
     UnconfirmedConflicts,
-    /// Le J est à la date du moteur.
+    /// La révision attendue n'a pas été déplacée.
     NothingToUndo,
 }
 

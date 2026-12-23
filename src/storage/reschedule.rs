@@ -148,6 +148,8 @@ fn looked(
         [owner.as_str(), cycle.id.as_str()],
         |r| r.get(0),
     )?;
+    // Seuls comptent le contrôle et l'échéance que la date prévue précède encore.
+    let from = due.max(today);
     let request = Request {
         today,
         to,
@@ -157,8 +159,8 @@ fn looked(
         capacity: settings.capacity,
         capacity_version: settings.version,
         load: context(db, owner, &cycle, today)?.load,
-        exam: next_exam(db, owner, chapter.id.as_str(), today)?,
-        deadline: deadline(db, owner, &cycle, today)?,
+        exam: next_exam(db, owner, chapter.id.as_str(), from)?,
+        deadline: deadline(db, owner, &cycle, from)?,
         last_review: last.map(day).transpose()?,
         started: started(db, owner, &cycle)?,
         cycle,

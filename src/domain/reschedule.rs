@@ -23,9 +23,10 @@ pub struct Request {
     pub capacity_version: i64,
     /// Révisions prévues des autres cycles du profil, retards comptés aujourd'hui.
     pub load: Vec<DayLoad>,
-    /// Prochain contrôle prévu du chapitre, à partir d'aujourd'hui.
+    /// Prochain contrôle prévu du chapitre à partir de la date prévue, ou
+    /// d'aujourd'hui pour un J en retard. Un contrôle antérieur ne change rien.
     pub exam: Option<NaiveDate>,
-    /// Prochaine échéance saisie du cours, à partir d'aujourd'hui.
+    /// Prochaine échéance saisie du cours, à partir du même jour.
     pub deadline: Option<NaiveDate>,
     /// Jour de la dernière séance du cycle.
     pub last_review: Option<NaiveDate>,
@@ -149,7 +150,8 @@ pub fn preview(request: Request) -> Result<Preview, Invalid> {
     })
 }
 
-/// Révision attendue qui n'est plus à la date du moteur.
+/// Révision attendue qui a été déplacée. Elle peut être revenue à la date du moteur
+/// (`date == engine`) : elle reste protégée et annulable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Postponement {
     /// Version du cycle, à rendre pour annuler.
