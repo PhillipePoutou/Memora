@@ -37,7 +37,7 @@ sinon :
     proposer la date et son motif
 ```
 
-La reprise quotidienne jusqu’au palier perdu est une hypothèse. Un deuxième zéro conserve l’objectif d’origine. Un J15 à 0 % mène à J16 avec seuil 50 %, puis J17 à 60 % si le premier est validé. Un résultat positif insuffisant au palier J100 déclenche un nouvel essai le lendemain. Après plusieurs difficultés, proposer une méthode de rappel, des cartes ciblées ou un découpage du cours, sans conclure que l’élève triche.
+La reprise quotidienne jusqu’au palier perdu est une hypothèse. Un deuxième zéro conserve l’objectif d’origine. Un J15 à 0 % mène à J16 avec seuil 50 %, puis J17 à 60 % si le premier est validé. Un résultat positif insuffisant au palier J100 déclenche un nouvel essai le lendemain. Après plusieurs difficultés, proposer une méthode de rappel, des cartes ciblées ou un découpage du cours, sans conclure que l’élève triche. L’aide (#46, `src/domain/help.rs`) est proposée au troisième échec de suite du cycle, J0, simulations et préparations exclus ([choix provisoires](decisions.md#choix-provisoires-de-laide-après-trois-échecs-46)).
 
 ## Personnalisation expérimentale de la maquette
 
