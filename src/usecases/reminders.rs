@@ -60,8 +60,9 @@ pub fn set<S: Reminders>(
 
 /// Ce que l'appareil doit annuler et programmer à l'instant `now_utc` (secondes Unix,
 /// données par le client), pour tous ses profils. `scheduled` : identifiants des
-/// rappels en attente. Sans autorisation, tout est à annuler et rien d'autre n'est
-/// touché. N'écrit rien.
+/// rappels en attente, et de ceux partis depuis la veille, sans quoi une heure ou un
+/// fuseau changé après l'envoi rappelle une seconde fois le même jour. Sans
+/// autorisation, tout est à annuler et rien d'autre n'est touché. N'écrit rien.
 pub fn plan<S, E>(
     store: &S,
     permission: Permission,
@@ -80,12 +81,12 @@ where
         }
         any_enabled = true;
         if permission == Permission::Granted {
-            wanted.extend(queue(store, &profile.id, settings, now_utc)?);
+            wanted.extend(queue(store, &profile.id, settings, scheduled, now_utc)?);
         }
     }
     Ok(Changes {
         ask_permission: any_enabled && permission == Permission::NeverAsked,
-        ..reconcile(wanted, scheduled)
+        ..reconcile(wanted, scheduled, now_utc)
     })
 }
 
@@ -94,6 +95,7 @@ fn queue<S, E>(
     store: &S,
     owner: &ProfileId,
     settings: Settings,
+    scheduled: &[String],
     now_utc: i64,
 ) -> Result<Vec<Reminder>, Error<E>>
 where
@@ -106,27 +108,42 @@ where
     let agenda = store.load_agenda(owner, today, last);
     let agenda = agenda.map_err(Error::Storage)?;
 
+    let sent: Vec<_> = scheduled
+        .iter()
+        .filter_map(|id| Reminder::parse(id))
+        .filter(|r| r.at_utc <= now_utc)
+        .filter_map(|r| Some((r.kind, zone.date_at(r.at_utc)?)))
+        .collect();
     let mut queue = Vec::new();
     for kind in Kind::ALL {
         let setting = settings.get(kind);
         if !setting.enabled {
             continue;
         }
-        let mut slots = slots(zone, setting.at, today, now_utc);
-        let mut remind = |instant| queue.push(Reminder::new(kind, instant));
+        let slots = slots(zone, setting.at, today);
+        // Déjà parti ce jour : rien de nouveau, mais ce qui est en attente reste.
+        let mut remind = |day, instant| {
+            let reminder = Reminder::new(kind, instant);
+            if !sent.contains(&(kind, day)) || scheduled.contains(&reminder.id) {
+                queue.push(reminder);
+            }
+        };
         match kind {
             Kind::DueReviews => slots
                 .filter(|(day, _)| agenda.has_due(*day))
-                .for_each(|(_, instant)| remind(instant)),
+                .for_each(|(day, instant)| remind(day, instant)),
             Kind::Exams => slots
                 .filter(|(day, _)| agenda.has_exam_work(*day))
-                .for_each(|(_, instant)| remind(instant)),
-            // Un seul à la fois : la proposition des jours suivants n'est pas connue.
+                .for_each(|(day, instant)| remind(day, instant)),
+            // Un seul à venir : la proposition des jours suivants n'est pas connue.
             Kind::Reorganisation => {
-                if let Some((day, instant)) = slots.next() {
+                for (day, instant) in slots {
                     let proposal = store.propose(owner, day).map_err(Error::Storage)?;
                     if !proposal.moves.is_empty() {
-                        remind(instant);
+                        remind(day, instant);
+                    }
+                    if instant > now_utc {
+                        break;
                     }
                 }
             }
