@@ -230,7 +230,16 @@ impl RenderOnce for Button {
             .child(div().min_w_0().child(gpui::Text::new_inaccessible(
                 format!("{mark}{}", self.label).into(),
             )))
-            .when(self.in_page, |el| el.child(reveal_on_focus(focus, window)))
+            .map(|el| {
+                if self.in_page {
+                    el.child(reveal_on_focus(focus, window))
+                } else {
+                    // Pour les tests : `reveal_on_focus` le fait dans la page.
+                    el.when(focus.is_focused(window), |el| {
+                        el.debug_selector(|| "focus".into())
+                    })
+                }
+            })
     }
 }
 
