@@ -17,7 +17,7 @@ Leur seule définition est `STAGES_V1`, dans `src/domain/engine.rs` (règles ver
 
 État au ticket #8 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les séances supplémentaires (pas encore livrées), les ajustements depuis D (#12) et l’arbitrage de charge (#17). `profil` ne connaît que le profil neutre et `charge` est reçue sans effet. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
 
-Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire.
+Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire ; la courbe et sa projection aussi (`src/domain/planning.rs`, [choix provisoires](decisions.md#choix-provisoires-du-planning-et-de-la-courbe-9)).
 
 ```text
 si score absent ou hors [0,100] : rejeter la validation
