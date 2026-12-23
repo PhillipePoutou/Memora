@@ -1,0 +1,43 @@
+# Synchronisation entre appareils (#44)
+
+Facultative et désactivée au départ. Le cœur tient le journal, fusionne et calcule les dates. `memora-sync` ne fait que l’échange HTTPS décrit dans [Service facultatif](serveur.md#synchroniser-un-profil). **Aucune adresse de service n’est fournie, et aucun écran n’existe encore.**
+
+## Pour un client
+
+| Besoin | Appel |
+|---|---|
+| Montrer ce qui partira | `Sent::ALL` et `Withheld::ALL`, en entier avant chaque accord |
+| Donner ou retirer un accord | `sync::agree`, `sync::stop`, un par usage : J, copies |
+| Ouvrir un profil du compte sur un autre appareil | `Client::profiles`, puis `sync::receive_profile`, puis l’accord |
+| Échanger | `sync::run(&store, &mut client.remote()?, &profil)`, hors du fil d’affichage |
+| Savoir où on en est | `sync::situation` : réglages, objets en attente, choix à demander |
+| Départager deux résultats | `disputes::list`, puis `disputes::choose` avec la version et la suite montrées |
+| Longue absence | `sync::missing`, puis `sync::resolve_missing` |
+
+`run` rend `Off` sans rien envoyer si aucun accord n’est actif. Une erreur ne perd rien : la relancer reprend où l’échange s’est arrêté. Les jetons passent par le trait `Vault`, à brancher sur le stockage sécurisé du système.
+
+`waiting` au-dessus de zéro après un échange réussi : un objet dépasse 2 Mio et reste sur l’appareil.
+
+## Journal
+
+1. Des déclencheurs SQLite notent chaque objet changé dans la transaction qui le change. Sans accord, rien n’est noté.
+2. Un envoi fige ses opérations : clé, révision de départ et contenu. Sans réponse, elles repartent à l’identique.
+3. Une page lue est enregistrée avec son curseur, puis tout est rangé en une seule transaction. Un arrêt laisse les objets en attente.
+4. Une donnée que l’application ne saurait pas relire annule le rangement. Un objet d’une version plus récente aussi : `Failure::Newer`.
+
+Une nouvelle table ou colonne doit être classée dans `src/storage/sync/tests.rs` : elle part, avec ses déclencheurs, ou elle reste. Rien ne part par défaut.
+
+## Fusion
+
+Chaque objet est comparé à son dernier état commun. Un champ changé d’un seul côté garde ce changement. Les autres règles sont dans les [choix provisoires](decisions.md#choix-provisoires-de-la-synchronisation-sur-lappareil-44).
+
+Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. Cette marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question.
+
+## Tests
+
+`tests/sync.rs` coupe l’échange à chaque appel. `sync/tests/service.rs` relie deux bases au vrai service par le réseau local de la machine, avec PostgreSQL ; la CI le lance dans le job `serveur`.
+
+```sh
+cargo test -p memora --test sync --locked
+MEMORA_TEST_DATABASE_URL=… cargo test -p memora-sync --locked
+```

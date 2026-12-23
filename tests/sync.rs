@@ -7,6 +7,7 @@ use common::TempDb;
 use memora::{
     domain::{
         account::{AccountId, RemoteProfileId},
+        backup::Pictures,
         capacity::Limit,
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
@@ -25,7 +26,7 @@ use memora::{
     },
     storage::{Store, StoreError},
     usecases::{
-        Error, accounts, capacity, courses, disputes, engine, exams, new_course, profiles,
+        Error, accounts, backup, capacity, courses, disputes, engine, exams, new_course, profiles,
         reschedule, review, sheets, subjects, supports,
         sync::{self, Failure, Remote, RemoteCopy, RemoteError, Synced},
     },
@@ -511,6 +512,18 @@ fn converge(cloud: &Rc<RefCell<Cloud>>, a: &Device, b: &Device) {
         device.sync(cloud);
     }
     assert_eq!(a.dump(), b.dump());
+    for device in [a, b] {
+        // Journal vidé, et profil que la sauvegarde sait relire en entier.
+        let left = "SELECT (SELECT count(*) FROM sync_operations)
+            + (SELECT count(*) FROM sync_inbox) + (SELECT count(*) FROM sync_changes)";
+        let left: i64 = device.sql().query_row(left, [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0);
+        let file = device.db.path().with_extension("memora");
+        let _ = std::fs::remove_file(&file);
+        backup::export(&device.store, &device.owner, J0, Pictures::Included, &file).unwrap();
+        let mut file = backup::open::<()>(&file).unwrap();
+        backup::inspect(&device.store, &mut file).unwrap();
+    }
     let head = cloud.borrow().head;
     a.sync(cloud);
     b.sync(cloud);

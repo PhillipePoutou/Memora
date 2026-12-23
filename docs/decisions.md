@@ -210,7 +210,7 @@ Options prudentes et réversibles, à confirmer.
 | Chevauchements et doublons | Acceptés sans avertissement |
 | Pictogramme | Calculé à l’affichage sur le jour prévu de l’évaluation, pour tous les types : rien n’est recopié. Une évaluation annulée n’en a pas. Il est porté par le jour avec sa matière, pas par un créneau. [Produit](produit.md) le prévoit « sur le cours concerné » : ce rapprochement reste à l’écran (#38) |
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
-| Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
+| Synchronisation | L’emploi du temps reste sur l’appareil, et #44 ne le synchronise pas |
 
 ## Choix provisoires du client ordinateur (#38)
 
@@ -786,3 +786,24 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Clés des envois | Gardées 90 jours, sans contenu |
 | Tailles | 2 Mio par objet, 256 Mio par profil |
 | Export du compte | Les objets se lisent page par page, hors du fichier d’export |
+
+## Choix provisoires de la synchronisation, sur l’appareil (#44)
+
+À confirmer. Fonctionnement dans [Synchronisation](synchronisation.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps et rappels |
+| Résultats différents | Le premier reçu par le service reste en vigueur jusqu’au choix. Les révisions continuent |
+| Suites différentes | Choisir un résultat écarte aussi les séances faites après l’autre, dont le nombre est montré |
+| Résultats identiques | Même jour, même palier et même score. Le même score un autre jour est un autre résultat |
+| Choix opposés sur deux appareils | La question est posée de nouveau |
+| Date après le choix | Recalculée avec les révisions connues au moment du choix, sauf déplacement fait ensuite par l’élève |
+| Même champ changé des deux côtés | Le dernier appareil qui synchronise l’emporte |
+| Même carte ou fiche réécrite des deux côtés | Les deux textes sont gardés, l’un dans une copie |
+| Suppression contre modification | La suppression l’emporte |
+| Matière ou cours créés deux fois hors ligne | Gardés tous les deux |
+| Plus d’un an d’absence | L’élève garde ou retire les objets disparus du service |
+| Copie restaurée à côté du profil synchronisé | Reste à part, sans compte. Un appareil qui a déjà une copie du profil venue d’une archive refuse de recevoir ce profil |
+| Objet de plus de 2 Mio | Reste sur l’appareil, compté dans l’attente. Une fiche trop longue part sans ses plus anciennes rédactions |
+| Sauvegarde | Les résultats à départager y sont (schéma 20), pas le journal ni les accords |

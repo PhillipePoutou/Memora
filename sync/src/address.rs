@@ -25,7 +25,10 @@ impl Address {
         let parsed = format!("https://{host}/").parse::<Uri>();
         !host.is_empty()
             && host.bytes().all(known)
-            && parsed.is_ok_and(|uri| uri.host().is_some_and(|name| !name.is_empty()))
+            && parsed.is_ok_and(|uri| {
+                uri.host().is_some_and(|name| !name.is_empty())
+                    && uri.port().is_some() == host.contains(':')
+            })
     }
 
     pub(crate) fn at(&self, path: &str) -> String {

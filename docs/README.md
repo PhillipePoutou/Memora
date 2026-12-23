@@ -12,4 +12,5 @@
 - [Sauvegarde chiffrée : emploi, erreurs et ouverture sans Memora](sauvegarde-chiffree.md)
 - [Format d’une fiche mémo](format-fiche.md)
 - [Service facultatif : contrat `/v1`, réglages et exploitation](serveur.md)
+- [Synchronisation entre appareils : journal, fusion et choix](synchronisation.md)
 - [Recette automatique : scénarios, tickets et tests](recette.md)

@@ -21,12 +21,13 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Supports | cartes recto/verso, fiches en blocs ([format](format-fiche.md)), pièces, analyse par question, origine et statut de validation |
 | Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
 | Aperçu de déplacement | cycle et version, date quittée, date choisie et date du moteur, plafond et charge du jour, conflits. Calculé à la demande, jamais enregistré |
+| Synchronisation | par profil : accords, époque, curseur. Dernier état commun de chaque objet, changements d’ici, opérations sans réponse, objets reçus. Résultats à départager et suites écartées par cycle. Voir [Synchronisation](synchronisation.md) |
 | Proposition | date du calcul, versions des plafonds et des cycles, charge et places avant/après par jour, déplacements motivés, conflits. Calculée à la demande, jamais enregistrée |
 | Déplacement | cycle et version du cycle, date quittée, nouvelle date, origine (redistribution ou choix de l’élève). Jamais modifié, effacé si l’élève l’annule avant la séance |
 
 ## Contrats proposés
 
-Comptes, sessions et profils rattachés existent : leur contrat est dans [Service facultatif](serveur.md). Les opérations ci-dessous restent des propositions.
+Comptes, sessions et profils rattachés existent : leur contrat est dans [Service facultatif](serveur.md), et la synchronisation dans [Synchronisation](synchronisation.md). Les opérations ci-dessous restent des propositions.
 
 API sous /v1. Déduire le compte de la session authentifiée. Dates métier au format AAAA-MM-JJ, instants techniques UTC. Les noms ci-dessous définissent les responsabilités, sans prétendre que ces routes existent.
 

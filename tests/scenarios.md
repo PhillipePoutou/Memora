@@ -43,7 +43,7 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | Q06 | Rappels et emploi du temps au changement d’heure | Aucun jour perdu ni doublé, heures locales gardées |
 | Q07 | Restauration d’une sauvegarde | Mêmes dates, scores et liaisons. Une restauration interrompue n’écrit rien |
 | Q08 | Animations réduites, puis des J terminés | Journée à jour sans attendre d’animation |
-| Q09 | Deux appareils donnent des résultats contradictoires | En attente de #44 |
+| Q09 | Deux appareils donnent des résultats contradictoires | Les deux résultats restent jusqu’au choix de l’élève, puis un score et une échéance partout (S44) |
 | Q10 | Recettes à l’écran ci-dessous | À la main |
 
 ## Liaison Swift et Kotlin (#39)
@@ -288,3 +288,25 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 | P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
 | P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
 | P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
+
+## Synchronisation entre appareils (#44)
+
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6. Deux appareils partagent un profil.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| S44-1 | Compte créé et profil rattaché, sans accord de synchronisation | Aucune demande ne part |
+| S44-2 | Même J validé 80 % sur les deux appareils hors ligne | Un seul résultat, une seule échéance |
+| S44-3 | Même J à 40 % et à 90 % | Les deux sont montrés, rien n’est supprimé. Après le choix : un score actif, la date du moteur, identique partout |
+| S44-4 | Réponse perdue à n’importe quel moment de l’échange, puis arrêt brutal | La reprise n’écrit rien deux fois et ne perd rien |
+| S44-5 | J synchronisés, copies désactivées | Aucun document demandé ni envoyé. Ni établissement, ni enseignant |
+| S44-6 | Session expirée ou révoquée | Les révisions continuent, puis tout repart après une connexion |
+| S44-7 | Une séance de plus avant de choisir ; choix opposés ; troisième appareil en retard | La question reste ou revient, le résultat déjà écarté ne la rouvre pas |
+| S44-8 | Même fiche réécrite des deux côtés | Deux fiches, aucune perte |
+| S44-9 | Suppression pendant qu’un autre appareil modifie | L’objet reste supprimé partout |
+| S44-10 | Même cours commencé sur les deux appareils | Un seul cycle |
+| S44-11 | Accord retiré avec effacement, hors ligne | Rien ne part dès cet instant. Le service est vidé au retour, l’autre appareil s’arrête, tout reste sur les appareils |
+| S44-12 | Service restauré d’une vieille sauvegarde | Les appareils le remplissent de nouveau sans doublon |
+| S44-13 | Plus d’un an d’absence | Les objets disparus du service attendent un choix |
+| S44-14 | Donnée d’une version plus récente de Memora | Rien n’est rangé, mise à jour demandée |
+| S44-15 | Résultats à départager dans une sauvegarde | Restaurés, le choix reste possible |
