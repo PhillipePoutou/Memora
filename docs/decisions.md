@@ -704,6 +704,22 @@ Options réversibles, à confirmer, surtout les dessins : aucun modèle de réf�
 | Masquer | Réglages, Affichage. Montrée au départ. Par profil, dans une préférence (ADR-001) comme les sons : aucune migration, et la sauvegarde l’emporte |
 | Mobile | Le réglage n’est pas dans le contrat Swift et Kotlin. Les règles et les descriptions sont dans le cœur, prêtes à être exposées |
 
+## Choix provisoires de la lecture de Pronote (#27)
+
+Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronote](pronote.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Accord parental | Déclaré par l’élève avant toute première connexion, quel que soit son âge. Plus strict que la règle des moins de 15 ans ci-dessus, et sans demander l’âge |
+| Rester connecté | Seulement avec le code QR, qui donne un jeton. Après une connexion par mot de passe, il faudra le saisir de nouveau |
+| Établissements | Hébergés par Index Éducation (`*.index-education.net`) seulement |
+| Comptes | Espace élève seulement. Espace parent, ENT et ÉduConnect refusés avec une explication |
+| Identifiants des objets lus | Calculés à partir du contenu, car ceux de Pronote changent à chaque session |
+| Notes | Période scolaire courante. Mentions réduites à « absent » ou « non noté », sans motif |
+| Devoirs et moyennes publiées | Non lus : rien dans Memora ne les reçoit |
+| Certificat ajouté au système | Refusé. Pronote est alors injoignable derrière un filtre qui déchiffre le trafic, mais le compte n’est pas exposé |
+| Nouvelles dépendances | `ureq`, `rustls` et `aws-lc` pour HTTPS, licences permissives. Autorités de Mozilla sous CDLA-Permissive-2.0 |
+
 ## Choix provisoires du service et du compte (#43)
 
 À confirmer. Contrat et exploitation dans [Service facultatif](serveur.md). Aucun service n’est ouvert.
