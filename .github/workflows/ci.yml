@@ -77,6 +77,12 @@ jobs:
       - name: Tester
         if: runner.os != 'Linux'
         run: cargo test -p memora --locked
+        # Les bases d'essai vont dans le dossier temporaire. Sous Windows, celui par
+        # défaut (C:) force les écritures environ 20 fois plus lentement que D:, et les
+        # essais dépassaient la limite de temps (#56).
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
 
   # Lecture de Pronote (#27), contre un serveur fictif en mémoire. Windows vérifie aussi
   # son Gestionnaire d'identification avec un secret fictif.
