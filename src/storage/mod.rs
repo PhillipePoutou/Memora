@@ -27,6 +27,7 @@ mod exams;
 mod group;
 mod help;
 mod history;
+mod maintenance;
 mod migrations;
 mod new_course;
 mod planning;

@@ -4,6 +4,7 @@ mod common;
 use common::TempDb;
 use memora::{
     domain::{
+        backup::OnDuplicate,
         capacity::{Capacity, Limit, NaiveDate, Weekday},
         course::{ChapterDetails, ChapterId, CourseDetails},
         cycle::{CycleId, Target},
@@ -14,11 +15,12 @@ use memora::{
         program::{CollegeGrade, Program},
         reminder::{Changes, Kind, Permission, Reminder, Setting, Settings},
         subject::{PALETTE, SubjectDetails, SubjectId},
+        time_zone::TimeZone,
     },
     storage::Store,
     usecases::{
-        Error, capacity, courses, engine, exams, preparations, profiles, redistribution, reminders,
-        reschedule, subjects,
+        Error, archives, backup, capacity, courses, engine, exams, maintenance, preparations,
+        profiles, redistribution, reminders, reschedule, subjects,
     },
 };
 
@@ -39,6 +41,12 @@ fn day(days: i64) -> NaiveDate {
 /// 17 h à Paris en hiver, `days` jours après le lundi.
 fn evening(days: i64) -> i64 {
     on(days) + 4 * 3_600
+}
+
+/// 17 h à Paris, hiver comme été, pour les dates lointaines.
+fn paris_evening(days: i64) -> i64 {
+    let paris: TimeZone = "Europe/Paris".parse().unwrap();
+    paris.instant(day(days), "17:00".parse().unwrap()).unwrap()
 }
 
 struct Desk {
@@ -132,11 +140,38 @@ impl Desk {
     }
 
     fn run(&self, cycle: &CycleId, days: i64) {
+        self.scored(cycle, days, 80);
+    }
+
+    fn scored(&self, cycle: &CycleId, days: i64, percent: i64) {
         let version = courses::cycle(&self.store, &self.owner, cycle)
             .unwrap()
             .version;
-        let score = Score::new(80).unwrap();
+        let score = Score::new(percent).unwrap();
         engine::complete_step(&self.store, &self.owner, cycle, version, on(days), score).unwrap();
+    }
+
+    fn due(&self, cycle: &CycleId) -> Option<i64> {
+        let cycle = courses::cycle(&self.store, &self.owner, cycle).unwrap();
+        cycle.due.map(|due| (due - day(0)).num_days())
+    }
+
+    /// Réussit chaque palier à sa date, jusqu'au J fini. Rend le dernier jour.
+    fn finish(&self, cycle: &CycleId) -> i64 {
+        let mut last = 0;
+        while let Some(due) = self.due(cycle) {
+            self.scored(cycle, due, 100);
+            last = due;
+        }
+        last
+    }
+
+    /// Réactive un J fini au jour `days` et rend le cycle d'entretien.
+    fn reactivate(&self, finished: &CycleId, days: i64) -> CycleId {
+        let request = archives::prepare_reactivation(&self.store, &self.owner, finished).unwrap();
+        maintenance::reactivate(&self.store, &self.owner, &request, on(days))
+            .unwrap()
+            .id
     }
 
     fn exam(&self, chapters: &[&ChapterId], days: i64) -> Exam {
@@ -238,6 +273,61 @@ fn a_done_review_is_no_longer_reminded() {
     let next = (next - day(0)).num_days();
     assert!(next > 2);
     assert_eq!(desk.times(Kind::DueReviews)[0], evening(next));
+}
+
+/// Un J d'entretien (#45) se rappelle comme un autre, plus après sa fin.
+#[test]
+fn a_maintenance_review_is_reminded_until_finished() {
+    let mut desk = Desk::new("reminder-maintenance");
+    let finished = desk.course(&desk.chapter("Chapitre"), 0);
+    desk.enable(Kind::DueReviews);
+    let end = desk.finish(&finished);
+    desk.sync(on(end));
+    assert_eq!(desk.device, []);
+
+    let start = end + 30;
+    let id = desk.reactivate(&finished, start);
+    desk.sync(on(start));
+    assert_eq!(desk.times(Kind::DueReviews)[0], paris_evening(start));
+
+    // La sauvegarde rend la même file sur un autre appareil.
+    let export = backup::export(&desk.store, &desk.owner, on(start)).unwrap();
+    let other = TempDb::new("reminder-maintenance-restored");
+    let restored = Store::open(other.path()).unwrap();
+    backup::restore(&restored, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let plan = reminders::plan(&restored, Permission::Granted, &[], on(start)).unwrap();
+    assert_eq!(plan.schedule, desk.device);
+
+    let end = desk.finish(&id);
+    desk.sync(on(end));
+    assert_eq!(desk.device, []);
+}
+
+/// Un entretien arrêté pour repartir en apprentissage (#45) ne rappelle plus rien.
+#[test]
+fn a_stopped_maintenance_is_no_longer_reminded() {
+    let mut desk = Desk::new("reminder-relearning");
+    let finished = desk.course(&desk.chapter("Chapitre"), 0);
+    let start = desk.finish(&finished) + 30;
+    let id = desk.reactivate(&finished, start);
+    for (days, percent) in [(start, 0), (start + 1, 40), (start + 2, 40)] {
+        desk.scored(&id, days, percent);
+    }
+    desk.enable(Kind::DueReviews);
+    let now = start + 3;
+    desk.sync(on(now));
+    assert_eq!(desk.times(Kind::DueReviews)[0], paris_evening(now));
+
+    let offer = maintenance::relearning(&desk.store, &desk.owner, &id)
+        .unwrap()
+        .unwrap();
+    let new = maintenance::relearn(&desk.store, &desk.owner, &offer, on(now)).unwrap();
+    desk.run(&new.id, now);
+    desk.sync(on(now));
+    // Seul le nouveau cycle compte : plus rien avant son J1.
+    let next = desk.due(&new.id).unwrap();
+    assert!(next > now);
+    assert_eq!(desk.times(Kind::DueReviews)[0], paris_evening(next));
 }
 
 /// Critère : un report annule le rappel précédent.
