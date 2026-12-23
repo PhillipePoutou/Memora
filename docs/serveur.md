@@ -29,7 +29,7 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | `POST /accounts` | `email`, `password`, `age_band` (`under_15` ou `15_or_over`), `consent_version` | 202 `{"status":"check_email"}`, que l’adresse soit connue ou non |
 | `POST /accounts/confirm` | `token` reçu par message, `password` de l’inscription | 204, compte créé. Valable 24 heures et une fois |
 | `GET /account` | — | `id`, `email`, `age_band`, `created_utc`, `last_seen_utc`, `warned_utc` (avertissement d’inactivité) |
-| `GET /account/export` | — | `account`, `consents`, `sessions`, `profiles`, `journal` |
+| `GET /account/export` | — | `account`, `consents`, `sessions`, `renewals` (instants de renouvellement), `profiles`, `journal` |
 | `POST /account/deletion` | `password` | 204, tout est effacé |
 | `POST /sessions` | `email`, `password`, `label` facultatif | 201, jetons |
 | `POST /sessions/refresh` | `refresh_token` | 200, nouveaux jetons. Les précédents ne valent plus |
@@ -91,7 +91,7 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 - `MEMORA_LOG_DAYS` ne dépasse pas 180.
 - `MEMORA_BACKUP_DAYS` décrit les sauvegardes de l’exploitant : le service n’en fait et n’en efface aucune. Il refuse seulement des marques de suppression plus courtes.
 - `MEMORA_TRUSTED_PROXY=yes` seulement derrière un relais qui complète `X-Forwarded-For`. Sans ce réglage derrière un relais, tous les élèves partagent les mêmes limites. Avec lui sans relais, chacun choisit son réseau.
-- Une base distante exige `sslmode=verify-full` ou `verify-ca` dans `DATABASE_URL`.
+- Une base distante exige `sslmode=verify-full` dans `DATABASE_URL`.
 
 ## Exploitation
 
@@ -100,9 +100,9 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 | `memora-server serve` | Migre la base, écoute, et purge toutes les heures |
 | `memora-server purge` | Purge une fois |
 | `memora-server deletions` | Écrit les marques de suppression, à garder **hors** des sauvegardes |
-| `memora-server replay-deletions` | Relit ces marques et efface de nouveau, en entier ou pas du tout. Ferme aussi toutes les sessions |
+| `memora-server replay-deletions` | Relit ces marques et efface de nouveau, en entier ou pas du tout. Ferme aussi toutes les sessions et retire les inscriptions en attente |
 
-Après une restauration : `replay-deletions` avec les marques les plus récentes, **puis** `serve`. Même sans marque, cette étape est nécessaire : elle ferme les sessions, dont certaines ont pu être révoquées depuis la sauvegarde, et fait recommencer les préavis d’inactivité. Chacun se reconnecte. Une suppression faite après la dernière copie des marques reviendrait : les copier souvent.
+Après une restauration : `replay-deletions` avec les marques les plus récentes, **puis** `serve`. Même sans marque, cette étape est nécessaire : elle ferme les sessions, dont certaines ont pu être révoquées depuis la sauvegarde, et fait recommencer les préavis d’inactivité. Chacun se reconnecte, et une inscription non confirmée est à refaire. Une suppression faite après la dernière copie des marques reviendrait : les copier souvent.
 
 Migrations dans `server/migrations`, mêmes règles que celles du cœur : numérotées, jamais modifiées, chacune entière ou absente. Une base plus récente que le service est refusée.
 

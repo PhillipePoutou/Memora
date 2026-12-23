@@ -67,7 +67,8 @@ CREATE TABLE attempts (
 CREATE INDEX attempts_started ON attempts (started_utc);
 
 -- Marques de suppression, sans contenu, rejouées après la restauration d'une sauvegarde.
--- « request » garde la clé d'envoi d'un profil effacé, qu'un envoi tardif recréerait.
+-- « request » est l'empreinte du compte et de la clé d'envoi d'un profil effacé, qu'un
+-- envoi tardif recréerait.
 CREATE TABLE deletions (
     kind TEXT NOT NULL,
     object_id UUID NOT NULL,

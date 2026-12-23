@@ -1,6 +1,7 @@
 //! Profils rattachés. Chaque requête SQL porte le compte de la session.
 use crate::{
     App, accounts,
+    crypto::token_hash,
     error::Failure,
     http::{Body, Id},
     sessions::Session,
@@ -61,7 +62,7 @@ pub async fn attach(
     let erased: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM deletions WHERE kind = 'request' AND object_id = $1)",
     )
-    .bind(body.request_key)
+    .bind(request_mark(account, body.request_key))
     .fetch_one(&mut *tx)
     .await?;
     if erased {
@@ -175,22 +176,31 @@ pub async fn detach(
         .bind(session.account)
         .execute(&mut *tx)
         .await?;
-    let done = sqlx::query(
-        "WITH gone AS (DELETE FROM profiles WHERE account_id = $1 AND id = $2
-                       RETURNING id, request_key)
-         INSERT INTO deletions (kind, object_id, deleted_utc)
-         SELECT 'profile', id, $3 FROM gone UNION ALL SELECT 'request', request_key, $3 FROM gone
-         ON CONFLICT DO NOTHING",
+    let key: Option<Uuid> = sqlx::query_scalar(
+        "DELETE FROM profiles WHERE account_id = $1 AND id = $2 RETURNING request_key",
     )
     .bind(session.account)
     .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let key = key.ok_or(Failure::NotFound)?;
+    sqlx::query(
+        "INSERT INTO deletions (kind, object_id, deleted_utc)
+         VALUES ('profile', $1, $3), ('request', $2, $3) ON CONFLICT DO NOTHING",
+    )
+    .bind(id)
+    .bind(request_mark(session.account, key))
     .bind(app.now())
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    if done.rows_affected() > 0 {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(Failure::NotFound)
-    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Marque d'un envoi effacé, propre au compte : la même clé reste libre pour un autre.
+fn request_mark(account: Uuid, key: Uuid) -> Uuid {
+    let hash = token_hash(&format!("{account} {key}"));
+    let mut mark = [0; 16];
+    mark.copy_from_slice(&hash[..16]);
+    Uuid::from_bytes(mark)
 }

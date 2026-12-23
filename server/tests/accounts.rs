@@ -257,6 +257,7 @@ async fn logging_out_keeps_the_account_and_deleting_it_leaves_nothing() {
 async fn the_export_holds_everything_but_secrets() {
     let s = Service::new().await;
     let a = s.member(A).await;
+    let a = Tokens::read(&s.refresh(&a.refresh).await.expect(200));
     s.member(B).await;
     let profile = s.attach(&a.access, "Profil factice").await;
     let export = s
@@ -270,11 +271,30 @@ async fn the_export_holds_everything_but_secrets() {
     assert_eq!(export["sessions"][0]["label"], "Appareil factice");
     assert_eq!(export["profiles"], json!([profile]));
     assert_eq!(export["journal"][0]["route"], "/v1/profiles");
+    // Toute table tenue par compte ou par session est connue de ce test.
+    let owned: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT table_name::text FROM information_schema.columns
+         WHERE table_schema = 'public' AND column_name IN ('account_id', 'session_id') ORDER BY 1",
+    )
+    .fetch_all(&s.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        owned,
+        [
+            "consents",
+            "journal",
+            "profiles",
+            "refresh_tokens",
+            "sessions"
+        ]
+    );
     // Chaque colonne tenue sur ce compte y figure, sauf les secrets.
     for (table, held) in [
         ("accounts", &export["account"]),
         ("consents", &export["consents"][0]),
         ("sessions", &export["sessions"][0]),
+        ("refresh_tokens", &export["renewals"][0]),
         ("profiles", &export["profiles"][0]),
         ("journal", &export["journal"][0]),
     ] {
@@ -290,6 +310,7 @@ async fn the_export_holds_everything_but_secrets() {
             let left_out = [
                 "account_id",
                 "password_hash",
+                "token_hash",
                 "access_hash",
                 "access_expires_utc",
             ];
@@ -305,5 +326,15 @@ async fn the_export_holds_everything_but_secrets() {
     for absent in [B, PASSWORD, "argon2", "hash", &a.access, &a.refresh] {
         assert!(!text.contains(absent), "{absent}");
     }
+    s.end().await;
+}
+
+#[tokio::test]
+async fn a_message_that_cannot_leave_keeps_nothing() {
+    let mut s = Service::new().await;
+    s.app.mailer = std::sync::Arc::new(memora_server::mail::NoMailer);
+    s.rebuild();
+    s.sign_up(A, PASSWORD).await.fails(503, "unavailable");
+    assert!(!s.dump().await.contains(A));
     s.end().await;
 }

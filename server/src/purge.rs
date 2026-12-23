@@ -17,7 +17,8 @@ pub async fn run(app: &App) -> Result<(), Failure> {
             now - rules.journal,
         ),
         (
-            "DELETE FROM signups WHERE created_utc <= $1",
+            "DELETE FROM signups WHERE token_hash IN (
+                 SELECT token_hash FROM signups WHERE created_utc <= $1 FOR UPDATE SKIP LOCKED)",
             now - rules.signup,
         ),
         (
@@ -119,12 +120,14 @@ pub async fn deletions(app: &App) -> Result<String, Failure> {
 /// Rejoue ces marques sur une base restaurée, en entier ou pas du tout. À faire avant
 /// de rouvrir le service. Une session révoquée depuis la sauvegarde y serait de nouveau
 /// valable, et un avertissement levé y courrait encore : toutes les sessions sont fermées
-/// et les avertissements recommencent.
+/// et les avertissements recommencent. Une inscription en attente a pu devenir un compte
+/// supprimé depuis, inconnu de la sauvegarde : elles sont toutes à refaire.
 pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
     let mut tx = app.db.begin().await?;
     sqlx::query("DELETE FROM sessions")
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM signups").execute(&mut *tx).await?;
     sqlx::query("UPDATE accounts SET warned_utc = NULL")
         .execute(&mut *tx)
         .await?;
