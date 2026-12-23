@@ -3223,6 +3223,7 @@ dependencies = [
  "chrono-tz",
  "rusqlite",
  "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
