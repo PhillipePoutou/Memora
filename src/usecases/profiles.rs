@@ -1,7 +1,8 @@
-use super::Error;
+use super::{Error, courses::storable};
 use crate::domain::profile::{
     Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary, ProgramPeriod,
 };
+use chrono::NaiveDate;
 
 /// Résultat d'une écriture soumise à une version attendue.
 #[derive(Debug, PartialEq)]
@@ -33,6 +34,19 @@ pub trait Profiles {
     fn active(&self) -> Result<Option<ProfileId>, Self::Error>;
     /// Rend `None`, sans rien changer, si le profil n'existe pas.
     fn activate(&self, id: &ProfileId) -> Result<Option<Profile>, Self::Error>;
+}
+
+/// Date civile du profil à l'instant `now_utc`, en secondes Unix.
+pub(super) fn today<S: Profiles>(
+    store: &S,
+    id: &ProfileId,
+    now_utc: i64,
+) -> Result<NaiveDate, Error<S::Error>> {
+    let profile = store.load(id).map_err(Error::Storage)?;
+    let zone = profile.ok_or(Error::NotFound)?.details.time_zone;
+    let today = zone.date_at(now_utc).ok_or(Error::Invalid(Invalid::Date))?;
+    storable(today)?;
+    Ok(today)
 }
 
 /// Crée un profil local, sans compte ni réseau. Il ne devient pas actif tout seul.
