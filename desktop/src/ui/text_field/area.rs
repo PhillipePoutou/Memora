@@ -1,9 +1,9 @@
 //! Mise en page d'un champ de plusieurs lignes : retour à la ligne automatique,
 //! passages masqués surlignés et soulignés, curseur et sélection.
-use super::TextField;
+use super::{TextField, family};
 use crate::ui::controls::{PageScroll, reveal};
 use gpui::{
-    App, AvailableSpace, Bounds, ContentMask, ElementId, ElementInputHandler, Entity,
+    App, AvailableSpace, Bounds, ContentMask, ElementId, ElementInputHandler, Entity, FontWeight,
     GlobalElementId, LayoutId, Pixels, Point, SharedString, Style, TextAlign, TextRun,
     UnderlineStyle, Window, WrappedLine, fill, point, px, relative, size,
 };
@@ -108,17 +108,32 @@ impl TextField {
         let marked = self.marked.clone().unwrap_or(end..end);
         let mut edges = vec![0, end, marked.start, marked.end];
         edges.extend(self.gaps.iter().flat_map(|gap| [gap.start, gap.end]));
+        let formats = self.formats.as_ref();
+        edges.extend(formats.iter().flat_map(|formats| formats.edges()));
         edges.sort_unstable();
         edges.dedup();
-        let runs = edges.windows(2).map(|edge| {
+        let shaped = formats.map(|formats| formats.along(&edges).collect::<Vec<_>>());
+        let runs = edges.windows(2).enumerate().map(|(rank, edge)| {
             let (from, to) = (edge[0], edge[1]);
             let hidden = self.gaps.iter().any(|g| g.start <= from && to <= g.end);
             let composing = marked.start <= from && to <= marked.end;
+            let format = shaped
+                .as_ref()
+                .map(|shaped| shaped[rank])
+                .unwrap_or_default();
+            let mut font = style.font();
+            if format.bold {
+                font.weight = FontWeight::BOLD;
+            }
+            if let Some(family) = family(format.font) {
+                font.family = family.into();
+            }
+            let marked_out = hidden || format.highlight;
             TextRun {
                 len: to - from,
-                font: style.font(),
+                font,
                 color: self.colors.text,
-                background_color: hidden.then(|| self.colors.accent.opacity(0.2)),
+                background_color: marked_out.then(|| self.colors.accent.opacity(0.25)),
                 underline: (hidden || composing).then_some(UnderlineStyle {
                     color: None,
                     thickness: px(if hidden { 2. } else { 1. }),

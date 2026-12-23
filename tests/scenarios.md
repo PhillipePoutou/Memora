@@ -70,7 +70,7 @@ Profil fictif avec deux matières.
 | R38-19 | Avec un cours annulé aujourd’hui, ouvrir les suggestions, les fermer, les revoir, les préparer | Cours annulé absent. Planning inchangé. Lignes non confirmées, rien de créé |
 | R38-20 | Trois lignes dont une avec une date illisible, en confirmer deux, créer, corriger, recréer | La ligne créée est verrouillée, les autres gardent leur saisie, un seul J de plus au second essai |
 | R38-21 | Commencer un contrôle, un créneau, un cours et une saisie groupée, changer d’écran et revenir | Saisies retrouvées, rien d’écrit |
-| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à onze entrées utilisable, focus visible, rien hors de l’écran |
+| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à douze entrées utilisable, focus visible, rien hors de l’écran |
 
 ## Recette à l’écran, client ordinateur : cartes et fiches
 
@@ -85,3 +85,10 @@ Profil fictif avec une matière, deux chapitres et un J0 à faire.
 | R38-27 | Filtrer par cours, décocher ses liaisons sous la carte, retirer le filtre | La carte quitte le cours et reste dans la bibliothèque |
 | R38-28 | Commencer une carte, changer d’écran, revenir, puis annuler | Saisie retrouvée, rien d’écrit |
 | R38-29 | Refaire R38-23 à R38-28 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Focus visible, curseur toujours à l’écran pendant la saisie d’un long texte, rien hors de l’écran |
+| R38-30 | Créer une fiche avec chaque sorte de bloc, mettre un mot en gras, surligné et dans chaque police, déplacer et retirer des blocs, enregistrer | Mise en forme visible dans l’éditeur et en lecture, ordre gardé. Le bloc à corriger est nommé |
+| R38-31 | Ajouter une grande photo prise debout, un PNG transparent, un fichier renommé en `.png` | Photo droite et réduite, fenêtre utilisable pendant la réduction, message pour le fichier illisible |
+| R38-32 | Annuler chaque dialogue de fichier, puis exporter une fiche et l’importer | Rien ne change à l’annulation. La fiche importée est identique |
+| R38-33 | Imprimer une fiche de plusieurs pages avec un schéma, puis fermer Memora | A4, aucun schéma coupé, aucun bouton. Le fichier temporaire annoncé a disparu |
+| R38-34 | Ouvrir une longue fiche et une longue carte au verso long, puis retourner la carte | La lecture commence au début |
+| R38-35 | Avec un lecteur d’écran, lire une fiche et l’éditer | Titres annoncés comme tels, images décrites, blocs numérotés, état de « Gras » annoncé |
+| R38-36 | Refaire R38-30 à R38-32 au clavier seul, petite fenêtre, zoom 200 %, dans les deux thèmes | Focus visible, rien hors de l’écran |

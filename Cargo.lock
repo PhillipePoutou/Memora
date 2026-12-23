@@ -3237,6 +3237,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "iana-time-zone",
+ "image",
  "memora",
  "objc2-app-kit 0.3.2",
  "rusqlite",

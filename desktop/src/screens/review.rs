@@ -7,7 +7,7 @@ use super::{
 use crate::{
     labels,
     session::{Bubble, Problem, Section, Session},
-    state::AppState,
+    state::{AppState, message},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
         palette::Palette,
@@ -56,6 +56,8 @@ pub struct ReviewView {
     _slider: Subscription,
     /// Cartes et fiches de chaque J de `sections`, vides avant le dernier score.
     supports: Vec<Vec<Support>>,
+    /// Pourquoi les cartes et fiches n'ont pas pu être lues.
+    unread: Option<SharedString>,
     /// Carte ou fiche affichée à la place de la séance, qui reste telle quelle.
     reading: Option<(Entity<CardViewer>, Subscription)>,
     /// J et support ouverts en dernier : le clavier revient sur leur bouton.
@@ -95,6 +97,7 @@ impl ReviewView {
             main_in: None,
             _slider: changes,
             supports: Vec::new(),
+            unread: None,
             reading: None,
             opened: None,
             opener: cx.focus_handle().tab_stop(true),
@@ -125,11 +128,21 @@ impl ReviewView {
             self.reading = None;
             return;
         }
-        let state = self.state.read(cx);
+        self.unread = None;
+        let Ok(session) = self.state.read(cx).session() else {
+            return;
+        };
         let supports = self.sections.iter().map(|section| {
-            let found = state.load_with(|s| s.review_supports(&section.session.review.id));
-            // Illisibles pour l'instant, la liste à cocher reste utilisable.
-            found.unwrap_or_default()
+            match session.review_supports(&section.session.review.id) {
+                Ok(found) => found,
+                // Illisibles, ils ne passent pas pour absents : la liste à cocher reste.
+                Err(problem @ Problem::Storage(_)) => {
+                    self.unread = Some(message(&problem));
+                    Vec::new()
+                }
+                // Un J du chapitre devenu dû les retient, comme le cœur le demande.
+                Err(_) => Vec::new(),
+            }
         });
         self.supports = supports.collect();
     }
@@ -826,7 +839,23 @@ impl Render for ReviewView {
                 offers.extend(offer.and_then(|o| self.offer(name, open, o, colors, cx)));
             }
         }
-        let page = page.children(offers);
+        let unread = self.unread.clone().filter(|_| self.unscored().is_none());
+        let unread = unread.map(|cause| {
+            let retry = cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.load_supports(cx);
+                cx.notify();
+            });
+            panel(colors)
+                .child(
+                    paragraph(
+                        "supports-illisibles",
+                        format!("Tes cartes et fiches ne se lisent pas pour l’instant. {cause}"),
+                    )
+                    .text_color(colors.danger),
+                )
+                .child(row().child(Button::new("relire-supports", "Réessayer", colors, retry)))
+        });
+        let page = page.children(unread).children(offers);
         let scored = self
             .sections
             .iter()
