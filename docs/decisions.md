@@ -9,7 +9,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Charge | Sept plafonds et redistribution acceptée par l’élève | Une bulle regroupée compte-t-elle pour un ou plusieurs J ? Proposition : compter les cycles. Définir priorité des déplacements manuels et conflits insolubles |
 | Contenu | Matière et chapitre obligatoires, checklist libre et indépendante du score, aide sur difficulté | Les notions signalées ont-elles un cycle autonome ou une répétition ciblée dans le cours ? Saisie en masse à confirmer |
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
-| Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
+| Archives | Conserver et ressortir les J finis | Cycle d’entretien distinct depuis J1 (#45). Le J160 a été retiré |
 | Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
 | Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
@@ -286,7 +286,7 @@ Options prudentes et réversibles, à confirmer.
 | Filtre par chapitre | Réunit les cycles du chapitre, de ses cours et de leurs notions |
 | Titres et rattachement | Ceux d'aujourd'hui : une archive suit les renommages de sa matière, de son chapitre et de son cours |
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
-| Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
+| Réactivation | Préparée d'abord : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution est décrite dans les [choix de l'entretien](#choix-provisoires-de-lentretien-45) |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
 | Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
 
@@ -416,5 +416,24 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
+
+## Choix provisoires de l’entretien (#45)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Première révision | Le J1 d'entretien est à faire le jour même de la réactivation, sans J0 |
+| Adaptation | Coefficients, fenêtre et marge de la règle 2. Les essais d'entretien et d'apprentissage ne se mêlent pas dans le profil, leurs seuils différant |
+| Jour léger | Au plus un J restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour |
+| Vacances | Memora ne les connaît pas : l'élève les déclare à la demande, sans que ce soit enregistré. Les congés des plafonds restent des jours indisponibles, pas des vacances |
+| Années passées | Dernier palier validé avant le 1er janvier de l'année en cours (année civile, comme le filtre des J finis) |
+| Cours proposés | Un par cible, pour sa fin la plus récente, sans cycle en cours, du plus ancien au plus récent, sans limite de nombre |
+| Refus | Rien n'est écrit, pas même le refus : la proposition revient à la prochaine demande |
+| Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
+| Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même |
+| Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
+| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient |
+| Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

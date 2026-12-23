@@ -52,6 +52,18 @@ const STAGES_V1: &[Stage] = &[
     stage(100, 97),
 ];
 
+/// EXPÉRIMENTAL : paliers d'entretien d'un J fini réactivé. Aucun J0, l'acquisition
+/// est celle du cycle d'origine.
+const STAGES_MAINTENANCE_V1: &[Stage] = &[
+    stage(1, 80),
+    stage(3, 85),
+    stage(7, 90),
+    stage(15, 92),
+    stage(30, 95),
+    stage(60, 97),
+    stage(100, 97),
+];
+
 /// Paramètres de l'adaptation des intervalles.
 struct Adaptation {
     /// Nombre d'essais antérieurs retenus, les plus récents.
@@ -95,16 +107,27 @@ pub enum RuleVersion {
     V1,
     /// Mêmes paliers, intervalles adaptés à l'élève et à la charge.
     V2,
+    /// Cycle d'entretien : ses paliers, l'adaptation de la règle 2. La prochaine
+    /// version, d'apprentissage ou d'entretien, prendra le numéro 4.
+    MaintenanceV1,
 }
 
 impl RuleVersion {
-    /// Celle des nouveaux cycles.
+    /// Celle des nouveaux cycles d'apprentissage.
     pub const CURRENT: Self = Self::V2;
+    /// Celle des nouveaux cycles d'entretien.
+    pub const MAINTENANCE: Self = Self::MaintenanceV1;
+
+    /// Un J fini réactivé, et non une acquisition.
+    pub fn is_maintenance(self) -> bool {
+        self == Self::MaintenanceV1
+    }
 
     pub fn number(self) -> i64 {
         match self {
             Self::V1 => 1,
             Self::V2 => 2,
+            Self::MaintenanceV1 => 3,
         }
     }
 
@@ -112,6 +135,7 @@ impl RuleVersion {
         match number {
             1 => Some(Self::V1),
             2 => Some(Self::V2),
+            3 => Some(Self::MaintenanceV1),
             _ => None,
         }
     }
@@ -119,17 +143,18 @@ impl RuleVersion {
     fn stages(self) -> &'static [Stage] {
         match self {
             Self::V1 | Self::V2 => STAGES_V1,
+            Self::MaintenanceV1 => STAGES_MAINTENANCE_V1,
         }
     }
 
     fn adaptation(self) -> Option<&'static Adaptation> {
         match self {
             Self::V1 => None,
-            Self::V2 => Some(&ADAPTATION_V2),
+            Self::V2 | Self::MaintenanceV1 => Some(&ADAPTATION_V2),
         }
     }
 
-    /// J0, l'apprentissage initial.
+    /// Premier palier : J0, l'apprentissage initial, ou J1 d'un entretien.
     pub fn first(self) -> Step {
         Step {
             rules: self,
@@ -165,6 +190,11 @@ impl Step {
         self.stage().day
     }
 
+    /// J0, qui n'est pas une restitution.
+    pub fn is_learning(self) -> bool {
+        self.day() == 0
+    }
+
     pub fn threshold(self) -> Score {
         self.stage().threshold
     }
@@ -176,7 +206,8 @@ impl Step {
 }
 
 /// Profil d'apprentissage dans une matière : les essais réels de l'élève, tous
-/// cycles confondus. Ni simulation, ni essai d'une autre matière.
+/// cycles confondus. Ni simulation, ni essai d'une autre matière. L'entretien et
+/// l'apprentissage, aux seuils différents, ne se jugent pas l'un l'autre.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LearnerProfile {
     /// Du plus ancien au plus récent.
@@ -200,8 +231,9 @@ impl LearnerProfile {
         // Aucun intervalle ne part du dernier palier : ses échecs jugent celui qui
         // y mène.
         let counts = |a: &Attempt| {
-            a.step.day() == step.day()
-                || (next.next().is_none() && a.step.day() == next.day() && !a.passed())
+            a.step.rules().is_maintenance() == step.rules().is_maintenance()
+                && (a.step.day() == step.day()
+                    || (next.next().is_none() && a.step.day() == next.day() && !a.passed()))
         };
         let attempts = self.attempts.iter().rev();
         let recent: Vec<_> = attempts
@@ -321,7 +353,6 @@ pub fn next_step(
         return Err(Invalid::EarlyReview);
     }
     let step = cycle.step;
-    let first = step.rules.first();
     let then = |reason, step, days, lost| {
         let due = date.checked_add_days(Days::new(days));
         let due = due.ok_or(Invalid::Date)?;
@@ -329,9 +360,9 @@ pub fn next_step(
     };
     let mut adjustment = None;
     let (reason, next) = match step.next() {
-        Some(j1) if step == first => then(Reason::Learned, j1, 1, None),
+        Some(j1) if step.is_learning() => then(Reason::Learned, j1, 1, None),
         _ if score == Score(0) => {
-            let j1 = first.next().unwrap_or(first);
+            let j1 = step.rules.step(1).unwrap_or(step);
             // Un second zéro garde le palier perdu la première fois.
             let lost = cycle.lost.or(Some(step));
             then(Reason::Forgotten, j1, 1, lost)
@@ -427,6 +458,35 @@ mod tests {
         assert_eq!((bonus, window_divisor), (&20, &4));
     }
 
+    #[test]
+    fn maintenance_rules_are_frozen() {
+        let rules = RuleVersion::MAINTENANCE;
+        let steps = std::iter::successors(Some(rules.first()), |s| s.next());
+        let table: Vec<_> = steps.map(|s| (s.day(), s.threshold().percent())).collect();
+        assert_eq!(
+            table,
+            [
+                (1, 80),
+                (3, 85),
+                (7, 90),
+                (15, 92),
+                (30, 95),
+                (60, 97),
+                (100, 97)
+            ]
+        );
+        // Les paramètres de la règle 2, figés par `delivered_rules_are_frozen`.
+        let parameters = rules.adaptation().unwrap();
+        assert_eq!(
+            (
+                parameters.recent,
+                parameters.shortened,
+                parameters.lengthened
+            ),
+            (5, 80, 110)
+        );
+    }
+
     fn stages_are_frozen(rules: RuleVersion) {
         let steps: Vec<_> = std::iter::successors(Some(rules.first()), |s| s.next()).collect();
         let table: Vec<_> = steps
@@ -487,11 +547,13 @@ mod tests {
     fn unknown_steps_and_versions_are_refused() {
         for day in [-1, 2, 101, 160] {
             assert_eq!(RuleVersion::V1.step(day), None);
+            assert_eq!(RuleVersion::MAINTENANCE.step(day), None);
         }
-        for rules in [RuleVersion::V1, RuleVersion::V2] {
+        assert_eq!(RuleVersion::MAINTENANCE.step(0), None);
+        for rules in [RuleVersion::V1, RuleVersion::V2, RuleVersion::MAINTENANCE] {
             assert_eq!(RuleVersion::from_number(rules.number()), Some(rules));
         }
         assert_eq!(RuleVersion::from_number(0), None);
-        assert_eq!(RuleVersion::from_number(3), None);
+        assert_eq!(RuleVersion::from_number(4), None);
     }
 }

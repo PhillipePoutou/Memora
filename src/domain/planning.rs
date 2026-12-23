@@ -404,6 +404,14 @@ impl fmt::Display for Curve {
                     )?;
                 }
             }
+            // Un entretien quitté pour une reprise n'a pas fini ses paliers.
+            None if self
+                .points
+                .last()
+                .is_some_and(|p| p.reason != Reason::Finished) =>
+            {
+                writeln!(f, "Prévue : aucune, cycle arrêté.")?;
+            }
             None => writeln!(f, "Prévue : aucune, J terminé.")?,
         }
         for projected in &self.projection {
