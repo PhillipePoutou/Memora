@@ -46,15 +46,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy -p memora --all-targets --locked -- -D warnings
 
+  # macOS est testé localement avant chaque merge, faute de runner attribué (voir macos.yml).
   test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: test (ubuntu-latest)
+    runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS est testé localement avant chaque merge, faute de runner attribué (voir macos.yml).
-        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,21 +64,81 @@ jobs:
       # tournent dans un espace réseau vide, une fois les dépendances compilées.
       - run: cargo test -p memora --locked --no-run
       - name: Tester sans réseau
-        if: runner.os == 'Linux'
         run: |
           # `sudo` ne transmet pas l'environnement : `env` le rend à l'identique.
           mapfile -d '' variables < <(env -0)
           sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
             env "${variables[@]}" cargo test -p memora --locked --offline
+
+  # Sous Windows, les essais attendent surtout les écritures forcées sur le disque, qui se
+  # font à la file : lancer plus de fils n'y change rien. Ils sont donc répartis sur
+  # plusieurs machines (#56). La part `sync` porte le plus long groupe, seul ; les autres
+  # se partagent tout le reste, lu dans Cargo pour qu'aucun nouveau fichier ne manque.
+  essais-windows:
+    name: essais Windows (${{ matrix.part }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Les parts numérotées vont de 0 à PARTS - 1.
+        part: [sync, 0, 1, 2]
+    env:
+      PARTS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Tester
-        if: runner.os != 'Linux'
-        run: cargo test -p memora --locked
-        # Les bases d'essai vont dans le dossier temporaire. Sous Windows, celui par
-        # défaut (C:) force les écritures environ 20 fois plus lentement que D:, et les
-        # essais dépassaient la limite de temps (#56).
+        shell: bash
+        # Les bases d'essai vont dans le dossier temporaire. Celui par défaut (C:) force
+        # les écritures nettement plus lentement que D:.
         env:
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
+          PART: ${{ matrix.part }}
+        run: |
+          if [ "$PART" = sync ]; then
+            cargo test -p memora --locked --test sync
+            exit
+          fi
+          liste=$(cargo metadata --no-deps --locked --format-version 1 |
+            jq -r '.packages[] | select(.name == "memora") | .targets[]
+                   | select(.kind == ["test"] and .name != "sync") | .name' |
+            tr -d '\r' | LC_ALL=C sort)
+          cibles=()
+          rang=0
+          for nom in $liste; do
+            if (( rang % PARTS == PART )); then cibles+=(--test "$nom"); fi
+            rang=$((rang + 1))
+          done
+          test ${#cibles[@]} -gt 0
+          # La part 0 prend aussi les essais de la bibliothèque et de sa documentation.
+          if [ "$PART" = 0 ]; then
+            cibles+=(--lib)
+            cargo test -p memora --locked --doc
+          fi
+          cargo test -p memora --locked "${cibles[@]}"
+
+  # Garde le nom du contrôle : rouge si l'une des parts n'a pas réussi.
+  test-windows:
+    name: test (windows-latest)
+    needs: essais-windows
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Vérifier que toutes les parts ont réussi
+        env:
+          RESULTAT: ${{ needs.essais-windows.result }}
+        run: |
+          echo "Parts Windows : $RESULTAT"
+          test "$RESULTAT" = success
 
   # Lecture de Pronote (#27), contre un serveur fictif en mémoire. Windows vérifie aussi
   # son Gestionnaire d'identification avec un secret fictif.
