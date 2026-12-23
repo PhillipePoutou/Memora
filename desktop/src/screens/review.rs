@@ -67,12 +67,15 @@ impl ReviewView {
             return finished.attempt.date == today;
         }
         let review = &self.session.review;
-        let current = self
-            .state
-            .read(cx)
-            .load_with(|s| s.open_review(&review.cycle_id));
-        // Illisible pour l'instant : la séance affichée reste utilisable.
-        let Ok(current) = current else { return true };
+        let Ok(session) = self.state.read(cx).session() else {
+            return true;
+        };
+        let current = match session.open_review(&review.cycle_id) {
+            Ok(current) => current,
+            // Illisible pour l'instant : la séance affichée reste utilisable.
+            Err(Problem::Storage(_)) => return true,
+            Err(_) => return false,
+        };
         let same = current.review.id == review.id;
         if same {
             self.session.sheet = current.sheet;

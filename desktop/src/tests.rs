@@ -955,3 +955,77 @@ async fn a_passing_failure_keeps_the_date_already_typed(cx: &mut TestAppContext)
     come_back(w, 0);
     sees_exactly(w, "Date du cours (JJ/MM/AAAA) = 20/12/2026");
 }
+
+#[gpui::test]
+async fn a_session_started_before_midnight_is_finished_after(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    // La fenêtre reste active : seule l'action de l'élève fait découvrir le nouveau jour.
+    pass_days(1);
+    press(w, "space");
+    sees(w, &["Somme = True", "en retard de 1 jour"]);
+    choose(w, "J terminé");
+    sees(w, &["J0 terminé", "J1, demain, vendredi 25 décembre 2026"]);
+}
+
+#[gpui::test]
+async fn a_review_passed_elsewhere_leaves_the_screen_the_next_day(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    let cycle = session.agenda().unwrap().due[0].card.cycle_id.clone();
+    let pass = |session: &Session| {
+        let mut review = session.open_review(&cycle).unwrap();
+        let score = Score::new(100).unwrap();
+        review.review = session.confirm_score(&review.review.id, score).unwrap();
+        session.finish_review(&review).unwrap();
+    };
+    pass(&session);
+    pass_days(1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J1 · Maths");
+    pass(&session);
+    come_back(w, 1);
+    sees(
+        w,
+        &[
+            "Rien à faire aujourd’hui.",
+            "Demain, samedi 26 décembre 2026 : J3",
+        ],
+    );
+}
+
+#[gpui::test]
+async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    folder.session().create(details("Alix")).unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    // Un message déjà affiché : la page ne bouge pas entre les deux clics.
+    choose(w, "Ajouter Mathématiques");
+    reach(w, "Ajouter ");
+    let first = w.debug_bounds("focus").unwrap().center();
+    for click_count in [1, 2] {
+        w.simulate_event(gpui::MouseDownEvent {
+            position: first,
+            button: gpui::MouseButton::Left,
+            modifiers: Default::default(),
+            click_count,
+            first_mouse: false,
+        });
+        w.simulate_event(gpui::MouseUpEvent {
+            position: first,
+            button: gpui::MouseButton::Left,
+            modifiers: Default::default(),
+            click_count,
+        });
+    }
+    assert_eq!(folder.session().subjects().unwrap().len(), 2);
+}
