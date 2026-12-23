@@ -22,6 +22,8 @@ CREATE TABLE copy_questions (
     -- `content_version` du document, et version du texte de l'élève s'il était à jour.
     document_version INTEGER NOT NULL CHECK(document_version > 0),
     text_version INTEGER CHECK(text_version > 0),
+    -- Pour l'élève : version des questions de l'analyse qu'il avait sous les yeux.
+    analysis_version INTEGER NOT NULL DEFAULT 0 CHECK(analysis_version >= 0),
     -- En JSON.
     content TEXT NOT NULL,
     PRIMARY KEY (profile_id, document_id, origin),
@@ -32,7 +34,7 @@ CREATE TABLE copy_questions (
 -- Réponse de l'élève à une proposition. Elle survit au détachement de la copie : la même
 -- copie, ou la même évaluation, n'avance jamais deux fois le même cycle. `exam_id` est
 -- une simple trace, sans clé étrangère : l'évaluation peut être supprimée. Un cycle
--- supprimé, par la synchronisation par exemple, emporte la réponse.
+-- supprimé emporte la réponse ; réuni à un autre par la synchronisation, il la lui laisse.
 CREATE TABLE copy_decisions (
     profile_id TEXT NOT NULL,
     document_id TEXT NOT NULL,

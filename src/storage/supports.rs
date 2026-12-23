@@ -383,30 +383,7 @@ impl Store {
     /// Valide les liaisons et chaque rédaction sans rien en construire, pour la
     /// sauvegarde (#42) : un texte à trous fabriqué peut en avoir des millions.
     pub(super) fn check_support(&self, owner: &ProfileId, id: &SupportId) -> Result<()> {
-        let tx = self.reading()?;
-        let kind: String = tx.query_row(
-            "SELECT kind FROM supports WHERE profile_id = ? AND id = ?",
-            [owner.as_str(), id.as_str()],
-            |r| r.get(0),
-        )?;
-        let kind = kind_from(&kind)?;
-        links_of(&tx, owner, id.as_str())?;
-        let mut statement = tx.prepare_cached(
-            "SELECT front, gaps FROM support_versions WHERE profile_id = ? AND support_id = ?",
-        )?;
-        let mut rows = statement.query([owner.as_str(), id.as_str()])?;
-        while let Some(row) = rows.next()? {
-            let Some(gaps) = row.get::<_, Option<String>>(1)? else {
-                continue;
-            };
-            if kind == Kind::Sheet {
-                return Err(StoreError::Unreadable("fiche à trous"));
-            }
-            let front: String = row.get(0)?;
-            cut_with(&front, ranges(&gaps), |_, _| {})
-                .ok_or(StoreError::Unreadable("texte à trous"))?;
-        }
-        Ok(())
+        check(&*self.reading()?, owner, id)
     }
 }
 
@@ -726,6 +703,33 @@ fn all_of(db: &Connection, owner: &ProfileId, kind: Kind) -> Result<Vec<Support>
         supports.push(require_support(db, owner, &row.get::<_, String>(0)?)?);
     }
     Ok(supports)
+}
+
+/// Relit tout ce que la base garde de ce support, comme le ferait l'application.
+pub(super) fn check(tx: &Connection, owner: &ProfileId, id: &SupportId) -> Result<()> {
+    let kind: String = tx.query_row(
+        "SELECT kind FROM supports WHERE profile_id = ? AND id = ?",
+        [owner.as_str(), id.as_str()],
+        |r| r.get(0),
+    )?;
+    let kind = kind_from(&kind)?;
+    links_of(tx, owner, id.as_str())?;
+    let mut statement = tx.prepare_cached(
+        "SELECT front, gaps FROM support_versions WHERE profile_id = ? AND support_id = ?",
+    )?;
+    let mut rows = statement.query([owner.as_str(), id.as_str()])?;
+    while let Some(row) = rows.next()? {
+        let Some(gaps) = row.get::<_, Option<String>>(1)? else {
+            continue;
+        };
+        if kind == Kind::Sheet {
+            return Err(StoreError::Unreadable("fiche à trous"));
+        }
+        let front: String = row.get(0)?;
+        cut_with(&front, ranges(&gaps), |_, _| {})
+            .ok_or(StoreError::Unreadable("texte à trous"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

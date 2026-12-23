@@ -210,7 +210,7 @@ Options prudentes et réversibles, à confirmer.
 | Chevauchements et doublons | Acceptés sans avertissement |
 | Pictogramme | Calculé à l’affichage sur le jour prévu de l’évaluation, pour tous les types : rien n’est recopié. Une évaluation annulée n’en a pas. Il est porté par le jour avec sa matière, pas par un créneau. [Produit](produit.md) le prévoit « sur le cours concerné » : ce rapprochement reste à l’écran (#38) |
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
-| Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
+| Synchronisation | L’emploi du temps reste sur l’appareil, et #44 ne le synchronise pas |
 
 ## Choix provisoires du client ordinateur (#38)
 
@@ -761,6 +761,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Note proche d’une évaluation saisie | Demander le même jour, ou à sept jours près sans résultat différent. De même pour une note importée qui n’est plus lue, car sa date a pu changer |
 | Bonus et notes facultatives | Importés sans coefficient, donc hors des moyennes. Une note au-dessus de son barème n’est pas importée |
 | Correction de l’élève | Elle l’emporte pour toujours, champ par champ. La nouveauté laissée de côté est comptée |
+| Deux établissements qui se contredisent sur un créneau saisi | Le cours reste affiché comme prévu, et l’import le signale à vérifier. Mieux vaut venir pour rien que manquer un cours |
 | Cours disparu de Pronote | Reste affiché : une absence ne prouve pas une annulation |
 | Période lue | Cours de deux semaines avant à quatre semaines après |
 | Actualisation | À la demande seulement, sans tâche de fond |
@@ -807,6 +808,40 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Clés des envois | Gardées 90 jours, sans contenu |
 | Tailles | 2 Mio par objet, 256 Mio par profil |
 | Export du compte | Les objets se lisent page par page, hors du fichier d’export |
+
+## Choix provisoires de la synchronisation, sur l’appareil (#44)
+
+À confirmer. Fonctionnement dans [Synchronisation](synchronisation.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps, rappels, documents de #28, brouillons de cours de #29, connexion à Pronote et correspondances de l’import |
+| Matières et notes importées de Pronote | Elles partent comme celles que l’élève saisit, avec l’accord sur les J |
+| Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour, même résultat et même coefficient. Changée depuis, à sept jours près dans la même matière : question. Plus loin, elle est ajoutée. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
+| Matière créée par l’import sur deux appareils avant tout échange | Gardée deux fois, sous le même nom. Une note lue ensuite n’est comptée qu’une fois |
+| Note importée retirée ou écartée sur un appareil | Elle ne revient pas si l’autre l’avait déjà reliée. Sinon le premier import de l’autre appareil l’ajoute : ces choix ne partent pas |
+| Déconnexion de Pronote avec effacement | Les notes importées partent aussi des autres appareils, même encore connectés à Pronote, et leurs imports suivants ne les recréent pas |
+| Accord sur les copies | Enregistré, mais aucun document ne part encore, même avec lui |
+| Résultats différents | Le premier reçu par le service reste en vigueur jusqu’au choix. Les révisions continuent |
+| Suites différentes | Choisir un résultat écarte aussi les séances faites après l’autre, dont le nombre est montré |
+| Résultats identiques | Même jour, même palier et même score. Le même score un autre jour est un autre résultat |
+| Choix opposés sur deux appareils | La question est posée de nouveau, même si chacun a fait d’autres séances. Un choix fait hors ligne sur un troisième appareil peut y répondre. À deux appareils, un cas rarissime reste possible après au moins quatre choix croisés sans échange : le dernier l’emporte sans question |
+| Date après le choix | Recalculée avec les révisions connues au moment du choix, sauf déplacement fait ensuite par l’élève |
+| Question reposée sans nécessité | Un appareil très en retard peut faire reposer une question déjà tranchée. Aucun résultat n’est perdu |
+| Même préparation acceptée hors ligne sur deux appareils | Gardée deux fois : l’élève en retire une |
+| Profil ouvert depuis le compte | Il ne part que si l’élève l’a changé sur cet appareil. Un niveau vide n’en efface jamais un autre. S’il part avant celui de l’appareil d’origine, son nom et son fuseau l’emportent |
+| Même champ changé des deux côtés | Le dernier appareil qui synchronise l’emporte |
+| Même carte ou fiche réécrite des deux côtés | Les deux textes sont gardés, l’un dans une copie |
+| Suppression contre modification | La suppression l’emporte |
+| Matière ou cours créés deux fois hors ligne | Gardés tous les deux |
+| J repris avant le choix | Le résultat choisi est gardé, l’ancien cycle reste fini, la date vient du cycle repris |
+| Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu. Un titre, une note ou une date de contrôle peut revenir à la valeur de cet appareil |
+| Service plein | L’échange s’arrête sur un refus, après avoir lu et envoyé les suppressions |
+| Plus d’un an d’absence, et service vidé ou restauré entre-temps | Les objets disparus sont renvoyés sans question : rien ne dit plus qu’ils avaient été supprimés |
+| Plus d’un an d’absence | L’élève garde ou retire les objets disparus du service |
+| Copie restaurée à côté du profil synchronisé | Reste à part, sans compte. Un appareil qui a déjà une copie du profil venue d’une archive refuse de recevoir ce profil |
+| Objet de plus de 2 Mio | Reste sur l’appareil, compté dans l’attente. Une fiche trop longue part sans ses plus anciennes rédactions, gardées sur l’appareil qui les a |
+| Sauvegarde | Les résultats à départager et les liens entre les cycles d’une même cible y sont (schéma 23), pas le journal ni les accords |
 
 ## Choix provisoires des documents et de l’extraction (#28)
 
@@ -871,14 +906,14 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 |---|---|
 | Ce qui part à l’analyse | **À confirmer.** Le texte relu par l’élève et les titres des notions de l’évaluation. Ni image, ni barème, ni note reçue, ni auto-évaluation |
 | Relecture | L’analyse d’une copie exige le texte relu par l’élève. Le brouillon de cours (#29), non |
-| Note d’une question | **À confirmer.** Certaine si l’élève la confirme, ou si la lecture est sûre et que la copie porte « points/barème » (ou « points sur barème »), autant de fois que de questions qui s’en réclament. Sinon « à vérifier ». Limite : si l’analyse prête la note d’une question à une autre et oublie la première, rien ne le montre |
+| Note d’une question | **À confirmer.** Certaine si l’élève la confirme, ou si la lecture est sûre et que la copie porte « points/barème » (ou « points sur barème »), autant de fois que de questions qui s’en réclament. Sinon « à vérifier ». Limite : si l’analyse prête la note d’une question à une autre et oublie la première, ou si elle prend pour une note une fraction (« 3/4 ») ou une date courte (« 5/10 ») de la copie, rien ne le montre |
 | Note de l’évaluation | Jamais écrite ni proposée à partir de la copie : l’élève la saisit |
 | Écart | **À confirmer.** 30 points de pourcentage, seuil compris, sur au moins 2 questions comparables |
 | Auto-évaluation comparée | **À confirmer.** La dernière avant le jour du contrôle, 30 jours au plus, J0 exclu |
 | Questions comparées | Justes, ou perdues par défaut de mémoire. Méthode, étourderie et cause inconnue sont laissées de côté. Une question à cheval sur un autre cours aussi |
 | Adaptation proposée | **À confirmer.** Avancer le prochain J au premier jour libre dès demain. Ni palier, ni seuil, ni notion difficile changés. Rien pour un J fini |
-| Réponse | **À confirmer.** Définitive pour un cycle, dès qu’elle vient de cette copie **ou** d’une autre copie de la même évaluation. Une réponse donnée sur une évaluation rattachée par erreur vaut donc aussi après correction. Un cycle supprimé emporte la réponse. Un J avancé s’annule comme un déplacement, sans être reproposé |
+| Réponse | **À confirmer.** Définitive pour un cycle, dès qu’elle vient de cette copie **ou** d’une autre copie de la même évaluation. Une réponse donnée sur une évaluation rattachée par erreur vaut donc aussi après correction. Un cycle supprimé emporte la réponse. Réuni à un autre par la synchronisation, il la laisse à celui qui reste, une avance l’emportant sur un refus. Un J avancé s’annule comme un déplacement, sans être reproposé |
 | Limites | **À confirmer.** 60 questions, 200 Kio de texte |
 | Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses partent avec le document : la même photo importée de nouveau peut donc refaire une proposition déjà tranchée. Les garder laisserait une trace d’un document supprimé. Aucune purge automatique |
-| Sauvegarde et synchronisation | **À confirmer.** Rien n’en part : rattachement, questions et réponses restent sur l’appareil. Le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
+| Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, ni dans l’archive (schéma 24, sans table de plus que le 23) ni vers le service, même si l’élève active les copies : rattachement, texte relu, analyse, questions et réponses restent sur l’appareil. Seul un J avancé se synchronise, comme tout déplacement. Deux appareils peuvent donc proposer chacun une avance pour la même évaluation. Dans l’archive, le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
 | Information avant envoi | Version 2, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |

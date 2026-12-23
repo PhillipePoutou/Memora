@@ -27,6 +27,8 @@ const MIGRATIONS: &[&str] = &[
     // Livrée après la 0023, donc jouée après elle : l'ordre de cette liste compte, pas le numéro.
     include_str!("migrations/0021_school_import.sql"),
     include_str!("migrations/0026_course_drafts.sql"),
+    include_str!("migrations/0024_sync.sql"),
+    // Livrée après la 0024.
     include_str!("migrations/0027_marked_copies.sql"),
 ];
 
@@ -89,7 +91,8 @@ mod tests {
         13193991241052934540,
         4986795363973951979,
         11018860878207327711,
-        1335089899405895693,
+        0x4790_c9d6_23f6_aa51,
+        11719155587848236407,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -169,9 +172,30 @@ mod tests {
             .unwrap()
         };
         assert_eq!((count(&db, "documents"), count(&db, "schools")), (1, 0));
-        db.execute_batch("INSERT INTO profiles(name) VALUES ('Élève')")
-            .unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(name) VALUES ('Élève');
+             INSERT INTO documents(profile_id, title) SELECT id, 'Copie fictive' FROM profiles;
+             INSERT INTO document_pages(profile_id, document_id, position, width, height, edit, data)
+                 SELECT profile_id, id, 0, 2, 3, '{}', 'page fictive' FROM documents;
+             INSERT INTO document_texts(profile_id, document_id, origin, version, document_version)
+                 SELECT profile_id, id, 'student', 1, 1 FROM documents;",
+        )
+        .unwrap();
+        let rows = |db: &Connection| -> Vec<Vec<rusqlite::types::Value>> {
+            ["profiles", "documents", "document_pages", "document_texts"]
+                .iter()
+                .map(|table| {
+                    let mut all = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
+                    let width = all.column_count();
+                    // Une ligne et une seule par table.
+                    all.query_one([], |r| (0..width).map(|i| r.get(i)).collect())
+                        .unwrap()
+                })
+                .collect()
+        };
+        let before = rows(&db);
         run(&mut db).unwrap();
+        assert_eq!(rows(&db), before);
         for table in [
             "documents",
             "schools",
@@ -182,13 +206,100 @@ mod tests {
         ] {
             assert_eq!(count(&db, table), 1, "{table}");
         }
-        db.execute_batch(
+        let added = db.execute(
             "INSERT INTO schools(profile_id, source) SELECT id, 'pronote' FROM profiles",
-        )
-        .unwrap();
+            [],
+        );
+        assert_eq!(added, Ok(1));
         let version: i64 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, LATEST);
+    }
+
+    /// La 0024 est livrée après la 0026 : une base qui a déjà celle-ci, avec un profil
+    /// rattaché et un brouillon, la reçoit sans rien perdre ni rien commencer à noter.
+    #[test]
+    fn a_base_already_at_0026_receives_the_synchronization() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let drafts = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE course_drafts"))
+            .unwrap();
+        run_first(&mut db, drafts + 1).unwrap();
+        assert_eq!(version(&db), 22);
+        assert!(!db.table_exists(None, "sync_profiles").unwrap());
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO account_links(profile_id, account_id, remote_id) VALUES ('p', 'a', 'r');
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+             INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
+                 document_version, content) VALUES ('p', 'd', 'k', 0, 1, '{}');",
+        )
+        .unwrap();
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        let count = |sql: &str| -> i64 { db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT count(*) FROM course_drafts"), 1);
+        assert_eq!(
+            count("SELECT count(*) FROM account_links WHERE remote_id = 'r' AND received = 0"),
+            1
+        );
+        db.execute_batch("UPDATE profiles SET name = 'Autre'")
+            .unwrap();
+        for table in ["sync_profiles", "sync_changes", "sync_operations"] {
+            assert_eq!(
+                count(&format!("SELECT count(*) FROM {table}")),
+                0,
+                "{table}"
+            );
+        }
+    }
+
+    /// La 0027 suit la 0024 : une base déjà synchronisée la reçoit sans rien perdre ni
+    /// noter, et les écritures sur une copie n'entrent pas dans le journal.
+    #[test]
+    fn a_base_already_at_0024_receives_the_marked_copies() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let sync = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE sync_profiles"))
+            .unwrap();
+        run_first(&mut db, sync + 1).unwrap();
+        assert_eq!((version(&db), LATEST), (23, 24));
+        assert!(!db.table_exists(None, "copies").unwrap());
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO account_links(profile_id, account_id, remote_id) VALUES ('p', 'a', 'r');
+             INSERT INTO sync_profiles(profile_id, reviews) VALUES ('p', 1);
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('s', 'p', 'Maths', '#000000', 'generic', 100);
+             INSERT INTO exams(id, profile_id, source, subject_id, kind, day, state)
+             VALUES ('e', 'p', 'manual', 's', 'test', '2026-12-21', 'planned');
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+             INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
+                 document_version, content) VALUES ('p', 'd', 'k', 0, 1, '{}');",
+        )
+        .unwrap();
+        let count = |db: &Connection, table: &str| -> i64 {
+            let sql = format!("SELECT count(*) FROM {table}");
+            db.query_row(&sql, [], |r| r.get(0)).unwrap()
+        };
+        let noted = count(&db, "sync_changes");
+        assert!(noted > 0);
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        for table in ["sync_profiles", "exams", "documents", "course_drafts"] {
+            assert_eq!(count(&db, table), 1, "{table}");
+        }
+        db.execute_batch(
+            "INSERT INTO copies(profile_id, document_id, exam_id) VALUES ('p', 'd', 'e');
+             INSERT INTO copy_questions(profile_id, document_id, origin, version,
+                 document_version, content) VALUES ('p', 'd', 'student', 1, 1, '[]');
+             DELETE FROM copies;",
+        )
+        .unwrap();
+        assert_eq!(count(&db, "copy_questions"), 0);
+        assert_eq!(count(&db, "sync_changes"), noted);
     }
 }

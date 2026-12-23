@@ -182,15 +182,19 @@ pub(super) fn replace_questions(
 ) -> Result<()> {
     db.execute(
         "INSERT INTO copy_questions(profile_id, document_id, origin, version, document_version,
-             text_version, content)
+             text_version, analysis_version, content)
          SELECT d.profile_id, d.id, ?3, 1, d.content_version,
              (SELECT t.version FROM document_texts t
               WHERE t.profile_id = d.profile_id AND t.document_id = d.id
-                  AND t.origin = 'student' AND t.document_version = d.content_version), ?4
+                  AND t.origin = 'student' AND t.document_version = d.content_version),
+             coalesce((SELECT q.version FROM copy_questions q
+              WHERE q.profile_id = d.profile_id AND q.document_id = d.id
+                  AND q.origin = 'analysis' AND ?3 = 'student'), 0), ?4
          FROM documents d WHERE d.profile_id = ?1 AND d.id = ?2
          ON CONFLICT DO UPDATE SET version = version + 1,
              document_version = excluded.document_version,
-             text_version = excluded.text_version, content = excluded.content",
+             text_version = excluded.text_version,
+             analysis_version = excluded.analysis_version, content = excluded.content",
         params![owner.as_str(), document.as_str(), origin, encode(questions)],
     )?;
     Ok(())
@@ -214,21 +218,26 @@ fn read_copy(
         text: text.as_ref().map(|text| text.version),
     };
     let mut statement = db.prepare_cached(
-        "SELECT version, document_version, text_version, content FROM copy_questions
+        "SELECT version, document_version, text_version, analysis_version, content
+         FROM copy_questions
          WHERE profile_id = ? AND document_id = ? AND origin = ?",
     )?;
     let mut lists = Vec::new();
+    let mut read_by_student = 0;
     for (author, origin) in [(Author::Student, STUDENT), (Author::Analysis, ANALYSIS)] {
-        let row: Option<(i64, i64, Option<i64>, String)> = statement
+        let row: Option<(i64, i64, Option<i64>, i64, String)> = statement
             .query_row([owner.as_str(), document.as_str(), origin], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })
             .optional()?;
-        let Some((version, pages, text, content)) = row else {
+        let Some((version, pages, text, known, content)) = row else {
             continue;
         };
         match author {
-            Author::Student => seen.version = version,
+            Author::Student => {
+                seen.version = version;
+                read_by_student = known;
+            }
             Author::Analysis => seen.analysis = version,
         }
         lists.push(Breakdown {
@@ -250,6 +259,10 @@ fn read_copy(
         .filter(|page| !read(*page))
         .cloned()
         .collect();
+    let new_analysis = (lists.first()).is_some_and(|list| list.author == Author::Student)
+        && lists.len() > 1
+        && !lists[1].outdated
+        && seen.analysis != read_by_student;
     let mut lists = lists.into_iter();
     Ok(Some(MarkedCopy {
         document: document.clone(),
@@ -257,6 +270,7 @@ fn read_copy(
         seen,
         breakdown: lists.next(),
         hidden: lists.next(),
+        new_analysis,
         silent_pages,
     }))
 }
@@ -372,6 +386,41 @@ fn suggestions(
         .collect()
 }
 
+/// Réponse gardée pour un cycle : document, évaluation, date quittée et date choisie.
+pub(super) type Answered = (String, String, Option<String>, Option<String>);
+
+pub(super) fn answers(db: &Connection, owner: &str, cycle: &str) -> Result<Vec<Answered>> {
+    let mut statement = db.prepare(
+        "SELECT document_id, exam_id, from_day, to_day FROM copy_decisions
+         WHERE profile_id = ? AND cycle_id = ?",
+    )?;
+    let rows = statement.query_map([owner, cycle], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Rend au cycle qui reste les réponses de celui qu'il a absorbé. Une avance l'emporte.
+pub(super) fn follow(
+    db: &Connection,
+    owner: &str,
+    cycle: &str,
+    answers: &[Answered],
+) -> Result<()> {
+    for (document, exam, from, to) in answers {
+        db.execute(
+            "INSERT INTO copy_decisions(profile_id, document_id, cycle_id, exam_id, from_day,
+                 to_day)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO UPDATE SET exam_id = excluded.exam_id,
+                 from_day = excluded.from_day, to_day = excluded.to_day
+             WHERE to_day IS NULL",
+            params![owner, document, cycle, exam, from, to],
+        )?;
+    }
+    Ok(())
+}
+
 impl MarkedCopies for Store {
     type Error = StoreError;
 
@@ -450,7 +499,8 @@ impl MarkedCopies for Store {
             let known = notions(db, owner, &copy)?;
             // Un lien déjà montré se garde si les chapitres de l'évaluation ont changé :
             // aucun écart n'en est tiré.
-            let shown = copy.breakdown.iter().flat_map(|list| &list.questions);
+            let shown =
+                (copy.breakdown.iter().chain(&copy.hidden)).flat_map(|list| &list.questions);
             let linked: Vec<&NotionId> = shown.flat_map(|q| &q.notions).collect();
             let is_known = |id: &NotionId| {
                 linked.contains(&id) || known.iter().any(|(notion, _)| notion.id == *id)

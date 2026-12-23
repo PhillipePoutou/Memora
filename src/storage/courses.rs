@@ -403,6 +403,15 @@ pub(super) fn add_cycle(
         ],
         |r| r.get(0),
     )?;
+    // Il reprend les cycles déjà finis de cette cible (#44).
+    db.execute(
+        &format!(
+            "INSERT INTO cycle_links(profile_id, cycle_id, previous_id)
+             SELECT profile_id, ?2, id FROM cycles
+             WHERE profile_id = ?1 AND {column} = ?3 AND id <> ?2"
+        ),
+        [owner.as_str(), &id, target_id],
+    )?;
     let cycle = require(db, owner, &id)?;
     Ok(Write::Done(cycle))
 }

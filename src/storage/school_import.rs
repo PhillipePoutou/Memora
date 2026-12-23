@@ -794,8 +794,11 @@ impl Run<'_> {
     }
 
     /// Montre l'annulation d'un jour dont tous les cours lus sont annulés, ou retire
-    /// celle que l'import avait posée. Ce que l'élève a changé ce jour-là reste. Un
+    /// celle qu'un import avait posée. Ce que l'élève a changé ce jour-là reste. Un
     /// `doubt` sur l'un des cours empêche de poser l'annulation, pas de la lever.
+    ///
+    /// Entre deux établissements du profil qui se contredisent, le cours reste affiché :
+    /// mieux vaut venir pour rien que manquer un cours.
     fn settle_cancellation(
         &mut self,
         id: &SlotId,
@@ -812,35 +815,63 @@ impl Run<'_> {
                  WHERE profile_id = ? AND school_id = ? AND slot_id = ? AND day = ?",
             )?
             .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
-        if cancelled == imposed.is_some() || (cancelled && doubt) {
+        // Les autres établissements : l'un d'eux maintient-il un cours, ou a-t-il posé
+        // l'annulation ?
+        let (maintained, imposed_elsewhere): (bool, bool) = self
+            .db
+            .prepare_cached(
+                "SELECT coalesce(min(cancelled), 1) = 0, coalesce(max(imposed), 0)
+                 FROM school_lessons
+                 WHERE profile_id = ? AND school_id <> ? AND slot_id = ? AND day = ?",
+            )?
+            .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let settled = if cancelled {
+            imposed.is_some() || doubt
+        } else {
+            imposed.is_none() && !imposed_elsewhere
+        };
+        if settled {
             return Ok(());
         }
         let slot = self.slot(id)?;
         let local = slot.exceptions.get(&day);
-        let free = if cancelled {
-            local.is_none() && slot.details.occurs_on(day, weeks)
-        } else {
-            imposed == Some(true) && local == Some(&Change::Cancelled)
-        };
-        if free {
-            let change = cancelled.then_some(Change::Cancelled);
+        if cancelled && maintained && local.is_none() {
+            self.report().uncertain += 1;
+            return Ok(());
+        }
+        let lifted = !cancelled
+            && (imposed == Some(true) || imposed_elsewhere)
+            && local == Some(&Change::Cancelled);
+        let posed = cancelled && local.is_none() && slot.details.occurs_on(day, weeks);
+        if lifted || posed {
+            let change = posed.then_some(Change::Cancelled);
             let version = slot.version;
             let written =
                 timetable::except(self.db, self.owner, id, version, day, change.as_ref())?;
             accepted(written)?;
-            if cancelled {
+            if posed {
                 self.report().cancelled += 1;
             } else {
                 self.report().restored += 1;
             }
-        } else {
+        } else if cancelled || imposed.is_some() {
             self.report().kept += 1;
         }
-        self.db.execute(
-            "UPDATE school_lessons SET imposed = ?5
-             WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
-            params![key[0], key[1], key[2], key[3], cancelled.then_some(free)],
-        )?;
+        if !cancelled {
+            // Le cours est maintenu : plus aucun établissement n'a d'annulation à lever ce
+            // jour-là, même si l'élève l'a déjà retirée. La prochaine sera la sienne.
+            self.db.execute(
+                "UPDATE school_lessons SET imposed = NULL
+                 WHERE profile_id = ? AND slot_id = ? AND day = ?",
+                [key[0], key[2], key[3]],
+            )?;
+        } else {
+            self.db.execute(
+                "UPDATE school_lessons SET imposed = ?5
+                 WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
+                params![key[0], key[1], key[2], key[3], posed],
+            )?;
+        }
         Ok(())
     }
 
@@ -873,7 +904,14 @@ impl Run<'_> {
                 left.push((grade, subject.clone()));
             }
         }
+        // Ce qu'un autre appareil a déjà importé d'abord : le reste ne s'y confond plus.
+        let mut unknown = Vec::new();
         for (grade, subject) in left {
+            if !self.imported_elsewhere(grade, &subject, &read)? {
+                unknown.push((grade, subject));
+            }
+        }
+        for (grade, subject) in unknown {
             self.new_grade(grade, &subject, &read)?;
         }
         Ok(())
@@ -1091,25 +1129,64 @@ impl Run<'_> {
         Ok(rows)
     }
 
-    /// Évaluations saisies qui peuvent être cette note : même matière, à quelques
-    /// jours près, sans note liée. Un résultat différent un autre jour les écarte.
+    /// Relie une note déjà importée par un autre appareil du profil, puis synchronisée :
+    /// même jour, même résultat et même coefficient. Faux si elle reste à examiner.
+    fn imported_elsewhere(
+        &mut self,
+        grade: &Grade,
+        subject: &SubjectId,
+        read: &HashSet<&str>,
+    ) -> Result<bool> {
+        if self.choices.grades.contains_key(&grade.remote)
+            || !self.lost_grades(grade, subject, read)?.is_empty()
+        {
+            return Ok(false);
+        }
+        for id in self.similar_exams(grade, subject)? {
+            let exam = exams::require_exam(self.db, self.owner, id.as_str())?;
+            if exam.source == ExamSource::School
+                && exam.details.date == grade.day
+                && exam.details.coefficient == grade.received.coefficient
+                && same_result(&exam.details, grade.received)
+            {
+                self.report_grade(&id, None, grade)?;
+                self.report().grades_linked += 1;
+                self.save_grade(grade, subject, Some(&id), None)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Évaluations qui peuvent être cette note : même matière, à quelques jours près,
+    /// sans note liée. Un résultat différent un autre jour les écarte. Elles sont saisies,
+    /// ou importées par un autre appareil : aucune correspondance d'ici ne les cite.
     fn similar_exams(&self, grade: &Grade, subject: &SubjectId) -> Result<Vec<ExamId>> {
         let (from, to) = around(grade.day);
         let near = exams::between(self.db, self.owner, from, to)?;
+        // Matière créée par l'import sur deux appareils avant tout échange : il y en a deux
+        // du même nom, et la note peut être arrivée dans l'autre.
+        let every = subjects::all(self.db, self.owner)?;
+        let name = every.iter().find(|s| s.id == *subject);
+        let twins: HashSet<&SubjectId> = every
+            .iter()
+            .filter(|s| name.is_some_and(|n| same_subject(&s.details.name, &n.details.name)))
+            .map(|s| &s.id)
+            .collect();
         let mut similar = Vec::new();
         for exam in near {
             let details = &exam.details;
+            let imported = exam.source == ExamSource::School;
             let linked = || -> Result<bool> {
                 Ok(self.db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM school_grades
-                     WHERE profile_id = ? AND school_id = ? AND exam_id = ?)",
-                    [self.owner.as_str(), self.school, exam.id.as_str()],
+                     WHERE profile_id = ?1 AND (school_id = ?2 OR ?4) AND exam_id = ?3)",
+                    params![self.owner.as_str(), self.school, exam.id.as_str(), imported],
                     |r| r.get(0),
                 )?)
             };
-            if exam.source == ExamSource::Manual
-                && details.subject == *subject
-                && details.state == ExamState::Planned
+            if (details.subject == *subject || (imported && twins.contains(&details.subject)))
+                && (imported || details.state == ExamState::Planned)
                 && (details.outcome.is_none()
                     || details.date == grade.day
                     || same_result(details, grade.received))

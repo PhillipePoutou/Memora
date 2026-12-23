@@ -402,7 +402,8 @@ pub struct Report {
     pub grades_updated: usize,
     /// Nouveautés laissées de côté au profit d'une correction de l'élève.
     pub kept: usize,
-    /// Cours dont la source ne dit pas s'ils ont lieu, ou qui ont changé de jour.
+    /// À vérifier : cours dont la source ne dit pas s'ils ont lieu, qui ont changé de
+    /// jour, ou qu'elle annule alors qu'un autre établissement du profil les maintient.
     pub uncertain: usize,
     pub skipped: usize,
     pub no_lessons: Option<Unavailable>,

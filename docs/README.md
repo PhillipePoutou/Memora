@@ -13,4 +13,5 @@
 - [Format d’une fiche mémo](format-fiche.md)
 - [Documents privés et extraction : zones, accord, tâche et reprise](documents.md)
 - [Service facultatif : contrat `/v1`, réglages et exploitation](serveur.md)
+- [Synchronisation entre appareils : journal, fusion et choix](synchronisation.md)
 - [Recette automatique : scénarios, tickets et tests](recette.md)

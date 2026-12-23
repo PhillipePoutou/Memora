@@ -298,9 +298,11 @@ pub struct MarkedCopy {
     pub seen: Seen,
     /// Les questions de l'élève si elles sont à jour, sinon celles de l'analyse.
     pub breakdown: Option<Breakdown>,
-    /// L'autre liste, s'il y en a une : une nouvelle analyse derrière les questions de
-    /// l'élève, ou une liste dépassée. À signaler, rien n'en est déduit.
+    /// L'autre liste, s'il y en a une : l'analyse derrière les questions de l'élève,
+    /// ou une liste dépassée. Rien n'en est déduit.
     pub hidden: Option<Breakdown>,
+    /// L'analyse masquée est arrivée après les questions de l'élève : à signaler.
+    pub new_analysis: bool,
     /// Pages sans texte relu par l'élève.
     pub silent_pages: Vec<PageId>,
 }

@@ -43,7 +43,7 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | Q06 | Rappels et emploi du temps au changement d’heure | Aucun jour perdu ni doublé, heures locales gardées |
 | Q07 | Restauration d’une sauvegarde | Mêmes dates, scores et liaisons. Une restauration interrompue n’écrit rien |
 | Q08 | Animations réduites, puis des J terminés | Journée à jour sans attendre d’animation |
-| Q09 | Deux appareils donnent des résultats contradictoires | En attente de #44 |
+| Q09 | Deux appareils donnent des résultats contradictoires | Les deux résultats restent jusqu’au choix de l’élève, puis un score et une échéance partout (S44) |
 | Q10 | Recettes à l’écran ci-dessous | À la main |
 
 ## Liaison Swift et Kotlin (#39)
@@ -317,6 +317,39 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 | P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
 | P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
 
+## Synchronisation entre appareils (#44)
+
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. Deux appareils partagent un profil.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| S44-1 | Compte créé et profil rattaché, sans accord de synchronisation | Aucune demande ne part |
+| S44-2 | Même J validé 80 % sur les deux appareils hors ligne | Un seul résultat, une seule échéance |
+| S44-3 | Même J à 40 % et à 90 % | Les deux sont montrés, rien n’est supprimé. Après le choix : un score actif, la date du moteur, identique partout |
+| S44-4 | Réponse perdue à n’importe quel moment de l’échange, puis arrêt brutal | La reprise n’écrit rien deux fois et ne perd rien |
+| S44-5 | J synchronisés, copies désactivées | Aucun document demandé ni envoyé. Ni établissement, ni enseignant |
+| S44-6 | Session expirée ou révoquée | Les révisions continuent, puis tout repart après une connexion |
+| S44-7 | Une séance de plus avant de choisir ; choix opposés ; troisième appareil en retard | La question reste ou revient, le résultat déjà écarté ne la rouvre pas |
+| S44-8 | Même fiche réécrite des deux côtés | Deux fiches, aucune perte |
+| S44-9 | Suppression pendant qu’un autre appareil modifie | L’objet reste supprimé partout |
+| S44-10 | Même cours commencé sur les deux appareils | Un seul cycle |
+| S44-11 | Accord retiré avec effacement, hors ligne | Rien ne part dès cet instant. Le service est vidé au retour, l’autre appareil s’arrête, tout reste sur les appareils |
+| S44-12 | Service vidé ou restauré d’une vieille sauvegarde | Les appareils le remplissent de nouveau sans doublon, sans rendre ce qui a été supprimé entre-temps |
+| S44-13 | Plus d’un an d’absence | Les objets disparus du service attendent un choix |
+| S44-14 | Donnée d’une version plus récente de Memora | Rien n’est rangé, mise à jour demandée |
+| S44-15 | Résultats à départager dans une sauvegarde | Restaurés, le choix reste possible |
+| S44-16 | Service restauré avec des objets dans leur état de la veille | Personne ne recule : résultats, textes et titres plus récents sont renvoyés |
+| S44-17 | Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu |
+| S44-18 | Fiche de douze grandes images, envoi coupé, puis fiche supprimée | Plusieurs envois sous la limite. Aucune image ne reste sur le service |
+| S44-19 | Service plein | La lecture continue, supprimer passe, tout repart quand il y a de la place |
+| S44-20 | Dernière séance contradictoire d’un J repris depuis | Quel que soit l’appareil qui synchronise le premier, les deux cycles restent séparés. Le choix aboutit, la sauvegarde aussi, seule la date du J repris compte. Même chose pour un entretien quitté pour un nouvel apprentissage, même s’il a été réuni entre-temps à l’entretien d’un autre appareil |
+| S44-21 | Fiche très longue liée depuis l’autre appareil | L’appareil d’origine garde ses anciennes rédactions |
+| S44-22 | Fiche créée puis supprimée après la sauvegarde que le service a restaurée | Elle ne revient pas d’un appareil en retard. Son image peut servir dans une autre fiche |
+| S44-23 | Documents, textes lus, brouillons de cours, analyses et Pronote connecté, copies activées ou non | Ni titre, ni page, ni texte, ni identifiant n’en part. La matière et la note importées arrivent |
+| S44-24 | Pronote connecté sur les deux appareils | Une note déjà synchronisée est reconnue, une note corrigée pose une question, une note déjà reliée puis retirée ne revient pas. Matière créée des deux côtés : la note suivante n’est comptée qu’une fois |
+| S44-25 | Le second appareil synchronise le premier | Niveau, spécialités et fuseau de l’appareil d’origine restent, et arrivent sur l’autre |
+| S44-26 | Trois résultats pour le même J, le troisième reçu pendant que la question est à l’écran | Choix refusé, question reposée avec les trois |
+
 ## Import de Pronote (#27)
 
 Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/tests/import.rs`, sur données fictives. Aucun n’a été joué contre un vrai serveur Pronote.
@@ -336,6 +369,7 @@ Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/te
 | P27-25 | Sauvegarde puis restauration | Profil déconnecté, sans accord ; réimporter n’ajoute rien |
 | P27-27 | Note redatée, ou matière renommée par l’établissement | Question, puis aucune seconde note |
 | P27-28 | Horloge en avance pendant l’attente, puis remise à l’heure | Bloqué un jour au plus |
+| P27-29 | Deux établissements du profil : l’un annule un cours, l’autre le maintient | Cours affiché comme prévu dans les deux ordres, signalé à vérifier |
 | P27-26 | Profil sans Pronote | Matières, évaluations et créneaux entièrement manuels |
 
 ## Paquets du client ordinateur (#56)
@@ -402,5 +436,8 @@ Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écr
 | CC18 | Nouvelle analyse terminée, écran resté sur la précédente | Enregistrement refusé. La nouvelle analyse est montrée, ou signalée derrière les corrections de l’élève |
 | CC19 | Points changés par l’élève, absents de la copie | « À vérifier » jusqu’à sa confirmation |
 | CC20 | Chapitres de l’évaluation changés après l’analyse | Questions toujours modifiables, aucun écart |
-| CC21 | Cycle supprimé après une réponse | Suppression possible, la réponse part avec lui |
-| CC22 | Note prêtée à une autre question, numéro d’exercice ou date pris pour une note | « À vérifier » |
+| CC21 | Réponse donnée, puis cycle retiré par la synchronisation (`tests/sync.rs`) | Cycle retiré, la réponse part avec lui |
+| CC22 | Note prêtée à une autre question, numéro d’exercice ou date complète pris pour une note | « À vérifier ». Une fraction ou une date courte (« 5/10 ») ne se distingue pas d’une note |
+| CC23 | Deux cycles réunis par la synchronisation, avec une réponse sur chaque appareil (`tests/sync.rs`) | La réponse vaut pour le cycle qui reste, la proposition ne revient pas |
+| CC24 | Copie relue, analysée, corrigée et tranchée, puis synchronisation, copies activées ou non (`tests/sync.rs`) | Rien n’en part. Seul le J avancé arrive sur l’autre appareil |
+| CC25 | Base déjà passée par la 0024, synchronisation active (`storage::migrations`) | La 0027 s’ajoute, rien n’est perdu ni noté au journal |

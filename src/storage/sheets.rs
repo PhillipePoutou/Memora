@@ -27,36 +27,7 @@ impl Store {
     /// puis compté à chaque citation : une archive peut le citer des milliers de
     /// fois, et la fiche acceptée doit rester lisible.
     pub(super) fn check_sheet(&self, owner: &ProfileId, id: &SupportId) -> Result<()> {
-        let tx = self.reading()?;
-        let mut revisions = tx.prepare(
-            "SELECT blocks FROM support_versions
-             WHERE profile_id = ? AND support_id = ? AND blocks IS NOT NULL",
-        )?;
-        let mut check = Check {
-            part: tx.prepare(
-                "SELECT data FROM support_parts
-                 WHERE profile_id = ? AND support_id = ? AND number = ?",
-            )?,
-            owner,
-            support: id,
-            pictures: HashMap::new(),
-            blocks: HashMap::new(),
-            failure: None,
-        };
-        let mut rows = revisions.query([owner.as_str(), id.as_str()])?;
-        while let Some(row) = rows.next()? {
-            // Emprunté à la base : un document démesuré n'est pas même recopié.
-            let document = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
-            let readable = check.revision(document);
-            // Une panne de lecture n'accuse pas l'archive.
-            if let Some(error) = check.failure.take() {
-                return Err(error.into());
-            }
-            if !readable {
-                return Err(StoreError::Unreadable("fiche"));
-            }
-        }
-        Ok(())
+        check(&*self.reading()?, owner, id)
     }
 }
 
@@ -362,6 +333,39 @@ fn restored(db: &Connection, owner: &ProfileId, support: &str, blocks: &str) -> 
         return Err(error.into());
     }
     sheet.map_err(|_| StoreError::Unreadable("fiche"))
+}
+
+/// Relit tout ce que la base garde de ce support, comme le ferait l'application.
+pub(super) fn check(tx: &Connection, owner: &ProfileId, id: &SupportId) -> Result<()> {
+    let mut revisions = tx.prepare(
+        "SELECT blocks FROM support_versions
+             WHERE profile_id = ? AND support_id = ? AND blocks IS NOT NULL",
+    )?;
+    let mut check = Check {
+        part: tx.prepare(
+            "SELECT data FROM support_parts
+                 WHERE profile_id = ? AND support_id = ? AND number = ?",
+        )?,
+        owner,
+        support: id,
+        pictures: HashMap::new(),
+        blocks: HashMap::new(),
+        failure: None,
+    };
+    let mut rows = revisions.query([owner.as_str(), id.as_str()])?;
+    while let Some(row) = rows.next()? {
+        // Emprunté à la base : un document démesuré n'est pas même recopié.
+        let document = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+        let readable = check.revision(document);
+        // Une panne de lecture n'accuse pas l'archive.
+        if let Some(error) = check.failure.take() {
+            return Err(error.into());
+        }
+        if !readable {
+            return Err(StoreError::Unreadable("fiche"));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

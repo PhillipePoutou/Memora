@@ -1,6 +1,6 @@
 # Livraison du client ordinateur
 
-Ticket #56. Les paquets se fabriquent à la demande. **Rien n’est publié** : ni release, ni étiquette, ni mise à jour automatique, et aucun paquet n’a été installé sur une vraie machine. **Le paquet macOS n’a jamais été fabriqué.**
+Ticket #56. Les paquets se fabriquent à la demande. **Rien n’est publié** : ni release, ni étiquette, ni mise à jour automatique, et aucun paquet n’a été installé sur une vraie machine. **Le paquet macOS (`.dmg`) n’a encore jamais été fabriqué, faute de machine attribuée par GitHub.**
 
 ## Fabriquer les paquets
 

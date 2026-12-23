@@ -557,6 +557,10 @@ fn corrections_are_kept_and_an_old_screen_is_refused() {
     let hidden = kept.hidden.as_ref().unwrap();
     assert_eq!((hidden.author, hidden.outdated), (Author::Analysis, false));
     assert_eq!(hidden.questions, copy.current());
+    assert!(!corrected.new_analysis && kept.new_analysis);
+    let read = correct(&kept, &questions).unwrap();
+    assert!(!read.new_analysis);
+    let kept = read;
     assert_eq!(kept.breakdown.as_ref().unwrap().author, Author::Student);
 
     let invalid = |change: fn(&mut Vec<memora::domain::marked_copy::Question>)| {
