@@ -729,3 +729,27 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Devoirs et moyennes publiées | Non lus : rien dans Memora ne les reçoit |
 | Certificat ajouté au système | Refusé. Pronote est alors injoignable derrière un filtre qui déchiffre le trafic, mais le compte n’est pas exposé |
 | Nouvelles dépendances | `ureq`, `rustls` et `aws-lc` pour HTTPS, licences permissives. Autorités de Mozilla sous CDLA-Permissive-2.0 |
+
+## Choix provisoires du service et du compte (#43)
+
+À confirmer. Contrat et exploitation dans [Service facultatif](serveur.md). Aucun service n’est ouvert.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Bibliothèques | `axum`, `tokio`, `sqlx` et `argon2`, sous licences permissives. Hébergeur et exploitant non choisis |
+| Confirmation d’inscription | Par message, avec le mot de passe redemandé. Aucun envoi réel n’est branché : sans messagerie, l’inscription répond 503 |
+| Adresse déjà inscrite | Même réponse qu’une adresse neuve. Le titulaire l’apprend par message |
+| Adresses acceptées | Caractères ASCII seulement |
+| Mot de passe | 12 à 128 caractères, sans signes imposés. Argon2id. Ni changement, ni oubli pour l’instant : **manque à combler avant ouverture** |
+| Moins de 15 ans | Compte fermé. Aucun réglage ne permet de l’ouvrir tant que l’accord parental n’existe pas. Sans réponse, même règle |
+| Session | Jeton d’accès de 15 minutes, renouvellement à usage unique, 90 jours sans usage. Une réponse perdue se redemande pendant 60 secondes |
+| Jeton de renouvellement réutilisé | Session fermée : il en existe peut-être une copie |
+| Essais de connexion | 10 par quart d’heure pour une adresse depuis un réseau, 50 par réseau, 100 par adresse. Un tiers obstiné peut donc retarder une nouvelle connexion, pas une session ouverte |
+| Inscriptions | 5 par heure et par adresse, 20 par réseau. **Un collège entier derrière un seul réseau peut atteindre cette limite**. Un tiers obstiné peut retarder l’inscription d’une adresse |
+| Six mois, douze mois | 180 et 365 jours |
+| Preuve de l’accord après suppression du compte | 12 mois, sans adresse. Durée à fixer par un juriste |
+| Journal technique | Dans la base, compté par heure et par route, avec l’identifiant aléatoire du compte. Effacé avec le compte |
+| Restauration d’une sauvegarde | Toutes les sessions sont fermées, chacun se reconnecte |
+| Rattachement d’un profil | N’envoie que son nom. Le reste attend la synchronisation (#44) et son propre accord. 20 profils par compte au plus |
+| Détacher un profil | Efface sa copie du service, l’appareil garde la sienne |
+| Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |

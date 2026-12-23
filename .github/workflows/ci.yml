@@ -134,6 +134,40 @@ jobs:
             env "${variables[@]}" cargo test -p memora-mobile --features bindgen,provoked-panic --locked --offline
       - run: mobile/tests/foreign.sh kotlin
 
+  # Service facultatif (#43), sur un vrai PostgreSQL jetable. Les identifiants sont
+  # factices et ne sortent pas de la machine de test.
+  serveur:
+    name: serveur (PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_PASSWORD: mot-de-passe-factice
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+      MEMORA_TEST_DATABASE_URL: postgres://postgres:mot-de-passe-factice@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy -p memora-server --all-targets --locked -- -D warnings
+      - run: cargo test -p memora-server --locked
+
   client:
     name: client (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

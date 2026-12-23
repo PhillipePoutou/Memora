@@ -75,7 +75,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Preuve des accords, du mineur et du parent : usage, date, version du texte, retrait | Prouver l’accord ([RGPD, art. 7.1][rgpd2]) | Compte, équipe habilitée | Tant que le service est actif | Vie du compte, puis durée à fixer **[Juriste]** | Après cette durée |
 | Contact du parent (courriel), avant 15 ans | Recueillir l’accord, prévenir d’un changement | Équipe habilitée | — | Jusqu’aux 15 ans déclarés ou à la suppression du compte | Automatique, après l’avoir prévenu |
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
-| Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom | Automatique |
+| Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom. Une session (#43) révoquée est effacée aussitôt, sans rien garder | Automatique |
 | Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
@@ -229,7 +229,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 |---|---|---|
 | V1 | T16 : propriétaire déduit de la session, jamais de la requête. Une ressource d’autrui répond comme une ressource absente | Test à deux comptes sur **chaque** route |
 | V2 | Liens de fichiers courts, liés à la session et inutilisables par un autre compte | Test : lien copié refusé |
-| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs. Subsistent seulement, pour leur durée, la marque de suppression du compte et la preuve des accords | Test : aucune donnée scolaire, pièce, session ni courriel restant |
+| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs. Subsistent seulement, pour leur durée, les marques de suppression du compte et de ses profils, et la preuve des accords | Test : aucune donnée scolaire, pièce, session ni courriel restant |
 | V4 | Révocation d’un appareil effective en 15 minutes au plus | Test à deux sessions |
 | V5 | Journaux : identifiant pseudonyme, route sans paramètres, code de réponse. Ni corps, ni nom, ni note, ni courriel, ni jeton, ni adresse IP complète. Purge à 6 mois | Test avec données marquées, contrôle de la purge |
 | V6 | Export complet par le titulaire | Comparaison avec la base de test |
@@ -238,6 +238,12 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | V9 | Accès de l’équipe nominatif, avec double authentification, tracé et justifié | Revue des accès |
 | V10 | Le parcours d’accord par âge est appliqué par le serveur, pas seulement par le client | Test : requête directe refusée sans accord |
 | V11 | L’aperçu avant rattachement d’un profil local liste ce qui part. L’établissement et les enseignants restent locaux | Test du contenu envoyé |
+
+État dans `server` au 23 décembre 2026 ([contrat](serveur.md)), sans mise en service :
+
+- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
+- **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
+- **À venir** : V2 avec #28, V9 avec l’exploitant, V11 avec le rattachement dans le cœur.
 
 ### #44 — Synchronisation
 
@@ -292,7 +298,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42)
 | `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, créneaux et jours de l’emploi du temps, cartes (recto ou texte troué seuls, jamais le verso ni les solutions), fiches et paquets (blocs compris, images réduites à leur taille), brouillons de saisie, lignes de saisie groupée (en mémoire, jamais enregistrées), suggestions du jour (calculées en mémoire, jamais enregistrées), bulles d’un chapitre et leurs séances (calculées, jamais enregistrées), jours de planning, courbes, J finis, rappels (type et instant seuls), demandes de réactivation, propositions de reprise en apprentissage, listes triées par priorité (composantes et explications), propositions de préparations (calculées, jamais enregistrées), préparations, propositions de redistribution et aperçus de déplacement (calculés, jamais enregistrés), aides après trois échecs (titres de notions, rectos et textes troués), aperçus de sauvegarde (nom du profil) et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Liaison mobile (#39) | Aucune donnée nouvelle, ni table. Ses erreurs ne contiennent ni saisie, ni chemin, ni SQL (`mobile/tests/api.rs`). Le message d’une panique, qui peut citer un texte de l’élève, n’est ni transmis ni écrit. Les objets rendus à Swift et à Kotlin s’affichent en entier s’ils sont écrits dans un journal : #40 et #41 ne doivent jamais le faire |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
-| Réseau | Aucune dépendance réseau dans le cœur ni dans les clients. `memora-pronote` (#27) est la seule crate qui en a une, et aucun client ne l’utilise encore. `SessionStatus` ne conditionne aucun cas d’usage local |
+| Réseau | Aucune dépendance réseau dans le cœur ni dans les clients. `memora-pronote` (#27) en a une, et aucun client ne l’utilise encore. Le [service facultatif](serveur.md) (#43) est un programme à part, qu’aucun client n’appelle. `SessionStatus` ne conditionne aucun cas d’usage local |
 
 ## État des critères de #54
 
