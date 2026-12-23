@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn unknown_rules_steps_and_missing_dates_are_unreadable() {
         for (change, what) in [
-            ("rule_version = 3", "version des règles"),
+            ("rule_version = 4", "version des règles"),
             ("step = 2", "palier"),
             ("lost_step = 160", "palier"),
             ("due_day = NULL", "échéance du cycle"),
