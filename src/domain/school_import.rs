@@ -258,6 +258,17 @@ pub(crate) fn same_subject(a: &str, b: &str) -> bool {
     name_key(a) == name_key(b) || (!key.is_empty() && key == folded(b))
 }
 
+/// Même mention, ou même note rapportée au barème : 7,5 sur 10 vaut 15 sur 20.
+pub(crate) fn same_result(details: &ExamDetails, received: Received) -> bool {
+    match (details.outcome, received.outcome) {
+        (Some(Outcome::Score(a)), Outcome::Score(b)) => {
+            let scale = |s: Option<Scale>| s.map_or(0, |s| u64::from(s.hundredths()));
+            u64::from(a) * scale(received.scale) == u64::from(b) * scale(details.scale)
+        }
+        (local, received) => local == Some(received),
+    }
+}
+
 /// Valeur à garder : celle reçue, sauf si l'élève a changé la précédente. `true` si
 /// sa correction empêche une nouveauté.
 pub(crate) fn merged<T: PartialEq + Clone>(local: &T, before: &T, after: &T) -> (T, bool) {

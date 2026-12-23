@@ -12,7 +12,8 @@ use crate::{
         profile::ProfileId,
         school_import::{
             Batch, Choices, Grade, GradeChoice, Lesson, Matched, Question, Received, Report,
-            School, SchoolId, SlotChoice, SubjectChoice, Trial, merge_grade, merged, same_subject,
+            School, SchoolId, SlotChoice, SubjectChoice, Trial, merge_grade, merged, same_result,
+            same_subject,
         },
         subject::{Coefficient, PALETTE, Subject, SubjectDetails, SubjectId, name_key},
         timetable::{Change, Hours, Slot, SlotDetails, SlotId, SlotSource, WeekCalendar},
@@ -25,7 +26,7 @@ use crate::{
 };
 use chrono::{Datelike, Days, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Écart entre une note lue et une évaluation saisie qui peuvent être la même.
 const NEAR: Days = Days::new(7);
@@ -49,6 +50,14 @@ impl Schools for Store {
                 id.clone()
             }
             None => {
+                // Reste d'une connexion qui n'a pas abouti : ne pas en ajouter un autre.
+                tx.execute(
+                    "DELETE FROM schools AS s WHERE profile_id = ? AND connected = 0
+                         AND last_success_utc IS NULL AND retry_utc IS NULL AND NOT EXISTS(
+                             SELECT 1 FROM school_subjects l
+                             WHERE l.profile_id = s.profile_id AND l.school_id = s.id)",
+                    [owner.as_str()],
+                )?;
                 let id: Option<String> = tx
                     .query_row(
                         "INSERT INTO schools(profile_id, source, consent_utc)
@@ -124,13 +133,18 @@ impl Schools for Store {
 
     fn save_retry(&self, owner: &ProfileId, id: &SchoolId, until_utc: i64) -> Result<bool> {
         let changed = self.0.execute(
-            "UPDATE schools SET retry_utc = ? WHERE profile_id = ? AND id = ?",
+            "UPDATE schools SET retry_utc = max(coalesce(retry_utc, 0), ?)
+             WHERE profile_id = ? AND id = ?",
             params![until_utc, owner.as_str(), id.as_str()],
         )?;
         Ok(changed == 1)
     }
 
-    fn latest_retry(&self) -> Result<Option<i64>> {
+    fn latest_retry(&self, limit_utc: i64) -> Result<Option<i64>> {
+        self.0.execute(
+            "UPDATE schools SET retry_utc = ?1 WHERE retry_utc > ?1",
+            [limit_utc],
+        )?;
         Ok(self
             .0
             .query_row("SELECT max(retry_utc) FROM schools", [], |r| r.get(0))?)
@@ -170,7 +184,7 @@ impl Schools for Store {
         let trial = run.trial;
         if write && trial.questions.is_empty() {
             tx.execute(
-                "UPDATE schools SET last_success_utc = ?, retry_utc = NULL
+                "UPDATE schools SET last_success_utc = ?
                  WHERE profile_id = ? AND id = ?",
                 params![now_utc, owner.as_str(), id.as_str()],
             )?;
@@ -289,6 +303,29 @@ fn accepted<T>(write: Write<T>) -> Result<T> {
     }
 }
 
+/// Créneaux saisis de la même matière, le même jour, à des heures qui se touchent.
+fn overlapping<'a>(
+    manual: &'a [Slot],
+    lesson: &'a Lesson,
+    subject: &'a SubjectId,
+    weeks: &'a WeekCalendar,
+) -> impl Iterator<Item = &'a Slot> {
+    manual.iter().filter(move |slot| {
+        let usual = &slot.details;
+        usual.subject == *subject
+            && usual.occurs_on(lesson.day, weeks)
+            && usual.hours.start() < lesson.hours.end()
+            && lesson.hours.start() < usual.hours.end()
+    })
+}
+
+fn around(day: NaiveDate) -> (NaiveDate, NaiveDate) {
+    (
+        day.checked_sub_days(NEAR).unwrap_or(day),
+        day.checked_add_days(NEAR).unwrap_or(day),
+    )
+}
+
 /// Un import en cours, dans sa transaction.
 struct Run<'a> {
     db: &'a Connection,
@@ -327,11 +364,11 @@ impl Run<'_> {
             }
         }
         let mut free = subjects::all(self.db, self.owner)?;
+        // Une matière reliée que ce lot ne cite plus a pu être renommée par la source.
         free.retain(|s| {
-            !known
-                .values()
-                .flatten()
-                .any(|linked| linked == s.id.as_str())
+            !known.iter().any(|(remote, linked)| {
+                linked.as_deref() == Some(s.id.as_str()) && batch.subjects.contains_key(remote)
+            })
         });
         let mut unknown = Vec::new();
         for (remote, label) in &batch.subjects {
@@ -367,7 +404,10 @@ impl Run<'_> {
                     self.link_subject(remote, label, &subject, false)?;
                 }
                 // Créer une matière du même nom serait refusé : c'est la même.
-                (_, Some(only), None) => {
+                (choice, Some(only), None)
+                    if !matches!(choice, Some(SubjectChoice::Create))
+                        || name_key(&only.details.name) == name_key(label) =>
+                {
                     free.retain(|s| s.id != only.id);
                     self.link_subject(remote, label, only, false)?;
                 }
@@ -381,7 +421,7 @@ impl Run<'_> {
             );
             // Rien à confondre : chaque matière du profil a déjà la sienne.
             if create || free.is_empty() {
-                self.create_subject(remote, label)?;
+                self.create_subject(remote, label, create)?;
             } else {
                 self.trial.questions.push(Question::Subject {
                     remote: remote.clone(),
@@ -425,7 +465,9 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn create_subject(&mut self, remote: &str, label: &str) -> Result<()> {
+    /// `asked` : l'élève a demandé une nouvelle matière, même si une autre lui
+    /// ressemble.
+    fn create_subject(&mut self, remote: &str, label: &str, asked: bool) -> Result<()> {
         let present = subjects::all(self.db, self.owner)?;
         // Le même nom serait refusé, et deux libellés lus peuvent désigner la matière
         // tout juste créée.
@@ -435,7 +477,7 @@ impl Run<'_> {
         };
         if let Some(same) = present.iter().find(|s| {
             name_key(&s.details.name) == name_key(label)
-                || (created(s) && same_subject(&s.details.name, label))
+                || (!asked && created(s) && same_subject(&s.details.name, label))
         }) {
             return self.link_subject(remote, label, same, false);
         }
@@ -461,8 +503,9 @@ impl Run<'_> {
         let mut manual = timetable::all(self.db, self.owner)?;
         manual.retain(|s| s.source == SlotSource::Manual);
         let mut follows = self.slot_answers()?;
-        // Cours de chaque créneau et jour : tous annulés avant cet import ?
-        let mut touched: BTreeMap<(String, NaiveDate), bool> = BTreeMap::new();
+        let mut touched: BTreeSet<(String, NaiveDate)> = BTreeSet::new();
+        // Créneaux saisis et jours qu'un cours d'état inconnu occupe aussi.
+        let mut doubtful: HashSet<(String, NaiveDate)> = HashSet::new();
         for lesson in lessons {
             let Some(subject) = self.linked.get(&lesson.subject).cloned() else {
                 continue;
@@ -470,6 +513,8 @@ impl Run<'_> {
             let Some(row) = self.known_lesson(lesson, &subject, &read)? else {
                 let Some(cancelled) = lesson.cancelled else {
                     self.report().uncertain += 1;
+                    let occupied = overlapping(&manual, lesson, &subject, &weeks);
+                    doubtful.extend(occupied.map(|s| (s.id.as_str().to_owned(), lesson.day)));
                     continue;
                 };
                 let place = self.place(lesson, &subject, &manual, &weeks, &mut follows)?;
@@ -495,7 +540,7 @@ impl Run<'_> {
                         accepted(timetable::add(self.db, self.owner, &details, source)?)?.id
                     }
                 };
-                self.touch(&mut touched, &slot, lesson.day)?;
+                touched.insert((slot.as_str().to_owned(), lesson.day));
                 self.save_lesson(lesson, &subject, Some(&slot), cancelled)?;
                 continue;
             };
@@ -508,7 +553,7 @@ impl Run<'_> {
             }
             let cancelled = lesson.cancelled.unwrap_or(row.cancelled);
             if let Some(id) = &row.slot {
-                self.touch(&mut touched, id, lesson.day)?;
+                touched.insert((id.as_str().to_owned(), lesson.day));
                 self.refresh_slot(id, &row, lesson)?;
             }
             if row.remote != lesson.remote {
@@ -525,8 +570,8 @@ impl Run<'_> {
             }
             self.save_lesson(lesson, &subject, row.slot.as_ref(), cancelled)?;
         }
-        for ((slot, day), before) in touched {
-            self.settle_cancellation(&SlotId::new(slot), day, before, &weeks)?;
+        for (slot, day) in touched.difference(&doubtful.into_iter().collect()) {
+            self.settle_cancellation(&SlotId::new(slot), *day, &weeks)?;
         }
         Ok(())
     }
@@ -568,9 +613,13 @@ impl Run<'_> {
         cancelled: bool,
     ) -> Result<()> {
         self.db.execute(
-            "INSERT OR REPLACE INTO school_lessons(profile_id, school_id, remote, subject_id,
+            "INSERT INTO school_lessons(profile_id, school_id, remote, subject_id,
                  slot_id, day, start_minute, end_minute, place, cancelled)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(profile_id, school_id, remote) DO UPDATE SET
+                 subject_id = excluded.subject_id, start_minute = excluded.start_minute,
+                 end_minute = excluded.end_minute, place = excluded.place,
+                 cancelled = excluded.cancelled",
             params![
                 self.owner.as_str(),
                 self.school,
@@ -606,20 +655,16 @@ impl Run<'_> {
         weeks: &WeekCalendar,
         follows: &mut HashMap<SlotId, bool>,
     ) -> Result<Place> {
-        let (start, end) = (lesson.hours.start(), lesson.hours.end());
+        // Les mêmes heures d'abord, quelle que soit la réponse gardée pour le reste.
+        if let Some(same) = overlapping(manual, lesson, subject, weeks)
+            .find(|slot| slot.details.hours == lesson.hours)
+        {
+            return Ok(Place::Slot(same.id.clone()));
+        }
         let mut asked = false;
-        for slot in manual.iter().filter(|slot| {
-            let usual = &slot.details;
-            usual.subject == *subject
-                && usual.occurs_on(lesson.day, weeks)
-                && usual.hours.start() < end
-                && start < usual.hours.end()
-        }) {
+        for slot in overlapping(manual, lesson, subject, weeks) {
             let answer = match follows.get(&slot.id) {
                 Some(answer) => Some(*answer),
-                None if slot.details.hours == lesson.hours => {
-                    return Ok(Place::Slot(slot.id.clone()));
-                }
                 None => {
                     let choice = self.choices.slots.get(&slot.id);
                     let answer = choice.map(|choice| *choice == SlotChoice::Follow);
@@ -691,60 +736,52 @@ impl Run<'_> {
         timetable::read(self.db, self.owner, id.as_str())?.ok_or(StoreError::Unreadable("créneau"))
     }
 
-    /// Tous les cours lus d'un créneau, ce jour-là, sont-ils annulés ?
-    fn all_cancelled(&self, slot: &str, day: NaiveDate) -> Result<bool> {
-        Ok(self
-            .db
-            .prepare_cached(
-                "SELECT coalesce(min(cancelled), 0) FROM school_lessons
-                 WHERE profile_id = ? AND slot_id = ? AND day = ? AND school_id = ?",
-            )?
-            .query_row(
-                [self.owner.as_str(), slot, &day.to_string(), self.school],
-                |r| r.get(0),
-            )?)
-    }
-
-    fn touch(
-        &self,
-        touched: &mut BTreeMap<(String, NaiveDate), bool>,
-        slot: &SlotId,
-        day: NaiveDate,
-    ) -> Result<()> {
-        let key = (slot.as_str().to_owned(), day);
-        if let Entry::Vacant(entry) = touched.entry(key) {
-            entry.insert(self.all_cancelled(slot.as_str(), day)?);
-        }
-        Ok(())
-    }
-
-    /// Montre ou retire une annulation, sauf si l'élève a lui-même changé ce jour.
+    /// Montre l'annulation d'un jour dont tous les cours lus sont annulés, ou retire
+    /// celle que l'import avait posée. Ce que l'élève a changé ce jour-là reste.
     fn settle_cancellation(
         &mut self,
         id: &SlotId,
         day: NaiveDate,
-        before: bool,
         weeks: &WeekCalendar,
     ) -> Result<()> {
-        let now = self.all_cancelled(id.as_str(), day)?;
-        if now == before {
+        let date = day.to_string();
+        let key = [self.owner.as_str(), self.school, id.as_str(), &date];
+        let (cancelled, imposed): (bool, Option<bool>) = self
+            .db
+            .prepare_cached(
+                "SELECT min(cancelled), max(imposed) FROM school_lessons
+                 WHERE profile_id = ? AND school_id = ? AND slot_id = ? AND day = ?",
+            )?
+            .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if cancelled == imposed.is_some() {
             return Ok(());
         }
         let slot = self.slot(id)?;
-        let imposed = before.then_some(Change::Cancelled);
-        if !slot.details.occurs_on(day, weeks) || slot.exceptions.get(&day) != imposed.as_ref() {
-            self.report().kept += 1;
-            return Ok(());
-        }
-        let change = now.then_some(Change::Cancelled);
-        let written =
-            timetable::except(self.db, self.owner, id, slot.version, day, change.as_ref())?;
-        accepted(written)?;
-        if now {
-            self.report().cancelled += 1;
+        let local = slot.exceptions.get(&day);
+        let free = if cancelled {
+            local.is_none() && slot.details.occurs_on(day, weeks)
         } else {
-            self.report().restored += 1;
+            imposed == Some(true) && local == Some(&Change::Cancelled)
+        };
+        if free {
+            let change = cancelled.then_some(Change::Cancelled);
+            let version = slot.version;
+            let written =
+                timetable::except(self.db, self.owner, id, version, day, change.as_ref())?;
+            accepted(written)?;
+            if cancelled {
+                self.report().cancelled += 1;
+            } else {
+                self.report().restored += 1;
+            }
+        } else {
+            self.report().kept += 1;
         }
+        self.db.execute(
+            "UPDATE school_lessons SET imposed = ?5
+             WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
+            params![key[0], key[1], key[2], key[3], cancelled.then_some(free)],
+        )?;
         Ok(())
     }
 
@@ -758,21 +795,28 @@ impl Run<'_> {
                 groups.entry(key).or_default().push(grade);
             }
         }
-        // Évaluations déjà prises par une note de cet import.
-        let mut taken = HashSet::new();
+        // Tout ce qui se reconnaît d'abord : ce qui reste est ensuite sûrement libre.
+        let read: HashSet<&str> = batch.grades.iter().map(|g| g.remote.as_str()).collect();
+        let mut left = Vec::new();
         for ((subject, day), grades) in groups {
-            self.group(&SubjectId::new(subject), day, grades, &mut taken)?;
+            let subject = SubjectId::new(subject);
+            for grade in self.recognized(&subject, day, grades)? {
+                left.push((grade, subject.clone()));
+            }
+        }
+        for (grade, subject) in left {
+            self.new_grade(grade, &subject, &read)?;
         }
         Ok(())
     }
 
-    fn group(
+    /// Retrouve les notes d'un jour déjà reçues, et rend les autres.
+    fn recognized<'g>(
         &mut self,
         subject: &SubjectId,
         day: NaiveDate,
-        grades: Vec<&Grade>,
-        taken: &mut HashSet<ExamId>,
-    ) -> Result<()> {
+        grades: Vec<&'g Grade>,
+    ) -> Result<Vec<&'g Grade>> {
         let (owner, school) = (self.owner.as_str(), self.school);
         let mut rows = grade_rows(
             self.db,
@@ -788,16 +832,23 @@ impl Run<'_> {
                 }
             }
         }
+        // Une seule note avant et après, sous le même identifiant : elle est corrigée.
+        // À plusieurs, l'identifiant ne suffit pas, car le rang a pu se décaler.
         let alone = rows.len() == 1 && grades.len() == 1;
-        // D'abord ce qui n'a pas changé, de préférence sous le même identifiant.
         let mut pairs: Vec<(&Grade, GradeRow)> = Vec::new();
         let mut left = grades;
-        for same_id in [true, false] {
+        // D'abord ce qui n'a pas changé, de préférence sous le même identifiant.
+        for (same_id, same_value) in [(true, true), (false, true), (true, false)] {
             left.retain(|grade| {
                 let found = rows.iter().position(|row| {
-                    row.received == grade.received
-                        && row.day == day
-                        && (!same_id || row.remote.as_deref() == Some(&grade.remote))
+                    let id = row.remote.as_deref() == Some(&grade.remote);
+                    let value = row.received == grade.received && row.day == day;
+                    (id || !same_id)
+                        && if same_value {
+                            value
+                        } else {
+                            alone || row.day != day
+                        }
                 });
                 match found {
                     Some(at) => {
@@ -807,9 +858,6 @@ impl Run<'_> {
                     None => true,
                 }
             });
-        }
-        if alone && let (Some(row), Some(grade)) = (rows.pop(), left.pop()) {
-            pairs.push((grade, row));
         }
         // Les identifiants se libèrent avant d'être redonnés.
         for row in pairs.iter().map(|(_, row)| row).chain(&rows) {
@@ -821,17 +869,17 @@ impl Run<'_> {
         for (grade, row) in pairs {
             self.refresh_grade(grade, subject, row)?;
         }
-        for grade in left {
-            self.new_grade(grade, subject, &mut rows, taken)?;
-        }
-        // Une note absente de la lecture n'est pas supprimée.
+        // Une note absente de la lecture n'est pas supprimée. Elle garde son
+        // identifiant, sauf si une autre note lue le porte.
         for row in rows {
-            self.db.execute(
-                "UPDATE OR IGNORE school_grades SET remote = ? WHERE rowid = ?",
-                params![row.remote, row.rowid],
-            )?;
+            if left.iter().all(|g| Some(&g.remote) != row.remote.as_ref()) {
+                self.db.execute(
+                    "UPDATE OR IGNORE school_grades SET remote = ? WHERE rowid = ?",
+                    params![row.remote, row.rowid],
+                )?;
+            }
         }
-        Ok(())
+        Ok(left)
     }
 
     fn refresh_grade(&mut self, grade: &Grade, subject: &SubjectId, row: GradeRow) -> Result<()> {
@@ -866,25 +914,18 @@ impl Run<'_> {
         Ok(true)
     }
 
-    /// `rows` : notes déjà reçues ce jour-là qui n'ont pas retrouvé la leur.
+    /// `read` : identifiants des notes de ce lot.
     fn new_grade(
         &mut self,
         grade: &Grade,
         subject: &SubjectId,
-        rows: &mut Vec<GradeRow>,
-        taken: &mut HashSet<ExamId>,
+        read: &HashSet<&str>,
     ) -> Result<()> {
-        let manual = self.similar_exams(grade, subject)?;
-        let mut candidates: BTreeSet<String> =
-            manual.iter().map(|id| id.as_str().to_owned()).collect();
-        candidates.extend(
-            rows.iter()
-                .filter_map(|row| Some(row.exam.as_ref()?.as_str().to_owned())),
-        );
-        candidates.retain(|id| !taken.contains(&ExamId::new(id)));
+        let mut rows = self.lost_grades(grade, subject, read)?;
+        let mut candidates = self.similar_exams(grade, subject)?;
+        candidates.extend(rows.iter().filter_map(|row| row.exam.clone()));
         match self.choices.grades.get(&grade.remote) {
-            Some(GradeChoice::Same(id)) if candidates.contains(id.as_str()) => {
-                taken.insert(id.clone());
+            Some(GradeChoice::Same(id)) if candidates.contains(id) => {
                 if let Some(at) = rows.iter().position(|row| row.exam.as_ref() == Some(id)) {
                     return self.refresh_grade(grade, subject, rows.remove(at));
                 }
@@ -916,24 +957,50 @@ impl Run<'_> {
                     subject: subject.clone(),
                     day: grade.day,
                     received: grade.received,
-                    candidates: candidates.into_iter().map(ExamId::new).collect(),
+                    candidates,
                 });
                 Ok(())
             }
         }
     }
 
+    /// Notes déjà reçues, à quelques jours près, que ce lot ne contient plus : la
+    /// source a pu en changer la date ou la valeur.
+    fn lost_grades(
+        &self,
+        grade: &Grade,
+        subject: &SubjectId,
+        read: &HashSet<&str>,
+    ) -> Result<Vec<GradeRow>> {
+        let (from, to) = around(grade.day);
+        let mut rows = grade_rows(
+            self.db,
+            "subject_id = ?3 AND day BETWEEN ?4 AND ?5",
+            params![
+                self.owner.as_str(),
+                self.school,
+                subject.as_str(),
+                from.to_string(),
+                to.to_string()
+            ],
+        )?;
+        rows.retain(|row| {
+            let lost = row.remote.as_deref().is_none_or(|id| !read.contains(id));
+            // Retirée par l'élève : la demander seulement si c'est sans doute la même.
+            let same = row.day == grade.day || row.received == grade.received;
+            lost && (row.exam.is_some() || same)
+        });
+        Ok(rows)
+    }
+
     /// Évaluations saisies qui peuvent être cette note : même matière, à quelques
-    /// jours près, sans autre résultat ni autre note liée.
+    /// jours près, sans note liée. Un résultat différent un autre jour les écarte.
     fn similar_exams(&self, grade: &Grade, subject: &SubjectId) -> Result<Vec<ExamId>> {
-        let from = grade.day.checked_sub_days(NEAR).unwrap_or(grade.day);
-        let to = grade.day.checked_add_days(NEAR).unwrap_or(grade.day);
+        let (from, to) = around(grade.day);
         let near = exams::between(self.db, self.owner, from, to)?;
         let mut similar = Vec::new();
         for exam in near {
             let details = &exam.details;
-            let same_mark = details.outcome == Some(grade.received.outcome)
-                && (grade.received.scale.is_none() || details.scale == grade.received.scale);
             let linked = || -> Result<bool> {
                 Ok(self.db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM school_grades
@@ -945,7 +1012,9 @@ impl Run<'_> {
             if exam.source == ExamSource::Manual
                 && details.subject == *subject
                 && details.state == ExamState::Planned
-                && (details.outcome.is_none() || same_mark)
+                && (details.outcome.is_none()
+                    || details.date == grade.day
+                    || same_result(details, grade.received))
                 && !linked()?
             {
                 similar.push(exam.id);

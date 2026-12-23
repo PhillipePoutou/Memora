@@ -10,7 +10,7 @@ use std::time::Duration;
 
 pub use crate::domain::school_import::fetch;
 
-/// Plus longue attente gardée : une horloge déréglée ne bloque pas au-delà.
+/// Plus longue attente gardée, même écrite par une horloge en avance.
 const LONGEST_WAIT: i64 = 86_400;
 
 /// Que faire des cours et des notes importés à la déconnexion.
@@ -36,7 +36,8 @@ pub enum Attempt {
 pub trait Schools {
     type Error;
 
-    /// Enregistre l'accord sur un établissement connu, ou sur un nouveau. `None` si
+    /// Enregistre l'accord sur un établissement connu, ou sur un nouveau, qui prend la
+    /// place d'un établissement jamais importé. `None` si
     /// le profil ou l'établissement n'existe pas.
     fn save_consent(
         &self,
@@ -64,7 +65,8 @@ pub trait Schools {
     ) -> Result<bool, Self::Error>;
     /// Dernier instant avant lequel ne rien tenter, tous profils confondus : la
     /// source bloque l'appareil, pas un élève.
-    fn latest_retry(&self) -> Result<Option<i64>, Self::Error>;
+    /// Une échéance au-delà de `limit_utc` y est d'abord ramenée, pour de bon.
+    fn latest_retry(&self, limit_utc: i64) -> Result<Option<i64>, Self::Error>;
     /// Essaie tout l'import dans une transaction, gardée si `write` et sans question.
     fn try_import(
         &self,
@@ -140,7 +142,7 @@ pub fn connected<S: Schools>(
 }
 
 /// Coupe l'import, même s'il est déjà coupé. Les secrets s'effacent à part, par la
-/// source. Un lot lu avant et présenté après est refusé.
+/// source. Un lot lu avant est refusé tant que l'établissement reste déconnecté.
 pub fn disconnect<S: Schools>(
     store: &S,
     owner: &ProfileId,
@@ -164,6 +166,8 @@ pub fn postpone<S: Schools>(
     wait: Duration,
     now_utc: i64,
 ) -> Result<(), Failure<S::Error>> {
+    // Corrige d'abord une échéance démesurée : la plus lointaine l'emporte ensuite.
+    waiting(store, now_utc)?;
     // Arrondi vers le haut : ne jamais recommencer trop tôt.
     let wait = i64::try_from(wait.as_secs())
         .unwrap_or(LONGEST_WAIT)
@@ -180,9 +184,11 @@ pub fn postpone<S: Schools>(
 
 /// Attente encore en cours, pour tout l'appareil.
 pub fn waiting<S: Schools>(store: &S, now_utc: i64) -> Result<Option<Duration>, Failure<S::Error>> {
-    let until = store.latest_retry().map_err(Failure::Storage)?;
+    let until = store
+        .latest_retry(now_utc.saturating_add(LONGEST_WAIT))
+        .map_err(Failure::Storage)?;
     Ok(until
-        .map(|until| until.saturating_sub(now_utc).min(LONGEST_WAIT))
+        .map(|until| until.saturating_sub(now_utc))
         .and_then(|left| u64::try_from(left).ok())
         .filter(|left| *left > 0)
         .map(Duration::from_secs))
@@ -228,7 +234,8 @@ pub fn preview<S: Schools>(
     )
 }
 
-/// Enregistre tout le lot, ou rien.
+/// Enregistre tout le lot, ou rien. Le lot ne dit pas d'où il vient : ne le présenter
+/// qu'au profil et à l'établissement dont la source l'a lu.
 pub fn import<S: Schools>(
     store: &S,
     owner: &ProfileId,

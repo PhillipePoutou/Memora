@@ -351,7 +351,10 @@ fn a_failed_read_or_write_changes_nothing() {
     // Panne au milieu de l'écriture, après des cours déjà ajoutés.
     let more = source(
         vec![lesson("2030-01-15", "08:00", "09:00", "maths")],
-        vec![grade("2030-01-09", "maths", 0, 9.0)],
+        vec![
+            grade("2030-01-07", "maths", 0, 15.0),
+            grade("2030-01-09", "maths", 0, 9.0),
+        ],
     );
     let db = Connection::open(pupil.db.path()).unwrap();
     db.execute_batch(
@@ -598,7 +601,12 @@ fn a_renamed_subject_brings_no_second_grade_nor_lesson() {
         .into(),
         ..Choices::default()
     };
-    // Toutes les matières du profil sont déjà reliées : sans réponse, elle est nouvelle.
+    // « MATHEMATIQUES » n'est plus citée : est-ce la même ? L'élève le dit.
+    let trial = pupil.asked(&renamed, &Choices::default());
+    assert!(
+        matches!(&trial.questions[..], [Question::Subject { remote, .. }]
+        if remote == "maths-expertes")
+    );
     let report = pupil.decided(&renamed, &choices);
     assert_eq!((report.lessons_added, report.grades_added), (0, 0));
     assert_eq!(pupil.exams().len(), 2);
@@ -948,4 +956,221 @@ fn a_profile_without_a_school_stays_fully_manual() {
     assert_eq!(import::schools(&store, &owner), Ok(vec![]));
     assert_eq!(import::waiting(&store, NOW), Ok(None));
     assert!(!dump(&db).iter().any(|line| line.starts_with("school")));
+}
+
+/// Relecture de #114 : une note écartée ou retirée ne prête pas sa place à une autre.
+#[test]
+fn another_grade_never_replaces_one_that_is_no_longer_read() {
+    let pupil = Pupil::new("replaced");
+    pupil.done(&source(vec![], vec![grade("2030-01-07", "maths", 1, 15.0)]));
+    let first = pupil.exams().remove(0);
+    let mut over = grade("2030-01-07", "maths", 1, 22.0);
+    over.bonus = true;
+    let second = grade("2030-01-07", "maths", 2, 12.0);
+    let next = source(vec![], vec![over, second]);
+    let trial = pupil.asked(&next, &Choices::default());
+    assert!(
+        matches!(&trial.questions[..], [Question::Grade { candidates, .. }]
+        if candidates[..] == [first.id.clone()])
+    );
+    let choices = Choices {
+        grades: [("2030-01-07|maths|2".into(), GradeChoice::New)].into(),
+        ..Choices::default()
+    };
+    assert_eq!(pupil.decided(&next, &choices).grades_added, 1);
+    assert_eq!(
+        exams::exam(&pupil.store, &pupil.owner, &first.id),
+        Ok(first)
+    );
+    assert_eq!(pupil.done(&next).grades_added, 0);
+    assert_eq!(pupil.exams().len(), 2);
+}
+
+#[test]
+fn a_grade_moved_to_another_day_is_asked_and_not_doubled() {
+    let pupil = Pupil::new("moved-grade");
+    pupil.done(&source(vec![], vec![grade("2030-01-07", "maths", 0, 15.0)]));
+    let first = pupil.exams().remove(0);
+    let moved = source(vec![], vec![grade("2030-01-08", "maths", 0, 15.0)]);
+    let trial = pupil.asked(&moved, &Choices::default());
+    assert_eq!(trial.questions.len(), 1);
+    let same = Choices {
+        grades: [(
+            "2030-01-08|maths|0".into(),
+            GradeChoice::Same(first.id.clone()),
+        )]
+        .into(),
+        ..Choices::default()
+    };
+    pupil.decided(&moved, &same);
+    let exams = pupil.exams();
+    assert_eq!(exams.len(), 1);
+    assert_eq!(exams[0].id, first.id);
+    assert_eq!(exams[0].details.date, date("2030-01-08"));
+    assert_eq!(pupil.done(&moved), Report::default());
+}
+
+#[test]
+fn a_typed_result_that_differs_is_asked() {
+    for (typed, out_of) in [(750, 1000), (1450, 2000)] {
+        let pupil = Pupil::new("typed-result");
+        let maths = pupil.subject("Mathématiques");
+        let mut exam = pupil.manual_exam(&maths, "2030-01-07");
+        exam.details.scale = Some(Scale::from_hundredths(out_of).unwrap());
+        exam.details.outcome = Some(Outcome::Score(typed));
+        let (store, owner) = (&pupil.store, &pupil.owner);
+        let exam = exams::update(store, owner, &exam.id, exam.version, exam.details).unwrap();
+        let new = source(vec![], vec![grade("2030-01-07", "maths", 0, 15.0)]);
+        assert_eq!(pupil.asked(&new, &Choices::default()).questions.len(), 1);
+        let same = GradeChoice::Same(exam.id.clone());
+        let choices = Choices {
+            grades: [("2030-01-07|maths|0".into(), same)].into(),
+            ..Choices::default()
+        };
+        assert_eq!(pupil.decided(&new, &choices).grades_linked, 1);
+        // La saisie de l'élève l'emporte, note et barème ensemble.
+        let after = pupil.exams();
+        assert_eq!(after.len(), 1);
+        assert_eq!(score(&after[0]), Some(typed));
+        assert_eq!(after[0].details.scale, exam.details.scale);
+        assert_eq!(pupil.done(&new), Report::default());
+    }
+}
+
+#[test]
+fn a_typed_slot_is_not_cancelled_while_a_lesson_is_uncertain() {
+    let pupil = Pupil::new("half-known");
+    let maths = pupil.subject("Mathématiques");
+    let typed = pupil.slot(SlotDetails::new(
+        maths,
+        Weekday::Mon,
+        hours("08:00", "10:00"),
+        date("2029-09-03"),
+    ));
+    let on = |second| {
+        let mut lessons = vec![
+            lesson("2030-01-07", "08:00", "09:00", "maths"),
+            lesson("2030-01-07", "09:00", "10:00", "maths"),
+        ];
+        lessons[0].cancelled = Some(true);
+        lessons[1].cancelled = second;
+        source(lessons, vec![])
+    };
+    let choices = Choices {
+        slots: [(typed.id, SlotChoice::Follow)].into(),
+        ..Choices::default()
+    };
+    let report = pupil.decided(&on(None), &choices);
+    assert_eq!((report.cancelled, report.uncertain), (0, 1));
+    assert_eq!(pupil.day("2030-01-07")[0].status, Status::Planned);
+    // L'état connu, l'annulation suit.
+    assert_eq!(pupil.done(&on(Some(true))).cancelled, 1);
+    assert_eq!(pupil.day("2030-01-07")[0].status, Status::Cancelled);
+}
+
+#[test]
+fn a_cancellation_shared_with_the_source_stays_the_students() {
+    let pupil = Pupil::new("shared-cancellation");
+    let (store, owner) = (&pupil.store, &pupil.owner);
+    pupil.done(&usual());
+    let slot = pupil.day("2030-01-14")[0].slot.clone();
+    let version = timetable::slot(store, owner, &slot).unwrap().version;
+    let day = date("2030-01-14");
+    timetable::change(store, owner, &slot, version, day, Change::Cancelled).unwrap();
+    let mut cancelled = usual();
+    if let Ok(Reading::Available(lessons)) = &mut cancelled.lessons {
+        lessons[1].cancelled = Some(true);
+    }
+    assert_eq!(pupil.done(&cancelled).cancelled, 0);
+    assert_eq!(pupil.done(&usual()).restored, 0);
+    assert_eq!(pupil.day("2030-01-14")[0].status, Status::Cancelled);
+}
+
+#[test]
+fn an_older_batch_or_a_shorter_wait_never_shortens_the_wait() {
+    let pupil = Pupil::new("longest-wait");
+    let (store, owner, school) = (&pupil.store, &pupil.owner, &pupil.school);
+    let hour = Duration::from_secs(3600);
+    import::postpone(store, owner, school, hour, NOW).unwrap();
+    import::postpone(store, owner, school, Duration::from_secs(60), NOW).unwrap();
+    pupil.done(&usual());
+    let left = import::waiting(store, NOW).unwrap().unwrap();
+    assert_eq!(left, hour + Duration::from_secs(1));
+}
+
+/// Une attente écrite par une horloge en avance finit au plus un jour après.
+#[test]
+fn a_wrong_clock_never_blocks_for_more_than_a_day() {
+    let pupil = Pupil::new("clock");
+    let (store, owner, school) = (&pupil.store, &pupil.owner, &pupil.school);
+    let day = 24 * 3600;
+    let hour = Duration::from_secs(3600);
+    import::postpone(store, owner, school, hour, NOW + 365 * day).unwrap();
+    assert!(import::waiting(store, NOW).unwrap().unwrap().as_secs() <= day as u64);
+    assert_eq!(import::waiting(store, NOW + day), Ok(None));
+    assert_eq!(import::ready(store, owner, school, NOW + day), Ok(()));
+}
+
+#[test]
+fn identical_hours_win_over_a_kept_answer_and_another_slot() {
+    let pupil = Pupil::new("exact-hours");
+    let maths = pupil.subject("Mathématiques");
+    let details = |start, end| {
+        let first = date("2029-09-03");
+        SlotDetails::new(maths.clone(), Weekday::Mon, hours(start, end), first)
+    };
+    let long = pupil.slot(details("08:00", "10:00"));
+    let choices = Choices {
+        slots: [(long.id.clone(), SlotChoice::Separate)].into(),
+        ..Choices::default()
+    };
+    let monday = |day, end| source(vec![lesson(day, "08:00", end, "maths")], vec![]);
+    let report = pupil.decided(&monday("2030-01-07", "09:00"), &choices);
+    assert_eq!(report.lessons_added, 1);
+    assert_eq!(pupil.done(&monday("2030-01-14", "10:00")).lessons_linked, 1);
+    assert_eq!(pupil.day("2030-01-14").len(), 1);
+
+    // Un second créneau aux heures exactes : aucune question sur le premier.
+    let pupil = Pupil::new("exact-second");
+    let maths = pupil.subject("Mathématiques");
+    for (start, end) in [("08:00", "10:00"), ("09:00", "10:00")] {
+        let first = date("2029-09-03");
+        pupil.slot(SlotDetails::new(
+            maths.clone(),
+            Weekday::Mon,
+            hours(start, end),
+            first,
+        ));
+    }
+    let lesson = lesson("2030-01-07", "09:00", "10:00", "maths");
+    assert_eq!(pupil.done(&source(vec![lesson], vec![])).lessons_linked, 1);
+}
+
+#[test]
+fn asking_for_a_new_subject_is_honoured_even_if_one_looks_alike() {
+    let pupil = Pupil::new("lookalike");
+    let plus = pupil.subject("C++");
+    let mut source = source(vec![], vec![grade("2030-01-07", "c", 0, 15.0)]);
+    source.subjects = Ok(Reading::Available(vec![Subject {
+        external_id: "c".into(),
+        label: "C".into(),
+    }]));
+    let choices = Choices {
+        subjects: [("c".into(), SubjectChoice::Create)].into(),
+        ..Choices::default()
+    };
+    let report = pupil.decided(&source, &choices);
+    assert!(report.subjects[0].created);
+    assert_ne!(report.subjects[0].subject, plus);
+}
+
+#[test]
+fn a_connection_that_failed_leaves_no_school_behind() {
+    let db = TempDb::new("ghost");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    for _ in 0..3 {
+        import::declare_consent(&store, &owner, None, NOW).unwrap();
+    }
+    assert_eq!(import::schools(&store, &owner).unwrap().len(), 1);
 }

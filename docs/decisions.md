@@ -730,8 +730,8 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Type d’une évaluation importée | « Autre » : Pronote ne le dit pas |
 | Emploi du temps | Un créneau par cours daté, sans deviner de récurrence ni de semaines A et B. L’écran des créneaux aura donc beaucoup de lignes importées, à regrouper ou à masquer |
 | Créneau saisi par l’élève | Il fait foi : seules les annulations y sont reportées |
-| Matières | Reliées d’office si le nom est le même à la casse, aux accents et à la ponctuation près, et montrées dans le bilan. Sinon l’élève choisit |
-| Note proche d’une évaluation saisie | Toujours demander, à sept jours près |
+| Matières | Reliées d’office si le nom est le même à la casse, aux accents et à la ponctuation près, et montrées dans le bilan. Sinon l’élève choisit, sauf si toutes ses matières sont reliées à d’autres encore lues : la nouvelle est alors créée. Le lien est définitif |
+| Note proche d’une évaluation saisie | Demander le même jour, ou à sept jours près sans résultat différent. De même pour une note importée qui n’est plus lue, car sa date a pu changer |
 | Bonus et notes facultatives | Importés sans coefficient, donc hors des moyennes. Une note au-dessus de son barème n’est pas importée |
 | Correction de l’élève | Elle l’emporte pour toujours, champ par champ. La nouveauté laissée de côté est comptée |
 | Cours disparu de Pronote | Reste affiché : une absence ne prouve pas une annulation |

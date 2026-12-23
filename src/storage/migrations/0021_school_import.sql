@@ -41,6 +41,9 @@ CREATE TABLE school_lessons (
     end_minute INTEGER NOT NULL CHECK(end_minute BETWEEN 0 AND 1439),
     place TEXT,
     cancelled INTEGER NOT NULL CHECK(cancelled IN (0, 1)),
+    -- Cours annulé : 1 si l'import a posé l'annulation sur le créneau, 0 si l'élève
+    -- avait déjà changé ce jour. L'import ne lève que la sienne.
+    imposed INTEGER CHECK(imposed IN (0, 1)),
     CHECK(start_minute < end_minute),
     PRIMARY KEY (profile_id, school_id, remote),
     FOREIGN KEY (profile_id, school_id) REFERENCES schools(profile_id, id),

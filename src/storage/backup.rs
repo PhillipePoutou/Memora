@@ -286,7 +286,8 @@ const SCHEMA_19: &[Spec] = &{
         keyed("school_subjects", "school_id remote subject_id"),
         keyed(
             "school_lessons",
-            "school_id remote subject_id slot_id day start_minute end_minute place cancelled",
+            "school_id remote subject_id slot_id day start_minute end_minute place cancelled \
+             imposed",
         ),
         keyed("school_slots", "school_id slot_id followed"),
         keyed(

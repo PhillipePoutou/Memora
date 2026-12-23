@@ -246,4 +246,6 @@ Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/te
 | P27-23 | Deux profils | L’établissement de l’un est introuvable pour l’autre |
 | P27-24 | « Trop d’essais », puis relance de Memora | L’attente continue, aucune requête |
 | P27-25 | Sauvegarde puis restauration | Profil déconnecté, sans accord ; réimporter n’ajoute rien |
+| P27-27 | Note redatée, ou matière renommée par l’établissement | Question, puis aucune seconde note |
+| P27-28 | Horloge en avance pendant l’attente, puis remise à l’heure | Bloqué un jour au plus |
 | P27-26 | Profil sans Pronote | Matières, évaluations et créneaux entièrement manuels |

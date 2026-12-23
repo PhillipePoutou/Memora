@@ -112,17 +112,17 @@ Module `memora::usecases::school_import`, sans réseau. La lecture ne touche pas
 
 | Étape | Appel |
 |---|---|
-| Accord d’un parent déclaré | `declare_consent(store, profil, connu, maintenant)`, avant `PronoteSource::connect`. `connu` : l’établissement de `schools(..)` si c’est le même, `None` pour un nouveau |
+| Accord d’un parent déclaré | `declare_consent(store, profil, connu, maintenant)`, avant `PronoteSource::connect`. `connu` : l’établissement de `schools(..)` si c’est le même, `None` pour un nouveau, qui remplace un essai jamais abouti |
 | Source ouverte | `connected(..)` |
 | Avant chaque lecture | `ready(..)` : refuse après une déconnexion ou pendant l’attente |
 | Lecture, hors du fil de l’interface | `fetch(&source, aujourd’hui)` : cours de deux semaines avant à quatre semaines après, notes d’un an |
-| « Trop d’essais » (`Error::Blocked`, ou `Transient` avec un délai) | `postpone(..)` avec ce délai |
+| « Trop d’essais » (`Error::Blocked`, ou `Transient` avec un délai) | `postpone(..)` avec ce délai. La plus longue attente l’emporte, un jour au plus |
 | Aperçu | `preview(..)` : bilan et questions, sans rien écrire |
 | Écriture | `import(..)` : `Done(bilan)`, ou `ToDecide` tant qu’une question reste sans réponse |
 | Dernier succès, établissements reliés | `schools(..)` |
 | Déconnexion | `disconnect(.., Imported::Keep)` ou `Imported::Erase`, au choix de l’élève |
 
-`import` écrit tout ou rien, dans une transaction. L’aperçu est la même écriture, abandonnée : il ne peut pas dire autre chose. Garder le lot et les réponses entre les deux, sans relire Pronote. Répondre sur les matières peut faire apparaître d’autres questions.
+`import` écrit tout ou rien, dans une transaction. L’aperçu est la même écriture, abandonnée : il ne peut pas dire autre chose. Garder le lot et les réponses entre les deux, sans relire Pronote. Répondre sur les matières peut faire apparaître d’autres questions. Le lot ne dit pas d’où il vient : ne le présenter qu’au profil et à l’établissement dont la source l’a lu, et le jeter à la déconnexion.
 
 Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand actualiser.
 
@@ -130,14 +130,15 @@ Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand
 
 | Lu | Dans Memora |
 |---|---|
-| Matière | Reliée à celle de même nom, à la casse, aux accents et à la ponctuation près. Sinon question : associer, créer ou écarter. Créée d’office si toutes les matières du profil sont déjà reliées |
+| Matière | Reliée à celle de même nom, à la casse, aux accents et à la ponctuation près. Sinon question : associer, créer ou écarter. Créée d’office si toutes les matières du profil sont reliées à d’autres que ce lot cite encore : une matière renommée par l’établissement donne donc une question. Un lien fait ne se change plus |
 | Cours | Un créneau d’un seul jour, de source `School`. Aucune semaine non lue n’est supposée |
 | Cours aux mêmes jour, heures et matière qu’un créneau saisi | Relié à ce créneau, qui ne change pas et ne reçoit que les annulations |
 | Cours qui chevauche un créneau saisi de la même matière | Question, une par créneau et une seule fois : `Follow` ou `Separate` |
-| Annulation | Exception visible à sa date. Un créneau saisi couvert par plusieurs cours n’est annulé que s’ils le sont tous |
+| Annulation | Exception visible à sa date. Un créneau saisi couvert par plusieurs cours n’est annulé que s’ils le sont tous, et qu’aucun n’est d’état inconnu |
 | Cours dont l’état est inconnu | Non ajouté ; s’il l’est déjà, inchangé. Compté dans `uncertain` |
 | Note | Évaluation de source `School`, type « Autre », sans chapitre |
-| Note proche d’une évaluation saisie (même matière, sept jours au plus, sans autre résultat) | Question : la même, une nouvelle, ou écarter |
+| Note proche d’une évaluation saisie (même matière ; le même jour, ou à sept jours près sans résultat différent) | Question : la même, une nouvelle, ou écarter. Un résultat déjà saisi reste |
+| Note proche d’une note déjà importée que ce lot ne contient plus (date ou rang changé) | Même question. « La même » suit la nouvelle date, sans seconde évaluation |
 | Plusieurs notes le même jour dans la même matière | Reconnues par leur contenu. Si l’une change, question |
 | Bonus ou note facultative | Importée sans coefficient, donc hors des moyennes calculées |
 | Note au-dessus de son barème, élément sans matière, date ou heure impossible | Non importé, compté dans `skipped` |
@@ -147,7 +148,9 @@ Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand
 - La base garde les dernières valeurs reçues. Une valeur locale différente est une correction de l’élève : elle reste, champ par champ, et `kept` compte les nouveautés laissées de côté.
 - Une évaluation ou un créneau retiré par l’élève ne revient pas.
 - Ce qui manque dans une lecture n’est ni supprimé ni annulé. Un cours que Pronote retire sans l’annuler reste donc affiché.
-- Un cours qui change d’heure dans Pronote paraît nouveau, car son identifiant contient l’heure. L’ancien reste, annulé si Pronote le dit.
+- Un cours qui change d’heure dans Pronote paraît nouveau, car son identifiant contient l’heure. L’ancien reste, annulé si Pronote le dit. Si les deux suivent un même créneau saisi, l’annulation du nouveau n’y est donc pas reportée.
+- Une note retirée par l’enseignant puis remplacée par une autre, le même jour, dans la même matière et au même rang, ne se distingue pas d’une correction : l’évaluation prend la nouvelle valeur.
+- L’import ne lève que les annulations qu’il a posées. Celle de l’élève reste, même si Pronote a aussi annulé puis rétabli le cours.
 - Corriger une évaluation importée demande de lui choisir un chapitre, comme pour toute évaluation saisie.
 
 ### En base
