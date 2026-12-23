@@ -415,13 +415,13 @@ impl ReviewView {
                     .iter()
                     .filter_map(|card| match &card.face {
                         Face::Card { front } => Some(front.clone()),
-                        // Le trou ne dit rien de ce qu'il cache.
+                        // En toutes lettres : un lecteur d'écran peut taire des points.
                         Face::Cloze { pieces } => Some(
                             pieces
                                 .iter()
                                 .map(|piece| match piece {
                                     Piece::Text(text) => text.as_str(),
-                                    Piece::Gap => "[…]",
+                                    Piece::Gap => "[trou]",
                                 })
                                 .collect(),
                         ),
@@ -526,7 +526,11 @@ impl Render for ReviewView {
             .gap_5()
             .children(self.header(colors))
             .children(results);
-        let leave = cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Closed));
+        let leave = cx.listener(|_, event: &ClickEvent, _, cx| {
+            if is_first(event) {
+                cx.emit(Closed);
+            }
+        });
         if self.sections.is_empty() {
             let back = Button::new("revenir", "Revenir à Aujourd’hui", colors, leave);
             return page.child(row().child(back.primary().tracked(&self.main)));
