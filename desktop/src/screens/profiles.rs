@@ -1,18 +1,18 @@
 //! Profils : ouvrir, créer ou changer de profil. Seul écran sans profil ouvert.
-use super::Section;
+use super::{FORM, Section, Submit};
 use crate::{
     draft::{self, Choices, Medicine, Stage, Texts},
     labels,
     state::AppState,
     ui::{
-        controls::{Button, PageScroll, heading, options, panel, paragraph},
+        controls::{Button, focus_on, heading, options, panel, paragraph},
         palette::Palette,
         text_field::TextField,
     },
 };
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Context, Div, Entity, Focusable, KeyBinding, Subscription,
-    Window, actions, div, prelude::*,
+    AnyElement, AppContext, ClickEvent, Context, Div, Entity, Focusable, Subscription, Window, div,
+    prelude::*,
 };
 use memora::domain::{
     profile::Profile,
@@ -20,22 +20,12 @@ use memora::domain::{
     time_zone::TimeZone,
 };
 
-actions!(profils, [Submit]);
-
 pub const SECTION: Section = Section {
     id: "ecran-profils",
     title: "Profils",
     order: 900,
     build: |state, _, cx| cx.new(|cx| Profiles::new(state, cx)).into(),
 };
-
-pub fn key_bindings() -> [KeyBinding; 1] {
-    [KeyBinding::new(
-        "enter",
-        Submit,
-        Some("NewProfile > TextField"),
-    )]
-}
 
 /// Zone du système si le cœur la connaît, sinon celle des profils historiques.
 fn time_zone() -> String {
@@ -168,7 +158,7 @@ impl Profiles {
             cx,
         );
         let mut form = panel(colors)
-            .key_context("NewProfile")
+            .key_context(FORM)
             .on_action(cx.listener(|this, _: &Submit, _, cx| this.submit(cx)))
             .child(heading("titre-nouveau", 2, "Nouveau profil"))
             .child(paragraph(
@@ -307,8 +297,7 @@ impl Render for Profiles {
         let start = cx.listener(|this, _: &ClickEvent, window, cx| {
             this.creating = true;
             let name = this.fields.name.read(cx).focus_handle(cx);
-            window.focus(&name, cx);
-            cx.default_global::<PageScroll>().follow_focus = true;
+            focus_on(&name, window, cx);
             cx.notify();
         });
         div()

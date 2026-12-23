@@ -1,43 +1,81 @@
-//! État partagé par les écrans : la session, le dernier message et le zoom.
+//! État partagé par les écrans : la session, le dernier message, l'écran demandé et le
+//! zoom.
 use crate::{
     labels::sentence,
-    session::{OpenError, Problem, Session},
+    session::{Clock, OpenError, Problem, Session},
     ui::palette::{Palette, palette},
 };
 use gpui::{Context, SharedString};
 use memora::domain::{
     preferences::{Preferences, Theme},
     profile::{Profile, ProfileDetails, ProfileId},
+    review::ReviewId,
 };
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
 const USUAL_ZOOM: usize = 2;
 
+/// Message affiché au-dessus de l'écran.
+#[derive(Clone)]
+pub struct Notice {
+    pub text: SharedString,
+    /// Faux pour un refus ou un échec.
+    pub good: bool,
+}
+
+impl Notice {
+    fn bad(text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            good: false,
+        }
+    }
+}
+
+/// Données lues pour un écran, ou la cause à afficher à leur place : un échec de
+/// lecture ne doit jamais passer pour une liste vide.
+pub type Loaded<T> = Result<T, SharedString>;
+
 pub struct AppState {
     folder: Option<PathBuf>,
+    clock: Clock,
     session: Result<Session, OpenError>,
-    notice: Option<SharedString>,
+    notice: Option<Notice>,
+    /// Augmente quand les données ont pu changer : les écrans relisent alors les leurs.
+    revision: u64,
+    /// Nombre de retours dans la fenêtre : une autre a pu changer la séance affichée.
+    returns: u64,
+    /// Écran qu'un autre écran demande d'afficher.
+    destination: Option<&'static str>,
     zoom: usize,
+    /// Séances dont l'aide a été fermée, oubliées avec l'application.
+    closed_help: HashSet<ReviewId>,
 }
 
 impl AppState {
-    pub fn open(folder: Option<PathBuf>) -> Self {
+    pub fn open(folder: Option<PathBuf>, clock: Clock) -> Self {
         let mut state = Self {
             session: Err(OpenError::NoHome),
             folder,
+            clock,
             notice: None,
+            revision: 0,
+            returns: 0,
+            destination: None,
             zoom: USUAL_ZOOM,
+            closed_help: HashSet::new(),
         };
         state.load();
         state
     }
 
     fn load(&mut self) {
-        let opened = Session::open(self.folder.as_deref());
+        let opened = Session::open(self.folder.as_deref(), self.clock);
+        self.revision += 1;
         self.session = opened.map(|(session, problem)| {
-            self.notice = problem.map(|p| message(&p));
+            self.notice = problem.map(|p| Notice::bad(message(&p)));
             session
         });
     }
@@ -68,7 +106,7 @@ impl AppState {
         palette(self.theme())
     }
 
-    pub fn notice(&self) -> Option<&SharedString> {
+    pub fn notice(&self) -> Option<&Notice> {
         self.notice.as_ref()
     }
 
@@ -79,16 +117,53 @@ impl AppState {
 
     /// Saisie refusée avant d'atteindre le cœur.
     pub fn refuse(&mut self, reason: &str, cx: &mut Context<Self>) {
-        self.notice = Some(sentence(reason).into());
+        self.notice = Some(Notice::bad(sentence(reason)));
         cx.notify();
     }
 
-    /// Suit les profils créés dans une autre fenêtre, sans effacer le message affiché.
+    /// Confirme une action réussie, puis affiche au besoin un autre écran.
+    pub fn announce(
+        &mut self,
+        text: String,
+        destination: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.notice = Some(Notice {
+            text: text.into(),
+            good: true,
+        });
+        self.destination = destination;
+        cx.notify();
+    }
+
+    pub fn visit(&mut self, section: &'static str, cx: &mut Context<Self>) {
+        self.notice = None;
+        self.destination = Some(section);
+        self.revision += 1;
+        cx.notify();
+    }
+
+    pub fn take_destination(&mut self) -> Option<&'static str> {
+        self.destination.take()
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn returns(&self) -> u64 {
+        self.returns
+    }
+
+    /// Suit ce qui a changé dans une autre fenêtre, ou le passage au jour suivant, sans
+    /// effacer le message affiché.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if let Ok(session) = &mut self.session {
             if let Err(problem) = session.refresh() {
-                self.notice = Some(message(&problem));
+                self.notice = Some(Notice::bad(message(&problem)));
             }
+            self.revision += 1;
+            self.returns += 1;
             cx.notify();
         }
     }
@@ -99,35 +174,57 @@ impl AppState {
             return false;
         };
         let result = session.create(details);
+        self.revision += 1;
         self.notice = match &result {
             Ok(None) => None,
             Ok(Some(cause)) => {
                 let cause = message(cause);
-                Some(format!("Profil créé. Ouvre-le depuis la liste. {cause}").into())
+                let text = format!("Profil créé. Ouvre-le depuis la liste. {cause}");
+                Some(Notice::bad(text))
             }
-            Err(cause) => Some(message(cause)),
+            Err(cause) => Some(Notice::bad(message(cause))),
         };
         cx.notify();
         result.is_ok()
     }
 
     pub fn switch(&mut self, id: &ProfileId, cx: &mut Context<Self>) {
-        self.run(cx, |session| session.switch(id));
+        let _ = self.run(cx, |session| session.switch(id));
     }
 
     pub fn set_preferences(&mut self, preferences: Preferences, cx: &mut Context<Self>) {
-        self.run(cx, |session| session.set_preferences(preferences));
+        let _ = self.run(cx, |session| session.set_preferences(preferences));
     }
 
-    fn run(
+    /// Lit des données pour un écran, sans toucher au message affiché.
+    pub fn load_with<T>(&self, read: impl FnOnce(&Session) -> Result<T, Problem>) -> Loaded<T> {
+        match &self.session {
+            Ok(session) => read(session).map_err(|problem| message(&problem)),
+            Err(cause) => Err(cause.to_string().into()),
+        }
+    }
+
+    /// Agit sur la session. Un échec remplace le message affiché, une réussite l'efface.
+    pub fn run<T>(
         &mut self,
         cx: &mut Context<Self>,
-        action: impl FnOnce(&mut Session) -> Result<(), Problem>,
-    ) {
-        if let Ok(session) = &mut self.session {
-            self.notice = action(session).err().as_ref().map(message);
-            cx.notify();
-        }
+        action: impl FnOnce(&mut Session) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        let session = self.session.as_mut().map_err(|_| Problem::NotFound)?;
+        let result = action(session);
+        self.notice = result.as_ref().err().map(|p| Notice::bad(message(p)));
+        self.revision += 1;
+        cx.notify();
+        result
+    }
+
+    pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {
+        self.closed_help.insert(review);
+        cx.notify();
+    }
+
+    pub fn offers_help(&self, review: &ReviewId) -> bool {
+        !self.closed_help.contains(review)
     }
 
     pub fn zoom_percent(&self) -> u16 {
@@ -153,5 +250,17 @@ impl AppState {
 }
 
 fn message(problem: &Problem) -> SharedString {
-    sentence(&problem.to_string()).into()
+    match problem {
+        Problem::Invalid(cause) => sentence(&cause.to_string()).into(),
+        Problem::NotFound => "Cet élément n’existe plus dans ce profil.".into(),
+        Problem::Conflict => {
+            "Modifié entre-temps, peut-être dans une autre fenêtre. Voici ce qui est enregistré."
+                .into()
+        }
+        Problem::Storage(cause) => format!(
+            "Memora n’a pas pu lire ou enregistrer tes données. Réessaie. Détail technique : {}",
+            sentence(&cause.to_string())
+        )
+        .into(),
+    }
 }
