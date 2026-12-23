@@ -81,7 +81,7 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 | Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
 | Choix à l’écran | Dans Matières, après l’ajout : la saisie d’une matière ne propose pas d’icône. Rien n’est écrit avant « Enregistrer l’icône » |
 | Taille | 16 px au zoom 100 %, comme le texte. Sur un bouton, posé sur le fond de la fenêtre pour que la couleur reste lisible |
-| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, J finis, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille |
+| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -222,7 +222,7 @@ Options réversibles, à confirmer.
 | Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
 | Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Resserré jusqu’à 160 pixels si d’autres bulles y gagnent une place. Un simple disque en attendant #52 |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
-| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
+| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 736 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
 | Aujourd’hui | Accueil décrit [plus bas](#choix-provisoires-de-laccueil-20). J à faire dans l’ordre des priorités (#15) |
 | Échéances d’un même chapitre | Une seule bulle et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la bulle entière est marquée en retard. Les nombres affichés comptent les J |
@@ -260,7 +260,7 @@ Options réversibles, à confirmer.
 | Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
 | Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
 | Score d’un J terminé | À confirmer : il reste visible dans Aujourd’hui et le Planning. Seule la moyenne générale est réservée à Statistiques (#21) |
-| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut |
+| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut, portés depuis à 46 rem avec l’écran Rappels |
 | Semaines A et B à l’écran | « Semaine A » ou « Semaine B » pose un repère sur la semaine affichée. « Retirer ce repère » n’apparaît que sur une semaine qui en porte un. Sans confirmation : un refus du cœur est expliqué |
 | Actions sur un cours | Annuler, déplacer et rétablir une date ; modifier ou retirer le créneau. Annuler et rétablir sans confirmation. Annuler un cours déplacé l’annule à sa date prévue, et le message la nomme. Retirer un créneau demande un accord, et le refuser rend la saisie |
 | Saisie des heures | « 08:30 », « 8:30 » ou « 8h30 » |
