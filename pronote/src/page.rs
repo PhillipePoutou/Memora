@@ -1,6 +1,10 @@
 //! Lecture de `Start({...})` dans la page de connexion, sans exécuter de script.
 use crate::Error;
 
+/// Bornes de la recherche : la page peut être hostile, et longue.
+const MAX_ATTRIBUTES: usize = 4096;
+const MAX_TRIES: usize = 64;
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Start {
     /// Genre d'espace.
@@ -18,7 +22,11 @@ pub(crate) fn start(html: &str) -> Result<Start, Error> {
             // `Restart(` n'est pas `Start(`.
             !html[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_')
         })
-        .find_map(|(at, word)| attributes(&html[at + word.len()..]))
+        .take(MAX_TRIES)
+        .find_map(|(at, word)| {
+            let after = &html[at + word.len()..];
+            attributes(&after[..after.floor_char_boundary(MAX_ATTRIBUTES)])
+        })
         .ok_or(Error::Format)
 }
 

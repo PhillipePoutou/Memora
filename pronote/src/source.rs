@@ -28,6 +28,9 @@ const IDLE: Duration = Duration::from_secs(600);
 /// Écart minimal entre deux connexions, pour ne jamais insister.
 const LOGIN_GAP: Duration = Duration::from_secs(60);
 
+/// Attente après une reconnexion inutile.
+const PAUSE: Duration = Duration::from_secs(3600);
+
 /// L'élève déclare avoir l'accord d'un parent. Demandé avant toute première
 /// connexion ; à construire seulement après son geste.
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +63,23 @@ pub struct Keep {
     pub profile: ProfileId,
 }
 
+/// Blocage après « trop d'essais ». Un seul pour toute l'application, partagé par
+/// toutes les connexions : une nouvelle tentative ne doit pas le contourner.
+#[derive(Debug, Default)]
+pub struct Throttle(Mutex<Option<Instant>>);
+
+impl Throttle {
+    fn check(&self, now: Instant) -> Result<(), Error> {
+        match *lock(&self.0) {
+            Some(until) if until > now => Err(Error::Blocked(until - now)),
+            _ => Ok(()),
+        }
+    }
+    fn block(&self, until: Instant) {
+        *lock(&self.0) = Some(until);
+    }
+}
+
 type Clock = Box<dyn Fn() -> Instant + Send + Sync>;
 
 /// Lecture seule de l'espace élève d'un profil.
@@ -68,6 +88,7 @@ type Clock = Box<dyn Fn() -> Instant + Send + Sync>;
 /// l'interface. [`disconnect`](Self::disconnect) n'attend pas la lecture en cours.
 pub struct PronoteSource {
     link: Link,
+    throttle: Arc<Throttle>,
     keep: Option<Keep>,
     /// Tenu pendant chaque écriture du jeton, pour qu'une déconnexion ait le
     /// dernier mot. Vrai tant que le jeton gardé est bon.
@@ -83,9 +104,12 @@ struct State {
     session: Option<Session>,
     last_call: Option<Instant>,
     last_login: Option<Instant>,
-    blocked_until: Option<Instant>,
-    /// Échec qu'un nouvel essai ne résoudra pas.
-    failure: Option<Error>,
+    /// Refus définitif : seule une nouvelle connexion par l'élève le lève.
+    refusal: Option<Error>,
+    /// Une reconnexion n'a rien arrangé : ne pas recommencer avant cet instant.
+    futile: Option<(Error, Instant)>,
+    /// Une requête s'est perdue : le numéro d'ordre n'est plus sûr.
+    shaken: bool,
     subjects: Subjects,
 }
 
@@ -102,18 +126,21 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl PronoteSource {
     /// Se connecte tout de suite. Avec `keep`, garde le jeton s'il y en a un ; vérifier
-    /// ensuite [`stays_connected`](Self::stays_connected).
+    /// ensuite [`stays_connected`](Self::stays_connected). En cas d'échec, aucun
+    /// nouveau jeton n'est laissé dans le stockage.
     pub fn connect(
         transport: Box<dyn Transport>,
+        throttle: Arc<Throttle>,
         login: Login,
         _: ParentalConsent,
         keep: Option<Keep>,
     ) -> Result<Self, Error> {
-        Self::connect_at(transport, login, keep, Box::new(Instant::now))
+        Self::connect_at(transport, throttle, login, keep, Box::new(Instant::now))
     }
 
     pub(crate) fn connect_at(
         transport: Box<dyn Transport>,
+        throttle: Arc<Throttle>,
         login: Login,
         keep: Option<Keep>,
         clock: Clock,
@@ -136,8 +163,12 @@ impl PronoteSource {
             device: new_device()?,
             browser: None,
         };
-        let source = Self::new(transport, keep, clock);
-        source.log_in(&mut lock(&source.state), credentials, mode)?;
+        let source = Self::new(transport, throttle, keep, clock);
+        let opened = source.log_in(&mut lock(&source.state), credentials, mode);
+        if let Err(error) = opened {
+            source.drop_kept_token();
+            return Err(error);
+        }
         Ok(source)
     }
 
@@ -145,13 +176,15 @@ impl PronoteSource {
     /// lecture. `None` s'il n'y en a pas, la connexion est alors à refaire.
     pub fn resume(
         transport: Box<dyn Transport>,
+        throttle: Arc<Throttle>,
         keep: Keep,
     ) -> Result<Option<Self>, VaultUnavailable> {
-        Self::resume_at(transport, keep, Box::new(Instant::now))
+        Self::resume_at(transport, throttle, keep, Box::new(Instant::now))
     }
 
     pub(crate) fn resume_at(
         transport: Box<dyn Transport>,
+        throttle: Arc<Throttle>,
         keep: Keep,
         clock: Clock,
     ) -> Result<Option<Self>, VaultUnavailable> {
@@ -162,18 +195,25 @@ impl PronoteSource {
             keep.vault.delete(&keep.profile)?;
             return Ok(None);
         };
-        let source = Self::new(transport, Some(keep), clock);
+        let source = Self::new(transport, throttle, Some(keep), clock);
         *lock(&source.kept) = true;
         lock(&source.state).credentials = Some(credentials);
         Ok(Some(source))
     }
 
-    fn new(transport: Box<dyn Transport>, keep: Option<Keep>, clock: Clock) -> Self {
+    fn new(
+        transport: Box<dyn Transport>,
+        throttle: Arc<Throttle>,
+        keep: Option<Keep>,
+        clock: Clock,
+    ) -> Self {
         Self {
             link: Link {
                 transport,
                 closed: AtomicBool::new(false),
+                authenticated: AtomicBool::new(false),
             },
+            throttle,
             keep,
             kept: Mutex::new(false),
             state: Mutex::default(),
@@ -210,6 +250,14 @@ impl PronoteSource {
         }
     }
 
+    /// Efface le jeton que cette source a enregistré, sans toucher à un autre.
+    fn drop_kept_token(&self) {
+        if self.stays_connected() {
+            // S'il reste, il sera refusé ou repris par `resume`.
+            let _ = self.forget_token();
+        }
+    }
+
     fn keep_token(&self, credentials: &Credentials) {
         let mut kept = lock(&self.kept);
         let Some(keep) = &self.keep else { return };
@@ -233,6 +281,8 @@ impl PronoteSource {
         mode: Mode,
     ) -> Result<(), Error> {
         let now = (self.clock)();
+        self.throttle.check(now)?;
+        self.link.authenticated.store(false, Ordering::SeqCst);
         state.session = None;
         state.last_login = Some(now);
         let opened = Session::open(&self.link, &mut credentials, mode, &mut |renewed| {
@@ -246,19 +296,22 @@ impl PronoteSource {
             Ok(session) => {
                 state.session = Some(session);
                 state.last_call = Some(now);
+                state.shaken = false;
                 Ok(())
             }
             Err(error) => {
                 match error {
-                    // Rien n'est arrivé jusqu'à Pronote : l'élève peut réessayer.
-                    Error::Offline => state.last_login = None,
-                    Error::Blocked(wait) => state.blocked_until = Some(now + wait),
+                    // Aucun essai n'est parti : l'élève peut recommencer tout de suite.
+                    Error::Offline if !self.link.authenticated.load(Ordering::SeqCst) => {
+                        state.last_login = None;
+                    }
+                    Error::Blocked(wait) => self.throttle.block(now + wait),
                     Error::Refused | Error::DoubleAuth | Error::NotStudent => {
                         state.credentials = None;
-                        state.failure = Some(error);
-                        let _ = self.forget_token();
+                        state.refusal = Some(error);
+                        self.drop_kept_token();
                     }
-                    Error::Format | Error::Redirected => state.failure = Some(error),
+                    error if error.is_session_lost() => state.futile = Some((error, now + PAUSE)),
                     _ => {}
                 }
                 Err(error)
@@ -268,6 +321,11 @@ impl PronoteSource {
 
     fn log_in_again(&self, state: &mut State) -> Result<(), Error> {
         let credentials = state.credentials.clone().ok_or(Error::SessionLost)?;
+        if let Some((error, until)) = state.futile
+            && until > (self.clock)()
+        {
+            return Err(error);
+        }
         let since = state.last_login.map(|last| (self.clock)() - last);
         if let Some(since) = since.filter(|since| *since < LOGIN_GAP) {
             return Err(Error::TooSoon(LOGIN_GAP - since));
@@ -275,32 +333,41 @@ impl PronoteSource {
         self.log_in(state, credentials, Mode::Token)
     }
 
-    /// Une session perdue est rouverte une fois, et la lecture rejouée une fois.
+    /// Une session perdue est rouverte une fois, et la lecture rejouée une fois. Si
+    /// cela ne suffit pas, l'erreur n'est pas due à la session : ne pas insister.
     fn attempt<T>(
         &self,
         state: &mut State,
         read: &impl Fn(&Link, &mut Session, &mut Subjects) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        if let Some(error) = state.failure {
+        if let Some(error) = state.refusal {
             return Err(error);
         }
         let now = (self.clock)();
-        if let Some(until) = state.blocked_until.filter(|until| *until > now) {
-            return Err(Error::Blocked(until - now));
-        }
+        self.throttle.check(now)?;
         let idle = state.last_call.is_none_or(|last| now - last > IDLE);
         // Sans jeton, mieux vaut tenter la session inactive que la perdre.
         if state.session.is_none() || (idle && state.credentials.is_some()) {
             self.log_in_again(state)?;
         }
-        let mut result = self.once(state, read);
-        if result.as_ref().is_err_and(|error| error.is_session_lost()) {
-            state.session = None;
-            self.log_in_again(state)?;
-            result = self.once(state, read);
+        let error = match self.once(state, read) {
+            Err(error) if error.is_session_lost() => error,
+            result => return result,
+        };
+        if state.credentials.is_none() {
+            return Err(Error::SessionLost);
         }
-        if let Err(Error::Blocked(wait)) = result {
-            state.blocked_until = Some((self.clock)() + wait);
+        // Session toute neuve : elle n'a pas pu expirer, sauf requête perdue.
+        let new = state.last_login.is_some_and(|last| now - last < LOGIN_GAP);
+        if new && !state.shaken {
+            return Err(error);
+        }
+        self.log_in_again(state)?;
+        let result = self.once(state, read);
+        if let Err(error) = result
+            && error.is_session_lost()
+        {
+            state.futile = Some((error, (self.clock)() + PAUSE));
         }
         result
     }
@@ -311,9 +378,17 @@ impl PronoteSource {
         read: &impl Fn(&Link, &mut Session, &mut Subjects) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let session = state.session.as_mut().ok_or(Error::SessionLost)?;
-        let value = read(&self.link, session, &mut state.subjects)?;
-        state.last_call = Some((self.clock)());
-        Ok(value)
+        let result = read(&self.link, session, &mut state.subjects);
+        match &result {
+            Ok(_) => {
+                state.last_call = Some((self.clock)());
+                state.shaken = false;
+            }
+            Err(Error::Offline) => state.shaken = true,
+            Err(Error::Blocked(wait)) => self.throttle.block((self.clock)() + *wait),
+            Err(_) => {}
+        }
+        result
     }
 
     fn read<T>(

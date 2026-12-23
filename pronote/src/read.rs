@@ -73,9 +73,27 @@ pub(crate) fn lessons(
             }
         }
     }
-    Ok(Some(
-        found.into_values().map(|(_, lesson)| lesson).collect(),
-    ))
+    Ok(Some(settle_variants(found.into_values().collect())))
+}
+
+/// À la même heure, une autre matière de rang plus haut remplace le cours sans que
+/// Pronote le dise annulé : on ne sait plus s'il a lieu.
+fn settle_variants(found: Vec<(i64, Lesson)>) -> Vec<Lesson> {
+    let mut highest: BTreeMap<(String, String), i64> = BTreeMap::new();
+    let slot = |lesson: &Lesson| (lesson.date.clone(), lesson.start.clone());
+    for (rank, lesson) in &found {
+        let top = highest.entry(slot(lesson)).or_insert(*rank);
+        *top = (*top).max(*rank);
+    }
+    found
+        .into_iter()
+        .map(|(rank, mut lesson)| {
+            if lesson.cancelled == Some(false) && rank < highest[&slot(&lesson)] {
+                lesson.cancelled = None;
+            }
+            lesson
+        })
+        .collect()
 }
 
 fn lesson(row: &Value, general: &Value, subjects: &mut Subjects) -> Option<Lesson> {
@@ -214,6 +232,10 @@ fn mark(written: &str) -> Option<Written> {
     if let Some(value) = decimal(written) {
         return Some(Written::Points(value));
     }
+    // Un nombre incompris n'est pas une mention : l'ignorer plutôt que l'effacer.
+    if written.starts_with(|c: char| c.is_ascii_digit() || "+-,.".contains(c)) {
+        return None;
+    }
     // `|1` et `|6` : absent, sans puis avec zéro (pronotepy).
     let absent = ["|1", "|6"].contains(&written) || written.to_lowercase().starts_with("abs");
     Some(if absent {
@@ -223,7 +245,8 @@ fn mark(written: &str) -> Option<Written> {
     })
 }
 
-/// Période par défaut de l'onglet, sinon celle du jour, sinon la dernière commencée.
+/// Période par défaut de l'onglet, sinon celle qui contient `today` (la fin de
+/// l'intervalle demandé), sinon la dernière commencée.
 fn period<'a>(
     general: &'a Value,
     student: &Value,

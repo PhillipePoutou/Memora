@@ -77,6 +77,8 @@ impl Function {
 pub(crate) struct Link {
     pub transport: Box<dyn Transport>,
     pub closed: AtomicBool,
+    /// Une réponse au défi est partie depuis le début de cette connexion.
+    pub authenticated: AtomicBool,
 }
 
 impl Link {
@@ -98,7 +100,7 @@ impl Link {
 }
 
 /// Ce qu'il faut pour ouvrir une session.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct Credentials {
     pub address: Address,
     pub username: Secret,
@@ -252,11 +254,16 @@ impl Session {
         );
         let challenge = identity["challenge"].as_str().ok_or(Error::Format)?;
         let answer = crypto::hex(&crypto::encrypt(challenge.as_bytes(), &key, &session.iv));
-        let welcome = session.call(
-            link,
-            Function::Authentication,
-            Some(json!({"connexion": 0, "challenge": answer, "espace": space})),
-        )?;
+        link.authenticated.store(true, Ordering::SeqCst);
+        let data = json!({"connexion": 0, "challenge": answer, "espace": space});
+        // Un refus arrive sans clé, ou par une erreur (23 pour un jeton). Insister
+        // verrouille le compte : toute erreur vaut refus, sauf « trop d'essais ».
+        let welcome = session
+            .call(link, Function::Authentication, Some(data))
+            .map_err(|error| match error {
+                Error::Server(_) => Error::Refused,
+                error => error,
+            })?;
         let sealed = welcome["cle"].as_str().ok_or(Error::Refused)?;
         let clear = crypto::decrypt(&crypto::unhex(sealed)?, &key, &session.iv)?;
         session.key = crypto::session_key(&clear)?;
@@ -270,8 +277,8 @@ impl Session {
                     return Err(Error::Format);
                 }
                 credentials.password = Secret::new(token);
+                renewed(credentials);
             }
-            renewed(credentials);
         }
 
         let mut user = session.call(link, Function::UserParameters, None)?;

@@ -24,6 +24,6 @@ mod vault;
 pub use address::Address;
 pub use error::Error;
 pub use secret::Secret;
-pub use source::{Keep, Login, ParentalConsent, PronoteSource};
+pub use source::{Keep, Login, ParentalConsent, PronoteSource, Throttle};
 pub use transport::{Https, Request, Response, Transport};
 pub use vault::{MemoryVault, SystemVault, Vault, VaultUnavailable};

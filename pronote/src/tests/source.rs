@@ -1,7 +1,7 @@
 use super::server::{Failure, HOST, MARK, PIN, Server, grade, lesson, username};
 use crate::{
     Error, Keep, Login, MemoryVault, ParentalConsent, PronoteSource, Request, Response, Secret,
-    Transport, Vault, VaultUnavailable,
+    Throttle, Transport, Vault, VaultUnavailable,
 };
 use memora::{
     domain::profile::ProfileId,
@@ -97,8 +97,13 @@ fn a_password_is_never_kept() {
     server.inner().password = format!("{MARK}-mot-de-passe");
     let time = Time::new();
     let login = server.password();
-    let source =
-        PronoteSource::connect_at(server.transport(), login, keep(&vault, "a"), time.clock());
+    let source = PronoteSource::connect_at(
+        server.transport(),
+        Arc::default(),
+        login,
+        keep(&vault, "a"),
+        time.clock(),
+    );
     let source = source.unwrap();
     assert!(!source.stays_connected());
     assert_eq!(stored(&vault, "a"), None);
@@ -106,9 +111,10 @@ fn a_password_is_never_kept() {
     time.advance(HOUR);
     assert_eq!(outcome(&source), Ok(()), "session encore bonne");
     // Session perdue : sans mot de passe, seule une nouvelle saisie peut la rouvrir.
-    server.fail("PageEmploiDuTemps", Failure::Code(8));
-    assert_eq!(outcome(&source), Err(ReadError::Unauthorized));
-    assert_eq!(outcome(&source), Err(ReadError::Unauthorized));
+    for _ in 0..2 {
+        server.fail("PageEmploiDuTemps", Failure::Code(8));
+        assert_eq!(outcome(&source), Err(ReadError::Unauthorized));
+    }
     assert_eq!(server.inner().logins, 1);
 }
 
@@ -121,6 +127,7 @@ fn a_kept_token_reopens_without_asking() {
         let time = Time::new();
         PronoteSource::resume_at(
             server.transport(),
+            Arc::default(),
             keep(&vault, profile).unwrap(),
             time.clock(),
         )
@@ -147,7 +154,11 @@ fn an_unreadable_secret_is_dropped() {
         r#"{"version":1,"adresse":"https://exemple.org"}"#,
     ] {
         vault.save(&profile, &Secret::new(content)).unwrap();
-        let resumed = PronoteSource::resume(Server::new().transport(), keep(&vault, "a").unwrap());
+        let resumed = PronoteSource::resume(
+            Server::new().transport(),
+            Arc::default(),
+            keep(&vault, "a").unwrap(),
+        );
         assert!(resumed.unwrap().is_none());
         assert_eq!(stored(&vault, "a"), None);
     }
@@ -194,10 +205,48 @@ fn logins_are_never_close_together() {
     let (server, time) = (Server::new(), Time::new());
     let source = server.connect(&time, None).unwrap();
     server.fail("PageEmploiDuTemps", Failure::Code(8));
+    // Session neuve : l'erreur ne vient pas d'une expiration.
     time.advance(Duration::from_secs(20));
-    assert_eq!(outcome(&source), wait(Duration::from_secs(40)));
+    assert_eq!(outcome(&source), Err(ReadError::Incompatible));
     assert_eq!(server.inner().logins, 1);
+    // Sauf si une requête s'est perdue entre-temps.
+    server.fail("PageEmploiDuTemps", Failure::Offline);
+    server.fail("PageEmploiDuTemps", Failure::Code(8));
+    assert!(outcome(&source).is_err());
+    assert_eq!(outcome(&source), wait(Duration::from_secs(40)));
     time.advance(Duration::from_secs(40));
+    assert_eq!(outcome(&source), Ok(()));
+}
+
+#[test]
+fn a_read_that_always_fails_does_not_log_in_again_and_again() {
+    let (server, time) = (Server::new(), Time::new());
+    let source = server.connect(&time, None).unwrap();
+    time.advance(5 * MINUTE);
+    for _ in 0..8 {
+        server.fail("PageEmploiDuTemps", Failure::Code(7));
+        server.fail("PageEmploiDuTemps", Failure::Code(7));
+        assert_eq!(outcome(&source), Err(ReadError::Incompatible));
+        server.inner().failures.clear();
+        // Les autres lectures restent possibles.
+        assert!(source.grades(FROM, TO).is_ok());
+        time.advance(MINUTE);
+    }
+    assert_eq!(server.inner().logins, 2);
+}
+
+#[test]
+fn a_maintenance_page_pauses_logins_for_an_hour_only() {
+    let (server, time) = (Server::new(), Time::new());
+    let source = server.connect(&time, None).unwrap();
+    time.advance(HOUR);
+    server.fail("GET", Failure::Html);
+    assert_eq!(outcome(&source), Err(ReadError::Incompatible));
+    let calls = server.inner().calls.len();
+    time.advance(59 * MINUTE);
+    assert_eq!(outcome(&source), Err(ReadError::Incompatible));
+    assert_eq!(server.inner().calls.len(), calls);
+    time.advance(MINUTE);
     assert_eq!(outcome(&source), Ok(()));
 }
 
@@ -216,12 +265,19 @@ fn too_many_attempts_stop_everything_for_an_hour() {
     time.advance(MINUTE);
     assert_eq!(outcome(&source), Ok(()));
 
-    // À la connexion aussi, et sur la page d'une adresse IP suspendue.
+    // À la connexion aussi, et une nouvelle connexion ne contourne pas l'attente.
+    let shared = Arc::new(Throttle::default());
+    let connect = |wait| {
+        let blocked = server.connect_with(shared.clone(), &time, None);
+        assert_eq!(blocked.err(), Some(Error::Blocked(wait)));
+    };
     server.fail("Authentification", Failure::Code(25));
-    assert_eq!(
-        server.connect(&time, None).err(),
-        Some(Error::Blocked(HOUR))
-    );
+    connect(HOUR);
+    let calls = server.inner().calls.len();
+    time.advance(MINUTE);
+    connect(59 * MINUTE);
+    assert_eq!(server.inner().calls.len(), calls);
+    // Page servie à une adresse IP suspendue.
     server.inner().page = Some("<p>Votre adresse IP est provisoirement suspendue</p>".into());
     assert_eq!(
         server.connect(&time, None).err(),
@@ -255,14 +311,40 @@ fn the_token_is_kept_even_if_the_login_breaks_right_after() {
     assert!(outcome(&source).is_err());
     let token = server.inner().password.clone();
     assert!(stored(&vault, "a").unwrap().contains(&token));
+    // Un essai est bien parti : attendre avant le suivant.
+    assert_eq!(outcome(&source), wait(MINUTE));
+    time.advance(MINUTE);
     assert_eq!(outcome(&source), Ok(()));
 }
 
 #[test]
+fn a_failed_first_connection_leaves_no_new_token() {
+    for function in ["ParametresUtilisateur", "PageInfosPerso"] {
+        let (server, vault) = (Server::new(), Arc::new(MemoryVault::default()));
+        server.fail(function, Failure::Status(503));
+        let failed = server.connect(&Time::new(), keep(&vault, "a"));
+        assert_eq!(failed.err(), Some(Error::Http(503)));
+        assert_eq!(stored(&vault, "a"), None);
+    }
+    // Sans avoir atteint Pronote, un ancien jeton n'est pas perdu.
+    let (server, vault) = (Server::new(), Arc::new(MemoryVault::default()));
+    drop(server.connect(&Time::new(), keep(&vault, "a")).unwrap());
+    server.fail("GET", Failure::Offline);
+    assert!(server.connect(&Time::new(), keep(&vault, "a")).is_err());
+    assert!(stored(&vault, "a").is_some());
+}
+
+/// Pronote refuse sans clé, ou par l'erreur 23.
+#[test]
 fn a_refused_token_is_forgotten_and_not_tried_again() {
+    refuse_token(|server| server.inner().password = "révoqué".into());
+    refuse_token(|server| server.fail("Authentification", Failure::Code(23)));
+}
+
+fn refuse_token(refuse: impl Fn(&Server)) {
     let (server, time, vault) = (Server::new(), Time::new(), Arc::new(MemoryVault::default()));
     let source = server.connect(&time, keep(&vault, "a")).unwrap();
-    server.inner().password = "révoqué".into();
+    refuse(&server);
     time.advance(HOUR);
     assert_eq!(outcome(&source), Err(ReadError::Unauthorized));
     assert_eq!(stored(&vault, "a"), None);
@@ -324,7 +406,11 @@ fn after_disconnecting_nothing_leaves() {
     }
     assert_eq!(server.inner().calls.len(), calls);
     assert_eq!(stored(&vault, "a"), None);
-    let resumed = PronoteSource::resume(server.transport(), keep(&vault, "a").unwrap());
+    let resumed = PronoteSource::resume(
+        server.transport(),
+        Arc::default(),
+        keep(&vault, "a").unwrap(),
+    );
     assert!(resumed.unwrap().is_none());
     assert!(stored(&vault, "b").is_some() && other.stays_connected());
 }
@@ -361,7 +447,7 @@ fn disconnecting_during_a_login_leaves_no_token() {
         reached,
         release: Mutex::new(release),
     };
-    let source = PronoteSource::resume(Box::new(slow), keep(&vault, "a").unwrap());
+    let source = PronoteSource::resume(Box::new(slow), Arc::default(), keep(&vault, "a").unwrap());
     let source = source.unwrap().unwrap();
     std::thread::scope(|threads| {
         let reading = threads.spawn(|| outcome(&source));
@@ -398,7 +484,7 @@ fn without_secure_storage_the_session_works_but_is_not_kept() {
     let source = server.connect(&time, Some(keep.clone())).unwrap();
     assert!(!source.stays_connected());
     assert_eq!(outcome(&source), Ok(()));
-    assert!(PronoteSource::resume(server.transport(), keep).is_err());
+    assert!(PronoteSource::resume(server.transport(), Arc::default(), keep).is_err());
     // La source est coupée même si l'effacement échoue, et l'échec se voit.
     assert_eq!(source.disconnect(), Err(VaultUnavailable));
     assert_eq!(outcome(&source), Err(ReadError::Unauthorized));
@@ -436,5 +522,8 @@ fn nothing_secret_is_printed() {
         content: Secret::new(MARK),
         pin: Secret::new(PIN),
     };
-    silent(PronoteSource::connect(server.transport(), login, consent, None).unwrap_err());
+    silent(
+        PronoteSource::connect(server.transport(), Arc::default(), login, consent, None)
+            .unwrap_err(),
+    );
 }

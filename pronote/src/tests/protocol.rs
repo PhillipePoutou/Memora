@@ -197,6 +197,15 @@ fn start_attributes_are_typed() {
     }
 }
 
+/// Sans borne, cette page demanderait des heures.
+#[test]
+fn a_hostile_page_is_read_in_bounded_time() {
+    let page = "Start({".repeat(1_000_000);
+    assert_eq!(start(&page), Err(Error::Format));
+    let accents = format!("Start({{{}", "é".repeat(5000));
+    assert_eq!(start(&accents), Err(Error::Format));
+}
+
 #[test]
 fn only_reading_functions_exist() {
     let all = vectors();

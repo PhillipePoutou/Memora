@@ -31,11 +31,15 @@ fn system_vault_keeps_one_secret_per_profile() {
     round_trip(&SystemVault::named("Memora Pronote (test)")).unwrap();
 }
 
+#[cfg(target_os = "linux")]
+const NO_BUS: &str = "unix:path=/nonexistent";
+
 /// Sans bus de session, donc sans Secret Service : une erreur, jamais un fichier.
 #[test]
 #[cfg(target_os = "linux")]
 fn without_secret_service_nothing_is_kept() {
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+    // La CI impose une adresse vide. Ailleurs, ne pas toucher au vrai trousseau.
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none_or(|bus| bus != NO_BUS) {
         return;
     }
     let vault = SystemVault::named("Memora Pronote (test)");

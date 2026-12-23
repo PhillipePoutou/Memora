@@ -103,6 +103,19 @@ fn the_highest_variant_of_a_slot_wins() {
 }
 
 #[test]
+fn a_lesson_replaced_by_another_subject_is_uncertain() {
+    let at = |n: &str, subject: &str| {
+        let end = Some("02/09/2030 09:25:00");
+        lesson(n, "02/09/2030 08:30:00", end, subject)
+    };
+    let mut english = at("2", "Anglais");
+    english["P"] = json!(5);
+    let read = items(lessons(json!([at("1", "Maths"), english])));
+    let states: Vec<_> = read.iter().map(|l| l.cancelled).collect();
+    assert_eq!(states, [Some(false), None]);
+}
+
+#[test]
 fn a_missing_end_comes_from_the_grid_or_the_lesson_is_left_out() {
     let mut row = lesson("1", "02/09/2030 08:30:00", None, "Maths");
     row["duree"] = json!(2);
@@ -220,7 +233,6 @@ fn grades_keep_mentions_apart_from_zero() {
             &points(0.0, 20.0),
             &Mark::Absent,
             &Mark::Absent,
-            &Mark::NotGraded,
             &Mark::NotGraded,
         ]
     );

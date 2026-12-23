@@ -161,7 +161,12 @@ mod tests {
             let (mut stream, _) = listener.accept().unwrap();
             let mut received = Vec::new();
             let mut chunk = [0; 1024];
-            while !received.ends_with(b"\r\n\r\n") && !received.ends_with(b"{}") {
+            // Lire tout le corps : fermer avant couperait la connexion sous Windows.
+            let end = |r: &[u8]| match r.starts_with(b"POST") {
+                true => r.ends_with(b"{}"),
+                false => r.ends_with(b"\r\n\r\n"),
+            };
+            while !end(&received) {
                 let read = stream.read(&mut chunk).unwrap();
                 received.extend(&chunk[..read]);
             }

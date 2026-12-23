@@ -1,7 +1,7 @@
 //! Serveur Pronote fictif, chiffré et compressé comme la page mobile.
 use crate::{
     Address, Error, Request, Response, Secret, Transport, crypto,
-    source::{Keep, Login, PronoteSource},
+    source::{Keep, Login, PronoteSource, Throttle},
     tests::source::Time,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
@@ -137,7 +137,16 @@ impl Server {
     }
 
     pub fn connect(&self, time: &Time, keep: Option<Keep>) -> Result<PronoteSource, Error> {
-        PronoteSource::connect_at(self.transport(), self.qr(), keep, time.clock())
+        self.connect_with(Arc::default(), time, keep)
+    }
+
+    pub fn connect_with(
+        &self,
+        throttle: Arc<Throttle>,
+        time: &Time,
+        keep: Option<Keep>,
+    ) -> Result<PronoteSource, Error> {
+        PronoteSource::connect_at(self.transport(), throttle, self.qr(), keep, time.clock())
     }
 }
 
@@ -167,6 +176,8 @@ impl Transport for Server {
             Some(Failure::Offline) => return Err(Error::Offline),
             Some(Failure::Status(status)) => return reply(status, MARK.into()),
             Some(Failure::Code(code)) => {
+                // Une erreur est une réponse : elle compte dans l'ordre.
+                inner.order += 2;
                 return reply(
                     200,
                     json!({"Erreur": {"G": code, "Titre": MARK}}).to_string(),
