@@ -1094,11 +1094,23 @@ async fn two_reviews_of_a_chapter_share_a_session_and_go_their_own_way(cx: &mut 
     let w = &mut window;
     sees(w, &["À faire aujourd’hui (2)"]);
     choose(w, "Maths · Fractions · 2 J : J3 · cours du ");
-    sees(w, &["Score 1 sur 2", "J3 · cours du 22/12/2026"]);
+    // À priorité égale, l'ordre des deux J dépend de leur identifiant, tiré au sort.
+    let mut courses = [("22/12/2026", "Somme"), ("23/12/2026", "Produit")];
+    let opened = shown(w);
+    let is_first = |date: &str| {
+        opened
+            .iter()
+            .any(|t| t.contains(&format!("cours du {date}")))
+    };
+    if !is_first(courses[0].0) {
+        courses.reverse();
+    }
+    let [(first, notion), (second, other)] = courses;
+    sees(w, &["Score 1 sur 2", &format!("J3 · cours du {first}")]);
     w.simulate_keystrokes("shift-right shift-right shift-right shift-right");
     choose(w, "Confirmer 40 %");
     // Le premier score ne révèle rien, et ne passe pas au second J.
-    sees(w, &["Score 2 sur 2", "J3 · cours du 23/12/2026"]);
+    sees(w, &["Score 2 sur 2", &format!("J3 · cours du {second}")]);
     assert_eq!(
         focused(w).as_deref(),
         Some("Part du cours restituée de mémoire = Pas encore choisi")
@@ -1111,18 +1123,18 @@ async fn two_reviews_of_a_chapter_share_a_session_and_go_their_own_way(cx: &mut 
         w,
         &["Somme = False", "Produit = False", "Score confirmé : 40 %."],
     );
-    assert_eq!(focused(w).as_deref(), Some("Somme = False"));
-    choose(w, "Terminer J3 · cours du 22/12/2026");
+    assert_eq!(focused(w), Some(format!("{notion} = False")));
+    choose(w, &format!("Terminer J3 · cours du {first}"));
     sees(
         w,
         &["Score : 40 %.", "J3, demain, dimanche 27 décembre 2026"],
     );
     // L'autre J reste ouvert, avec son score et sa liste.
-    misses(w, "Somme");
+    misses(w, notion);
     sees(w, &["Score confirmé : 90 %."]);
-    assert_eq!(focused(w).as_deref(), Some("Produit = False"));
+    assert_eq!(focused(w), Some(format!("{other} = False")));
     press(w, "space");
-    choose(w, "Terminer J3 · cours du 23/12/2026");
+    choose(w, &format!("Terminer J3 · cours du {second}"));
     sees(
         w,
         &[
