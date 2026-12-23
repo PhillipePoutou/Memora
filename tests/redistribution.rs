@@ -484,8 +484,8 @@ fn protected_reviews_never_move_and_get_a_free_day_as_a_hint() {
     assert_eq!(moved(&desk.preview(0)), [&manual]);
 }
 
-/// Un contrôle lointain ou une échéance de cours ne protège pas, mais n'est jamais
-/// franchi. Le J le plus contraint prend la place la plus proche.
+/// L'échéance d'un cours ne protège pas son J, mais n'est jamais franchie. Le J le
+/// plus contraint prend la place la plus proche.
 #[test]
 fn a_move_stays_before_the_deadline_and_serves_the_tightest_first() {
     let desk = Desk::new("redistribution-deadline");

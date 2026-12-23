@@ -1,4 +1,4 @@
-//! Cartes, fiches et paquets : saisie, bibliothèques, verso et accès depuis un J.
+//! Cartes, fiches et paquets : saisie, bibliothèques, révélation et accès depuis un J.
 //!
 //! Rien ici n'écrit dans un cours, un cycle, une séance ou un résultat.
 use super::{
@@ -12,7 +12,7 @@ use crate::domain::{
     profile::{Invalid, ProfileId},
     review::ReviewId,
     subject::{SubjectId, spaced},
-    support::{Content, Deck, DeckId, Draft, Filter, Kind, Revision, Support, SupportId},
+    support::{Answer, Content, Deck, DeckId, Draft, Filter, Kind, Revision, Support, SupportId},
 };
 
 /// Stockage des supports. Chaque écriture est atomique et porte le profil
@@ -107,13 +107,14 @@ pub trait Supports {
         owner: &ProfileId,
         id: &SupportId,
     ) -> Result<Option<Vec<Revision>>, Self::Error>;
-    /// Verso d'une rédaction, la courante sans numéro. `None` pour une fiche.
-    fn load_back(
+    /// Verso ou solutions d'une rédaction, la courante sans numéro. `None` pour
+    /// une fiche.
+    fn load_answer(
         &self,
         owner: &ProfileId,
         id: &SupportId,
         version: Option<i64>,
-    ) -> Result<Option<String>, Self::Error>;
+    ) -> Result<Option<Answer>, Self::Error>;
 }
 
 fn found<T, E>(read: Result<Option<T>, E>) -> Result<T, Error<E>> {
@@ -271,22 +272,23 @@ pub fn history<S: Supports>(
     found(store.list_revisions(owner, id))
 }
 
-/// Verso d'une carte, à n'appeler que lorsque l'élève demande à le voir, ou à la
-/// corriger.
+/// Verso d'une carte ou solutions de son texte à trous, à n'appeler que lorsque
+/// l'élève demande à les voir, ou à corriger la carte. Rien n'est écrit : aucun J
+/// n'est validé.
 pub fn reveal<S: Supports>(
     store: &S,
     owner: &ProfileId,
     id: &SupportId,
-) -> Result<String, Error<S::Error>> {
-    found(store.load_back(owner, id, None))
+) -> Result<Answer, Error<S::Error>> {
+    found(store.load_answer(owner, id, None))
 }
 
-/// Verso d'une rédaction de l'historique.
+/// Verso ou solutions d'une rédaction de l'historique.
 pub fn reveal_revision<S: Supports>(
     store: &S,
     owner: &ProfileId,
     id: &SupportId,
     version: i64,
-) -> Result<String, Error<S::Error>> {
-    found(store.load_back(owner, id, Some(version)))
+) -> Result<Answer, Error<S::Error>> {
+    found(store.load_answer(owner, id, Some(version)))
 }

@@ -1,14 +1,15 @@
 //! Supports de révision saisis à la main : cartes, fiches mémo et paquets.
 //!
-//! Le verso d'une carte ne figure dans aucun de ces objets : il se demande à part,
-//! quand l'élève le révèle.
+//! Ni le verso d'une carte ni les solutions d'un texte à trous ne figurent dans ce
+//! qu'une lecture montre : ils se demandent à part, quand l'élève les révèle.
 use super::{
     cycle::Target,
     profile::Invalid,
     program::text,
     subject::{SubjectId, spaced},
 };
-use std::fmt;
+use std::{fmt, ops::Range};
+use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SupportId(String);
@@ -41,28 +42,146 @@ pub enum Kind {
     Sheet,
 }
 
+/// Morceau d'un texte à trous. Mis bout à bout, les morceaux redonnent le texte
+/// saisi, au caractère près.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Segment {
+    Text(String),
+    /// Fragment masqué : une solution.
+    Hidden(String),
+}
+
+/// La solution reste hors des messages de mise au point.
+impl fmt::Debug for Segment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) => f.debug_tuple("Text").field(text).finish(),
+            Self::Hidden(_) => f.write_str("Hidden(..)"),
+        }
+    }
+}
+
+/// Morceau d'un texte à trous avant révélation : un trou ne dit rien de ce qu'il
+/// cache, pas même sa longueur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    Text(String),
+    Gap,
+}
+
+/// Ce que la révélation d'une carte découvre.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Verso d'une carte recto/verso.
+    Back(String),
+    /// Texte à trous entier, solutions comprises.
+    Cloze(Vec<Segment>),
+}
+
+impl fmt::Debug for Answer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Back(_) => f.write_str("Back(..)"),
+            Self::Cloze(segments) => f.debug_tuple("Cloze").field(segments).finish(),
+        }
+    }
+}
+
+/// Texte entier et octets qu'occupent les fragments masqués.
+pub(crate) fn layout(segments: &[Segment]) -> (String, Vec<Range<usize>>) {
+    let mut text = String::new();
+    let mut gaps = Vec::new();
+    for segment in segments {
+        match segment {
+            Segment::Text(part) => text.push_str(part),
+            Segment::Hidden(part) => {
+                gaps.push(text.len()..text.len() + part.len());
+                text.push_str(part);
+            }
+        }
+    }
+    (text, gaps)
+}
+
+/// Inverse de [`layout`]. Rien si les octets ne découpent pas ce texte.
+pub(crate) fn cut(text: &str, gaps: &[Range<usize>]) -> Option<Vec<Segment>> {
+    let mut segments = Vec::new();
+    let mut done = 0;
+    for gap in gaps {
+        let before = text.get(done..gap.start)?;
+        let hidden = text.get(gap.clone()).filter(|hidden| !hidden.is_empty())?;
+        if !before.is_empty() {
+            segments.push(Segment::Text(before.to_owned()));
+        }
+        segments.push(Segment::Hidden(hidden.to_owned()));
+        done = gap.end;
+    }
+    let rest = text.get(done..)?;
+    if !rest.is_empty() {
+        segments.push(Segment::Text(rest.to_owned()));
+    }
+    Some(segments)
+}
+
+/// Contrôle d'un texte à trous. Rien n'est retiré ni recomposé : la mise en page
+/// est celle de la saisie. Seuls les morceaux voisins non masqués sont réunis.
+fn checked(segments: Vec<Segment>) -> Result<Vec<Segment>, Invalid> {
+    let (text, gaps) = layout(&segments);
+    if gaps.is_empty() {
+        return Err(Invalid::NoGap);
+    }
+    if gaps.iter().any(|gap| visible(&text[gap.clone()]).is_none()) {
+        return Err(Invalid::EmptyGap);
+    }
+    // Un bord de trou au milieu d'un caractère composé en masquerait un morceau.
+    let mut boundaries: Vec<usize> = text.grapheme_indices(true).map(|(at, _)| at).collect();
+    boundaries.push(text.len());
+    if gaps
+        .iter()
+        .flat_map(|gap| [gap.start, gap.end])
+        .any(|edge| boundaries.binary_search(&edge).is_err())
+    {
+        return Err(Invalid::SplitCharacter);
+    }
+    cut(&text, &gaps).ok_or(Invalid::SplitCharacter)
+}
+
 /// Rédaction saisie par l'élève.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Content {
-    Card { front: String, back: String },
-    Sheet { title: String, body: String },
+    Card {
+        front: String,
+        back: String,
+    },
+    /// Carte en texte à trous.
+    Cloze {
+        segments: Vec<Segment>,
+    },
+    Sheet {
+        title: String,
+        body: String,
+    },
 }
 
 impl Content {
     pub fn kind(&self) -> Kind {
         match self {
-            Self::Card { .. } => Kind::Card,
+            Self::Card { .. } | Self::Cloze { .. } => Kind::Card,
             Self::Sheet { .. } => Kind::Sheet,
         }
     }
 
     /// Recto, titre et textes sans espaces autour ; les retours à la ligne
-    /// intérieurs sont gardés. Aucun n'est facultatif.
+    /// intérieurs sont gardés. Aucun n'est facultatif. Un texte à trous est gardé
+    /// tel quel : il lui faut au moins un trou, et rien de vide à découvrir.
     pub fn normalized(self) -> Result<Self, Invalid> {
         Ok(match self {
             Self::Card { front, back } => Self::Card {
                 front: visible(&front).ok_or(Invalid::EmptyCardFront)?,
                 back: visible(&back).ok_or(Invalid::EmptyCardBack)?,
+            },
+            Self::Cloze { segments } => Self::Cloze {
+                segments: checked(segments)?,
             },
             Self::Sheet { title, body } => {
                 let title = spaced(&title);
@@ -91,6 +210,9 @@ impl fmt::Debug for Content {
                 .debug_struct("Card")
                 .field("front", front)
                 .finish_non_exhaustive(),
+            Self::Cloze { segments } => {
+                f.debug_struct("Cloze").field("segments", segments).finish()
+            }
             Self::Sheet { title, body } => f
                 .debug_struct("Sheet")
                 .field("title", title)
@@ -100,10 +222,11 @@ impl fmt::Debug for Content {
     }
 }
 
-/// Ce qu'une lecture montre : d'une carte, son seul recto.
+/// Ce qu'une lecture montre : d'une carte, son seul recto ou son texte troué.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Face {
     Card { front: String },
+    Cloze { pieces: Vec<Piece> },
     Sheet { title: String, body: String },
 }
 
