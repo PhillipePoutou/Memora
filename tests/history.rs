@@ -235,9 +235,11 @@ fn list_progress_stays_apart_from_scores() {
     let course = courses::create_course(&store, &a, &fractions, CourseDetails::new(date))
         .unwrap()
         .id;
-    for title in ["Somme", "Produit"] {
-        courses::add_notion(&store, &a, &course, NotionDetails::new(title)).unwrap();
-    }
+    let notions = ["Somme", "Produit"].map(|title| {
+        courses::add_notion(&store, &a, &course, NotionDetails::new(title))
+            .unwrap()
+            .id
+    });
     let id = cycle(&store, &a, Target::Course(course));
     let session = |days, checked: usize| {
         let session = review::open(&store, &a, &id, on(days)).unwrap();
@@ -260,6 +262,25 @@ fn list_progress_stays_apart_from_scores() {
         (summary.lists, summary.mean_score),
         (ratio(1, 2), Some(100))
     );
+
+    // Résultat validé à côté d'une séance restée ouverte : pas de checklist.
+    let open = review::open(&store, &a, &id, on(3)).unwrap();
+    review::confirm_score(&store, &a, &open.review.id, score(0)).unwrap();
+    run(&store, &a, &id, 3, 100);
+    let history = read(&store, &a, &maths);
+    assert_eq!(history.entries.last().unwrap().checklist, None);
+    assert_eq!(history.summary().lists, ratio(1, 2));
+
+    // Chaque cycle apporte sa dernière checklist. Par palier, aucune.
+    let other = cycle(&store, &a, Target::Notion(notions[0].clone()));
+    let session = review::open(&store, &a, &other, on(3)).unwrap();
+    let scored = review::confirm_score(&store, &a, &session.review.id, score(0)).unwrap();
+    let version = scored.version;
+    review::finish(&store, &a, &scored.id, version, &session.key, on(3)).unwrap();
+    let history = read(&store, &a, &maths);
+    assert_eq!(history.summary().lists, ratio(1, 3));
+    let by_step = history.by_step();
+    assert!(by_step.values().all(|s| s.lists == Ratio::default()));
 }
 
 #[test]

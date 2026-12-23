@@ -95,6 +95,10 @@ pub struct Summary {
 }
 
 /// Séances d'une matière ou d'un de ses chapitres, par date.
+///
+/// Les agrégats supposent toutes les séances de chaque palier couvert : retirer
+/// les plus anciennes, par période par exemple, ferait passer des rattrapages
+/// pour des premiers essais.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct History {
     pub entries: Vec<Entry>,
@@ -106,21 +110,27 @@ impl History {
     }
 
     /// Agrégats par palier, désigné par son jour nominal (3 pour J3). J0 est à part
-    /// dans `Summary::learnings`.
+    /// dans `Summary::learnings`. `lists` y reste vide : la dernière checklist
+    /// d'un cycle ne se découpe pas par palier.
     pub fn by_step(&self) -> BTreeMap<u16, Summary> {
         let recalls = self.entries.iter().filter(|e| !e.is_learning());
         let days: BTreeSet<u16> = recalls.map(|e| e.attempt.step.day()).collect();
         days.into_iter()
             .map(|day| {
                 let of_step = self.entries.iter().filter(|e| e.attempt.step.day() == day);
-                (day, summarize(of_step))
+                let lists = Ratio::default();
+                (
+                    day,
+                    Summary {
+                        lists,
+                        ..summarize(of_step)
+                    },
+                )
             })
             .collect()
     }
 }
 
-/// `entries` doit contenir toutes les séances des paliers qu'il couvre, sans quoi
-/// un rattrapage passerait pour un premier essai.
 fn summarize<'a>(entries: impl Iterator<Item = &'a Entry> + Clone) -> Summary {
     // Version du premier essai de chaque palier, et de la dernière checklist.
     let mut firsts: HashMap<(&CycleId, u16), i64> = HashMap::new();

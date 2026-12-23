@@ -14,4 +14,3 @@ UPDATE cycle_results SET due_day = CASE
             AND r.cycle_version = cycle_results.cycle_version - 1
     )
 END;
-CREATE INDEX cycle_results_history ON cycle_results(profile_id, cycle_id, step, day);

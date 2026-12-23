@@ -15,23 +15,39 @@ use crate::{
 };
 use rusqlite::{Row, params};
 
-/// Seule une séance terminée donne sa checklist : le moteur peut faire avancer un
-/// cycle à côté d'une séance restée ouverte.
+/// Part de la matière et descend par les index jusqu'aux résultats : `CROSS JOIN`
+/// impose cet ordre à SQLite. Seule une séance terminée donne sa checklist : le
+/// moteur peut faire avancer un cycle à côté d'une séance restée ouverte.
 const QUERY: &str = "
-    SELECT ch.id, co.id, c.chapter_id, c.course_id, c.notion_id,
+    WITH chosen AS (
+        SELECT profile_id, id FROM chapters
+        WHERE profile_id = ?1 AND subject_id = ?2 AND (?3 IS NULL OR id = ?3)
+    ),
+    followed(profile_id, cycle_id, chapter_id, course_id) AS (
+        SELECT c.profile_id, c.id, ch.id, NULL
+        FROM chosen ch
+        CROSS JOIN cycles c ON c.profile_id = ch.profile_id AND c.chapter_id = ch.id
+        UNION ALL
+        SELECT c.profile_id, c.id, ch.id, co.id
+        FROM chosen ch
+        CROSS JOIN courses co ON co.profile_id = ch.profile_id AND co.chapter_id = ch.id
+        CROSS JOIN cycles c ON c.profile_id = co.profile_id AND c.course_id = co.id
+        UNION ALL
+        SELECT c.profile_id, c.id, ch.id, co.id
+        FROM chosen ch
+        CROSS JOIN courses co ON co.profile_id = ch.profile_id AND co.chapter_id = ch.id
+        CROSS JOIN notions n ON n.profile_id = co.profile_id AND n.course_id = co.id
+        CROSS JOIN cycles c ON c.profile_id = n.profile_id AND c.notion_id = n.id
+    )
+    SELECT f.chapter_id, f.course_id, c.chapter_id, c.course_id, c.notion_id,
         r.cycle_id, r.cycle_version, r.day, r.rule_version, r.step, r.score, r.due_day,
         count(i.notion_id), coalesce(sum(i.checked), 0)
-    FROM cycle_results r
-    JOIN cycles c ON c.profile_id = r.profile_id AND c.id = r.cycle_id
-    LEFT JOIN notions n ON n.profile_id = c.profile_id AND n.id = c.notion_id
-    LEFT JOIN courses co ON co.profile_id = c.profile_id
-        AND co.id = coalesce(c.course_id, n.course_id)
-    JOIN chapters ch ON ch.profile_id = c.profile_id
-        AND ch.id = coalesce(c.chapter_id, co.chapter_id)
+    FROM followed f
+    CROSS JOIN cycles c ON c.profile_id = f.profile_id AND c.id = f.cycle_id
+    CROSS JOIN cycle_results r ON r.profile_id = f.profile_id AND r.cycle_id = f.cycle_id
     LEFT JOIN reviews v ON v.profile_id = r.profile_id AND v.cycle_id = r.cycle_id
         AND v.cycle_version = r.cycle_version AND v.request_key IS NOT NULL
     LEFT JOIN review_items i ON i.profile_id = v.profile_id AND i.review_id = v.id
-    WHERE r.profile_id = ?1 AND ch.subject_id = ?2 AND (?3 IS NULL OR ch.id = ?3)
     GROUP BY r.id
     ORDER BY r.day, r.created_utc, r.cycle_id, r.cycle_version";
 
@@ -105,6 +121,28 @@ fn entry(subject: &SubjectId, row: &Row<'_>) -> Result<Entry> {
 mod tests {
     use super::{super::migrations, *};
     use crate::usecases::history;
+
+    /// Aucun résultat d'une autre matière n'est parcouru.
+    #[test]
+    fn results_are_reached_from_the_subject_through_indexes() {
+        let mut db = rusqlite::Connection::open_in_memory().unwrap();
+        migrations::run(&mut db).unwrap();
+        let mut statement = db.prepare(&format!("EXPLAIN QUERY PLAN {QUERY}")).unwrap();
+        let plan: Vec<String> = statement
+            .query_map(params!["a", "m", None::<&str>], |r| r.get(3))
+            .unwrap()
+            .map(|line| line.unwrap())
+            .collect();
+        let results = plan.iter().find(|line| line.starts_with("SEARCH r "));
+        assert!(
+            results.is_some_and(|line| line.contains("(profile_id=? AND cycle_id=?)")),
+            "{plan:#?}"
+        );
+        assert!(
+            plan.iter().any(|line| line.contains("chapters_subject")),
+            "{plan:#?}"
+        );
+    }
 
     /// Les dates prévues déjà connaissables sont reprises, les autres restent
     /// absentes.
