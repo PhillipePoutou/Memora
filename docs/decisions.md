@@ -249,7 +249,7 @@ Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des
 | Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
 | Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
 | Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
-| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans regroupement par chapitre ni plafond (#17) |
+| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans plafond (#17). Le regroupement par chapitre vient ensuite (#16) |
 
 ## Choix provisoires des suggestions du jour (#23)
 
@@ -263,5 +263,18 @@ Options prudentes et réversibles, à confirmer.
 | Préremplissage | Matière et date seulement. Ni chapitre, ni titre, ni échéance, même si une évaluation est prévue |
 | Cours déjà saisi | La matière reste proposée, sans rien masquer : une autre partie peut avoir été vue. Revalider le même cours est refusé comme doublon |
 | Fermeture | Rien n’est enregistré, pas même le fait d’avoir fermé : les suggestions reviennent à la prochaine ouverture |
+
+## Choix provisoires du groupement par chapitre (#16)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Date du groupe | Le jour où les J sont à faire : un J en retard rejoint ceux du jour, sa date prévue restant affichable |
+| Section | Une par cycle dû. Un cycle sur un chapitre ou une notion a sa propre section, même si la liste d'un cours la recoupe |
+| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible |
+| Validation | Séance par séance. Un J terminé quitte la bulle, les autres gardent score et cases |
+| Ordre | Une bulle prend la place de son J le plus prioritaire (#15), ses sections suivant le même tri |
+| Enregistrement | Aucun : le groupe est recalculé à partir des J dus |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
