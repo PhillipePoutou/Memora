@@ -31,7 +31,7 @@ const MAX_MANIFEST: usize = 64 * 1024;
 /// Bornes de la forme, larges devant le schéma : sans elles, quelques octets par
 /// valeur suffiraient à épuiser la mémoire avant tout contrôle des noms.
 const MAX_TABLES: usize = 64;
-const MAX_COLUMNS: usize = 32;
+const MAX_COLUMNS: usize = 16;
 /// Plus grand entier que tout client sait relire sans le déformer.
 const MAX_INTEGER: i64 = 1 << 53;
 

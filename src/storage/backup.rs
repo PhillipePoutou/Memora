@@ -3,7 +3,7 @@
 //! Une archive est d'abord chargée dans une base neuve en mémoire : les
 //! contraintes du schéma, les migrations suivantes et les lecteurs habituels la
 //! jugent. Seul un contenu entièrement relu passe ensuite dans la vraie base.
-use super::{Result, Store, StoreError, courses::step, migrations};
+use super::{Result, Store, StoreError, courses::step, migrations, profiles::PREFERENCE_KEYS};
 use crate::{
     domain::{
         backup::{Archive, Cell, Duplicate, Export, OnDuplicate, Preview, Refusal, Summary, Table},
@@ -36,8 +36,6 @@ use std::collections::{HashMap, HashSet};
 /// Au-delà, un compteur ne vient pas de l'application, et le suivant finirait par
 /// ne plus s'exporter.
 const MAX_VERSION: i64 = 1_000_000_000;
-/// Préférences connues : une autre clé ne part pas et n'entre pas.
-const PREFERENCES: [&str; 2] = ["j_card_size", "theme"];
 
 struct Spec {
     name: &'static str,
@@ -239,7 +237,7 @@ fn read_table(db: &Connection, spec: &Spec, owner: &str) -> Result<Table> {
         read.push(cells);
     }
     if spec.name == "profile_preferences" {
-        read.retain(|row| matches!(&row[0], Cell::Text(key) if PREFERENCES.contains(&&**key)));
+        read.retain(|row| matches!(&row[0], Cell::Text(key) if PREFERENCE_KEYS.contains(&&**key)));
     }
     Ok(Table {
         name: spec.name.to_owned(),
@@ -393,7 +391,10 @@ fn mistyped(db: &Connection) -> Result<bool> {
             if db.query_row(&query, [], |r| r.get(0))? {
                 return Ok(true);
             }
-            if matches!(column, "version" | "cycle_version" | "revision") {
+            if matches!(
+                column,
+                "version" | "cycle_version" | "revision" | "position"
+            ) {
                 let query = format!(
                     "SELECT EXISTS(SELECT 1 FROM {} WHERE {column} > {MAX_VERSION})",
                     spec.name

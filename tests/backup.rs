@@ -458,6 +458,7 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
         cell("reviews", "score", Cell::Null),
         cell("reviews", "next_step", Cell::Integer(2)),
         cell("cycles", "version", Cell::Integer(1 << 53)),
+        cell("notions", "position", Cell::Integer(1 << 53)),
         Box::new(|a| {
             // Séance terminée dont le résultat a disparu, avec son motif.
             for name in ["interval_adjustments", "cycle_results"] {
@@ -671,9 +672,22 @@ fn an_archive_of_the_first_schema_is_still_restored() {
     let bytes = include_bytes!("data/schema-13.memora");
     assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(13));
     let restored = backup::restore(&store, bytes, OnDuplicate::Refuse).unwrap();
-    let preview = backup::inspect(&store, bytes).unwrap();
     assert_eq!(restored.name, "Élève");
-    assert_eq!((preview.summary.results, preview.summary.supports), (3, 2));
+
+    // Dates, scores et liens : chaque colonne de la référence revient à
+    // l'identique. Les colonnes ajoutées depuis ne sont pas comparées.
+    let reference = Archive::decode(bytes).unwrap();
+    let again = Archive::decode(&exported(&store, &restored.id).bytes).unwrap();
+    for old in &reference.tables {
+        let new = again.tables.iter().find(|t| t.name == old.name).unwrap();
+        assert_eq!(new.rows.len(), old.rows.len(), "{}", old.name);
+        for (at, column) in old.columns.iter().enumerate() {
+            let same = new.columns.iter().position(|c| c == column).unwrap();
+            for (old_row, new_row) in old.rows.iter().zip(&new.rows) {
+                assert!(old_row[at] == new_row[same], "{}.{column}", old.name);
+            }
+        }
+    }
 }
 
 #[test]
