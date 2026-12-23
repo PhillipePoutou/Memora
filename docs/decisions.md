@@ -206,7 +206,18 @@ Options réversibles, à confirmer.
 | Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
-| Écran d’ouverture | Profils, tant qu’Aujourd’hui n’existe pas |
+| Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
+| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite. J à faire dans l’ordre des priorités (#15) |
+| Échéances d’un même chapitre | Une seule ligne et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la ligne entière passe dans « En retard ». Les nombres affichés comptent les J |
+| J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
+| Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
+| Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
+| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
+| Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
+| Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
+| Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
+| Après la saisie d’un cours | Retour à Aujourd’hui avec la date du J0 |
+| Quitter une séance | À tout moment, sans confirmation, y compris en changeant d’écran : rien n’est validé, le score confirmé et les cases sont gardés. Un score non confirmé est perdu |
 | Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
 
 ## Choix provisoires du planning et de la courbe (#9)
@@ -215,6 +226,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 | Sujet | Choix provisoire |
 |---|---|
+| Prochaines échéances | Prochaine révision de chaque cycle après aujourd'hui, sans limite de durée. Les retards n'y figurent pas |
 | Vues | Jour, semaine du lundi au dimanche, mois civil. Elles montrent les séances faites et la prochaine révision de chaque cycle. Ni projections, ni contrôles |
 | Retard | Montré aujourd'hui seulement, avec sa date prévue |
 | Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |

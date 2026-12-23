@@ -6,7 +6,7 @@ use super::{
 use crate::domain::{
     cycle::{Cycle, CycleId},
     engine::{Adjustment, Attempt, Context, NextReview, Score},
-    planning::{Card, Curve, Day, Simulation, View, days, points, projection},
+    planning::{Card, Curve, Day, Simulation, View, days, days_ahead, points, projection},
     profile::ProfileId,
 };
 use chrono::NaiveDate;
@@ -66,6 +66,19 @@ where
         .load_records(owner, first, last)
         .map_err(Error::Storage)?;
     Ok(days(first, last, today, records.done, records.open))
+}
+
+/// Prochaine révision de chaque cycle prévue après le jour du profil, aussi loin
+/// qu'elle soit. Les jours sans J sont absents.
+pub fn upcoming<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<Vec<Day>, Error<E>>
+where
+    S: Planning<Error = E> + Profiles<Error = E>,
+{
+    let today = profiles::today(store, owner, now_utc)?;
+    let records = store
+        .load_records(owner, today, today)
+        .map_err(Error::Storage)?;
+    Ok(days_ahead(today, records.open))
 }
 
 fn history<S: Planning>(

@@ -1,4 +1,5 @@
-//! Saisie d'un profil, avant toute vérification par le cœur.
+//! Saisie d'un profil ou d'un cours, avant toute vérification par le cœur.
+use chrono::NaiveDate;
 use memora::domain::{
     preferences::Preferences,
     profile::{Invalid, ProfileDetails},
@@ -100,6 +101,28 @@ fn program(choices: &Choices, texts: &Texts) -> Result<Option<Program>, Unusable
     })
 }
 
+/// Date saisie en JJ/MM/AAAA. L'année a quatre chiffres : « 26 » serait l'an 26.
+pub fn date(text: &str) -> Option<NaiveDate> {
+    let mut parts = text.trim().split(['/', '-', '.']);
+    let mut number = |digits: std::ops::RangeInclusive<usize>| {
+        let part = parts.next()?.trim();
+        let plain = digits.contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
+        plain.then(|| part.parse::<u32>().ok()).flatten()
+    };
+    let (day, month, year) = (number(1..=2)?, number(1..=2)?, number(4..=4)?);
+    let date = NaiveDate::from_ymd_opt(i32::try_from(year).ok()?, month, day);
+    date.filter(|_| parts.next().is_none())
+}
+
+/// Notions séparées par des points-virgules : une virgule sert souvent dans un titre.
+pub fn notions(text: &str) -> Vec<String> {
+    let titles = text.split(';').map(str::trim);
+    titles
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 fn list(text: &str) -> Vec<String> {
     text.split(',').map(str::to_owned).collect()
 }
@@ -168,6 +191,35 @@ mod tests {
             };
             assert_eq!(program_of(choices, texts()), None);
         }
+    }
+
+    #[test]
+    fn only_a_complete_french_date_is_read() {
+        for text in ["23/12/2026", " 23-12-2026 ", "23.12.2026"] {
+            assert_eq!(date(text), NaiveDate::from_ymd_opt(2026, 12, 23), "{text}");
+        }
+        assert_eq!(date("1/2/2027"), NaiveDate::from_ymd_opt(2027, 2, 1));
+        for text in [
+            "",
+            "demain",
+            "23/12",
+            "23/12/26",
+            "31/02/2027",
+            "2026-12-23",
+            "23/12/2026/1",
+            "+1/2/2027",
+        ] {
+            assert_eq!(date(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn empty_notions_are_ignored() {
+        assert_eq!(
+            notions(" Somme ; ; Produit, quotient;"),
+            ["Somme", "Produit, quotient"]
+        );
+        assert!(notions("  ").is_empty());
     }
 
     #[test]
