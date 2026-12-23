@@ -65,17 +65,24 @@ where
 
 /// Commande distincte de la consultation, à n'appeler que sur demande explicite
 /// de l'élève. Refusée tant que la cible a un cycle en cours, celui-ci compris.
-/// L'exécution (#45) devra le revérifier dans sa transaction.
-pub fn prepare_reactivation<S: Courses>(
+/// Un cycle qui n'est pas au dossier est introuvable. L'exécution
+/// ([`maintenance::reactivate`](super::maintenance::reactivate)) le revérifie
+/// dans sa transaction.
+pub fn prepare_reactivation<S, E>(
     store: &S,
     owner: &ProfileId,
     id: &CycleId,
-) -> Result<Reactivation, Error<S::Error>> {
+) -> Result<Reactivation, Error<E>>
+where
+    S: Courses<Error = E> + Archives<Error = E>,
+{
     let cycle = courses::cycle(store, owner, id)?;
     let followed = courses::cycles(store, owner, &cycle.target)?;
     if followed.iter().any(|c| c.state == CycleState::Active) {
         return Err(Error::Invalid(Invalid::ActiveCycle));
     }
+    let entry = store.load_archived(owner, id).map_err(Error::Storage)?;
+    entry.ok_or(Error::NotFound)?;
     Ok(Reactivation {
         cycle_id: cycle.id,
         target: cycle.target,

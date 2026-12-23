@@ -26,3 +26,18 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | T20 | Copie peu lisible, note incertaine | Demande de vérification, aucune note inventée ni intégrée automatiquement |
 | T21 | Aucun J prévu | État de repos sans division par zéro ni fausse séance terminée |
 | T22 | Historique de démonstration ou d’une autre matière | Aucun effet sur les coefficients du cours testé |
+| T23 | J fini réactivé, J1 d’entretien à 79 % puis 80 % | Même palier le lendemain, puis J3 au seuil 85 %. Le J d’origine est intact |
+| T24 | Ancien cours proposé puis ignoré ; réactivation demandée deux fois | Aucune écriture au refus. Un seul cycle en cours, aucun J160 |
+
+## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
+
+Profil fictif avec une matière et un cours du jour.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-1 | Saisir au clavier un contrôle dans cinq jours, puis refuser la proposition | Contrôle listé, aucune préparation. « Préparations » la repropose |
+| R38-2 | Accepter la proposition, puis éloigner la date de trois semaines | La préparation à retirer est listée avant l’écriture. « Ne rien changer » la garde |
+| R38-3 | Avec un contrôle demain et sa préparation, terminer le J du jour | Aujourd’hui annonce la préparation restante, sans « Rien à faire ». « Marquer faite » la retire |
+| R38-4 | Déplacer un J sur un jour à zéro | Conflit affiché, premier jour libre proposé, rien d’écrit avant « Déplacer quand même » |
+| R38-5 | Annuler ce déplacement | Date d’origine retrouvée, aucun « reporté du A au A » |
+| R38-6 | Refaire R38-1 à R38-5 en petite fenêtre, zoom 200 %, dans les deux thèmes | Tout contrôle atteint reste visible, avec un focus lisible |

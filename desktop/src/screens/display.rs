@@ -1,4 +1,4 @@
-//! Affichage : thème, taille des bulles et zoom.
+//! Affichage : thème, taille des bulles, animations et zoom.
 use super::Section;
 use crate::{
     labels, orbit,
@@ -7,8 +7,8 @@ use crate::{
     window::page_size,
 };
 use gpui::{
-    AppContext, Context, Div, Entity, Role, Stateful, Subscription, Window, div, prelude::*, px,
-    relative, rems,
+    App, AppContext, Context, Div, Entity, Role, Stateful, Subscription, Window, div, prelude::*,
+    px, relative, rems,
 };
 use memora::domain::{
     preferences::{CardSize, Preferences, Theme},
@@ -87,7 +87,9 @@ impl Display {
 
 fn visible(count: u32) -> String {
     match count {
-        0 => "aucun J visible, agrandis la fenêtre ou réduis le zoom".into(),
+        0 => "pas la place pour des bulles, les J restent en liste. Agrandis la fenêtre ou \
+              réduis le zoom ou la taille des bulles"
+            .into(),
         1 => "1 J visible à la fois".into(),
         n => format!("{n} J visibles à la fois"),
     }
@@ -99,7 +101,8 @@ impl Render for Display {
         let (colors, preferences) = (state.colors(), state.preferences());
         let zoom = state.zoom_percent();
         let page = page_size(window, cx);
-        let surface = orbit::surface(page.width, page.height);
+        let stage = |size| orbit::stage(page.width, page.height, size);
+        let capacity = |size| stage(size).map_or(0, |surface| visible_capacity(surface, size));
 
         let themes = [
             (Theme::Dark, "theme-sombre"), //
@@ -111,12 +114,22 @@ impl Render for Display {
         });
         let sizes = CardSize::ALL.map(|size| {
             let choose = cx.listener(move |this, _, _, cx| this.change(|p| p.card_size = size, cx));
-            let count = visible_capacity(surface, size);
+            let count = capacity(size);
             let label = format!("{} · {count}\u{a0}J", labels::card_size(size));
             Button::new(("taille", size as usize), label, colors, choose)
                 .option(size == preferences.card_size)
         });
-        let shown = visible_capacity(surface, preferences.card_size);
+        let shown = capacity(preferences.card_size);
+        let preview = stage(preferences.card_size)
+            .map(|surface| self.preview(surface, preferences.card_size, cx));
+        let motions = [
+            (false, "animations-completes", "Complètes"),
+            (true, "animations-reduites", "Réduites"),
+        ]
+        .map(|(reduced, id, label)| {
+            let choose = move |_: &_, _: &mut Window, cx: &mut App| cx.set_reduce_motion(reduced);
+            Button::new(id, label, colors, choose).option(reduced == cx.reduce_motion())
+        });
         let zooming = |change: fn(&mut AppState, &mut Context<AppState>)| {
             cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| {
                 this.state.update(cx, change);
@@ -136,8 +149,9 @@ impl Render for Display {
                         "nombre",
                         labels::sentence(&format!("Dans cette fenêtre : {}", visible(shown))),
                     ))
-                    .child(self.preview(surface, preferences.card_size, cx)),
+                    .children(preview),
             )
+            .child(panel(colors).child(options("animations", "Animations", colors, motions)))
             .child(
                 panel(colors)
                     .child(paragraph("zoom", format!("Zoom : {zoom} %")))

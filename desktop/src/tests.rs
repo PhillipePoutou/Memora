@@ -2,16 +2,19 @@
 //! lu par son arbre d'accessibilité, comme le ferait un lecteur d'écran.
 use crate::{
     draft,
+    screens::FLIGHT,
     session::{Bubble, FILE, Limits, Problem, Session},
     state::AppState,
     ui::controls::PageScroll,
     window::{self, Shell, page_size},
 };
+use chrono::NaiveDate;
 use gpui::{Entity, Pixels, Point, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
     capacity::{Limit, Weekday},
     course::{CourseDetails, NotionDetails},
     engine::Score,
+    exam::{ExamDetails, ExamKind},
     new_course::ChapterChoice,
     planning::View,
     preferences::{CardSize, Theme},
@@ -23,7 +26,7 @@ use memora::domain::{
 use memora::{
     domain::cycle::Target,
     storage::Store,
-    usecases::{redistribution::Outcome, supports},
+    usecases::{exams, preparations, redistribution::Outcome, supports},
 };
 use serde_json::Value;
 use std::{
@@ -32,6 +35,8 @@ use std::{
     path::PathBuf,
     sync::atomic::{AtomicU32, Ordering},
 };
+
+mod exams_and_moves;
 
 /// Midi UTC, le mercredi 23 décembre 2026.
 const NOON: i64 = 1_798_027_200;
@@ -273,7 +278,7 @@ async fn preferences_follow_their_profile(cx: &mut TestAppContext) {
 
     let (state, mut window) = launch(&folder, cx).await;
     assert_eq!(name(&state, &window).as_deref(), Some("Noé"));
-    command(&mut window, "7");
+    command(&mut window, "8");
     choose(&mut window, "Clair");
     choose(&mut window, "Grande");
     let preferences = state.read_with(&window, |s, _| s.preferences());
@@ -316,7 +321,7 @@ async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppConte
     folder.session().create(details("Alix")).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     window.simulate_resize(size(px(420.), px(300.)));
-    command(&mut window, "6");
+    command(&mut window, "7");
     choose(&mut window, "Nouveau profil");
     window.run_until_parked();
     let focused = window.debug_bounds("focus").expect("champ du nom");
@@ -487,6 +492,13 @@ fn pass_bubble(session: &Session, percent: i64) {
     }
 }
 
+/// Laisse un J terminé rejoindre le centre.
+fn land(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(FLIGHT);
+    cx.run_until_parked();
+}
+
 /// Du premier lancement à la prochaine échéance, retrouvée après fermeture.
 #[gpui::test]
 async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &mut TestAppContext) {
@@ -562,6 +574,7 @@ async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &m
     assert_eq!(focused(w).as_deref(), Some("Revenir à Aujourd’hui"));
     press(w, "enter");
     let upcoming = "Demain, jeudi 24 décembre 2026 : J1 · Mathématiques · Fractions";
+    land(w);
     sees(w, &["Tous les J du jour sont terminés.", upcoming]);
     w.update(|window, _| window.remove_window());
 
@@ -617,8 +630,7 @@ async fn late_reviews_are_told_apart_and_come_first(cx: &mut TestAppContext) {
     sees(
         w,
         &[
-            "En retard (1)",
-            "À faire aujourd’hui (1)",
+            "À faire aujourd’hui (2)",
             "Dans 9 jours, vendredi 1er janvier 2027 : J0 · Latin · Chapitre 1",
             "Chapitre 10",
             "Et 2 autres ensuite.",
@@ -626,6 +638,7 @@ async fn late_reviews_are_told_apart_and_come_first(cx: &mut TestAppContext) {
     );
     misses(w, "Chapitre 11");
     command(w, "1");
+    reach(w, "Commencer");
     tabs(w, 1);
     let late = "J0 · Latin · Déclinaisons · cours du 21/12/2026 · prévu le 21/12/2026, en retard de 2 jours";
     assert_eq!(focused(w).as_deref(), Some(late));
@@ -637,10 +650,12 @@ async fn late_reviews_are_told_apart_and_come_first(cx: &mut TestAppContext) {
     assert_eq!(focused(w).as_deref(), Some("J terminé"));
     press(w, "enter");
     choose(w, "Revenir à Aujourd’hui");
-    // Le clavier attend sur le J suivant.
+    // Le clavier attend sur « Commencer », puis sur le J suivant.
+    assert_eq!(focused(w).as_deref(), Some("Commencer"));
+    tabs(w, 1);
     let next = "J0 · Maths · Fractions · cours du 23/12/2026";
     assert_eq!(focused(w).as_deref(), Some(next));
-    misses(w, "En retard");
+    misses(w, "en retard");
 }
 
 #[gpui::test]
@@ -677,7 +692,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     folder.session().create(details("Alix")).unwrap();
     let (state, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "3");
+    command(w, "4");
     choose(w, "Ajouter une matière");
     reach(w, "Nom de la matière");
     w.simulate_keystrokes("enter");
@@ -688,7 +703,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     w.simulate_keystrokes("enter");
     sees(w, &["Une matière porte déjà ce nom."]);
 
-    command(w, "3");
+    command(w, "4");
     misses(w, "Une matière porte déjà ce nom.");
     reach(w, "Chapitre");
     w.simulate_keystrokes("enter");
@@ -716,7 +731,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     sees(w, &["À faire aujourd’hui (1)"]);
 
     // Le même cours une seconde fois, par le chapitre proposé.
-    command(w, "3");
+    command(w, "4");
     choose(w, "Maths");
     sees_exactly(w, "Chapitre = ");
     choose(w, "Fractions");
@@ -803,7 +818,7 @@ async fn the_day_changes_when_the_window_comes_back(cx: &mut TestAppContext) {
         w,
         &["Rien à faire aujourd’hui.", "Demain, jeudi 24 décembre"],
     );
-    command(w, "3");
+    command(w, "4");
     sees(w, &["Date du cours (JJ/MM/AAAA) = 23/12/2026"]);
     write(w, "Titre du cours", "Partie 2");
     w.deactivate_window();
@@ -840,9 +855,9 @@ async fn every_step_stays_visible_when_zoomed_in_a_small_window(cx: &mut TestApp
         }
     };
     tour(w, 9);
-    command(w, "3");
-    tour(w, 18);
     command(w, "4");
+    tour(w, 18);
+    command(w, "5");
     tour(w, 30);
     command(w, "1");
     choose(w, "J0 · Maths");
@@ -893,12 +908,13 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
         sees(w, &["Prochaine échéance : J1, demain"]);
     };
     finish(w, "J0 · Maths");
-    command(w, "3");
+    command(w, "4");
     choose(w, "Maths");
     write(w, "Chapitre", "Aires");
     choose(w, "Créer le J0");
     sees(w, &["Cours enregistré.", "À faire aujourd’hui (1)"]);
     misses(w, "J0 terminé");
+    land(w);
 
     // Resté affiché jusqu'au lendemain.
     finish(w, "J0 · Maths · Aires");
@@ -1017,7 +1033,7 @@ async fn a_passing_failure_keeps_the_date_already_typed(cx: &mut TestAppContext)
     with_course(&folder, "2026-12-23", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "3");
+    command(w, "4");
     reach(w, "Date du cours");
     for _ in 0..10 {
         w.simulate_keystrokes("backspace");
@@ -1096,7 +1112,7 @@ async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
     // Fenêtre étroite : les propositions tiennent sur plusieurs rangées, et chaque ajout
     // en fait descendre une autre sous le pointeur.
     w.simulate_resize(size(px(420.), px(760.)));
-    command(w, "4");
+    command(w, "5");
     for (rank, subject) in suggested.iter().enumerate() {
         reach(w, &format!("Ajouter {}", subject.name));
         double_click(w);
@@ -1397,7 +1413,7 @@ async fn the_planning_is_read_by_week_and_by_month_without_a_mouse(cx: &mut Test
              de 2 jours",
             "J1 · Maths · Fractions",
             "Aucun J terminé.",
-            "Aucun J à faire, sans limite.",
+            "Aucun J ni préparation à faire, sans limite.",
         ],
     );
     misses(w, "Somme");
@@ -1430,7 +1446,7 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
     session.save_limits(0, &settings.capacity).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "5");
+    command(w, "6");
     sees_exactly(w, "Mercredi : sans limite.");
     misses(w, "Avec ces plafonds");
     write(w, "Lundi", "6");
@@ -1438,8 +1454,8 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
     sees(
         w,
         &[
-            "Lundi : 6 J au plus.",
-            "Mercredi : indisponible, aucun J ce jour-là.",
+            "Lundi : 6 au plus, J et préparations comptés.",
+            "Mercredi : indisponible, ni J ni préparation ce jour-là.",
             "Jeudi : sans limite.",
             "Avec ces plafonds",
             "Aujourd’hui, mercredi 23 décembre 2026 : 3 J à faire, jour indisponible, 3 J de \
@@ -1472,12 +1488,12 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
         w,
         &[
             "3 J à faire, jour indisponible, 3 J de trop.",
-            "Aucun J à faire, sans limite.",
+            "Aucun J ni préparation à faire, sans limite.",
             "trop chargé",
         ],
     );
     // Vider le champ retire la limite.
-    command(w, "5");
+    command(w, "6");
     reach(w, "Mercredi = 0");
     w.simulate_keystrokes("backspace enter");
     assert_eq!(saved().weekly(Weekday::Wed), None);
@@ -1489,7 +1505,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     let session = with_busy_day(&folder);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "5");
+    command(w, "6");
     write(w, "Lundi", "4");
     set_limits(&session, &[(Weekday::Tue, Some(2))]);
     // Au retour, le jour modifié ailleurs suit, la saisie reste.
@@ -1499,7 +1515,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, Some(1))]);
     let compared = [
         "Tes plafonds ont changé dans une autre fenêtre.",
-        "Lundi : 4 J au plus. Enregistré : 1 J au plus.",
+        "Lundi : 4 au plus, J et préparations comptés. Enregistré : 1 au plus, J et préparations comptés.",
     ];
     choose(w, "Enregistrer les plafonds");
     sees(w, &compared);
@@ -1519,7 +1535,12 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, Some(2))]);
     come_back(w, 0);
     mouse_up(w, save, 1);
-    sees(w, &["Lundi : 4 J au plus. Enregistré : 2 J au plus."]);
+    sees(
+        w,
+        &[
+            "Lundi : 4 au plus, J et préparations comptés. Enregistré : 2 au plus, J et préparations comptés.",
+        ],
+    );
     assert_eq!(monday(), Some(Limit::new(2)));
     choose(w, "Enregistrer les plafonds");
     misses(w, compared[0]);
@@ -1537,7 +1558,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
         w,
         &[
             compared[0],
-            "Lundi : 6 J au plus. Enregistré : 3 J au plus.",
+            "Lundi : 6 au plus, J et préparations comptés. Enregistré : 3 au plus, J et préparations comptés.",
         ],
     );
     assert_eq!(monday(), Some(Limit::new(3)));
@@ -1556,17 +1577,17 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, None)]);
     come_back(w, 0);
     misses(w, compared[0]);
-    command(w, "5");
+    command(w, "6");
     sees(
         w,
         &[
             compared[0],
-            "Lundi : 5 J au plus. Enregistré : sans limite.",
+            "Lundi : 5 au plus, J et préparations comptés. Enregistré : sans limite.",
         ],
     );
     choose(w, "Enregistrer les plafonds");
     sees(w, &["Plafonds enregistrés."]);
-    sees_exactly(w, "Lundi : 5 J au plus.");
+    sees_exactly(w, "Lundi : 5 au plus, J et préparations comptés.");
     assert_eq!(monday(), Some(Limit::new(5)));
 }
 
@@ -1746,7 +1767,7 @@ async fn a_partial_spread_shows_moves_and_what_is_left(cx: &mut TestAppContext) 
             "Déplacements proposés (2)",
             "au jeudi 24 décembre 2026",
             "plafond de 1, 1 J de trop",
-            "Les J ci-dessous y restent prévus.",
+            "Les J listés ci-dessous y restent prévus.",
         ],
     );
     let left = shown(w);
@@ -1793,7 +1814,7 @@ async fn an_unreadable_planning_is_not_shown_as_empty(cx: &mut TestAppContext) {
         .unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    for screen in ["2", "5"] {
+    for screen in ["2", "6"] {
         command(w, screen);
         sees(w, &["Memora n’a pas pu lire"]);
         misses(w, "sans limite");
@@ -1824,7 +1845,7 @@ async fn planning_and_limits_stay_visible_when_zoomed_in_a_small_window(cx: &mut
             on_screen(w);
         }
     };
-    command(w, "5");
+    command(w, "6");
     tour(w, 18);
     command(w, "2");
     tour(w, 14);
@@ -1846,4 +1867,422 @@ async fn planning_and_limits_stay_visible_when_zoomed_in_a_small_window(cx: &mut
     tour(w, 45);
     choose(w, "Jeudi 24 décembre 2026");
     on_screen(w);
+}
+
+/// Un J0 du jour par chapitre, « Chapitre 1 » en tête : le plus en retard.
+fn with_chapters(folder: &Folder, count: u32) {
+    let mut session = folder.session();
+    session.create(details("Alix")).unwrap();
+    for rank in 1..=count {
+        let date = format!("2026-12-{:02}", 10 + rank);
+        add_course(&session, "Maths", &format!("Chapitre {rank}"), &date, "");
+    }
+}
+
+/// Chapitres des bulles autour du centre, dans l'ordre de lecture et de Tab.
+fn bubbles(cx: &mut VisualTestContext) -> Vec<u32> {
+    let tree = tree(cx);
+    let nodes = tree["nodes"].as_object().unwrap();
+    let names = |node: &Value| -> Vec<String> {
+        let children = node["children"].as_array();
+        let children = children.into_iter().flatten().filter_map(Value::as_str);
+        children
+            .filter_map(|id| described(&nodes[id]["aria"]))
+            .collect()
+    };
+    let label = |node: &&Value| {
+        let label = node["aria"]["label"].as_str().unwrap_or_default();
+        label.starts_with("À faire aujourd’hui (") && node["aria"]["role"] == "Group"
+    };
+    let Some(orbit) = nodes.values().find(label) else {
+        return Vec::new();
+    };
+    let rank = |name: &String| {
+        let (_, title) = name.split_once("Chapitre ")?;
+        title.split(' ').next()?.parse().ok()
+    };
+    names(orbit).iter().filter_map(rank).collect()
+}
+
+/// Place dans la page de la bulle d'un chapitre, défilement déduit.
+fn place_of(cx: &mut VisualTestContext, chapter: u32) -> Point<Pixels> {
+    reach(cx, &format!("J0 · Maths · Chapitre {chapter} "));
+    let shown = cx.debug_bounds("focus").unwrap().origin;
+    shown - cx.update(|_, cx| cx.global::<PageScroll>().handle.offset())
+}
+
+/// Depuis « Commencer », jusqu'au retour à Aujourd'hui.
+fn pass_next(cx: &mut VisualTestContext) {
+    choose(cx, "Commencer");
+    cx.simulate_keystrokes("end");
+    choose(cx, "Confirmer 100 %");
+    choose(cx, "J terminé");
+    choose(cx, "Revenir à Aujourd’hui");
+}
+
+/// T14, avec l'animation : le cinquième J prend la place libérée par le premier.
+#[gpui::test]
+async fn a_finished_review_leaves_its_place_to_the_next_one(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 6);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    assert_eq!(bubbles(w), [1, 2, 3, 4]);
+    sees(w, &["0 J terminé sur 6", "Ensuite (2)"]);
+    let (freed, kept) = (place_of(w, 1), place_of(w, 3));
+
+    // « Commencer » ouvre le plus prioritaire.
+    choose(w, "Commencer");
+    sees(w, &["Chapitre 1", "J0 · cours du 11/12/2026"]);
+    choose(w, "Quitter la séance");
+    sees(w, &["0 J terminé sur 6"]);
+    assert_eq!(bubbles(w), [1, 2, 3, 4]);
+
+    pass_next(w);
+    // Compté tout de suite ; sa place se libère à la fin de l'animation.
+    sees(w, &["1 J terminé sur 6", "À faire aujourd’hui (5)"]);
+    assert_eq!(bubbles(w), [2, 3, 4]);
+    assert_eq!(focused(w).as_deref(), Some("Commencer"));
+    land(w);
+    sees(w, &["1 J terminé sur 6", "Ensuite (1)"]);
+    assert_eq!(bubbles(w), [2, 3, 4, 5]);
+    assert_eq!((place_of(w, 5), place_of(w, 3)), (freed, kept));
+
+    // « Commencer » enchaîne sur le suivant.
+    choose(w, "Commencer");
+    sees(w, &["Chapitre 2"]);
+}
+
+#[gpui::test]
+async fn an_interrupted_arrival_counts_its_review_once(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 6);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    pass_next(w);
+    // Interrompue par une autre séance, puis par un autre écran.
+    pass_next(w);
+    sees(w, &["2 J terminés sur 6"]);
+    command(w, "2");
+    command(w, "1");
+    sees(w, &["2 J terminés sur 6"]);
+    assert_eq!(bubbles(w), [3, 4, 5, 6]);
+    land(w);
+    sees(w, &["2 J terminés sur 6"]);
+    assert_eq!(folder.session().agenda().unwrap().done.len(), 2);
+}
+
+#[gpui::test]
+async fn reduced_motion_updates_the_day_at_once(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 5);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "8");
+    sees(w, &["Complètes = True", "Réduites = False"]);
+    choose(w, "Réduites");
+    sees(w, &["Réduites = True"]);
+    command(w, "1");
+    pass_next(w);
+    sees(w, &["1 J terminé sur 5"]);
+    assert_eq!(bubbles(w), [2, 3, 4, 5]);
+    for _ in 0..4 {
+        pass_next(w);
+    }
+    sees(w, &["5 J terminés sur 5", "Bravo ! Tous les J du jour"]);
+}
+
+/// Seule une dernière validation lance la fin, une fois le J arrivé au centre.
+#[gpui::test]
+async fn only_the_last_review_ends_the_day(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 2);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    pass_next(w);
+    land(w);
+    misses(w, "Tous les J");
+    pass_next(w);
+    sees(w, &["2 J terminés sur 2"]);
+    misses(w, "Tous les J");
+    land(w);
+    sees(w, &["Bravo ! Tous les J du jour sont terminés."]);
+    misses(w, "Commencer");
+    misses(w, "À faire aujourd’hui");
+    // Retrouvée plus tard, la journée est achevée sans relancer la fin.
+    command(w, "2");
+    command(w, "1");
+    sees(
+        w,
+        &["2 J terminés sur 2", "Tous les J du jour sont terminés."],
+    );
+    misses(w, "Bravo");
+}
+
+/// Quitter le résultat par le menu montre la même arrivée et la même fin, une seule fois.
+#[gpui::test]
+async fn leaving_the_result_by_the_menu_still_ends_the_day(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Commencer");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    choose(w, "J terminé");
+    command(w, "2");
+    command(w, "1");
+    sees(w, &["1 J terminé sur 1"]);
+    misses(w, "Tous les J");
+    land(w);
+    sees(w, &["Bravo ! Tous les J du jour sont terminés."]);
+    command(w, "1");
+    misses(w, "Bravo");
+    assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
+}
+
+/// Termine le J le plus prioritaire, puis quitte son résultat pour le planning.
+fn pass_and_leave(cx: &mut VisualTestContext) {
+    choose(cx, "Commencer");
+    cx.simulate_keystrokes("end");
+    choose(cx, "Confirmer 100 %");
+    choose(cx, "J terminé");
+    command(cx, "2");
+}
+
+#[gpui::test]
+async fn coming_back_by_the_menu_keeps_the_other_bubbles_in_place(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 6);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let (freed, kept) = (place_of(w, 1), place_of(w, 2));
+    pass_and_leave(w);
+    command(w, "1");
+    assert_eq!(bubbles(w), [2, 3, 4]);
+    land(w);
+    assert_eq!(bubbles(w), [2, 3, 4, 5]);
+    assert_eq!((place_of(w, 5), place_of(w, 2)), (freed, kept));
+    // De même après une séance quittée sans rien terminer.
+    choose(w, "Commencer");
+    command(w, "2");
+    command(w, "1");
+    assert_eq!((place_of(w, 5), place_of(w, 2)), (freed, kept));
+}
+
+/// Une arrivée en attente ne passe ni au lendemain ni à un autre profil.
+#[gpui::test]
+async fn a_pending_arrival_never_outlives_its_day_or_its_profile(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    let (state, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    pass_and_leave(w);
+    come_back(w, 1);
+    pass_bubble(&folder.session(), 100);
+    command(w, "1");
+    sees(
+        w,
+        &["1 J terminé sur 1", "Tous les J du jour sont terminés."],
+    );
+    misses(w, "Bravo");
+
+    add_course(&folder.session(), "Maths", "Chapitre 2", "2026-12-24", "");
+    command(w, "1");
+    pass_and_leave(w);
+    let alix = state.read_with(w, |s, _| s.profile().unwrap().id.clone());
+    state.update(w, |s, cx| s.create(details("Noé"), cx));
+    state.update(w, |s, cx| s.switch(&alix, cx));
+    command(w, "1");
+    sees(
+        w,
+        &["2 J terminés sur 2", "Tous les J du jour sont terminés."],
+    );
+    misses(w, "Bravo");
+}
+
+/// Le jour du contrôle suit deux jours libres, dont l'un reçoit la préparation.
+fn prepare_exam(folder: &Folder, session: &Session, date: &str) -> NaiveDate {
+    let store = Store::open(folder.0.join(FILE)).unwrap();
+    let owner = &session.current().unwrap().id;
+    let subject = session.subjects().unwrap()[0].id.clone();
+    let chapter = session.chapters(&subject).unwrap()[0].id.clone();
+    let date = date.parse().unwrap();
+    let details = ExamDetails::new(subject, vec![chapter], ExamKind::Test, date);
+    let exam = exams::create(&store, owner, details).unwrap();
+    let proposal = preparations::preview(&store, owner, &exam.id, clock()).unwrap();
+    preparations::accept(&store, owner, &proposal, clock()).unwrap();
+    let accepted = preparations::for_exam(&store, owner, &exam.id).unwrap();
+    assert_eq!(accepted.len(), 1);
+    accepted[0].date
+}
+
+/// Une préparation (#19) prend une place dans la charge, sans être un J.
+#[gpui::test]
+async fn preparations_count_in_the_planning_and_the_limits(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    // Contrôle le lendemain : la préparation rejoint le J d'aujourd'hui.
+    let date = prepare_exam(&folder, &session, "2026-12-24");
+    assert_eq!(date.to_string(), "2026-12-23");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    sees(
+        w,
+        &[
+            "1 J et 1 préparation à faire, sans limite.",
+            "À faire : 1 J et 1 préparation, terminés : 0.",
+            "J et préparations par jour",
+        ],
+    );
+    command(w, "6");
+    write(w, "Mercredi", "1");
+    sees(
+        w,
+        &["1 J et 1 préparation à faire, plafond de 1, 1 de trop"],
+    );
+    // Elle ne compte pas dans la progression des J.
+    command(w, "1");
+    sees(w, &["0 J terminé sur 1"]);
+}
+
+#[gpui::test]
+async fn a_day_with_only_a_preparation_announces_no_review(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    // Rien aujourd'hui pour la préparation : elle va au lendemain.
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let date = prepare_exam(&folder, &session, "2026-12-25");
+    assert_eq!(date.to_string(), "2026-12-24");
+    let ahead = session.agenda().unwrap().upcoming;
+    assert!(ahead.len() == 1 && ahead[0].entries.is_empty());
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(w, &["0 J terminé sur 1"]);
+    misses(w, "Prochaines échéances");
+}
+
+/// T21
+#[gpui::test]
+async fn an_empty_day_rests(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2027-01-12", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(w, &["Rien à faire aujourd’hui.", "Prochaines échéances"]);
+    for text in ["terminé", "Commencer", "Bravo"] {
+        misses(w, text);
+    }
+    choose(w, "Nouveau J");
+    sees(w, &["Date du cours (JJ/MM/AAAA)"]);
+}
+
+/// Les boutons de comparaison de la maquette, « Orbite », « Cerveau » et « Cristaux ».
+#[gpui::test]
+async fn the_three_mockup_buttons_are_nowhere(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let check = |w: &mut VisualTestContext| {
+        let mut names = shown(w);
+        for _ in 0..20 {
+            tabs(w, 1);
+            names.extend(focused(w));
+        }
+        for name in names {
+            for word in ["orbite", "cerveau", "crista", "moyenne"] {
+                assert!(!name.to_lowercase().contains(word), "{name}");
+            }
+        }
+    };
+    check(w);
+    pass_next(w);
+    check(w);
+    land(w);
+    sees(w, &["Bravo"]);
+    check(w);
+}
+
+#[gpui::test]
+async fn the_size_of_bubbles_changes_neither_the_total_nor_the_order(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 8);
+    pass_bubble(&folder.session(), 100);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    for (size, last) in [("Compacte", 7), ("Standard", 5), ("Grande", 4)] {
+        command(w, "8");
+        choose(w, size);
+        sees(w, &[&format!("{} J visibles à la fois", last - 1)]);
+        command(w, "1");
+        assert_eq!(bubbles(w), (2..=last).collect::<Vec<_>>(), "{size}");
+        sees(w, &["1 J terminé sur 8", "À faire aujourd’hui (7)"]);
+        sees(w, &[&format!("Ensuite ({})", 8 - last)]);
+    }
+}
+
+/// Un chapitre garde sa bulle tant qu'il lui reste un J.
+#[gpui::test]
+async fn a_bubble_stays_while_its_chapter_has_reviews(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    add_course(&folder.session(), "Maths", "Chapitre 1", "2026-12-12", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(w, &["0 J terminé sur 2"]);
+    choose(w, "Commencer");
+    for _ in 0..2 {
+        w.simulate_keystrokes("end");
+        choose(w, "Confirmer 100 %");
+    }
+    choose(w, "Terminer J0");
+    choose(w, "Quitter la séance");
+    sees(w, &["1 J terminé sur 2"]);
+    assert_eq!(bubbles(w), [1]);
+    land(w);
+    assert_eq!(bubbles(w), [1]);
+    misses(w, "Tous les J");
+}
+
+/// Sans place pour des bulles, chaque J reste accessible en liste.
+#[gpui::test]
+async fn every_review_stays_within_reach_in_a_small_window(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 6);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let visit = |w: &mut VisualTestContext| {
+        for rank in 1..=6 {
+            reach(w, &format!("J0 · Maths · Chapitre {rank} "));
+            let view = w.update(|window, _| window.viewport_size());
+            let focus = w.debug_bounds("focus").unwrap();
+            assert!(focus.left() >= px(0.) && focus.right() <= view.width);
+            // Très agrandi, un long libellé montre au moins son début.
+            assert!(
+                focus.top() >= px(0.) && focus.top() < view.height / 2.
+                    || focus.bottom() <= view.height,
+                "{focus:?}"
+            );
+        }
+    };
+    for _ in 0..2 {
+        command(w, "=");
+    }
+    // 125 %, puis une petite fenêtre et 200 %.
+    assert_eq!(bubbles(w), [1, 2, 3, 4]);
+    visit(w);
+    w.simulate_resize(size(px(420.), px(420.)));
+    for _ in 0..8 {
+        command(w, "=");
+    }
+    assert_eq!(bubbles(w), [0; 0]);
+    sees(w, &["0 J terminé sur 6", "À faire aujourd’hui (6)"]);
+    visit(w);
+    // Sans place, pas d'animation : la journée avance tout de suite.
+    pass_next(w);
+    sees(w, &["1 J terminé sur 6", "À faire aujourd’hui (5)"]);
 }

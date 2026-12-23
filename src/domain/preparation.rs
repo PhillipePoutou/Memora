@@ -88,8 +88,10 @@ impl fmt::Display for Scheduled {
 pub struct Need {
     /// Notions signalées difficiles sur les notions du chapitre.
     pub difficult: Ratio,
-    /// Cycles du chapitre dont la dernière restitution est sous son seuil, sur ceux
-    /// qui en ont une. J0 n'en est pas une.
+    /// Cibles du chapitre dont la dernière restitution est sous son seuil, sur
+    /// celles qui en ont une. J0 n'en est pas une. La dernière restitution d'une
+    /// cible l'emporte, quel que soit son cycle : après un entretien arrêté, la
+    /// cible reste fragile jusqu'à la restitution suivante, pas au-delà (#45).
     pub fragile: Ratio,
 }
 
@@ -97,7 +99,7 @@ impl Need {
     /// `entries` : séances du chapitre, de la plus ancienne à la plus récente.
     pub fn new(difficult: Ratio, entries: &[Entry]) -> Self {
         let recalls = entries.iter().filter(|e| !e.is_learning());
-        let last: HashMap<_, _> = recalls.map(|e| (&e.cycle, e.passed())).collect();
+        let last: HashMap<_, _> = recalls.map(|e| (&e.target, e.passed())).collect();
         let failed = last.values().filter(|passed| !**passed).count();
         let count = |n| u32::try_from(n).unwrap_or(u32::MAX);
         Self {

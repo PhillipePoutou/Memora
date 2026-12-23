@@ -1,18 +1,21 @@
 //! Libellés français des valeurs du cœur.
 use crate::{
     draft::{Medicine, Stage},
-    session::PlannedDay,
+    session::{DayPreparation, PlannedDay},
 };
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
-    capacity::DayLoad,
+    capacity::{DayLoad, TaskKind},
     engine::{NextReview, Reason, Step},
+    exam::{Exam, ExamKind, ExamState},
     group::Group,
     planning::{Card, Entry, Mark},
     preferences::{CardSize, Theme},
+    preparation::{ChapterPlan, Preparation, Slot},
     priority::Item,
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
-    redistribution::{Choice, Conflict, DayPlan, Move},
+    redistribution::{Choice, Conflict, DayPlan, Move, Origin},
+    reschedule::{self, Postponement},
     review::Finished,
     subject::PALETTE,
 };
@@ -260,9 +263,46 @@ pub fn group(group: &Group) -> String {
     }
 }
 
-fn excess(count: usize) -> String {
+/// L'étape d'une bulle, en peu de place : « J3 · retard 2 j », ou « 2 J » pour un chapitre.
+pub fn short_step(group: &Group) -> String {
+    let step = match group.items.as_slice() {
+        [item] => format!("J{}", item.step.day()),
+        items => format!("{}\u{a0}J", items.len()),
+    };
+    let late = group.items.iter().map(|item| item.measures.days_late);
+    match late.max().filter(|late| *late > 0) {
+        Some(late) => format!("{step} · retard {late}\u{a0}j"),
+        None => step,
+    }
+}
+
+/// « 1 J terminé sur 6 »
+pub fn progress(done: usize, total: usize) -> String {
+    let s = if done > 1 { "s" } else { "" };
+    format!("{done}\u{a0}J terminé{s} sur {total}")
+}
+
+/// Nombre de préparations à faire dans cette charge.
+pub fn preparations(load: &DayLoad) -> usize {
+    let kinds = load.tasks.iter().map(|task| task.kind);
+    kinds.filter(|k| *k == TaskKind::Preparation).count()
+}
+
+/// « 2 J et 1 préparation ». `preparations` est compris dans `total`.
+pub fn amount(total: usize, preparations: usize) -> String {
+    let s = if preparations > 1 { "s" } else { "" };
+    match (total.saturating_sub(preparations), preparations) {
+        (reviews, 0) => format!("{reviews}\u{a0}J"),
+        (0, _) => format!("{preparations}\u{a0}préparation{s}"),
+        (reviews, _) => format!("{reviews}\u{a0}J et {preparations}\u{a0}préparation{s}"),
+    }
+}
+
+/// `mixed` : la charge ne compte pas que des J.
+fn excess(count: usize, mixed: bool) -> String {
     match count {
         0 => String::new(),
+        count if mixed => format!(", {count} de trop"),
         count => format!(", {count}\u{a0}J de trop"),
     }
 }
@@ -275,11 +315,12 @@ pub fn load(load: &DayLoad) -> String {
         Some(_) if load.is_unavailable() => "jour indisponible".into(),
         Some(limit) => format!("plafond de {}", limit.revisions()),
     };
+    let preparations = preparations(load);
     let todo = match load.tasks.len() {
-        0 => "aucun J à faire".into(),
-        count => format!("{count}\u{a0}J à faire"),
+        0 => "aucun J ni préparation à faire".into(),
+        count => format!("{} à faire", amount(count, preparations)),
     };
-    format!("{todo}, {limit}{}", excess(load.excess()))
+    format!("{todo}, {limit}{}", excess(load.excess(), preparations > 0))
 }
 
 /// Charge d'un jour du planning, en toutes lettres.
@@ -326,7 +367,10 @@ pub fn conflict(conflict: &Conflict) -> String {
         limit => format!("plafond de {limit}"),
     };
     let day = capitalized(&long_date(conflict.date));
-    format!("{day} : {limit}{}", excess(conflict.excess))
+    format!(
+        "{day} : {limit}{}",
+        excess(conflict.excess, conflict.preparations > 0)
+    )
 }
 
 /// Charge d'un jour avant et après la proposition.
@@ -342,8 +386,13 @@ pub fn day_plan(plan: &DayPlan) -> String {
         Some(1) => ", 1 place restante",
         Some(count) => &format!(", {count} places restantes"),
     };
-    let (day, before, after) = (capitalized(&long_date(plan.date)), plan.before, plan.after);
-    format!("{day} : {before}\u{a0}J avant, {after} après, {limit}{room}.")
+    let day = capitalized(&long_date(plan.date));
+    let before = amount(plan.before, plan.preparations);
+    let after = match plan.preparations {
+        0 => plan.after.to_string(),
+        preparations => amount(plan.after, preparations),
+    };
+    format!("{day} : {before} avant, {after} après, {limit}{room}.")
 }
 
 /// Pourquoi la suite est celle-là.
@@ -377,6 +426,154 @@ pub fn next_review(today: NaiveDate, next: Option<NextReview>) -> String {
             format!("Prochaine échéance : J{step}, {due}.")
         }
         None => "Aucune autre échéance pour ce cours.".into(),
+    }
+}
+
+pub fn exam_kind(kind: ExamKind) -> &'static str {
+    match kind {
+        ExamKind::Test => "Contrôle",
+        ExamKind::Quiz => "Interrogation",
+        ExamKind::Oral => "Oral",
+        ExamKind::Homework => "Devoir maison",
+        ExamKind::Mock => "Examen blanc",
+        ExamKind::Exam => "Examen",
+        ExamKind::Other => "Autre évaluation",
+    }
+}
+
+pub const EXAM_KINDS: [ExamKind; 7] = [
+    ExamKind::Test,
+    ExamKind::Quiz,
+    ExamKind::Oral,
+    ExamKind::Homework,
+    ExamKind::Mock,
+    ExamKind::Exam,
+    ExamKind::Other,
+];
+
+/// « Contrôle de Maths : Fractions, Aires »
+pub fn exam(exam: &Exam, subject: &str, chapters: &[&str]) -> String {
+    let kind = exam_kind(exam.details.kind);
+    let cancelled = match exam.details.state {
+        ExamState::Cancelled => " · annulé",
+        ExamState::Planned => "",
+    };
+    format!("{kind} · {subject} : {}{cancelled}", chapters.join(", "))
+}
+
+/// Où en est une préparation acceptée.
+pub fn preparation_state(preparation: &Preparation, today: NaiveDate) -> String {
+    let planned = long_date(preparation.date);
+    match (preparation.done, preparation.day(today)) {
+        (Some(done), _) => format!("faite le {}", long_date(done)),
+        (None, Some(day)) if day == preparation.date => format!("à faire le {planned}"),
+        (None, Some(_)) => format!("à faire aujourd’hui, prévue le {planned}"),
+        (None, None) => format!("non faite, prévue le {planned}"),
+    }
+}
+
+/// Les J du chapitre prévus le même jour, qui font seuls avancer leur cycle.
+fn advancing(steps: &[Step]) -> String {
+    let steps = steps.iter().map(|step| {
+        format!(
+            " Le J{} prévu ce jour reste à faire : lui seul fait avancer son cycle.",
+            step.day()
+        )
+    });
+    steps.collect()
+}
+
+/// Une préparation du jour.
+pub fn preparation(found: &DayPreparation) -> String {
+    let scheduled = &found.scheduled;
+    let preparation = &scheduled.preparation;
+    let done = if preparation.done.is_some() {
+        "Faite : préparation"
+    } else {
+        "Préparation"
+    };
+    format!(
+        "{done} · {} · {} · contrôle du {}.{}",
+        scheduled.subject_name,
+        scheduled.chapter_title,
+        short_date(preparation.exam_date),
+        advancing(&found.advancing)
+    )
+}
+
+/// Ce qui décide du nombre de préparations d'un chapitre.
+pub fn need(plan: &ChapterPlan) -> String {
+    let wanted = plan.need.wanted();
+    let mut text = format!("{wanted} préparation{} voulue{}", s(wanted), s(wanted));
+    let difficult = plan.need.difficult.count;
+    if difficult > 0 {
+        let many = s(difficult as usize);
+        text += &format!(", {difficult} notion{many} difficile{many}");
+    }
+    let fragile = plan.need.fragile.count;
+    if fragile > 0 {
+        text += &format!(", {fragile}\u{a0}J sous son seuil");
+    }
+    if plan.done > 0 {
+        text += &format!(", {} déjà faite{}", plan.done, s(plan.done));
+    }
+    text + "."
+}
+
+pub fn slot(slot: &Slot) -> String {
+    let kept = if slot.kept.is_some() {
+        "déjà acceptée, inchangée"
+    } else {
+        "nouvelle"
+    };
+    let steps: Vec<_> = slot.advancing.iter().map(|(_, step)| *step).collect();
+    format!(
+        "Préparation le {}, {kept}.{}",
+        long_date(slot.date),
+        advancing(&steps)
+    )
+}
+
+fn s(count: usize) -> &'static str {
+    if count > 1 { "s" } else { "" }
+}
+
+/// Ce que la date choisie pour un J contredit.
+pub fn move_conflict(conflict: &reschedule::Conflict) -> String {
+    use reschedule::Conflict;
+    match *conflict {
+        Conflict::Unavailable => "Ce jour est indisponible.".into(),
+        Conflict::OverLimit {
+            planned,
+            preparations,
+            limit,
+        } => format!(
+            "Avec ce J, {} ce jour, pour un plafond de {limit}.",
+            amount(planned, preparations)
+        ),
+        Conflict::Exam(date) => format!(
+            "La révision n’aurait plus lieu avant le contrôle du {}.",
+            long_date(date)
+        ),
+        Conflict::Deadline(date) => format!(
+            "La révision n’aurait plus lieu avant la date « à savoir pour le » : {}.",
+            long_date(date)
+        ),
+    }
+}
+
+/// D'où vient la date actuelle d'un J déplacé. Revenu à la date de Memora, il ne se dit
+/// pas reporté d'un jour au même.
+pub fn postponed(moved: &Postponement) -> String {
+    let (date, engine) = (long_date(moved.date), long_date(moved.engine));
+    let by = match moved.origin {
+        Origin::Manual => "Date que tu as choisie",
+        Origin::Redistribution => "Date issue d’une répartition que tu as acceptée",
+    };
+    if moved.date == moved.engine {
+        format!("{by} : {date}, celle que Memora avait prévue.")
+    } else {
+        format!("{by} : {date}. Memora avait prévu le {engine}.")
     }
 }
 
