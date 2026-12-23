@@ -19,8 +19,9 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. Préparations à venir (#19) |
 | Supports | cartes recto/verso, fiches, pièces, analyse par question, origine et statut de validation |
 | Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
+| Aperçu de déplacement | cycle et version, date quittée, date choisie et date du moteur, plafond et charge du jour, conflits. Calculé à la demande, jamais enregistré |
 | Proposition | date du calcul, versions des plafonds et des cycles, charge et places avant/après par jour, déplacements motivés, conflits. Calculée à la demande, jamais enregistrée |
-| Déplacement | cycle et version du cycle, date quittée, nouvelle date, origine (redistribution ou choix de l’élève). Jamais modifié |
+| Déplacement | cycle et version du cycle, date quittée, nouvelle date, origine (redistribution ou choix de l’élève). Jamais modifié, effacé si l’élève l’annule avant la séance |
 
 ## Contrats proposés
 

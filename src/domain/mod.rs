@@ -19,6 +19,7 @@ pub mod priority;
 pub mod profile;
 pub mod program;
 pub mod redistribution;
+pub mod reschedule;
 pub mod review;
 pub mod session;
 pub mod subject;
