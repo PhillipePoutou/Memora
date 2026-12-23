@@ -12,7 +12,7 @@ use super::{
     subject::IconId,
 };
 use chrono::{Datelike, Days, NaiveDate};
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 /// De quoi reconnaître un J sans rien révéler du cours avant l'auto-évaluation :
 /// ni titre de cours ni notion, comme la fiche d'une séance.
@@ -141,6 +141,27 @@ pub fn days(
         place(due.max(today), Entry { card, step, mark });
     }
     days
+}
+
+/// Révisions prévues après `today`, de la plus proche à la plus lointaine, sans les
+/// jours vides. Celles du jour et les retards sont dans [`days`].
+pub fn days_ahead(today: NaiveDate, open: Vec<(Card, Cycle)>) -> Vec<Day> {
+    let mut days: BTreeMap<NaiveDate, Vec<Entry>> = BTreeMap::new();
+    for (card, cycle) in open {
+        let Some(due) = cycle.due.filter(|due| *due > today) else {
+            continue;
+        };
+        days.entry(due).or_default().push(Entry {
+            card,
+            step: cycle.step,
+            mark: Mark::Planned {
+                recovering: cycle.lost.is_some(),
+            },
+        });
+    }
+    days.into_iter()
+        .map(|(date, entries)| Day { date, entries })
+        .collect()
 }
 
 /// Point réel de la courbe : le score d'une séance, son seuil et ce qui en a été

@@ -1,26 +1,55 @@
 //! Accès aux données : la base ouverte et le profil actif. Seul module à toucher
 //! le disque. Les règles restent dans les cas d'usage du cœur.
+use chrono::NaiveDate;
 use memora::{
     domain::{
+        course::{Chapter, NotionId},
+        cycle::CycleId,
+        engine::Score,
+        new_course::{CreatedCourse, NewCourse},
+        planning::{Day, Entry, Mark, View},
         preferences::Preferences,
-        profile::{Profile, ProfileDetails, ProfileId, ProfileSummary},
+        profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
+        review::{self as reviewing, Finished, Review, ReviewId},
+        subject::{Subject, SubjectDetails, SubjectId},
     },
     storage::{Store, StoreError},
     usecases::{
-        self,
+        self, courses, new_course, planning,
         profiles::{self, Profiles},
+        review, subjects,
     },
 };
 use std::{
     fmt, fs, io,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub const FILE: &str = "memora.sqlite3";
 
 pub type Problem = usecases::Error<StoreError>;
 
+/// Secondes Unix. Les tests donnent la leur pour passer d'un jour à l'autre.
+pub type Clock = fn() -> i64;
+
+pub fn system_clock() -> i64 {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
+    elapsed.map_or(0, |t| i64::try_from(t.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// Les J du profil, vus du jour courant.
+pub struct Agenda {
+    pub today: NaiveDate,
+    pub late: Vec<Entry>,
+    pub due: Vec<Entry>,
+    pub done: Vec<Entry>,
+    pub upcoming: Vec<Day>,
+    pub has_subject: bool,
+}
+
 pub struct Session {
+    clock: Clock,
     store: Store,
     profiles: Vec<ProfileSummary>,
     current: Option<Profile>,
@@ -36,7 +65,7 @@ pub enum OpenError {
 impl Session {
     /// Ouvre ou crée la base, puis le dernier profil utilisé. S'il est illisible,
     /// les autres restent accessibles et l'erreur est rendue à côté.
-    pub fn open(folder: Option<&Path>) -> Result<(Self, Option<Problem>), OpenError> {
+    pub fn open(folder: Option<&Path>, clock: Clock) -> Result<(Self, Option<Problem>), OpenError> {
         let folder = folder.ok_or(OpenError::NoHome)?;
         create_private(folder).map_err(|e| OpenError::Folder(folder.into(), e))?;
         let file = folder.join(FILE);
@@ -52,6 +81,7 @@ impl Session {
             None => (None, None),
         };
         let session = Self {
+            clock,
             store,
             profiles,
             current,
@@ -113,6 +143,95 @@ impl Session {
             }
             Err(other) => Err(other),
         }
+    }
+
+    fn owner(&self) -> Result<&ProfileId, Problem> {
+        self.current().map(|p| &p.id).ok_or(Problem::NotFound)
+    }
+
+    fn now(&self) -> i64 {
+        (self.clock)()
+    }
+
+    pub fn subjects(&self) -> Result<Vec<Subject>, Problem> {
+        subjects::list(&self.store, self.owner()?)
+    }
+
+    pub fn suggested_subjects(&self) -> Result<Vec<SubjectDetails>, Problem> {
+        subjects::suggestions(&self.store, self.owner()?)
+    }
+
+    pub fn add_subject(&self, details: SubjectDetails) -> Result<Subject, Problem> {
+        subjects::create(&self.store, self.owner()?, details)
+    }
+
+    pub fn chapters(&self, subject: &SubjectId) -> Result<Vec<Chapter>, Problem> {
+        courses::chapters(&self.store, self.owner()?, subject)
+    }
+
+    pub fn new_course(&self) -> Result<NewCourse, Problem> {
+        new_course::draft(&self.store, self.owner()?, self.now())
+    }
+
+    pub fn submit_course(&self, form: NewCourse) -> Result<CreatedCourse, Problem> {
+        new_course::submit(&self.store, self.owner()?, form)
+    }
+
+    /// Jour courant dans le fuseau du profil.
+    pub fn today(&self) -> Result<NaiveDate, Problem> {
+        let profile = self.current().ok_or(Problem::NotFound)?;
+        let today = profile.details.time_zone.date_at(self.now());
+        today.ok_or(Problem::Invalid(Invalid::Date))
+    }
+
+    pub fn agenda(&self) -> Result<Agenda, Problem> {
+        let (owner, now, today) = (self.owner()?, self.now(), self.today()?);
+        let mut agenda = Agenda {
+            today,
+            late: Vec::new(),
+            due: Vec::new(),
+            done: Vec::new(),
+            upcoming: planning::upcoming(&self.store, owner, now)?,
+            has_subject: !self.subjects()?.is_empty(),
+        };
+        for day in planning::view(&self.store, owner, View::Day, today, now)? {
+            for entry in day.entries {
+                match entry.mark {
+                    Mark::Late { .. } => agenda.late.push(entry),
+                    Mark::Planned { .. } => agenda.due.push(entry),
+                    Mark::Done { .. } => agenda.done.push(entry),
+                }
+            }
+        }
+        Ok(agenda)
+    }
+
+    /// Ouvre la séance d'un J, ou reprend celle qui est en cours.
+    pub fn open_review(&self, cycle: &CycleId) -> Result<reviewing::Session, Problem> {
+        review::open(&self.store, self.owner()?, cycle, self.now())
+    }
+
+    pub fn confirm_score(&self, id: &ReviewId, score: Score) -> Result<Review, Problem> {
+        review::confirm_score(&self.store, self.owner()?, id, score)
+    }
+
+    pub fn check(&self, id: &ReviewId, notion: &NotionId, on: bool) -> Result<Review, Problem> {
+        review::check(&self.store, self.owner()?, id, notion, on)
+    }
+
+    pub fn flag_difficult(
+        &self,
+        id: &ReviewId,
+        notion: &NotionId,
+        on: bool,
+    ) -> Result<Review, Problem> {
+        review::flag_difficult(&self.store, self.owner()?, id, notion, on)
+    }
+
+    pub fn finish_review(&self, session: &reviewing::Session) -> Result<Finished, Problem> {
+        let reviewing::Session { review, key, .. } = session;
+        let (id, version) = (&review.id, review.version);
+        review::finish(&self.store, self.owner()?, id, version, key, self.now())
     }
 }
 

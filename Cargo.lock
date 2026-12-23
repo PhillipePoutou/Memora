@@ -3229,11 +3229,13 @@ dependencies = [
 name = "memora-desktop"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "gpui",
  "gpui_platform",
  "iana-time-zone",
  "memora",
  "rusqlite",
+ "serde_json",
  "unicode-segmentation",
 ]
 
