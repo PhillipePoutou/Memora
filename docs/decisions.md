@@ -154,7 +154,7 @@ Options prudentes et réversibles, à confirmer. La formule est à confronter à
 | Absence, évaluation non notée | Exclues, jamais comptées zéro. Une matière sans note comptée ne pèse rien |
 | Arrondi | Au centième, demi vers le haut, sur le résultat seulement |
 | Durées | Glissantes, terminées au jour choisi (aujourd'hui par défaut) : un, trois ou douze mois, bornes incluses. Ni mois civil, ni trimestre ou année scolaire |
-| Courbe | Un point par jour noté : la moyenne générale des notes de la durée jusqu'à ce jour. La valeur d'un même jour change donc avec la durée affichée. Rien n'est ajouté entre deux points |
+| Courbe | Un point par jour noté : la moyenne générale des notes de la durée jusqu'à ce jour. La valeur d'un même jour change donc avec la durée affichée, et aussi pendant un glissement dès qu'une note plus ancienne sort de la durée. Autre option à trancher : une valeur par jour indépendante de l'affichage, qui ne serait plus la moyenne de la durée. Rien n'est ajouté entre deux points |
 | Moyenne de la source scolaire | Distincte de la moyenne calculée, qui ne la remplace ni ne la complète. Son import et son affichage relèvent de #27 |
 | Emplacement | « Statistiques » seulement, comme le dit le ticket, et non « Aujourd'hui » comme l'indiquent encore les [parcours](produit.md) |
 

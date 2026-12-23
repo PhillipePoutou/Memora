@@ -167,16 +167,17 @@ fn only_the_final_result_is_rounded() {
     let owner = pupil(&store);
     let maths = course(&store, &owner, "Mathématiques", 100);
     let french = course(&store, &owner, "Français", 100);
-    // Maths : 40/3 = 13,333… Français : 41/3 = 13,666… Ensemble : 13,5.
-    add(&store, &owner, marked(&maths, "2026-12-01", 200, 300));
-    add(&store, &owner, marked(&french, "2026-12-01", 4100, 6000));
+    // Maths : 1/3, soit 6,666… sur 20. Français : 0. Ensemble : 3,333… et non
+    // 3,34, ce que donnerait la moyenne de 6,67 et de 0.
+    add(&store, &owner, marked(&maths, "2026-12-01", 100, 300));
+    add(&store, &owner, marked(&french, "2026-12-01", 0, 2000));
 
     let found = read(&store, &owner, Period::Month);
     assert_eq!(
         by_subject(&found),
-        [(maths.subject, 1333), (french.subject, 1367)]
+        [(maths.subject, 667), (french.subject, 0)]
     );
-    assert_eq!(value(found.general), Some(1350));
+    assert_eq!(value(found.general), Some(333));
 }
 
 #[test]
@@ -307,9 +308,9 @@ fn the_curve_slides_and_shows_its_gaps() {
         |period, day| averages::averages(&store, &owner, period, Some(date(day)), NOON).unwrap();
 
     // Deux points seulement : aucun n'est ajouté entre les notes.
-    let quarter = until(Period::Year, TODAY);
+    let year = until(Period::Year, TODAY);
     assert_eq!(
-        curve(&quarter),
+        curve(&year),
         [(date("2026-09-10"), 800), (date("2026-12-10"), 1200)]
     );
 
@@ -324,6 +325,52 @@ fn the_curve_slides_and_shows_its_gaps() {
 
     let earlier = until(Period::Month, "2026-09-30");
     assert_eq!(curve(&earlier), [(date("2026-09-10"), 800)]);
+}
+
+/// La courbe part du début de la durée affichée : la faire glisser au-delà d'une
+/// note change la valeur des points qui restent à l'écran.
+#[test]
+fn sliding_past_a_mark_changes_the_later_points() {
+    let db = TempDb::new("average-slide");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store);
+    let maths = course(&store, &owner, "Mathématiques", 100);
+    add(&store, &owner, marked(&maths, "2026-11-20", 1000, 2000));
+    add(&store, &owner, marked(&maths, "2026-12-10", 2000, 2000));
+    let until = |day| {
+        let day = Some(date(day));
+        let found = averages::averages(&store, &owner, Period::Month, day, NOON);
+        curve(&found.unwrap())
+    };
+    assert_eq!(
+        until("2026-12-19"),
+        [(date("2026-11-20"), 1000), (date("2026-12-10"), 1500)]
+    );
+    assert_eq!(until("2026-12-20"), [(date("2026-12-10"), 2000)]);
+}
+
+#[test]
+fn a_corrected_subject_coefficient_applies_to_past_marks() {
+    let db = TempDb::new("average-corrected");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store);
+    let maths = course(&store, &owner, "Mathématiques", 100);
+    let french = course(&store, &owner, "Français", 100);
+    add(&store, &owner, marked(&maths, "2026-12-01", 1000, 2000));
+    add(&store, &owner, marked(&french, "2026-12-01", 1800, 2000));
+    assert_eq!(
+        value(read(&store, &owner, Period::Month).general),
+        Some(1400)
+    );
+
+    let subject = subjects::get(&store, &owner, &maths.subject).unwrap();
+    let details = SubjectDetails {
+        coefficient: Coefficient::from_hundredths(300).unwrap(),
+        ..subject.details
+    };
+    subjects::update(&store, &owner, &subject.id, subject.version, details).unwrap();
+    let found = read(&store, &owner, Period::Month);
+    assert_eq!(curve(&found), [(date("2026-12-01"), 1200)]);
 }
 
 #[test]
