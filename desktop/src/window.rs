@@ -1,11 +1,12 @@
 //! Fenêtre principale : menus, raccourcis, navigation et cadre des écrans.
 use crate::{
     screens::{self, Section},
-    state::AppState,
+    session::Clock,
+    state::{AppState, Notice},
     ui::{
-        controls::{Button, PageScroll, heading, paragraph},
+        controls::{Button, PageScroll, back_to_top, heading, paragraph},
         palette::Palette,
-        text_field,
+        slider, text_field,
     },
 };
 use gpui::{
@@ -42,7 +43,7 @@ const MENU: f32 = 14.;
 const ROOMY: Size<f32> = size(46., 26.);
 const BASE: f32 = 16.;
 
-pub fn run(folder: Option<PathBuf>) {
+pub fn run(folder: Option<PathBuf>, clock: Clock) {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
@@ -57,8 +58,8 @@ pub fn run(folder: Option<PathBuf>) {
                 app_id: Some("memora".into()),
                 ..Default::default()
             };
-            let opening = cx.open_window(options, |window, cx| {
-                cx.new(|cx| Shell::new(folder, window, cx))
+            let opening = cx.open_window(options, move |window, cx| {
+                cx.new(|cx| Shell::new(folder, clock, window, cx))
             });
             cx.spawn(async move |cx| {
                 if let Err(error) = opening.await {
@@ -76,7 +77,8 @@ pub fn run(folder: Option<PathBuf>) {
 pub fn prepare(cx: &mut App) {
     cx.set_global(PageScroll::default());
     cx.bind_keys(text_field::key_bindings());
-    cx.bind_keys(screens::profiles::key_bindings());
+    cx.bind_keys(slider::key_bindings());
+    cx.bind_keys(screens::key_bindings());
     cx.bind_keys([
         KeyBinding::new("tab", NextControl, None),
         KeyBinding::new("shift-tab", PreviousControl, None),
@@ -117,6 +119,8 @@ pub fn prepare(cx: &mut App) {
 pub struct Shell {
     state: Entity<AppState>,
     focus: FocusHandle,
+    /// L'écran affiché, sans le menu : Tab y repart de son premier contrôle.
+    content: FocusHandle,
     sections: Vec<Section>,
     /// Écrans du profil ouvert, construits à leur premier affichage.
     screens: Vec<Option<AnyView>>,
@@ -126,10 +130,16 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(folder: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let state = cx.new(|_| AppState::open(folder));
+    pub fn new(
+        folder: Option<PathBuf>,
+        clock: Clock,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let state = cx.new(|_| AppState::open(folder, clock));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let content = cx.focus_handle();
         let sections = screens::sections();
         let subscriptions = [
             cx.observe_in(&state, window, Self::state_changed),
@@ -139,15 +149,16 @@ impl Shell {
                 }
             }),
             // Un contrôle disparu ne doit pas emporter le clavier avec lui.
-            cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
+            cx.on_focus_lost(window, |this, window, cx| this.content.focus(window, cx)),
         ];
         let owner = state.read(cx).profile().map(|p| p.id.clone());
         Self {
             screens: sections.iter().map(|_| None).collect(),
+            shown: home(&sections, owner.is_some()),
             state,
             focus,
+            content,
             sections,
-            shown: 0,
             owner,
             _subscriptions: subscriptions,
         }
@@ -169,20 +180,42 @@ impl Shell {
             // Rien de ce qu'affichait un profil ne passe au suivant.
             self.owner = owner;
             self.screens.fill(None);
-            self.show(0, window, cx);
+            self.show(home(&self.sections, self.owner.is_some()), window, cx);
+        }
+        let destination = state.update(cx, |state, _| state.take_destination());
+        if let Some(id) = destination {
+            let rank = self.sections.iter().position(|section| section.id == id);
+            self.show(rank.unwrap_or(self.shown), window, cx);
         }
         cx.notify();
     }
 
-    fn show(&mut self, rank: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if rank >= self.sections.len() || self.owner.is_none() && rank != 0 {
-            return;
+    /// Choix de l'élève, au menu ou par un raccourci.
+    fn browse(&mut self, rank: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show(rank, window, cx) {
+            self.state.update(cx, |state, cx| {
+                state.dismiss(cx);
+                state.refresh(cx);
+            });
+        }
+    }
+
+    fn show(&mut self, rank: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let closed = self.owner.is_none() && rank != home(&self.sections, false);
+        if rank >= self.sections.len() || closed {
+            return false;
         }
         self.shown = rank;
-        self.focus.focus(window, cx);
-        let page = &cx.global::<PageScroll>().handle;
-        page.set_offset(Default::default());
+        // Aujourd'hui rouvre sur ses listes, pas sur une séance quittée en chemin : son
+        // score confirmé et ses cases sont enregistrés.
+        let today = |section: &Section| section.id == screens::today::SECTION.id;
+        if let Some(today) = self.sections.iter().position(today) {
+            self.screens[today] = None;
+        }
+        self.content.focus(window, cx);
+        back_to_top(cx);
         cx.notify();
+        true
     }
 
     fn move_focus(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -204,7 +237,7 @@ impl Shell {
 
     fn menu(&self, compact: bool, colors: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
         let links = self.sections.iter().enumerate().map(|(rank, section)| {
-            let show = cx.listener(move |this, _, window, cx| this.show(rank, window, cx));
+            let show = cx.listener(move |this, _, window, cx| this.browse(rank, window, cx));
             Button::new(section.id, section.title, colors, show)
                 .link(rank == self.shown)
                 .pinned(!compact)
@@ -229,25 +262,41 @@ impl Shell {
             .children(links)
     }
 
-    fn notice(&self, colors: Palette, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let text = self.state.read(cx).notice()?.clone();
+    fn notice(
+        &self,
+        tallest: Pixels,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let Notice { text, good } = self.state.read(cx).notice()?.clone();
+        let (ink, line) = if good {
+            (colors.text, colors.accent)
+        } else {
+            (colors.danger, colors.danger)
+        };
         let close = cx.listener(|this, _, _, cx| this.state.update(cx, AppState::dismiss));
         let notice = div()
             .id("message")
-            .role(Role::Alert)
+            .role(if good { Role::Status } else { Role::Alert })
             .aria_label(text.clone())
             .flex()
             .flex_none()
             .flex_wrap()
             .items_center()
             .justify_between()
-            .gap_3()
-            .p_3()
+            .gap_2()
+            .p_2()
             .border_b_2()
-            .border_color(colors.danger)
+            .border_color(line)
             .bg(colors.panel)
-            .text_color(colors.danger)
-            .child(paragraph("texte-message", text).min_w_0())
+            .text_color(ink)
+            .child(
+                // Un long message défile au lieu de couvrir une petite fenêtre.
+                paragraph("texte-message", text)
+                    .min_w_0()
+                    .max_h(tallest)
+                    .overflow_y_scroll(),
+            )
             .child(Button::new("fermer-message", "Fermer", colors, close).pinned(true));
         Some(notice)
     }
@@ -283,6 +332,7 @@ impl Render for Shell {
             Some(cause) => self.unavailable(cause, colors, cx).into_any_element(),
             None => self.screen(window, cx).into_any_element(),
         };
+        let title = self.sections[self.shown].title;
         let scroll = cx.global::<PageScroll>().handle.clone();
         div()
             .id("memora")
@@ -305,7 +355,7 @@ impl Render for Shell {
                 this.state.update(cx, AppState::zoom_reset);
             }))
             .on_action(cx.listener(|this, show: &Show, window, cx| {
-                this.show(show.0, window, cx);
+                this.browse(show.0, window, cx);
             }))
             .size_full()
             .flex()
@@ -313,7 +363,7 @@ impl Render for Shell {
             .bg(colors.background)
             .text_color(colors.text)
             .text_size(rems(1.))
-            .children(self.notice(colors, cx))
+            .children(self.notice(window.viewport_size().height * 0.3, colors, cx))
             .child(
                 div()
                     .flex()
@@ -334,6 +384,10 @@ impl Render for Shell {
                             })
                             .child(
                                 div()
+                                    .id("ecran")
+                                    .role(Role::Main)
+                                    .aria_label(title)
+                                    .track_focus(&self.content)
                                     .p(margin)
                                     .max_w(rems(60.))
                                     .child(measure(menu && compact, margin))
@@ -342,6 +396,13 @@ impl Render for Shell {
                     ),
             )
     }
+}
+
+/// Premier écran d'un profil ouvert, ou celui des profils quand aucun ne l'est.
+fn home(sections: &[Section], open: bool) -> usize {
+    let profiles = |section: &Section| section.id == screens::profiles::SECTION.id;
+    let profiles = sections.iter().position(profiles);
+    if open { 0 } else { profiles.unwrap_or(0) }
 }
 
 /// Dimensions de la fenêtre en pixels logiques, avant zoom.
