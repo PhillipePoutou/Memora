@@ -104,7 +104,7 @@ Options prudentes et réversibles, à confirmer.
 | Date proposée | Le jour courant dans le fuseau du profil, modifiable, passé ou futur |
 | Chapitre saisi | S'il porte le titre d'un chapitre de la matière, le cours y est rattaché sans le modifier. Sinon le chapitre est créé avec le cours |
 | Brouillon | En mémoire seulement : fermer le formulaire ou l'application l'abandonne |
-| Double soumission | Une clé déjà aboutie rend le premier cours, même si le contenu renvoyé diffère. Une soumission refusée ou en échec ne consomme pas la clé |
+| Double soumission | Une clé déjà aboutie rend le premier cours, dans son état actuel, même si le contenu renvoyé, valide, diffère. Un contenu invalide reste refusé, sans rien changer au cours déjà créé. Une soumission refusée ou en échec ne consomme pas la clé |
 | Évaluation et supports | Absents du formulaire tant que leurs objets n'existent pas (évaluations, flashcards, fiches) |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
