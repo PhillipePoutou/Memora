@@ -304,6 +304,21 @@ async fn an_unusable_database_is_reported_and_left_alone(cx: &mut TestAppContext
     assert!(state.read_with(&window, |s, _| s.session().is_ok()));
 }
 
+#[gpui::test]
+async fn a_profile_created_in_another_window_appears_on_return(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let (state, mut window) = launch(&folder, cx).await;
+    let known = |window: &VisualTestContext| {
+        state.read_with(window, |s, _| s.session().unwrap().profiles().len())
+    };
+    window.deactivate_window();
+    folder.session().create(details("Alix")).unwrap();
+    assert_eq!(known(&window), 0);
+    window.update(|window, _| window.activate_window());
+    window.run_until_parked();
+    assert_eq!(known(&window), 1);
+}
+
 #[test]
 fn a_change_made_elsewhere_is_shown_instead_of_overwritten() {
     let folder = Folder::new();

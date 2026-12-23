@@ -212,19 +212,19 @@ impl TextField {
         if self.selected.is_empty() {
             self.select_to(self.before(self.cursor()), window, cx);
         }
-        self.replace_text_in_range(None, "", window, cx);
+        self.insert(None, "", window, cx);
     }
 
     fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected.is_empty() {
             self.select_to(self.after(self.cursor()), window, cx);
         }
-        self.replace_text_in_range(None, "", window, cx);
+        self.insert(None, "", window, cx);
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace("\r\n", " "), window, cx);
+            self.insert(None, &text.replace("\r\n", " "), window, cx);
         }
     }
 
@@ -238,7 +238,7 @@ impl TextField {
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         if !self.selected.is_empty() {
             self.copy(&Copy, window, cx);
-            self.replace_text_in_range(None, "", window, cx);
+            self.insert(None, "", window, cx);
         }
     }
 
@@ -307,6 +307,27 @@ impl TextField {
         self.content = format!("{head}{text}{tail}").into();
         range.start
     }
+
+    fn insert(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let end = self.splice(range, text) + text.len();
+        self.selected = end..end;
+        self.reversed = false;
+        self.marked = None;
+        window.notify_text_input_changed(&self.focus);
+        cx.notify();
+    }
+
+    /// Une méthode de saisie se réinitialise en envoyant un texte vide. Sans
+    /// composition en cours, cela ne doit pas effacer la sélection.
+    fn is_reset(&self, range: &Option<Range<usize>>, text: &str) -> bool {
+        range.is_none() && text.is_empty() && self.marked.is_none()
+    }
 }
 
 impl EntityInputHandler for TextField {
@@ -367,12 +388,9 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let end = self.splice(range, text) + text.len();
-        self.selected = end..end;
-        self.reversed = false;
-        self.marked = None;
-        window.notify_text_input_changed(&self.focus);
-        cx.notify();
+        if !self.is_reset(&range, text) {
+            self.insert(range, text, window, cx);
+        }
     }
 
     fn replace_and_mark_text_in_range(
@@ -383,6 +401,9 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_reset(&range, text) {
+            return;
+        }
         let start = self.splice(range, text);
         let end = start + text.len();
         self.marked = (!text.is_empty()).then_some(start..end);
@@ -609,6 +630,38 @@ impl Element for Line {
         self.0.update(cx, |field, _| {
             field.line = Some(line.clone());
             field.bounds = Some(bounds);
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn an_input_method_reset_keeps_the_selection(cx: &mut TestAppContext) {
+        let (field, cx) = cx.add_window_view(|_, cx| TextField::new("Nom", "Zoé", cx));
+        field.update_in(cx, |field, window, cx| {
+            field.select_all(&SelectAll, window, cx);
+            field.replace_and_mark_text_in_range(None, "", None, window, cx);
+            field.replace_text_in_range(None, "", window, cx);
+            assert_eq!(
+                (field.text().as_str(), field.selected.clone()),
+                ("Zoé", 0..4)
+            );
+
+            // Une composition abandonnée disparaît, une touche d'effacement efface.
+            field.end(&End, window, cx);
+            field.replace_and_mark_text_in_range(None, "^", None, window, cx);
+            assert_eq!(field.text(), "Zoé^");
+            field.replace_and_mark_text_in_range(None, "", None, window, cx);
+            assert_eq!(field.text(), "Zoé");
+            field.backspace(&Backspace, window, cx);
+            assert_eq!(field.text(), "Zo");
+            field.select_all(&SelectAll, window, cx);
+            field.delete(&Delete, window, cx);
+            assert_eq!(field.text(), "");
         });
     }
 }

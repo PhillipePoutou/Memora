@@ -122,7 +122,7 @@ pub struct Shell {
     screens: Vec<Option<AnyView>>,
     shown: usize,
     owner: Option<ProfileId>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl Shell {
@@ -133,6 +133,11 @@ impl Shell {
         let sections = screens::sections();
         let subscriptions = [
             cx.observe_in(&state, window, Self::state_changed),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    this.state.update(cx, AppState::refresh);
+                }
+            }),
             // Un contrôle disparu ne doit pas emporter le clavier avec lui.
             cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
         ];

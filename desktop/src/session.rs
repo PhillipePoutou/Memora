@@ -63,6 +63,12 @@ impl Session {
         &self.profiles
     }
 
+    /// Relit la liste, qu'une autre fenêtre de Memora a pu compléter.
+    pub fn refresh(&mut self) -> Result<(), Problem> {
+        self.profiles = self.store.list().map_err(Problem::Storage)?;
+        Ok(())
+    }
+
     pub fn current(&self) -> Option<&Profile> {
         self.current.as_ref()
     }
