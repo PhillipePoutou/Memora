@@ -48,7 +48,8 @@ fn student(store: &Store) -> ProfileId {
 }
 
 fn subject(store: &Store, owner: &ProfileId, name: &str) -> SubjectId {
-    let details = SubjectDetails::new(name, PALETTE[0]);
+    let taken = subjects::list(store, owner).unwrap().len();
+    let details = SubjectDetails::new(name, PALETTE[taken]);
     subjects::create(store, owner, details).unwrap().id
 }
 
@@ -133,6 +134,7 @@ fn each_subject_of_the_day_gets_one_dated_draft() {
         [time("08:00", "09:00"), time("14:00", "15:00")]
     );
     assert_eq!(found[0].lesson.color, PALETTE[0]);
+    assert_eq!(found[1].lesson.color, PALETTE[1]);
     for (suggestion, subject) in found.iter().zip([&maths, &history]) {
         let draft = &suggestion.draft;
         assert_eq!(suggestion.lesson.subject, *subject);
@@ -386,9 +388,12 @@ fn suggestions_stay_within_their_profile() {
     let b = student(&store);
     let maths = subject(&store, &a, "Mathématiques");
     lesson(&store, &a, &maths, Weekday::Mon, time("08:00", "09:00"));
+    let history = subject(&store, &b, "Histoire");
+    lesson(&store, &b, &history, Weekday::Mon, time("09:00", "10:00"));
     let mut draft = suggested(&store, &a).remove(0).draft;
 
-    assert_eq!(suggested(&store, &b), []);
+    assert_eq!(names(&suggested(&store, &a)), ["Mathématiques"]);
+    assert_eq!(names(&suggested(&store, &b)), ["Histoire"]);
     draft.chapter = ChapterChoice::Titled("Fractions".into());
     let before = snapshot(&db);
     assert_eq!(new_course::submit(&store, &b, draft), Err(Error::NotFound));
@@ -409,4 +414,22 @@ fn an_unknown_profile_or_an_impossible_instant_is_refused() {
         suggestions::today(&store, &owner, i64::MAX),
         Err(Error::Invalid(Invalid::Date))
     );
+}
+
+#[test]
+fn an_unreadable_timetable_is_reported_not_shown_as_empty() {
+    let db = TempDb::new("suggest-damaged");
+    let store = Store::open(db.path()).unwrap();
+    let owner = student(&store);
+    let maths = subject(&store, &owner, "Mathématiques");
+    lesson(&store, &owner, &maths, Weekday::Mon, time("08:00", "09:00"));
+    let damaged = Connection::open(db.path()).unwrap();
+    damaged
+        .execute_batch("ALTER TABLE timetable_slots RENAME TO moved")
+        .unwrap();
+
+    assert!(matches!(
+        suggestions::today(&store, &owner, MONDAY),
+        Err(Error::Storage(_))
+    ));
 }
