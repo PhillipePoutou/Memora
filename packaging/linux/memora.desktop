@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Memora
+Comment=Réviser ses cours aux bons jours
+Exec=memora-desktop
+Icon=memora
+Terminal=false
+Categories=Education;
+StartupWMClass=memora

@@ -25,29 +25,7 @@ impl Timetables for Store {
     type Error = StoreError;
 
     fn insert_slot(&self, owner: &ProfileId, details: &SlotDetails) -> Result<Write<Slot>> {
-        self.committed(|db| {
-            if let Some(refused) = refused(db, owner, details)? {
-                return Ok(refused);
-            }
-            let id: String = db.query_row(
-                "INSERT INTO timetable_slots(profile_id, source, subject_id, weekday,
-                     start_minute, end_minute, week, first_day, last_day, place)
-                 VALUES (?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                params![
-                    owner.as_str(),
-                    details.subject.as_str(),
-                    details.weekday.number_from_monday(),
-                    details.hours.start().minutes(),
-                    details.hours.end().minutes(),
-                    week_column(details.rhythm),
-                    details.first.to_string(),
-                    details.last.map(|d| d.to_string()),
-                    details.place,
-                ],
-                |r| r.get(0),
-            )?;
-            Ok(Write::Done(require(db, owner, &id)?))
-        })
+        self.committed(|db| add(db, owner, details, SlotSource::Manual))
     }
 
     fn load_slot(&self, owner: &ProfileId, id: &SlotId) -> Result<Option<Slot>> {
@@ -69,42 +47,7 @@ impl Timetables for Store {
         version: i64,
         details: &SlotDetails,
     ) -> Result<Write<Slot>> {
-        self.committed(|db| {
-            let Some(current) = read(db, owner, id.as_str())? else {
-                return Ok(Write::Missing);
-            };
-            if current.version != version {
-                return Ok(Write::Stale);
-            }
-            if current.details == *details {
-                return Ok(Write::Done(current));
-            }
-            if let Some(refused) = refused(db, owner, details)? {
-                return Ok(refused);
-            }
-            if !current.keeps_exceptions(details, &calendar(db, owner)?) {
-                return Ok(Write::Refused(Invalid::OrphanedException));
-            }
-            db.execute(
-                "UPDATE timetable_slots SET subject_id = ?, weekday = ?, start_minute = ?,
-                     end_minute = ?, week = ?, first_day = ?, last_day = ?, place = ?,
-                     version = version + 1
-                 WHERE profile_id = ? AND id = ?",
-                params![
-                    details.subject.as_str(),
-                    details.weekday.number_from_monday(),
-                    details.hours.start().minutes(),
-                    details.hours.end().minutes(),
-                    week_column(details.rhythm),
-                    details.first.to_string(),
-                    details.last.map(|d| d.to_string()),
-                    details.place,
-                    owner.as_str(),
-                    id.as_str(),
-                ],
-            )?;
-            Ok(Write::Done(require(db, owner, id.as_str())?))
-        })
+        self.committed(|db| update(db, owner, id, version, details))
     }
 
     fn delete_slot(&self, owner: &ProfileId, id: &SlotId, version: i64) -> Result<Write<()>> {
@@ -132,58 +75,7 @@ impl Timetables for Store {
         occurrence: NaiveDate,
         change: Option<&Change>,
     ) -> Result<Write<Slot>> {
-        self.committed(|db| {
-            let Some(current) = read(db, owner, id.as_str())? else {
-                return Ok(Write::Missing);
-            };
-            if current.version != version {
-                return Ok(Write::Stale);
-            }
-            if change.is_some() && !current.details.occurs_on(occurrence, &calendar(db, owner)?) {
-                return Ok(Write::Refused(Invalid::NoOccurrence));
-            }
-            if current.exceptions.get(&occurrence) == change {
-                return Ok(Write::Done(current));
-            }
-            let key = [owner.as_str(), id.as_str(), &occurrence.to_string()];
-            db.execute(
-                "DELETE FROM timetable_exceptions
-                 WHERE profile_id = ? AND slot_id = ? AND day = ?",
-                key,
-            )?;
-            if let Some(change) = change {
-                let (kind, moved, hours, place) = match change {
-                    Change::Cancelled => ("cancelled", None, None, None),
-                    Change::Moved { date, hours, place } => (
-                        "moved",
-                        Some(date.to_string()),
-                        Some(*hours),
-                        place.as_ref(),
-                    ),
-                };
-                db.execute(
-                    "INSERT INTO timetable_exceptions(profile_id, slot_id, day, kind, moved_day,
-                         start_minute, end_minute, place)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    params![
-                        key[0],
-                        key[1],
-                        key[2],
-                        kind,
-                        moved,
-                        hours.map(|h| h.start().minutes()),
-                        hours.map(|h| h.end().minutes()),
-                        place,
-                    ],
-                )?;
-            }
-            db.execute(
-                "UPDATE timetable_slots SET version = version + 1
-                 WHERE profile_id = ? AND id = ?",
-                [owner.as_str(), id.as_str()],
-            )?;
-            Ok(Write::Done(require(db, owner, id.as_str())?))
-        })
+        self.committed(|db| except(db, owner, id, version, occurrence, change))
     }
 
     fn load_weeks(&self, owner: &ProfileId) -> Result<Option<WeekCalendar>> {
@@ -249,6 +141,142 @@ impl Timetables for Store {
     }
 }
 
+pub(super) fn add(
+    db: &Connection,
+    owner: &ProfileId,
+    details: &SlotDetails,
+    source: SlotSource,
+) -> Result<Write<Slot>> {
+    if let Some(refused) = refused(db, owner, details)? {
+        return Ok(refused);
+    }
+    let id: String = db.query_row(
+        "INSERT INTO timetable_slots(profile_id, source, subject_id, weekday,
+             start_minute, end_minute, week, first_day, last_day, place)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        params![
+            owner.as_str(),
+            match source {
+                SlotSource::Manual => "manual",
+                SlotSource::School => "school",
+            },
+            details.subject.as_str(),
+            details.weekday.number_from_monday(),
+            details.hours.start().minutes(),
+            details.hours.end().minutes(),
+            week_column(details.rhythm),
+            details.first.to_string(),
+            details.last.map(|d| d.to_string()),
+            details.place,
+        ],
+        |r| r.get(0),
+    )?;
+    Ok(Write::Done(require(db, owner, &id)?))
+}
+
+pub(super) fn update(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &SlotId,
+    version: i64,
+    details: &SlotDetails,
+) -> Result<Write<Slot>> {
+    let Some(current) = read(db, owner, id.as_str())? else {
+        return Ok(Write::Missing);
+    };
+    if current.version != version {
+        return Ok(Write::Stale);
+    }
+    if current.details == *details {
+        return Ok(Write::Done(current));
+    }
+    if let Some(refused) = refused(db, owner, details)? {
+        return Ok(refused);
+    }
+    if !current.keeps_exceptions(details, &calendar(db, owner)?) {
+        return Ok(Write::Refused(Invalid::OrphanedException));
+    }
+    db.execute(
+        "UPDATE timetable_slots SET subject_id = ?, weekday = ?, start_minute = ?,
+             end_minute = ?, week = ?, first_day = ?, last_day = ?, place = ?,
+             version = version + 1
+         WHERE profile_id = ? AND id = ?",
+        params![
+            details.subject.as_str(),
+            details.weekday.number_from_monday(),
+            details.hours.start().minutes(),
+            details.hours.end().minutes(),
+            week_column(details.rhythm),
+            details.first.to_string(),
+            details.last.map(|d| d.to_string()),
+            details.place,
+            owner.as_str(),
+            id.as_str(),
+        ],
+    )?;
+    Ok(Write::Done(require(db, owner, id.as_str())?))
+}
+
+pub(super) fn except(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &SlotId,
+    version: i64,
+    occurrence: NaiveDate,
+    change: Option<&Change>,
+) -> Result<Write<Slot>> {
+    let Some(current) = read(db, owner, id.as_str())? else {
+        return Ok(Write::Missing);
+    };
+    if current.version != version {
+        return Ok(Write::Stale);
+    }
+    if change.is_some() && !current.details.occurs_on(occurrence, &calendar(db, owner)?) {
+        return Ok(Write::Refused(Invalid::NoOccurrence));
+    }
+    if current.exceptions.get(&occurrence) == change {
+        return Ok(Write::Done(current));
+    }
+    let key = [owner.as_str(), id.as_str(), &occurrence.to_string()];
+    db.execute(
+        "DELETE FROM timetable_exceptions
+         WHERE profile_id = ? AND slot_id = ? AND day = ?",
+        key,
+    )?;
+    if let Some(change) = change {
+        let (kind, moved, hours, place) = match change {
+            Change::Cancelled => ("cancelled", None, None, None),
+            Change::Moved { date, hours, place } => (
+                "moved",
+                Some(date.to_string()),
+                Some(*hours),
+                place.as_ref(),
+            ),
+        };
+        db.execute(
+            "INSERT INTO timetable_exceptions(profile_id, slot_id, day, kind, moved_day,
+                 start_minute, end_minute, place)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![
+                key[0],
+                key[1],
+                key[2],
+                kind,
+                moved,
+                hours.map(|h| h.start().minutes()),
+                hours.map(|h| h.end().minutes()),
+                place,
+            ],
+        )?;
+    }
+    db.execute(
+        "UPDATE timetable_slots SET version = version + 1
+         WHERE profile_id = ? AND id = ?",
+        [owner.as_str(), id.as_str()],
+    )?;
+    Ok(Write::Done(require(db, owner, id.as_str())?))
+}
+
 fn known(db: &Connection, owner: &ProfileId) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
@@ -272,7 +300,7 @@ fn refused<T>(
     Ok(None)
 }
 
-fn calendar(db: &Connection, owner: &ProfileId) -> Result<WeekCalendar> {
+pub(super) fn calendar(db: &Connection, owner: &ProfileId) -> Result<WeekCalendar> {
     let mut statement =
         db.prepare("SELECT monday, letter FROM week_references WHERE profile_id = ?")?;
     let mut rows = statement.query([owner.as_str()])?;
@@ -286,7 +314,7 @@ fn calendar(db: &Connection, owner: &ProfileId) -> Result<WeekCalendar> {
     Ok(WeekCalendar::new(references))
 }
 
-fn all(db: &Connection, owner: &ProfileId) -> Result<Vec<Slot>> {
+pub(super) fn all(db: &Connection, owner: &ProfileId) -> Result<Vec<Slot>> {
     let mut statement = db.prepare(
         "SELECT id FROM timetable_slots WHERE profile_id = ? ORDER BY created_utc, rowid",
     )?;
@@ -302,7 +330,7 @@ fn require(db: &Connection, owner: &ProfileId, id: &str) -> Result<Slot> {
     read(db, owner, id)?.ok_or(StoreError::Unreadable("créneau"))
 }
 
-fn read(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Slot>> {
+pub(super) fn read(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Slot>> {
     let mut statement = db.prepare(&format!(
         "SELECT {COLUMNS} FROM timetable_slots WHERE profile_id = ? AND id = ?"
     ))?;
@@ -375,7 +403,7 @@ fn decode(row: &Row<'_>) -> Result<Slot> {
     })
 }
 
-fn hours(start: u16, end: u16) -> Result<Hours> {
+pub(super) fn hours(start: u16, end: u16) -> Result<Hours> {
     ClockTime::from_minutes(start)
         .and_then(|start| Hours::new(start, ClockTime::from_minutes(end)?))
         .map_err(|_| StoreError::Unreadable("horaire"))

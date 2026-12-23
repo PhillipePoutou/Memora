@@ -1,5 +1,7 @@
 //! Sauvegarde et transfert sans compte (MJ-BACKUP-001). Données fictives seulement.
 mod common;
+#[path = "common/pictures.rs"]
+mod pictures;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{NaiveDate, Weekday};
@@ -13,6 +15,7 @@ use memora::{
         course::{ChapterDetails, CourseDetails, NotionDetails},
         cycle::{CycleId, Target},
         cycle_line::{Line, Outcome as Done, Sitting, Ticked},
+        document::{Change as PageChange, DocumentId, NewPage, PageEdit, Zone},
         engine::Score,
         envelope::{NewPassphrase, Passphrase},
         exam::{ExamDetails, ExamKind, Outcome, Scale},
@@ -22,17 +25,20 @@ use memora::{
         program::{LyceeGrade, Program},
         redistribution::Origin,
         reminder::{Kind as ReminderKind, Setting},
+        school_import::{Choices, SchoolId, SlotChoice},
         sheet::{Block, Figure, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
         sync::Dispute,
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
+    school::{self, FakeSource, Reading},
     storage::{Store, StoreError},
     usecases::{
         backup::{self, Error, Locked, Recognized, Unlocked},
-        capacity, courses, disputes, engine, exams, new_course, preparations, profiles,
+        capacity, courses, disputes, documents, engine, exams, new_course, preparations, profiles,
         redistribution, reminders, reschedule, review,
+        school_import::{self, Import},
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -224,7 +230,125 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         at: "18:45".parse().unwrap(),
     };
     reminders::set(store, &owner, ReminderKind::Exams, setting).unwrap();
+    school(store, &owner);
     owner
+}
+
+/// Un cours, une note et un créneau saisi suivi, venus d'un import fictif.
+fn school(store: &Store, owner: &ProfileId) -> SchoolId {
+    let id = school_import::declare_consent(store, owner, None, J0)
+        .unwrap()
+        .id;
+    school_import::connected(store, owner, &id).unwrap();
+    let wait = std::time::Duration::from_secs(60);
+    school_import::postpone(store, owner, &id, wait, 0).unwrap();
+    let lesson = |day: &str, start: &str, end: &str| school::Lesson {
+        external_id: format!("{day}T{start}|mathematiques"),
+        subject_id: Some("mathematiques".into()),
+        date: day.into(),
+        start: start.into(),
+        end: end.into(),
+        place: Some("Salle fictive".into()),
+        cancelled: Some(false),
+    };
+    let source = FakeSource {
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "mathematiques".into(),
+            label: "MATHEMATIQUES".into(),
+        }])),
+        lessons: Ok(Reading::Available(vec![
+            lesson("2026-12-22", "10:00", "11:00"),
+            lesson("2027-01-04", "08:00", "08:55"),
+        ])),
+        grades: Ok(Reading::Available(vec![school::Grade {
+            external_id: "2026-11-02|mathematiques|0".into(),
+            subject_id: Some("mathematiques".into()),
+            date: "2026-11-02".into(),
+            mark: school::Mark::Points {
+                value: 13.5,
+                out_of: 20.0,
+            },
+            coefficient: Some(1.0),
+            bonus: false,
+            optional: false,
+        }])),
+        ..FakeSource::demo()
+    };
+    let batch = school_import::fetch(&source, date("2026-12-21")).unwrap();
+    let typed = timetable::slots(store, owner).unwrap()[0].id.clone();
+    let choices = Choices {
+        slots: [(typed, SlotChoice::Follow)].into(),
+        ..Choices::default()
+    };
+    let done = school_import::import(store, owner, &id, &batch, &choices, J0).unwrap();
+    assert!(
+        matches!(&done, Import::Done(r) if r.lessons_added == 1 && r.lessons_linked == 1
+            && r.grades_added == 1),
+        "{done:?}"
+    );
+    id
+}
+
+/// Les correspondances suivent le profil, pas l'accord ni la connexion.
+#[test]
+fn a_restored_profile_is_disconnected_and_imports_without_a_duplicate() {
+    let db = TempDb::new("backup-school");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let archive = Archive::decode(&export.bytes).unwrap();
+    let schools = archive.tables.iter().find(|t| t.name == "schools").unwrap();
+    for column in ["consent_utc", "connected", "retry_utc"] {
+        assert!(!schools.columns.iter().any(|c| c == column), "{column}");
+    }
+    let target = TempDb::new("backup-school-to");
+    let other = Store::open(target.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    let known = school_import::schools(&other, &restored).unwrap();
+    assert_eq!(known.len(), 1);
+    assert_eq!((known[0].connected, known[0].consent_utc), (false, None));
+    assert_eq!(known[0].last_success_utc, Some(J0));
+    assert_eq!(school_import::waiting(&other, 0), Ok(None));
+
+    // Le même lot, une fois reconnecté, n'ajoute rien.
+    let id = &known[0].id;
+    school_import::declare_consent(&other, &restored, Some(id), J0).unwrap();
+    school_import::connected(&other, &restored, id).unwrap();
+    let day = date("2026-12-21");
+    let before = exams::agenda(&other, &restored, day - chrono::Days::new(60), day).unwrap();
+    assert_eq!(
+        before
+            .iter()
+            .filter(|e| e.details.chapters.is_empty())
+            .count(),
+        1
+    );
+    let grade = school::Grade {
+        external_id: "2026-11-02|mathematiques|0".into(),
+        subject_id: Some("mathematiques".into()),
+        date: "2026-11-02".into(),
+        mark: school::Mark::Points {
+            value: 13.5,
+            out_of: 20.0,
+        },
+        coefficient: Some(1.0),
+        bonus: false,
+        optional: false,
+    };
+    let source = FakeSource {
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "mathematiques".into(),
+            label: "MATHEMATIQUES".into(),
+        }])),
+        lessons: Ok(Reading::Available(vec![])),
+        grades: Ok(Reading::Available(vec![grade])),
+        ..FakeSource::demo()
+    };
+    let batch = school_import::fetch(&source, day).unwrap();
+    let done = school_import::import(&other, &restored, id, &batch, &Choices::default(), J0);
+    assert_eq!(done, Ok(Import::Done(Default::default())));
 }
 
 /// Début d'un PNG d'un pixel, avec `pixels` octets de données.
@@ -404,21 +528,28 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 }
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
-/// profil actif, le rattachement à un compte et la synchronisation restent sur l'appareil
-/// (`tests/account.rs`, `tests/sync.rs`).
+/// profil actif, le rattachement à un compte, la synchronisation (`tests/account.rs`,
+/// `tests/sync.rs`) et l'analyse des documents restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
         .filter(|(table, _)| {
             let kept = ["active_profile", "account_links", "settled_lines"];
-            !kept.contains(&table.as_str()) && !table.starts_with("sync_")
+            !kept.contains(&table.as_str())
+                && !table.starts_with("sync_")
+                && !table.starts_with("extraction")
         })
         .map(|(table, rows)| {
             let rows = rows
                 .into_iter()
                 .filter(|row| row.contains(&owner))
-                .map(|row| row.into_iter().filter(|v| *v != owner).collect())
+                .map(|row| row.into_iter().filter(|v| *v != owner))
+                // Accord, connexion et attente restent à l'appareil.
+                .map(|row| match table.as_str() {
+                    "schools" => row.take(4).collect(),
+                    _ => row.collect(),
+                })
                 .collect();
             (table, rows)
         })
@@ -533,12 +664,13 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
     let source = Store::open(first.path()).unwrap();
     let owner = pupil(&source, "Élève");
     disputed(&first, &owner);
+    with_document(&source, &owner);
     let original = content(&first, &owner);
     for (table, rows) in &original {
         assert!(!rows.is_empty(), "{table} absente du jeu d'essai");
     }
 
-    let export = exported(&source, &owner);
+    let export = export_with(&source, &owner, Pictures::WithDocuments);
     assert_eq!(export.summary.profile_name, "Élève");
     assert_eq!(
         (export.summary.results, export.summary.supports),
@@ -547,7 +679,7 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
         export.summary
     );
     let file = usb.path().with_file_name(export.summary.file_name());
-    backup::export(&source, &owner, J0, Pictures::Included, &file).unwrap();
+    backup::export(&source, &owner, J0, Pictures::WithDocuments, &file).unwrap();
 
     let target = Store::open(second.path()).unwrap();
     let bytes = std::fs::read(&file).unwrap();
@@ -1336,7 +1468,9 @@ fn results_awaiting_a_choice_travel_with_the_profile() {
     }
 }
 
-/// Une archive par schéma depuis le premier, que toute version suivante doit savoir
+/// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
+/// des préparations, par ceux des rappels, du rattachement, des documents, de l'import
+/// scolaire et de la synchronisation, que toute version suivante doit savoir
 /// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1346,6 +1480,8 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(18, include_bytes!("data/schema-18.memora"));
     still_restored(19, include_bytes!("data/schema-19.memora"));
     still_restored(20, include_bytes!("data/schema-20.memora"));
+    still_restored(21, include_bytes!("data/schema-21.memora"));
+    still_restored(22, include_bytes!("data/schema-22.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1358,7 +1494,8 @@ fn still_restored(schema: i64, bytes: &[u8]) {
     // Dates, scores et liens : chaque colonne de la référence revient à
     // l'identique. Les colonnes ajoutées depuis ne sont pas comparées.
     let reference = Archive::decode(bytes).unwrap();
-    let again = Archive::decode(&exported(&store, &restored.id).bytes).unwrap();
+    let again = export_with(&store, &restored.id, Pictures::WithDocuments);
+    let again = Archive::decode(&again.bytes).unwrap();
     for old in &reference.tables {
         let new = again.tables.iter().find(|t| t.name == old.name).unwrap();
         assert_eq!(new.rows.len(), old.rows.len(), "{}", old.name);
@@ -1378,9 +1515,10 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     disputed(&db, &owner);
+    with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-20.memora.new");
-    backup::export(&store, &owner, J0, Pictures::Included, &path).unwrap();
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-22.memora.new");
+    backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
 /// Une archive retouchée ne fait accepter aucune rédaction qui ne se rouvrirait
@@ -1950,4 +2088,121 @@ fn a_crash_while_restoring_leaves_no_clear_file() {
     assert!(left.is_empty(), "{left:?}");
     let restored = Store::open(db.path().with_file_name("crash.sqlite")).unwrap();
     assert_eq!(profiles::Profiles::list(&restored).unwrap(), []);
+}
+
+/// Document de deux pages, l'une masquée, avec un texte de l'élève.
+fn with_document(store: &Store, owner: &ProfileId) -> DocumentId {
+    let pages = [1, 2].map(|shade| NewPage::new(&pictures::page(shade)).unwrap());
+    let document = documents::create(store, owner, Some("ZZCOPIE"), &pages).unwrap();
+    let zone = |x, y, w, h| Zone { x, y, w, h };
+    let edit = PageEdit {
+        crop: Some(zone(0, 0, 70, 50)),
+        masks: vec![zone(1, 2, 30, 4)],
+    };
+    let page = document.pages[0].id.clone();
+    let change = PageChange::Edit(page.clone(), edit);
+    documents::change(store, owner, &document.id, document.version, change, J0).unwrap();
+    let text = [(page, "ZZTEXTE".to_owned())];
+    documents::write(store, owner, &document.id, 0, &text).unwrap();
+    document.id
+}
+
+/// S2 : les documents ne partent que sur demande, avec leurs zones et leur texte.
+#[test]
+fn documents_leave_only_when_asked() {
+    let (first, second) = (TempDb::new("documents-a"), TempDb::new("documents-b"));
+    let store = Store::open(first.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let nothing = backup::documents(&store, &owner).unwrap();
+    assert_eq!(nothing, PictureWeight::default());
+    let id = with_document(&store, &owner);
+    let weight = backup::documents(&store, &owner).unwrap();
+    assert!(weight.count == 1 && weight.bytes > 0);
+    for pictures in [Pictures::Included, Pictures::Omitted] {
+        let export = export_with(&store, &owner, pictures);
+        assert_eq!(export.summary.documents, PictureWeight::default());
+        let written = String::from_utf8(export.bytes).unwrap();
+        for absent in ["ZZCOPIE", "ZZTEXTE", id.as_str()] {
+            assert!(!written.contains(absent), "{absent}");
+        }
+    }
+    // L'accord et les tâches restent sur l'appareil.
+    Connection::open(first.path())
+        .unwrap()
+        .execute_batch(&format!(
+            "INSERT INTO extraction_access(profile_id, since_utc, notice) VALUES ('{0}', 0, 1);
+             INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                 notice, digest, consented_utc, next_utc)
+             VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'x', 0, 0)",
+            owner.as_str(),
+            id.as_str()
+        ))
+        .unwrap();
+    let export = export_with(&store, &owner, Pictures::WithDocuments);
+    assert_eq!(export.summary.documents, weight);
+    let written = String::from_utf8(export.bytes.clone()).unwrap();
+    assert!(!written.contains("ZZCLE") && !written.contains("ZZSERVICE"));
+
+    let elsewhere = Store::open(second.path()).unwrap();
+    let restored = restore(&elsewhere, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let same = |store: &Store, owner: &ProfileId, id: &DocumentId| {
+        let document = documents::open(store, owner, id).unwrap();
+        let sent: Vec<_> = (document.pages.iter())
+            .map(|page| documents::redacted(store, owner, id, &page.id).unwrap())
+            .collect();
+        (document, sent, documents::texts(store, owner, id).unwrap())
+    };
+    let here = same(&store, &owner, &id);
+    assert_eq!(same(&elsewhere, &restored.id, &id), here);
+    let on = memora::usecases::extractions::is_enabled(&elsewhere, &restored.id);
+    assert_eq!(on, Ok(false));
+
+    // À côté de l'original, la copie a ses propres identifiants.
+    let copy = restore(&store, &export.bytes, OnDuplicate::KeepBoth).unwrap();
+    let copied = documents::list(&store, &copy.id).unwrap().remove(0);
+    assert_ne!(copied.id, id);
+    let (_, sent, _) = same(&store, &copy.id, &copied.id);
+    assert_eq!(sent, here.1);
+}
+
+#[test]
+fn an_archive_with_a_damaged_document_is_refused() {
+    let db = TempDb::new("documents-damaged");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    with_document(&store, &owner);
+    let export = export_with(&store, &owner, Pictures::WithDocuments);
+    let before = dump(&db);
+    // En-tête correct, aucun pixel lisible.
+    let undecodable = STANDARD.encode(png(9));
+    let changes = [
+        ("document_pages", "data", text(&undecodable)),
+        ("document_pages", "data", text("pas une image")),
+        ("document_pages", "width", Cell::Integer(81)),
+        ("document_pages", "edit", text("{}")),
+        (
+            "document_pages",
+            "edit",
+            text(r#"{"crop":null,"masks":[[0,0,999,1]]}"#),
+        ),
+        ("document_passages", "certainty", text("exacte")),
+        ("document_passages", "text", text(&"a".repeat(300_000))),
+        ("document_texts", "document_version", Cell::Integer(99)),
+        ("documents", "content_version", Cell::Integer(99)),
+        ("documents", "title", text(&"a".repeat(201))),
+    ];
+    for (table, column, value) in changes {
+        let bytes = forged(&export, |archive| {
+            set(archive, table, 0, column, value.clone());
+        });
+        assert_eq!(refusal(&store, &bytes), Refusal::Inconsistent, "{column}");
+    }
+    let orphan = forged(&export, |archive| {
+        for table in ["document_pages", "document_texts", "document_passages"] {
+            let table = archive.tables.iter_mut().find(|t| t.name == table);
+            table.unwrap().rows.clear();
+        }
+    });
+    assert_eq!(refusal(&store, &orphan), Refusal::Inconsistent);
+    assert_eq!(dump(&db), before);
 }

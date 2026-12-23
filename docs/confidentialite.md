@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels, documents avec leurs textes. Le cœur sait y ajouter l’import de Pronote (correspondances, accord déclaré, attente), qu’aucun écran n’utilise encore. L’analyse des documents existe dans le cœur, coupée et sans fournisseur. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 
@@ -66,9 +66,12 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Clés de validation : identifiant aléatoire lié à la séance terminée, sans contenu | Ne pas valider deux fois | Appareil seulement | Comme la séance | **Jamais envoyées** | Avec la séance |
 | Pièces : photos de cahier, copies, sujets | Garder et analyser ses documents | Appareil. Compte si copies synchronisées | Jusqu’à suppression par l’élève | Tant que la synchronisation des copies est active | À l’unité, avec tous les dérivés |
 | Dérivés : recadrage, vignette, texte extrait, transcription, analyse, brouillon, index | Comprendre la pièce | Comme la pièce | Comme la pièce. Brouillon abandonné : 30 jours | Comme la pièce | Avec la pièce |
+| Activation de l’analyse : date et version du texte accepté. Sa présence dit que l’élève a déclaré 15 ans ou plus | Ne rien envoyer sans accord | Appareil seulement, hors des sauvegardes | Jusqu’à la coupure de l’analyse | **Jamais envoyée** | Coupure |
+| Tâches d’analyse : clé aléatoire, fournisseur, date et empreinte de l’accord, état. Ni image ni texte | Prouver l’accord, reprendre sans second envoi | Appareil seulement, hors des sauvegardes | Tant que le document existe **[Provisoire]** | Seule la clé part, avec les pages | Avec le document |
+| Effacements dus au fournisseur : clé aléatoire et date, sans lien vers le document | Faire effacer une demande close | Appareil seulement, hors des sauvegardes | Jusqu’à l’effacement, 30 jours au plus | Seule la clé part | Automatique |
 | Pages ou passages envoyés pour analyse | Une seule analyse | Relais, fournisseur d’IA | Copie de travail effacée à la fin | Relais : 24 heures au plus, pour reprendre un échec. Fournisseur : aucune conservation, ou 30 jours au plus par contrat | Automatique |
 | Secrets et identifiant de connexion Pronote, adresse de l’instance | Lire l’emploi du temps et les champs retenus | Stockage sécurisé du système | Jusqu’à déconnexion | **Jamais envoyés** | Déconnexion |
-| Correspondances Pronote (référence locale de l’établissement, sans son adresse, source, identifiants distants) | Éviter les doublons, y compris après une reconnexion | Appareil seulement | Tant que l’objet importé existe | **Jamais envoyées** | Avec l’objet importé |
+| Correspondances Pronote (référence locale de l’établissement, sans son adresse, source, identifiants distants, dernières valeurs reçues, réponses de l’élève), date du dernier import et de l’accord déclaré, attente demandée par Pronote | Éviter les doublons, y compris après une reconnexion, reconnaître une correction, ne pas insister | Appareil seulement | Accord : jusqu’à la déconnexion. Correspondance : aussi après le retrait d’un objet, pour qu’il ne revienne pas | **Jamais envoyées** | Déconnexion avec effacement, sauf celles des matières |
 | Données importées de Pronote | Préremplir | Appareil, puis compte comme leurs équivalents saisis | Comme leurs équivalents saisis | Idem | Choix à la déconnexion : garder ou effacer |
 | Adresse de courriel du compte, sessions | Se connecter | Compte, équipe habilitée | Session dans le stockage sécurisé | Vie du compte. Session inactive : 90 jours | Avec le compte |
 | Tranche d’âge déclarée | Appliquer le bon parcours d’accord | Appareil, compte, équipe habilitée | Tant qu’un service externe est actif | Vie du compte | Avec le compte, ou au retrait du dernier service |
@@ -128,10 +131,10 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 - **[Règle]** Droit d’accès à ses données dans tous les cas ([RGPD, art. 15][rgpd3]). Droit de recevoir dans un format structuré et lisible par machine les données que l’on a fournies, seulement si le traitement est automatisé et repose sur le consentement ou un contrat ([art. 20][rgpd3]).
 - L’archive de #42 remplit ce rôle pour les données locales : un fichier par profil, à un format documenté ([choix provisoires](decisions.md#choix-provisoires-de-la-sauvegarde-42)). Le serveur doit fournir un export équivalent, avec les accords donnés.
-- Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les images des fiches sont un choix séparé ; une image retirée d’une fiche ne part pas, sauf si elle est portée par un bloc d’une version plus récente, que le cœur ne sait pas lire et emporte entier, même sans les images. Les pièces seront un choix de même quand elles existeront (#28).
+- Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les images des fiches sont un choix séparé ; une image retirée d’une fiche ne part pas, sauf si elle est portée par un bloc d’une version plus récente, que le cœur ne sait pas lire et emporte entier, même sans les images. Les documents (#28) en sont un troisième : pages d’origine non masquées, zones et textes. Ni l’accord donné à l’analyse ni ses tâches ne partent.
 - L’archive peut être chiffrée par une phrase secrète ([sauvegarde chiffrée](sauvegarde-chiffree.md)). Le cœur le permet, l’écran ne le propose pas encore. Sans phrase, l’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant, l’établissement et les images des fiches. Dans les deux cas, Memora ne pourra pas l’effacer.
 - **Une phrase secrète oubliée rend la sauvegarde illisible, définitivement.** Memora ne l’enregistre pas et ne peut pas la retrouver. L’écran doit le dire avant d’écrire.
-- Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés) : c’est l’élève qui la déplace, Memora n’envoie rien.
+- Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés, correspondances Pronote) : c’est l’élève qui la déplace, Memora n’envoie rien.
 
 ### Révocation
 
@@ -154,11 +157,11 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 4. Une suppression annule les tâches en cours. Un résultat arrivé après est jeté.
 5. Sur serveur : inaccessible immédiatement, effacé du stockage actif en 24 heures **[Provisoire]**, demandé au fournisseur s’il conserve quelque chose. **[Règle]** Chaque destinataire est informé de l’effacement, sauf si c’est impossible ou exige des efforts disproportionnés ([RGPD, art. 19][rgpd3]).
 6. Une marque de suppression sans contenu (identifiant, date) empêche un autre appareil de renvoyer la pièce. Elle est gardée 12 mois. Un appareil absent plus longtemps repart de l’état du serveur, après avoir présenté ses différences. **[Provisoire]**
-7. En local, SQLite ne réécrit pas toujours l’espace libéré. C’est déjà le cas des dates d’indisponibilité retirées (#13), peu sensibles. Au plus tard avec la suppression d’un profil ou d’une pièce (#28), activer `secure_delete`, traiter le journal d’écriture et vérifier que le contenu a disparu du fichier. L’usure des disques SSD et les sauvegardes du système restent hors de portée, à signaler.
+7. En local, SQLite ne réécrit pas toujours l’espace libéré. C’est déjà le cas des dates d’indisponibilité retirées (#13), peu sensibles. Au plus tard avec la suppression d’un profil ou d’une pièce (#28), activer `secure_delete`, traiter le journal d’écriture et vérifier que le contenu a disparu du fichier. **Fait avec #28** : `secure_delete` est actif pour toute la base, SQLite supprime son journal après chaque écriture sans le réécrire, donc une trace peut rester dans l’espace libre du disque, et un test relit le fichier après la suppression d’un document. Ce qui a été supprimé avant cette version n’est pas réécrit. L’usure des disques SSD et les sauvegardes du système restent hors de portée, à signaler.
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
-**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée, un résultat de révision ou le déplacement d’un J déjà révisé ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations (#14) avec leurs préparations (#19), les créneaux et les repères de semaine (#22), les cartes, fiches et paquets (#25), ainsi qu’un déplacement annulé avant la séance (#18), le peuvent ; comme pour les dates d’indisponibilité, l’espace libéré n’est pas réécrit (point 7 ci-dessus). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
+**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée, un résultat de révision ou le déplacement d’un J déjà révisé ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations (#14) avec leurs préparations (#19), les créneaux et les repères de semaine (#22), les cartes, fiches et paquets (#25), ainsi qu’un déplacement annulé avant la séance (#18), le peuvent ; comme les documents (#28), et l’espace libéré est maintenant réécrit (point 7 ci-dessus). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
 
 ## Sauvegardes
 
@@ -196,7 +199,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | P11 | Les correspondances (référence locale de l’établissement, source, identifiants distants) restent sur l’appareil, par profil. Après déconnexion, elles restent avec les données gardées, pour qu’une reconnexion ne crée pas de doublon | Test à deux profils, déconnexion puis nouvel import, puis contenu synchronisé (#44) |
 | P12 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
 
-État de la lecture (#27, [première partie](pronote.md)) : P1, P2 pour les erreurs et `Debug`, P5 pour les adresses et les redirections, P6, P7, P8 et P9 sont couvertes par les tests de `memora-pronote`, et P12 par relecture. P3 : testée avec un stockage en échec, sur le trousseau macOS à la main et sur Windows en CI ; à vérifier sous Linux. P4 : le jeton seul est gardé, jamais le mot de passe ; la case décochée relève de l’écran. **Manquent** : P2 dans la base et l’archive et P11, avec l’import ; l’attente de P9 d’un lancement à l’autre ; P10, avec l’écran. Ni domaine ENT ni annuaire : aucun n’est joint.
+État de la lecture (#27, [première partie](pronote.md)) : P1, P2 pour les erreurs et `Debug`, P5 pour les adresses et les redirections, P6, P7, P8 et P9 sont couvertes par les tests de `memora-pronote`, et P12 par relecture. P3 : testée avec un stockage en échec, sur le trousseau macOS à la main et sur Windows en CI ; à vérifier sous Linux. P4 : le jeton seul est gardé, jamais le mot de passe ; la case décochée relève de l’écran. L’[import](pronote.md#import-dans-memora) couvre P2 dans la base, P11 (deux profils, déconnexion puis nouvel import) et l’attente de P9 d’un lancement à l’autre, par des tests sur données fictives. L’archive emporte les correspondances, qui ne contiennent ni adresse ni identifiant de connexion. **Manquent** : P10, avec l’écran, et P11 pour le contenu synchronisé (#44). Ni domaine ENT ni annuaire : aucun n’est joint.
 
 ### #28 à #32 — IA et documents
 
@@ -215,6 +218,8 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | I11 | Les sujets d’exemple viennent du seul profil et ne sont jamais mis en commun | #31 | Test à deux profils |
 | I12 | Fournisseur : contrat de sous-traitance, aucun entraînement, conservation nulle ou de 30 jours au plus, lieu de traitement connu, liste des sous-traitants ([RGPD, art. 28][rgpd4], [chapitre V][rgpd5]). Traitement sur l’appareil à étudier d’abord, comme la CNIL le recommande aux établissements ([FAQ][edu]) | #28 | Fiche fournisseur signée avant activation |
 
+État au cœur (#28, [détail](documents.md)), sans écran ni fournisseur : I1 à I8 sont couvertes par `tests/document.rs` et `tests/extraction.rs`, avec un fournisseur fictif, pour les documents et leur transcription. I2 : l’aperçu, l’accord et la tâche sont au cœur, montrer l’aperçu relève de l’écran. I4 : la demande ne porte que la clé de l’envoi, le but et les images ; un nom resté visible sur une page part avec elle si l’élève ne le masque pas. I9 à I11 attendent #29 à #32, et I12 le choix d’un fournisseur. **Manque** : la question d’âge posée une fois par an.
+
 ### #42 — Sauvegarde
 
 | ID | Exigence | Vérification |
@@ -226,7 +231,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | S5 | L’import rattache tout au profil choisi. Un propriétaire inscrit dans l’archive n’est jamais cru | Test avec un identifiant d’un autre profil |
 | S6 | Les fichiers temporaires sont effacés, même après un échec | Test avec panne simulée |
 
-État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Pour vérifier une archive sans la garder en mémoire, SQLite la charge dans une base temporaire, en clair, qu’il efface à sa fermeture ; sur Unix, son nom est retiré dès la création, même un arrêt brutal ne la laisse donc pas (S6, testé). Cette base est aussi en clair quand l’archive est chiffrée : vérifier les liens demande de la charger, et la garder en mémoire interdirait les profils riches en images. Un essai arrête net le programme au milieu d’une restauration et ne retrouve aucun fichier. Le contenu effacé peut rester sur le disque jusqu’à sa réécriture, comme celui de la base locale, en clair elle aussi. Sous Windows, c’est le système qui efface le fichier à l’arrêt du programme ; une coupure de courant à cet instant peut le laisser. Un fichier entamé est retiré si l’export est refusé ou échoue ; chiffré, il ne contient jamais rien en clair, même incomplet. Le choix des images et leur poids sont au cœur (S2) ; la case décochée relève de l’écran. Le client ordinateur (#38) avertit avant d’écrire et laisse la case des images décochée. Le chiffrement par phrase secrète est au cœur (S3) : la phrase n’est ni enregistrée, ni affichée, ni citée dans une erreur, et elle est effacée de la mémoire après usage, autant que le système et la bibliothèque le permettent. **Manquent** : les pièces (avec #28), et l’écran qui propose le chiffrement (S3).
+État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Pour vérifier une archive sans la garder en mémoire, SQLite la charge dans une base temporaire, en clair, qu’il efface à sa fermeture ; sur Unix, son nom est retiré dès la création, même un arrêt brutal ne la laisse donc pas (S6, testé). Cette base est aussi en clair quand l’archive est chiffrée : vérifier les liens demande de la charger, et la garder en mémoire interdirait les profils riches en images. Un essai arrête net le programme au milieu d’une restauration et ne retrouve aucun fichier. Le contenu effacé peut rester sur le disque jusqu’à sa réécriture, comme celui de la base locale, en clair elle aussi. Sous Windows, c’est le système qui efface le fichier à l’arrêt du programme ; une coupure de courant à cet instant peut le laisser. Un fichier entamé est retiré si l’export est refusé ou échoue ; chiffré, il ne contient jamais rien en clair, même incomplet. Le choix des images et leur poids sont au cœur (S2) ; la case décochée relève de l’écran. Le client ordinateur (#38) avertit avant d’écrire et laisse la case des images décochée. Le chiffrement par phrase secrète est au cœur (S3) : la phrase n’est ni enregistrée, ni affichée, ni citée dans une erreur, et elle est effacée de la mémoire après usage, autant que le système et la bibliothèque le permettent. Les documents (#28) ne partent que sur demande expresse, avec leur poids annoncé. **Manque** : l’écran qui propose les documents et le chiffrement (S3).
 
 ### #43 — Serveur
 
@@ -265,9 +270,9 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 État dans le cœur et le client `memora-sync` ([Synchronisation](synchronisation.md)), sans écran ni service ouvert :
 
-- **Testées** : N1 et N2 (`tests/sync.rs`, `sync/tests/service.rs`, contenu exact des envois), N4, N6 et N7. L’établissement, les enseignants, l’emploi du temps et les rappels ne partent jamais : un test classe chaque colonne de la base.
-- **Partielle** : N5, une session révoquée oublie ses jetons et n’envoie plus rien. Aucune pièce n’existe encore à effacer.
-- **À venir** : N3 et les pièces elles-mêmes, avec #28.
+- **Testées** : N1 et N2 (`tests/sync.rs`, `sync/tests/service.rs`, contenu exact des envois), N4, N6 et N7. L’établissement, les enseignants, l’emploi du temps, les rappels, les documents (#28) et la connexion à Pronote (#27) ne partent jamais, même avec l’accord sur les copies : un test classe chaque colonne de la base. Le jeton de Pronote n’est pas dans la base, et `memora-sync` ne dépend pas de `memora-pronote`.
+- **Partielle** : N5, une session révoquée oublie ses jetons et n’envoie plus rien. Aucune pièce n’est encore sur le service.
+- **À venir** : N3 et l’envoi des pièces. #28 les garde sur l’appareil seulement.
 
 ## Contrôles avant toute mise en service
 
@@ -317,7 +322,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42)
 | Critère | État | Débloqué par |
 |---|---|---|
 | T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds, la structure des cours, les évaluations, l’emploi du temps, les séances, les résultats de révision et les supports saisis à la main. Documents non vérifiables | #28 (local), #43 (serveur) |
-| Révocation sur un second appareil | V4 vérifiée. N5 vérifiée sans pièce | #28 pour les pièces |
+| Révocation sur un second appareil | V4 vérifiée. N5 vérifiée sans pièce | L’envoi des pièces, pas encore fait |
 | Refuser les services externes laisse le parcours manuel | Vérifié dans le cœur : aucun service n’existe ni n’est requis. Écrans non vérifiables | #38 (client), #27, #28, #43 |
 | Conservation des sauvegardes et contrôles avant mise en service | Documentés ici. Valeurs provisoires | Décision, puis #42 et #43 |
 

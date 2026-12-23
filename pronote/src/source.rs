@@ -72,6 +72,12 @@ pub struct Keep {
 pub struct Throttle(Mutex<Option<Instant>>);
 
 impl Throttle {
+    /// Reprend au lancement l'attente gardée par le cœur (`school_import::waiting`).
+    pub fn resumed(wait: Option<Duration>) -> Self {
+        let until = wait.and_then(|wait| Instant::now().checked_add(wait));
+        Self(Mutex::new(until))
+    }
+
     fn check(&self, now: Instant) -> Result<(), Error> {
         match *lock(&self.0) {
             Some(until) if until > now => Err(Error::Blocked(until - now)),

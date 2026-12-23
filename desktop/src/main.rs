@@ -39,5 +39,7 @@ fn main() {
         println!("Memora {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    #[cfg(windows)]
+    reminders::identify();
     window::run(paths::data_dir(), session::system_clock);
 }

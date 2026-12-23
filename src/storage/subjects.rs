@@ -16,29 +16,11 @@ impl Subjects for Store {
 
     fn insert_subject(&self, owner: &ProfileId, details: &SubjectDetails) -> Result<Write> {
         let tx = self.writing()?;
-        if !owner_exists(&tx, owner)? {
-            return Ok(Write::Missing);
+        let written = add(&tx, owner, details)?;
+        if matches!(written, Write::Done(_)) {
+            tx.commit()?;
         }
-        if name_taken(&tx, owner, &details.name, None)? {
-            return Ok(Write::Duplicate);
-        }
-        let id = tx.query_row(
-            "INSERT INTO subjects(profile_id, name, color, icon, teacher, coefficient, difficulty)
-             VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            params![
-                owner.as_str(),
-                details.name,
-                details.color.to_string(),
-                details.icon.as_str(),
-                details.teacher,
-                details.coefficient.hundredths(),
-                details.difficulty.map(Difficulty::level),
-            ],
-            |r| r.get(0).map(|id: String| SubjectId::new(id)),
-        )?;
-        let subject = require(&tx, owner, &id)?;
-        tx.commit()?;
-        Ok(Write::Done(subject))
+        Ok(written)
     }
 
     fn load_subject(&self, owner: &ProfileId, id: &SubjectId) -> Result<Option<Subject>> {
@@ -92,6 +74,31 @@ impl Subjects for Store {
         tx.commit()?;
         Ok(Write::Done(subject))
     }
+}
+
+pub(super) fn add(db: &Connection, owner: &ProfileId, details: &SubjectDetails) -> Result<Write> {
+    if !owner_exists(db, owner)? {
+        return Ok(Write::Missing);
+    }
+    if name_taken(db, owner, &details.name, None)? {
+        return Ok(Write::Duplicate);
+    }
+    let id = db.query_row(
+        "INSERT INTO subjects(profile_id, name, color, icon, teacher, coefficient, difficulty)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        params![
+            owner.as_str(),
+            details.name,
+            details.color.to_string(),
+            details.icon.as_str(),
+            details.teacher,
+            details.coefficient.hundredths(),
+            details.difficulty.map(Difficulty::level),
+        ],
+        |r| r.get(0).map(|id: String| SubjectId::new(id)),
+    )?;
+    let subject = require(db, owner, &id)?;
+    Ok(Write::Done(subject))
 }
 
 pub(super) fn all(db: &Connection, owner: &ProfileId) -> Result<Vec<Subject>> {

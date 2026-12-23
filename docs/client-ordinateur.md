@@ -14,7 +14,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur. Pictogramme de chacune, choisi avec un aperçu, repris dans Aujourd’hui, Planning et Statistiques |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
-| Rappels | Par type : activé ou non, et une heure. Les rappels partent quand Memora est ouverte ; l’écran le dit, avec ce que le système permet. Sur macOS la notification porte le nom « Éditeur de script », sur Windows « Windows PowerShell » |
+| Rappels | Par type : activé ou non, et une heure. Les rappels partent quand Memora est ouverte ; l’écran le dit, avec ce que le système permet. Sur macOS la notification porte le nom « Éditeur de script » ; sur Windows « Memora » après installation, « Windows PowerShell » depuis les sources |
 | Sons | Sons facultatifs, coupés au départ : activer, volume, aperçu de la validation d’un J et de la fin de journée |
 | Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, mascotte montrée ou masquée, zoom |
@@ -91,7 +91,7 @@ Les accès à la base se font dans le fil de l’interface, sauf la sauvegarde e
 
 ## Dépendances
 
-`gpui` et `gpui_platform` 0.3.0, licence Apache-2.0, depuis crates.io. Aucune dépendance n’impose la GPL. Trois sont sous MPL-2.0, sans modification de notre part : `option-ext`, `dwrote` (Windows) et `cbindgen` (outil de compilation). Les sons (#37) passent par `rodio` 0.23 (MIT ou Apache-2.0), avec la seule fonction `playback` : aucun décodeur ni enregistrement. Il s’appuie sur `cpal` (Apache-2.0), qui parle à CoreAudio, WASAPI ou ALSA. Le champ de texte adapte un exemple de GPUI : sa licence est dans `desktop/licenses`. Un exécutable publié devra être accompagné des licences de ses dépendances.
+`gpui` et `gpui_platform` 0.3.0, licence Apache-2.0, depuis crates.io. Aucune dépendance n’impose la GPL. Des composants sous MPL-2.0, sans modification de notre part, un seul est compilé dans l’exécutable : `option-ext` (macOS et Linux). Les sons (#37) passent par `rodio` 0.23 (MIT ou Apache-2.0), avec la seule fonction `playback` : aucun décodeur ni enregistrement. Il s’appuie sur `cpal` (Apache-2.0), qui parle à CoreAudio, WASAPI ou ALSA. Le champ de texte adapte un exemple de GPUI : sa licence est dans `desktop/licenses`. Les [paquets](livraison.md) joignent les licences des dépendances.
 
 | OS | Pour compiler |
 |---|---|
@@ -103,8 +103,8 @@ Les accès à la base se font dans le fil de l’interface, sauf la sauvegarde e
 
 | OS | Limites connues | Vérifié |
 |---|---|---|
-| macOS | Pas de paquet `.app`, ni signature, ni icône. Version minimale de macOS non établie par GPUI | Tests et lancement sur Apple Silicon |
-| Windows | Direct3D 11 obligatoire. Le manifeste Common Controls v6, fourni par GPUI, est indispensable : sans lui l’exécutable échoue sur `TaskDialogIndirect`. Pas d’installeur ni de signature. Un échec au démarrage, par exemple sans Direct3D 11, reste muet en mode `release` | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre. Mode `release` non essayé |
+| macOS | [Paquet](livraison.md) préparé, jamais fabriqué faute de runner. Version minimale de macOS non établie par GPUI | Tests et lancement sur Apple Silicon |
+| Windows | Direct3D 11 obligatoire. Le manifeste Common Controls v6, fourni par GPUI, est indispensable : sans lui l’exécutable échoue sur `TaskDialogIndirect`. [Installateur](livraison.md) non signé. Un échec au démarrage, par exemple sans Direct3D 11, reste muet en mode `release` | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre. Mode `release` non essayé |
 | Linux | Wayland choisi dès que `WAYLAND_DISPLAY` est défini, sinon X11, sans repli de l’un vers l’autre. Sélecteur de fichiers dépendant de `xdg-desktop-portal`. Sur un support aux droits figés, comme une clé FAT ou certains partages réseau, la base peut être refusée | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre |
 
 Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et les écrans suffisent.

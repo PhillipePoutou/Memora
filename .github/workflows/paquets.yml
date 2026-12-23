@@ -1,0 +1,168 @@
+# Paquets installables du client ordinateur, à la demande (docs/livraison.md).
+# Ne publie rien : ni release ni étiquette, seulement des artefacts de courte durée.
+name: Paquets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_VERSION: 1.100.1
+  CARGO_ABOUT_VERSION: 0.9.3
+  CARGO_DEB_VERSION: 3.8.0
+  # Version donnée au paquet « ancien » de l'essai de mise à niveau.
+  OLD_VERSION: 0.0.9
+  # Les certificats ne sont transmis qu'à un lancement à la demande depuis `main`.
+  SIGN: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+
+# Pas de cache : un paquet destiné à être distribué se compile de zéro.
+jobs:
+  macos:
+    name: macOS (.dmg)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Rust et les outils
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default "$RUST_VERSION"
+          cargo install cargo-about --version "$CARGO_ABOUT_VERSION" --locked --features cli
+          # GPUI compile ses shaders avec Metal, absent de certaines images de Xcode.
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Compiler
+        run: packaging/macos/construire.sh
+      - name: Assembler (signature si les certificats existent)
+        env:
+          MACOS_CERT_P12: ${{ env.SIGN == 'true' && secrets.MACOS_CERT_P12 || '' }}
+          MACOS_CERT_PASSWORD: ${{ env.SIGN == 'true' && secrets.MACOS_CERT_PASSWORD || '' }}
+          APPLE_ID: ${{ env.SIGN == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_APP_PASSWORD: ${{ env.SIGN == 'true' && secrets.APPLE_APP_PASSWORD || '' }}
+        run: |
+          version=$(cargo pkgid -p memora-desktop | sed 's/.*[#@]//')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          packaging/macos/paquet.sh "$version" target/livraison
+      - name: Essayer l'installation et la mise à niveau
+        run: |
+          packaging/macos/paquet.sh "$OLD_VERSION" target/essai
+          packaging/macos/essai.sh "target/essai/memora-$OLD_VERSION-macos-universel.dmg" \
+            "target/livraison/memora-$VERSION-macos-universel.dmg" "$VERSION"
+      - name: Calculer les sommes de contrôle
+        run: cd target/livraison && shasum -a 256 memora-* > SHA256SUMS-macos.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memora-macos
+          path: target/livraison/
+          retention-days: 7
+          if-no-files-found: error
+
+  windows:
+    name: Windows (installateur)
+    # Image figée : elle fournit Inno Setup 6.
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer Rust et les outils
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          cargo install cargo-about --version "$CARGO_ABOUT_VERSION" --locked --features cli
+      - name: Compiler
+        shell: bash
+        env:
+          # Bibliothèque C dans l'exécutable : rien à installer avant Memora.
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked -p memora-desktop
+          mkdir -p target/paquets
+          cp target/release/memora-desktop.exe target/paquets/Memora.exe
+          python packaging/licences.py target/paquets/LICENCES.txt x86_64-pc-windows-msvc
+          if grep --text --ignore-case --quiet 'vcruntime140' target/paquets/Memora.exe; then
+            echo "L'exécutable demande le composant Visual C++."
+            exit 1
+          fi
+          grep --text --quiet "Microsoft.Windows.Common-Controls" target/paquets/Memora.exe
+          echo "VERSION=$(cargo pkgid -p memora-desktop | sed 's/.*[#@]//')" >> "$GITHUB_ENV"
+      - name: Assembler (signature si le certificat existe)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX: ${{ env.SIGN == 'true' && secrets.WINDOWS_CERT_PFX || '' }}
+          WINDOWS_CERT_PASSWORD: ${{ env.SIGN == 'true' && secrets.WINDOWS_CERT_PASSWORD || '' }}
+        run: |
+          packaging/windows/signer.ps1 target/paquets/Memora.exe
+          packaging/windows/paquet.ps1 $env:VERSION target/livraison
+          packaging/windows/signer.ps1 "target/livraison/memora-$env:VERSION-windows-x64.exe"
+      - name: Essayer l'installation et la mise à niveau
+        shell: pwsh
+        run: |
+          packaging/windows/paquet.ps1 $env:OLD_VERSION target/essai
+          packaging/windows/essai.ps1 "target/essai/memora-$env:OLD_VERSION-windows-x64.exe" `
+            "target/livraison/memora-$env:VERSION-windows-x64.exe" $env:VERSION
+      - name: Calculer les sommes de contrôle
+        shell: bash
+        run: cd target/livraison && sha256sum memora-* > SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memora-windows
+          path: target/livraison/
+          retention-days: 7
+          if-no-files-found: error
+
+  linux:
+    name: Linux (.deb)
+    # La plus ancienne Ubuntu proposée : le paquet demande une glibc au moins aussi récente.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer les bibliothèques demandées par GPUI
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libfontconfig-dev \
+            libfreetype-dev libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev \
+            libasound2-dev
+      - name: Installer Rust et les outils
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          cargo install cargo-about --version "$CARGO_ABOUT_VERSION" --locked --features cli
+          cargo install cargo-deb --version "$CARGO_DEB_VERSION" --locked
+      - name: Compiler et assembler
+        run: |
+          version=$(cargo pkgid -p memora-desktop | sed 's/.*[#@]//')
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          python3 packaging/licences.py target/paquets/LICENCES.txt x86_64-unknown-linux-gnu
+          cargo deb --locked -p memora-desktop -o "target/livraison/memora-$version-linux-amd64.deb"
+          cargo deb --locked -p memora-desktop --no-build --deb-version "$OLD_VERSION-1" \
+            -o "target/essai/memora-$OLD_VERSION-linux-amd64.deb"
+      - name: Essayer l'installation et la mise à niveau sur une Ubuntu 24.04 neuve
+        run: |
+          docker run --rm --volume "$PWD:/depot:ro" --workdir /depot ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 \
+            packaging/linux/essai.sh "target/essai/memora-$OLD_VERSION-linux-amd64.deb" \
+            "target/livraison/memora-$VERSION-linux-amd64.deb" "$VERSION"
+      - name: Calculer les sommes de contrôle
+        run: cd target/livraison && sha256sum memora-* > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: memora-linux
+          path: target/livraison/
+          retention-days: 7
+          if-no-files-found: error

@@ -23,8 +23,10 @@ mod archives;
 mod backup;
 mod capacity;
 mod courses;
+mod documents;
 mod engine;
 mod exams;
+mod extractions;
 mod group;
 mod help;
 mod history;
@@ -40,6 +42,7 @@ mod redistribution;
 mod reminders;
 mod reschedule;
 mod review;
+mod school_import;
 mod sheets;
 mod sounds;
 mod subjects;
@@ -75,6 +78,8 @@ impl Store {
 
     fn prepare(mut db: Connection) -> Result<Self> {
         db.pragma_update(None, "foreign_keys", true)?;
+        // Une copie supprimée (#28) est écrasée dans le fichier, pas seulement oubliée.
+        db.pragma_update_and_check(None, "secure_delete", true, |_| Ok(()))?;
         migrations::run(&mut db)?;
         Ok(Self(db))
     }

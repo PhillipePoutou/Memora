@@ -12,6 +12,8 @@ age = { version = "0.13", default-features = false }
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { version = "0.10.4", default-features = false }
+# Documents (#28) : recadrage et masquage appliqués aux pixels. Mêmes formats que le client.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Lecture bornée d'une donnée reçue, valeur par valeur. `derive` : objets synchronisés (#44).
 serde = { version = "1", features = ["derive"] }
@@ -50,3 +52,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.poly1305]
 opt-level = 3
+
+# Paquets livrés (#56). Les paniques restent rattrapables : la liaison mobile y compte.
+[profile.release]
+lto = "thin"
+strip = true

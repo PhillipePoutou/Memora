@@ -3,6 +3,7 @@ name = "memora-desktop"
 version = "0.1.0"
 edition = "2024"
 publish = false
+description = "Réviser ses cours aux bons jours"
 
 [[bin]]
 name = "memora-desktop"
@@ -27,12 +28,34 @@ unicode-segmentation = "1"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSWorkspace"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", default-features = false, features = ["Win32_UI_WindowsAndMessaging", "UI_Notifications"] }
+windows = { version = "0.62.2", default-features = false, features = ["Win32_UI_WindowsAndMessaging", "UI_Notifications", "Win32_UI_Shell"] }
 # Rappels (#33). MIT ou Apache-2.0. Pas sous macOS : voir `src/reminders/system.rs`.
 notify-rust = "4.19"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 notify-rust = "4.19"
+
+# Icône et version de l'exécutable Windows (build.rs). MIT, déjà compilée pour GPUI.
+[build-dependencies]
+embed-resource = "3.0"
+
+# Paquet Debian (#56), fabriqué par cargo-deb : voir docs/livraison.md.
+[package.metadata.deb]
+name = "memora"
+maintainer = "Projet Memora <memora@memora.invalid>"
+copyright = "Licence de Memora non choisie ; composants tiers dans LICENCES.txt."
+extended-description = "Planifier les révisions de ses cours, hors ligne."
+section = "education"
+# Aux bibliothèques liées s'ajoutent celles que GPUI charge à l'exécution.
+depends = "$auto, libvulkan1, libwayland-client0, libxkbcommon0, fontconfig-config, fonts-dejavu-core"
+recommends = "mesa-vulkan-drivers, xdg-desktop-portal"
+assets = [
+    ["target/release/memora-desktop", "usr/bin/", "755"],
+    ["../packaging/linux/memora.desktop", "usr/share/applications/", "644"],
+    ["../packaging/icons/memora-256.png", "usr/share/icons/hicolor/256x256/apps/memora.png", "644"],
+    ["../packaging/icons/memora-512.png", "usr/share/icons/hicolor/512x512/apps/memora.png", "644"],
+    ["../target/paquets/LICENCES.txt", "usr/share/doc/memora/", "644"],
+]
 
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }

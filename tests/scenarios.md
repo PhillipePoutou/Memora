@@ -92,6 +92,34 @@ Automatisés avec des données fictives : V01 à V16 dans `server/tests`, sur un
 | V20 | Révision d’un profil rattaché, session expirée | Même résultat que sans compte |
 | V21 | Sauvegarde d’un profil rattaché, puis restauration. Compte supprimé | Copie locale, aucun identifiant dans l’archive. Profils gardés, redevenus locaux |
 
+## Documents privés et extraction (#28)
+
+Automatisés dans `tests/document.rs`, `tests/extraction.rs` et `tests/backup.rs`, avec un fournisseur fictif et des images dessinées.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| D01 | Pages ajoutées, déplacées, retirées, puis ordre incomplet | Ordre gardé après relance. Ordre faux et version dépassée refusés |
+| D02 | PDF, GIF, PNG tronqué ou aux pixels illisibles, 4 097 pixels, 11 pages | Refus, rien n’est écrit |
+| D03 | Nom masqué puis page recadrée | Aucun pixel du nom dans la copie à envoyer. Original intact |
+| D04 | Photo couchée, avec lieu et appareil | Redressée, zones bien placées, métadonnées absentes |
+| D05 | Compte B sur chaque opération visant un document ou une analyse de A (T16) | « Introuvable », comme un absent. A peut supprimer le sien |
+| D06 | Document supprimé | Ni ligne, ni image, ni texte dans le fichier de la base |
+| D07 | Analyse coupée, moins de 15 ans, âge non dit, aucun fournisseur, aperçu refusé | Aucun envoi. Le texte se saisit à la main |
+| D08 | Aperçu accepté | La demande contient les images montrées, à l’octet près, le but et une clé aléatoire |
+| D09 | Page, ordre ou zone changés après l’accord | Tâche annulée, accord refusé, rien ne part |
+| D10 | Réponse perdue, puis relance de l’application | Réponse retrouvée par sa clé, un seul envoi |
+| D11 | Arrêt juste avant l’envoi. Fournisseur qui ne sait pas répondre | Un seul envoi. Puis arrêt sans renvoi, nouvel accord demandé |
+| D12 | Hors ligne, occupé, refus, aucune réponse en 24 heures | Reprise ou échec expliqué. Document et texte intacts |
+| D13 | Copie peu lisible, note incertaine (T20) | Passages signalés, page muette dite illisible, « à vérifier ». Aucune note créée |
+| D14 | Consigne piégée dans une copie | Gardée comme texte, aucun autre effet |
+| D15 | Réponse démesurée ou citant une page inconnue | Refusée en entier |
+| D16 | Suppression, annulation ou coupure pendant l’échange | Réponse jetée, effacement demandé au fournisseur jusqu’à réussir |
+| D17 | Huit fils sur la même tâche, départ lent, horloge reculée de deux heures | Un seul envoi |
+| D18 | Sauvegarde sans, puis avec les documents. Archive abîmée | Absents, puis identiques à l’arrivée, sans accord ni tâche. Refus, base intacte |
+| D19 | Zones d’une page abîmées dans la base | Sa tâche échoue, les autres avancent. Document visible et réparable |
+| D20 | Analyse coupée puis réactivée | L’accord pas encore utilisé ne vaut plus |
+| D21 | Fournisseur retiré, remplacé ou hors ligne, avec une tâche ou un effacement dû | L’heure du prochain essai avance toujours, jusqu’à l’abandon |
+
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
 Profil fictif avec une matière et un cours du jour.
@@ -270,7 +298,7 @@ Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
 
 ## Lecture de Pronote (#27)
 
-Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base (T18) viendra avec la suite de #27.
+Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base suit, sous P27-15 et au-delà.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -291,7 +319,7 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 
 ## Synchronisation entre appareils (#44)
 
-Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6 et le premier envoi de S44-18. Deux appareils partagent un profil.
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. Deux appareils partagent un profil.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -317,3 +345,40 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-20 | Dernière séance contradictoire d’un J repris depuis | Quel que soit l’appareil qui synchronise le premier, les deux cycles restent séparés. Le choix aboutit, la sauvegarde aussi, seule la date du J repris compte. Même chose pour un entretien quitté pour un nouvel apprentissage, même s’il a été réuni entre-temps à l’entretien d’un autre appareil |
 | S44-21 | Fiche très longue liée depuis l’autre appareil | L’appareil d’origine garde ses anciennes rédactions |
 | S44-22 | Fiche créée puis supprimée après la sauvegarde que le service a restaurée | Elle ne revient pas d’un appareil en retard. Son image peut servir dans une autre fiche |
+| S44-23 | Documents, textes lus, analyses et Pronote connecté, copies activées ou non | Ni titre, ni page, ni texte, ni identifiant n’en part. La matière et la note importées arrivent |
+| S44-24 | Pronote connecté sur les deux appareils | Une note déjà synchronisée est reconnue, une note corrigée pose une question, une note retirée ne revient pas |
+
+## Import de Pronote (#27)
+
+Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/tests/import.rs`, sur données fictives. Aucun n’a été joué contre un vrai serveur Pronote.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| P27-15 | Même lecture importée deux fois, dans deux sessions | Aucun cours ni aucune note en double, rien d’écrit la seconde fois |
+| P27-16 | Cours importé, puis annulé, puis maintenu | Annulation visible à sa date, puis retirée |
+| P27-17 | Lecture coupée, ou panne au milieu de l’écriture | Base identique |
+| P27-18 | Déconnexion, puis arrivée d’un lot lu avant | Refusé. Se reconnecter ne crée aucun doublon |
+| P27-19 | Déconnexion avec effacement | Seuls les objets créés par l’import partent |
+| P27-20 | L’élève corrige, annule ou retire, puis importe | Sa correction reste, l’objet retiré ne revient pas |
+| P27-21 | Matière au nom différent, note proche d’une évaluation saisie, créneau chevauché | Question avant toute écriture, réponse retenue |
+| P27-22 | Une note s’ajoute le même jour dans la même matière, ou l’une d’elles change | Aucune autre note écrasée ; question si le doute reste |
+| P27-23 | Deux profils | L’établissement de l’un est introuvable pour l’autre |
+| P27-24 | « Trop d’essais », puis relance de Memora | L’attente continue, aucune requête |
+| P27-25 | Sauvegarde puis restauration | Profil déconnecté, sans accord ; réimporter n’ajoute rien |
+| P27-27 | Note redatée, ou matière renommée par l’établissement | Question, puis aucune seconde note |
+| P27-28 | Horloge en avance pendant l’attente, puis remise à l’heure | Bloqué un jour au plus |
+| P27-26 | Profil sans Pronote | Matières, évaluations et créneaux entièrement manuels |
+
+## Paquets du client ordinateur (#56)
+
+R56-1 à R56-4 sont joués par le workflow `Paquets`, sur une machine jetable et pour chaque système (macOS : pas encore, faute de runner). R56-5 a été vérifié à la main le 23 décembre 2026. Voir [livraison](../docs/livraison.md).
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R56-1 | Installer un paquet, poser une base au schéma 9 avec un cours et une révision | Base lisible |
+| R56-2 | Mettre à niveau par le nouveau paquet | Version, licences et icône en place, base ni touchée ni effacée |
+| R56-3 | Lancer l’application installée | Base migrée au dernier schéma, cours, date et score inchangés, application encore ouverte |
+| R56-4 | Désinstaller | Application retirée, données gardées |
+| R56-5 | Ajouter une dépendance sous licence non admise | La fabrication s’arrête |
+| R56-6 | Installer sur une vraie machine un paquet téléchargé, puis restaurer une sauvegarde | À la main, pas encore fait |
+| R56-7 | Installer sous Windows, laisser partir un rappel | Raccourci identifié (automatisé), notification au nom de « Memora » (à la main, pas encore fait) |

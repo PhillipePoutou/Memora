@@ -56,6 +56,57 @@ const APART: &[Sorted] = &[
         "slot_id day kind moved_day start_minute end_minute place",
     ),
     ("reminder_settings", "", "kind enabled minute"),
+    // Documents (#28) : aucun transfert n'existe, même avec l'accord sur les copies.
+    (
+        "documents",
+        "",
+        "id version content_version created_utc title",
+    ),
+    (
+        "document_pages",
+        "",
+        "id document_id position width height edit data",
+    ),
+    (
+        "document_texts",
+        "",
+        "document_id origin version document_version created_utc",
+    ),
+    (
+        "document_passages",
+        "",
+        "document_id origin position page_id certainty text",
+    ),
+    ("extraction_access", "", "grant_key since_utc notice"),
+    (
+        "extractions",
+        "",
+        "request_key document_id purpose analyst notice digest consented_utc state cause \
+         reference attempts next_utc",
+    ),
+    (
+        "extraction_erasures",
+        "",
+        "request_key analyst reference since_utc next_utc",
+    ),
+    // Import de Pronote (#27) : accord, connexion et correspondances restent ici.
+    (
+        "schools",
+        "",
+        "id created_utc source last_success_utc consent_utc connected retry_utc",
+    ),
+    ("school_subjects", "", "school_id remote subject_id"),
+    (
+        "school_lessons",
+        "",
+        "school_id remote subject_id slot_id day start_minute end_minute place cancelled imposed",
+    ),
+    ("school_slots", "", "school_id slot_id followed"),
+    (
+        "school_grades",
+        "",
+        "school_id remote subject_id exam_id day out_of coefficient outcome score",
+    ),
 ];
 
 /// Colonnes gardées ici des tables décrites par `content`.

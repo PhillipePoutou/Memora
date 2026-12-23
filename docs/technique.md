@@ -16,10 +16,10 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
 | Résultat de cycle | cycle et version du cycle, date prévue, date locale effective, palier, seuil appliqué, version des règles, score entier 0–100. Un par séance, jamais modifié. Pour un palier validé : essais retenus, coefficient, fenêtre et délai de l’intervalle |
 | Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |
-| Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. |
+| Évaluation | matière, chapitres via table de liaison (aucun pour une note importée), date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. |
 | Préparation | évaluation, chapitre, jour accepté, jour où elle est faite. Ni palier ni score, aucun lien avec un cycle |
 | Supports | cartes recto/verso, fiches en blocs ([format](format-fiche.md)), pièces, analyse par question, origine et statut de validation |
-| Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
+| Connecteur | établissement (référence locale), source, accord, état, dernier import réussi, attente. Correspondances uniques par profil, établissement, source et identifiant distant, avec les dernières valeurs reçues. Le secret reste dans le stockage du système, sans référence en base |
 | Aperçu de déplacement | cycle et version, date quittée, date choisie et date du moteur, plafond et charge du jour, conflits. Calculé à la demande, jamais enregistré |
 | Synchronisation | par profil : accords, époque, curseur. Dernier état commun de chaque objet, changements d’ici, opérations sans réponse, objets reçus. Résultats à départager et suites écartées par cycle. Voir [Synchronisation](synchronisation.md) |
 | Proposition | date du calcul, versions des plafonds et des cycles, charge et places avant/après par jour, déplacements motivés, conflits. Calculée à la demande, jamais enregistrée |
