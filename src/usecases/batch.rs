@@ -26,8 +26,9 @@ pub enum Problem<E> {
     Refused(Error<E>),
     /// Même cours qu'une ligne précédente, pas encore créée.
     SameCourse(usize),
-    /// Clé de soumission d'une ligne précédente : la ligne a été copiée sans en
-    /// recevoir une nouvelle, et la soumettre rendrait le cours de l'autre.
+    /// Clé de soumission d'une ligne précédente, ou d'une ligne déjà créée : la
+    /// ligne a été copiée sans en recevoir une nouvelle, et la soumettre rendrait
+    /// le cours de l'autre.
     SameKey(usize),
 }
 
@@ -36,7 +37,11 @@ type Identity = (SubjectId, String, String, NaiveDate);
 
 /// Vérifie les lignes pas encore créées, confirmées ou non, sans rien écrire.
 /// Le résultat suit l'ordre des lignes, `None` valant aucun problème relevé.
-/// C'est une aide à la correction : [`submit`] revérifie chaque ligne.
+///
+/// C'est un avertissement, qui ne doit pas bloquer l'envoi : [`submit`] revérifie
+/// chaque ligne. Un [`Problem::SameCourse`] peut viser une ligne non confirmée,
+/// qui ne gênera pas. Une ligne dont `created` a été perdu est signalée en
+/// doublon, alors que sa clé rend le cours déjà créé : garder les [`Line`].
 pub fn check<S, E>(store: &S, owner: &ProfileId, lines: &[Line]) -> Vec<Option<Problem<E>>>
 where
     S: Courses<Error = E>,
@@ -93,10 +98,13 @@ pub fn submit<S: NewCourses>(
         .collect()
 }
 
+/// Ligne qui détient déjà la clé de la ligne `index`, pas encore créée : une
+/// précédente, ou une créée où qu'elle soit.
 fn same_key(lines: &[Line], index: usize) -> Option<usize> {
-    lines[..index]
-        .iter()
-        .position(|other| other.form.key == lines[index].form.key)
+    let key = &lines[index].form.key;
+    lines.iter().enumerate().position(|(other, line)| {
+        other != index && (other < index || line.created.is_some()) && line.form.key == *key
+    })
 }
 
 /// Applique à une ligne, en lecture seule, les refus de la saisie unitaire.
