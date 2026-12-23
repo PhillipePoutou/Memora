@@ -12,7 +12,10 @@ use crate::{
     session::{Problem, TimetableBoard},
     state::{AppState, Loaded},
     ui::{
-        controls::{Button, back_to_top, heading, options, panel, paragraph, swatch},
+        controls::{
+            Button, back_to_top, focus_on, heading, options, panel, paragraph, reveal_on_focus,
+            swatch,
+        },
         palette::Palette,
     },
 };
@@ -37,8 +40,8 @@ pub(super) enum Mode {
     View,
     Slot(SlotForm),
     Move(MoveForm),
-    /// Retrait d'un créneau, en attente d'accord.
-    Delete(Slot),
+    /// Retrait d'un créneau, en attente d'accord. La saisie est gardée pour le refus.
+    Delete(SlotForm),
 }
 
 pub(super) struct Timetable {
@@ -50,6 +53,8 @@ pub(super) struct Timetable {
     date: Option<NaiveDate>,
     /// Contrôle dont le détail est ouvert.
     opened: Option<ExamId>,
+    /// Cours qui vient d'être annulé ou rétabli, au jour affiché : le clavier y reste.
+    chosen: Option<(NaiveDate, SlotId, NaiveDate)>,
     /// Change avec ce qui attend un accord : un appui commencé avant ne vaut plus.
     pub(super) round: usize,
     /// Ce qui vient de s'afficher : Tab repart de là.
@@ -72,6 +77,7 @@ impl Timetable {
             week: true,
             date: None,
             opened: None,
+            chosen: None,
             round: 0,
             landing: cx.focus_handle(),
             revision: 0,
@@ -90,7 +96,7 @@ impl Timetable {
     }
 
     fn display(&mut self, week: bool, date: Option<NaiveDate>, cx: &mut Context<Self>) {
-        (self.week, self.date) = (week, date);
+        (self.week, self.date, self.chosen) = (week, date, None);
         self.reload(cx);
     }
 
@@ -114,7 +120,7 @@ impl Timetable {
         let typing = matches!(mode, Mode::Slot(_) | Mode::Move(_));
         self.state
             .update(cx, |state, _| state.hold(SECTION.id, typing));
-        self.mode = mode;
+        (self.mode, self.chosen) = (mode, None);
         self.round += 1;
         back_to_top(cx);
         self.landing.focus(window, cx);
@@ -129,7 +135,7 @@ impl Timetable {
     /// ailleurs y revient aussi, avec ce qui est enregistré.
     pub(super) fn apply(
         &mut self,
-        done: &'static str,
+        done: impl Into<String>,
         action: impl FnOnce(&mut crate::session::Session) -> Result<(), Problem>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -171,33 +177,53 @@ impl Timetable {
         });
     }
 
-    /// Annule le cours d'une date, ou le rétablit.
+    /// Annule le cours d'une date, ou le rétablit, sans quitter sa place dans la page.
     fn toggle_lesson(
         &mut self,
-        (id, occurrence): (&SlotId, NaiveDate),
+        (date, id, occurrence): (NaiveDate, &SlotId, NaiveDate),
         cancel: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(slot) = self.slot(id) else { return };
-        let done = if cancel {
-            "Cours annulé."
-        } else {
-            "Cours rétabli."
+        let done = match cancel {
+            // Un cours déplacé s'annule à sa date prévue : il quitte le jour affiché.
+            true if date != occurrence => format!(
+                "Cours annulé. Il est noté à sa date prévue, {}.",
+                labels::long_date(occurrence)
+            ),
+            true => "Cours annulé.".into(),
+            false => "Cours rétabli.".into(),
         };
-        self.apply(
-            done,
-            |session| {
+        let result = self.state.update(cx, |state, cx| {
+            let result = state.run(cx, |session| {
                 if cancel {
                     let change = Change::Cancelled;
                     session.change_lesson(&slot.id, slot.version, occurrence, change)
                 } else {
                     session.restore_lesson(&slot.id, slot.version, occurrence)
                 }
-            },
-            window,
-            cx,
-        );
+            });
+            if result.is_ok() {
+                state.announce(done, None, cx);
+            }
+            result
+        });
+        if result.is_ok() {
+            self.chosen = Some((date, slot.id, occurrence));
+            focus_on(&self.landing, window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Le cours choisi est-il encore affiché ?
+    fn shows_chosen(&self) -> bool {
+        let (Some((date, slot, occurrence)), Ok(board)) = (&self.chosen, &self.board) else {
+            return false;
+        };
+        let days = board.days.iter().filter(|day| day.date == *date);
+        days.flat_map(|day| &day.entries)
+            .any(|e| e.slot == *slot && e.occurrence == *occurrence)
     }
 
     fn controls(&self, board: &TimetableBoard, colors: Palette, cx: &mut Context<Self>) -> Div {
@@ -223,10 +249,12 @@ impl Timetable {
             }
         });
         let week = board.days.first().and_then(|day| day.week);
+        let marked = board.marked;
         let letters = [WeekLetter::A, WeekLetter::B].into_iter().enumerate();
         let letters = letters.map(|(rank, letter)| {
             let choose = cx.listener(move |this, event: &ClickEvent, _, cx| {
-                if is_first(event) && week != Some(letter) {
+                // Une lettre héritée de l'alternance peut recevoir son propre repère.
+                if is_first(event) && !(marked && week == Some(letter)) {
                     this.set_week(Some(letter), cx);
                 }
             });
@@ -270,13 +298,14 @@ impl Timetable {
 
     fn toggle(
         entry: &Entry,
+        date: NaiveDate,
         cancel: bool,
         cx: &mut Context<Self>,
     ) -> impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static {
         let (id, occurrence) = (entry.slot.clone(), entry.occurrence);
         cx.listener(move |this, event: &ClickEvent, window, cx| {
             if is_deliberate(event) {
-                this.toggle_lesson((&id, occurrence), cancel, window, cx);
+                this.toggle_lesson((date, &id, occurrence), cancel, window, cx);
             }
         })
     }
@@ -287,6 +316,7 @@ impl Timetable {
         date: NaiveDate,
         (rank, name): (usize, &str),
         colors: Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let text = labels::lesson(entry, date);
@@ -294,7 +324,7 @@ impl Timetable {
         let key = format!("{}-{}", entry.slot.as_str(), entry.occurrence);
         let mut actions = Vec::new();
         if matches!(entry.status, Status::Planned | Status::Moved { .. }) {
-            let cancel = Self::toggle(entry, true, cx);
+            let cancel = Self::toggle(entry, date, true, cx);
             actions.push(
                 Button::new(format!("annuler-{key}"), "Annuler ce cours", colors, cancel)
                     .spoken(format!("Annuler ce cours : {name}")),
@@ -319,7 +349,7 @@ impl Timetable {
             );
         }
         if !matches!(entry.status, Status::Planned) {
-            let restore = Self::toggle(entry, false, cx);
+            let restore = Self::toggle(entry, date, false, cx);
             actions.push(
                 Button::new(format!("retablir-{key}"), "Rétablir", colors, restore)
                     .spoken(format!("Rétablir : {name}")),
@@ -342,6 +372,9 @@ impl Timetable {
             )
             .spoken(format!("Modifier le créneau : {name}")),
         );
+        let chosen = self.chosen.as_ref().is_some_and(|(day, slot, occurrence)| {
+            *day == date && *slot == entry.slot && *occurrence == entry.occurrence
+        });
         div()
             .id(("cours", rank))
             .role(Role::Group)
@@ -366,6 +399,12 @@ impl Timetable {
                     ),
             )
             .child(row().children(actions))
+            .when(chosen, |el| {
+                el.relative()
+                    .track_focus(&self.landing)
+                    .focus(|style| style.border_color(colors.focus))
+                    .child(reveal_on_focus(self.landing.clone(), window))
+            })
     }
 
     /// Pictogramme d'un contrôle, qui ouvre son détail.
@@ -438,6 +477,7 @@ impl Timetable {
         board: &TimetableBoard,
         (rank, day): (usize, &Day),
         colors: Palette,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let today = board.school.today;
@@ -465,7 +505,9 @@ impl Timetable {
         let names = labels::distinct(names.collect());
         let entries = day.entries.iter().zip(&names).enumerate();
         let entries: Vec<_> = entries
-            .map(|(rank, (entry, name))| self.entry(entry, day.date, (rank, name), colors, cx))
+            .map(|(rank, (entry, name))| {
+                self.entry(entry, day.date, (rank, name), colors, window, cx)
+            })
             .collect();
         let lessons = !day.lessons().is_empty();
         // Les suggestions viennent des cours du jour.
@@ -523,7 +565,7 @@ impl Timetable {
         };
         let back = cx.listener(|this, event: &ClickEvent, window, cx| {
             if is_first(event) {
-                this.show(Mode::View, window, cx);
+                this.keep_slot(window, cx);
             }
         });
         div()
@@ -552,12 +594,20 @@ impl Timetable {
             )
     }
 
-    fn view(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
+    /// Refus du retrait : la saisie revient telle qu'elle était.
+    fn keep_slot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match std::mem::replace(&mut self.mode, Mode::View) {
+            Mode::Delete(form) => self.show(Mode::Slot(form), window, cx),
+            other => self.mode = other,
+        }
+    }
+
+    fn view(&self, colors: Palette, window: &Window, cx: &mut Context<Self>) -> Div {
         let page = div()
             .flex()
             .flex_col()
             .gap_5()
-            .track_focus(&self.landing)
+            .when(!self.shows_chosen(), |el| el.track_focus(&self.landing))
             .child(heading("titre", 1, SECTION.title));
         let board = match &self.board {
             Ok(board) => board,
@@ -584,7 +634,9 @@ impl Timetable {
             _ => String::new(),
         };
         let days = board.days.iter().enumerate();
-        let days: Vec<_> = days.map(|day| self.day(board, day, colors, cx)).collect();
+        let days: Vec<_> = days
+            .map(|day| self.day(board, day, colors, window, cx))
+            .collect();
         page.child(self.controls(board, colors, cx))
             .child(heading("titre-periode", 2, period))
             .children(days)
@@ -592,13 +644,16 @@ impl Timetable {
 }
 
 impl Render for Timetable {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.state.read(cx).colors();
         match &self.mode {
-            Mode::View => self.view(colors, cx),
+            Mode::View => self.view(colors, window, cx),
             Mode::Slot(form) => self.slot_form(form, colors, cx),
             Mode::Move(form) => self.move_form(form, colors, cx),
-            Mode::Delete(slot) => div().child(self.delete(slot, colors, cx)),
+            Mode::Delete(form) => {
+                let slot = form.slot.as_ref();
+                div().children(slot.map(|slot| self.delete(slot, colors, cx)))
+            }
         }
     }
 }

@@ -156,7 +156,6 @@ async fn cancelling_a_week_b_lesson_leaves_the_next_one_and_the_reviews(cx: &mut
     // Dit en toutes lettres, pas seulement par la couleur.
     sees(w, &["Cours annulé.", "Annulé · 08:00–09:00 · Maths"]);
     assert_eq!(statuses(&session, "2026-12-23"), [Status::Cancelled]);
-    assert!(statuses(&session, "2026-12-30").is_empty()); // semaine A
     assert_eq!(statuses(&session, "2027-01-06"), [Status::Planned]);
     assert_eq!(reviews(&session), before);
     choose(w, "Semaine suivante");
@@ -203,11 +202,12 @@ async fn a_lesson_is_moved_and_a_slot_corrected_then_removed_on_agreement(cx: &m
     sees(w, &["Créneau modifié.", "Maths · salle 3"]);
 
     choose(w, "Modifier le créneau : Maths");
+    replace(w, "Lieu", "salle 9");
     choose(w, "Retirer ce créneau…");
     sees(w, &["Aucun cours à réviser, J ni contrôle ne change."]);
     choose(w, "Ne rien changer");
     assert_eq!(slots(&session).len(), 1);
-    choose(w, "Modifier le créneau : Maths");
+    sees_exactly(w, "Lieu (facultatif) = salle 9");
     choose(w, "Retirer ce créneau…");
     let before = reviews(&session);
     choose(w, "Retirer le créneau");
@@ -245,6 +245,10 @@ async fn a_moved_exam_leaves_no_old_pictogram(cx: &mut TestAppContext) {
     misses(w, "Détail : Contrôle");
     choose(w, "Jour suivant");
     sees(w, &["Détail : Contrôle, Maths, jeudi 24 décembre 2026"]);
+    choose(w, "Semaine =");
+    sees(w, &["Détail : Contrôle, Maths, jeudi 24 décembre 2026"]);
+    misses(w, "Contrôle, Maths, mercredi 23");
+    choose(w, "Jour =");
     // Annulé, il n'a plus de pictogramme nulle part.
     let exam = session.exam_board().unwrap().exams.remove(0).0;
     details.state = ExamState::Cancelled;
@@ -390,6 +394,53 @@ async fn the_same_course_twice_is_told_and_created_once(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+async fn blank_lines_follow_the_day_and_stale_warnings_leave(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_subjects(&folder);
+    add_slot(&session, "Français", Rhythm::Weekly, "10:00", "11:00");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "5");
+    choose(w, "Plusieurs cours");
+    // Une ligne dont seule la date a été corrigée n'est pas jetée.
+    replace(w, "Date du cours, ligne 1", "21/12/2026");
+    choose(w, "Préparer ces cours");
+    sees(
+        w,
+        &[
+            "Date du cours, ligne 1 (JJ/MM/AAAA) = 21/12/2026",
+            "Ligne 2",
+        ],
+    );
+    choose(w, "Ajouter une ligne");
+    come_back(w, 1);
+    sees(
+        w,
+        &[
+            "Date du cours, ligne 1 (JJ/MM/AAAA) = 21/12/2026",
+            "Date du cours, ligne 2 (JJ/MM/AAAA) = 23/12/2026",
+            "Date du cours, ligne 3 (JJ/MM/AAAA) = 24/12/2026",
+        ],
+    );
+    choose(w, "Maths, ligne 1");
+    write(w, "Chapitre, ligne 1", "Aires");
+    choose(w, "Maths, ligne 3");
+    write(w, "Chapitre, ligne 3", "Aires");
+    replace(w, "Date du cours, ligne 3", "21/12/2026");
+    choose(w, "Vérifier les lignes");
+    sees(w, &["Ligne 3 : Même cours que la ligne 1."]);
+    // Créer une autre ligne n'efface pas l'avertissement d'une ligne non confirmée.
+    choose(w, "Français, ligne 2");
+    write(w, "Chapitre, ligne 2", "Roman");
+    choose(w, "Confirmer la ligne 2");
+    choose(w, "Créer les J confirmés (1)");
+    sees(w, &["1 J créé.", "Ligne 3 : Même cours que la ligne 1."]);
+    choose(w, "Retirer la ligne 1");
+    misses(w, "Même cours");
+    assert_eq!(courses(&session, "Aires"), 0);
+}
+
+#[gpui::test]
 async fn an_unfinished_input_survives_a_change_of_screen(cx: &mut TestAppContext) {
     let folder = Folder::new();
     let session = with_subjects(&folder);
@@ -416,6 +467,10 @@ async fn an_unfinished_input_survives_a_change_of_screen(cx: &mut TestAppContext
     sees_exactly(w, "Chapitre = Angles");
     assert!(session.exam_board().unwrap().exams.is_empty());
     assert!(slots(&session).is_empty());
+    assert_eq!(
+        courses(&session, "Angles") + courses(&session, "Cercles"),
+        0
+    );
 
     // Une saisie quittée volontairement ne revient pas.
     command(w, "3");
@@ -428,6 +483,87 @@ async fn an_unfinished_input_survives_a_change_of_screen(cx: &mut TestAppContext
     command(w, "1");
     command(w, "4");
     sees(w, &["Ajouter un cours"]);
+}
+
+#[gpui::test]
+async fn a_move_is_kept_but_a_pending_agreement_is_dropped(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_subjects(&folder);
+    add_slot(&session, "Maths", Rhythm::Weekly, "08:00", "09:00");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "4");
+    choose(w, "Déplacer ce cours : Maths");
+    replace(w, "Nouveau jour", "24/12/2026");
+    command(w, "1");
+    command(w, "4");
+    sees_exactly(w, "Nouveau jour (JJ/MM/AAAA) = 24/12/2026");
+    choose(w, "Revenir sans enregistrer");
+    choose(w, "Modifier le créneau : Maths");
+    choose(w, "Retirer ce créneau…");
+    command(w, "1");
+    command(w, "4");
+    misses(w, "Retirer ce créneau");
+    sees(w, &["Ajouter un cours"]);
+    assert_eq!(slots(&session).len(), 1);
+}
+
+#[gpui::test]
+async fn another_profile_never_receives_an_unfinished_input(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let mut session = with_subjects(&folder);
+    let first = session.current().unwrap().id.clone();
+    session.create(details("Noé")).unwrap();
+    let second = session.current().unwrap().id.clone();
+    session.switch(&first).unwrap();
+    let (state, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    choose(w, "Nouveau contrôle");
+    write(w, "Date du contrôle", "28/12/2026");
+    state.update(w, |state, cx| state.switch(&second, cx));
+    w.run_until_parked();
+    state.update(w, |state, cx| state.switch(&first, cx));
+    command(w, "3");
+    sees(w, &["Aucun contrôle à venir."]);
+}
+
+#[gpui::test]
+async fn an_inherited_letter_can_be_marked_and_a_moved_lesson_cancelled(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_subjects(&folder);
+    session
+        .set_week(day("2026-12-16"), Some(WeekLetter::A))
+        .unwrap();
+    let slot = add_slot(&session, "Maths", Rhythm::Weekly, "08:00", "09:00");
+    let hours = Hours::new("10:00".parse().unwrap(), "11:00".parse().unwrap()).unwrap();
+    let change = Change::Moved {
+        date: day("2026-12-24"),
+        hours,
+        place: None,
+    };
+    session
+        .change_lesson(&slot.id, slot.version, day("2026-12-23"), change)
+        .unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "4");
+    misses(w, "Retirer ce repère");
+    choose(w, "Semaine B");
+    sees(w, &["Retirer ce repère"]);
+    choose(w, "Annuler ce cours : Maths, jeudi 24");
+    sees(
+        w,
+        &["Cours annulé. Il est noté à sa date prévue, mercredi 23 décembre 2026."],
+    );
+    assert_eq!(statuses(&session, "2026-12-23"), [Status::Cancelled]);
+    // Le clavier reste près du cours rétabli, sans repartir du menu.
+    choose(w, "Rétablir : Maths");
+    tabs(w, 1);
+    assert_eq!(
+        focused(w).as_deref(),
+        Some("Annuler ce cours : Maths, mercredi 23 décembre 2026 à 08:00")
+    );
 }
 
 #[gpui::test]

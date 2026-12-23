@@ -11,6 +11,7 @@ use crate::{
         text_field::TextField,
     },
 };
+use chrono::NaiveDate;
 use gpui::{AppContext, ClickEvent, Context, Div, Entity, Subscription, Window, div, prelude::*};
 use memora::domain::{
     course::{Chapter, CourseDetails, NotionDetails},
@@ -70,8 +71,8 @@ struct Form {
     subject: Option<SubjectId>,
     fields: Fields,
     suggestions: Loaded<Vec<Suggestion>>,
-    /// Fermées : rien n'est enregistré, elles reviennent au prochain lancement.
-    dismissed: bool,
+    /// Jour dont les suggestions sont fermées. Rien n'est enregistré.
+    dismissed: Option<NaiveDate>,
     /// Plusieurs cours à la fois.
     many: bool,
     batch: Entity<Batch>,
@@ -101,7 +102,7 @@ impl Form {
             subject: None,
             fields,
             suggestions: Ok(Vec::new()),
-            dismissed: false,
+            dismissed: None,
             many: false,
             batch: cx.new(|cx| Batch::new(state.clone(), cx)),
             revision: state.read(cx).revision(),
@@ -222,10 +223,11 @@ impl Form {
             Ok(suggestions) => suggestions,
             Err(cause) => return Some(unreadable(cause.clone(), &self.state, colors)),
         };
-        if self.dismissed {
+        let day = suggestions.first().map(|s| s.draft.course.date);
+        if self.dismissed.is_some() && self.dismissed == day {
             let reopen = cx.listener(|this, event: &ClickEvent, _, cx| {
                 if is_first(event) {
-                    this.dismissed = false;
+                    this.dismissed = None;
                     cx.notify();
                 }
             });
@@ -257,9 +259,9 @@ impl Form {
                 cx.notify();
             }
         });
-        let close = cx.listener(|this, event: &ClickEvent, _, cx| {
+        let close = cx.listener(move |this, event: &ClickEvent, _, cx| {
             if is_first(event) {
-                this.dismissed = true;
+                this.dismissed = day;
                 cx.notify();
             }
         });
