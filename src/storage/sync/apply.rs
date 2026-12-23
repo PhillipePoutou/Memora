@@ -1,7 +1,8 @@
 //! Range les objets reçus, en fusionnant avec les changements de cet appareil. Tout se
 //! passe dans une seule transaction : un arrêt brutal laisse les objets en attente.
 use super::{
-    super::{Result, courses, exams, supports},
+    super::{Result, courses, exams, sheets, supports},
+    Known,
     content::{self, unreadable},
     current, cycles, known, mark, parse, pictures, remember, unmark,
 };
@@ -10,6 +11,7 @@ use crate::{
         cycle::Cycle,
         cycle_line::{self, Shared},
         profile::ProfileId,
+        support::SupportId,
         sync::{FORMAT, Kind},
     },
     usecases::sync::Settled,
@@ -160,6 +162,7 @@ fn check(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) -> Result<()>
     match kind {
         Kind::Cycle => {
             courses::read::<Cycle>(db, owner, id)?;
+            cycles::check_sittings(db, owner, id)?;
         }
         Kind::Course => {
             courses::read::<crate::domain::course::Course>(db, owner, id)?;
@@ -171,7 +174,13 @@ fn check(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) -> Result<()>
             exams::read_exam(db, owner, id)?;
         }
         Kind::Support => {
-            supports::read_support(db, owner, id)?;
+            // Absent : il vient d'être supprimé.
+            if supports::read_support(db, owner, id)?.is_none() {
+                return Ok(());
+            }
+            let id = SupportId::new(id);
+            supports::check(db, owner, &id)?;
+            sheets::check(db, owner, &id)?;
         }
         Kind::Capacity => {
             super::super::capacity::read(db, owner)?;
@@ -294,6 +303,26 @@ pub(super) fn discard(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) 
     Ok(())
 }
 
+/// Ce que vaut l'état commun face à un objet relu après une rupture de la suite.
+#[derive(Clone, Copy, PartialEq)]
+enum Trust {
+    /// L'objet reçu prolonge l'état commun, ou est le même.
+    Follows,
+    /// Le service est revenu en arrière : ce qu'il rend est plus ancien.
+    Older,
+    /// Écrit depuis la rupture, peut-être par un appareil en retard sur celui-ci.
+    Doubtful,
+}
+
+fn trust(shared: Option<&Known>, revision: i64) -> Trust {
+    match shared.map_or(0, |k| k.prior) {
+        0 => Trust::Follows,
+        prior if revision < prior => Trust::Older,
+        prior if revision > prior => Trust::Doubtful,
+        _ => Trust::Follows,
+    }
+}
+
 fn settle_content(
     db: &Connection,
     owner: &ProfileId,
@@ -316,16 +345,27 @@ fn settle_content(
         return Ok(());
     }
     let shared = known(db, owner, kind, id)?;
-    let base = shared.and_then(|k| k.base);
+    let trust = trust(shared.as_ref(), object.revision);
+    let base = match trust {
+        Trust::Older => Some(remote.clone()),
+        _ => shared.and_then(|k| k.base),
+    };
     let local = current(db, owner, kind, id)?;
-    let changed = marked(db, owner, kind, id)? && base != local;
+    let changed = match trust {
+        Trust::Older => true,
+        Trust::Doubtful if kind == Kind::Support && local.is_some() => true,
+        _ => marked(db, owner, kind, id)? && base != local,
+    };
     remember(db, owner, kind, id, object.revision, Some(remote))?;
     forget(db, owner, kind, id)?;
     let merged = match &local {
         // Supprimé ici depuis : la suppression partira.
         None if changed && base.is_some() => return mark(db, owner, kind, id),
         Some(local) if changed && kind == Kind::Support => {
-            let (merged, copy) = pictures::merge(db, owner, id, base.as_ref(), local, remote)?;
+            let (merged, copy) = {
+                let doubt = trust == Trust::Doubtful;
+                pictures::merge(db, owner, id, base.as_ref(), local, remote, doubt)?
+            };
             if let Some(copy) = copy {
                 mark(db, owner, kind, &copy)?;
             }
@@ -365,16 +405,25 @@ fn settle_cycle(
 ) -> Result<()> {
     let value = |shared: &Shared| serde_json::to_value(shared).map_err(|_| unreadable());
     let sent = value(&remote)?;
-    let base = known(db, owner, Kind::Cycle, id)?.and_then(|k| k.base);
-    let base: Option<Shared> = base
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|_| unreadable())?;
+    let shared = known(db, owner, Kind::Cycle, id)?;
+    let trust = trust(shared.as_ref(), revision);
+    let base: Option<Shared> = match trust {
+        Trust::Follows => shared
+            .and_then(|k| k.base)
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| unreadable())?,
+        Trust::Older => Some(remote.clone()),
+        // Sans état commun, les deux histoires sont réunies : aucun résultat ne se perd.
+        Trust::Doubtful => None,
+    };
     let local = cycles::collect(db, owner, id)?;
     remember(db, owner, Kind::Cycle, id, revision, Some(&sent))?;
     forget(db, owner, Kind::Cycle, id)?;
     let merged = match &local {
-        Some(local) if marked(db, owner, Kind::Cycle, id)? => {
+        // Supprimé ici depuis : la suppression partira.
+        None if trust == Trust::Older => return mark(db, owner, Kind::Cycle, id),
+        Some(local) if trust != Trust::Follows || marked(db, owner, Kind::Cycle, id)? => {
             cycle_line::merge(base.as_ref(), local, &remote)
         }
         _ => remote,

@@ -803,7 +803,11 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Même carte ou fiche réécrite des deux côtés | Les deux textes sont gardés, l’un dans une copie |
 | Suppression contre modification | La suppression l’emporte |
 | Matière ou cours créés deux fois hors ligne | Gardés tous les deux |
+| J repris avant le choix | Le résultat choisi est gardé, l’ancien cycle reste fini, la date vient du cycle repris |
+| Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu. Un titre, une note ou une date de contrôle peut revenir à la valeur de cet appareil |
+| Service plein | L’échange s’arrête sur un refus, après avoir lu et envoyé les suppressions |
+| Plus d’un an d’absence, et service vidé ou restauré entre-temps | Les objets disparus sont renvoyés sans question : rien ne dit plus qu’ils avaient été supprimés |
 | Plus d’un an d’absence | L’élève garde ou retire les objets disparus du service |
 | Copie restaurée à côté du profil synchronisé | Reste à part, sans compte. Un appareil qui a déjà une copie du profil venue d’une archive refuse de recevoir ce profil |
-| Objet de plus de 2 Mio | Reste sur l’appareil, compté dans l’attente. Une fiche trop longue part sans ses plus anciennes rédactions |
+| Objet de plus de 2 Mio | Reste sur l’appareil, compté dans l’attente. Une fiche trop longue part sans ses plus anciennes rédactions, gardées sur l’appareil qui les a |
 | Sauvegarde | Les résultats à départager y sont (schéma 20), pas le journal ni les accords |

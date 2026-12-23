@@ -112,7 +112,10 @@ pub trait Syncs {
     /// Opérations préparées dont la réponse n'est jamais arrivée.
     fn unanswered(&self, owner: &ProfileId) -> Result<Vec<Operation>, Self::Error>;
     /// Prépare le prochain envoi, vide s'il n'y a rien à envoyer ou aucun accord.
-    fn next_batch(&self, owner: &ProfileId) -> Result<Vec<Operation>, Self::Error>;
+    /// `freeing` : seulement les suppressions.
+    fn next_batch(&self, owner: &ProfileId, freeing: bool) -> Result<Vec<Operation>, Self::Error>;
+    /// Remet les opérations sans réponse parmi les changements à préparer.
+    fn retract(&self, owner: &ProfileId) -> Result<(), Self::Error>;
     fn acknowledge(&self, owner: &ProfileId, receipts: &[Receipt]) -> Result<(), Self::Error>;
     /// Garde une page et son curseur ensemble, sans rien ranger.
     fn receive(&self, owner: &ProfileId, epoch: &str, page: &Page) -> Result<(), Self::Error>;
@@ -298,8 +301,15 @@ where
     // Une réponse perdue se redemande avant de lire quoi que ce soit.
     let unanswered = store.unanswered(owner).map_err(Failure::Storage)?;
     if !unanswered.is_empty() {
-        send(store, remote, owner, profile, &epoch, &unanswered)?;
+        match send(store, remote, owner, profile, &epoch, &unanswered) {
+            // Refusé pour de bon : l'envoi est défait, la lecture continue.
+            Err(Failure::Remote(RemoteError::Refused)) => {}
+            other => {
+                other?;
+            }
+        }
     }
+    let mut refused = false;
     for _ in 0..MOST_ROUNDS {
         loop {
             // Un retrait fait pendant l'échange l'arrête ici.
@@ -319,7 +329,10 @@ where
         }
         let mut settled = true;
         while settled {
-            let batch = store.next_batch(owner).map_err(Failure::Storage)?;
+            let batch = store.next_batch(owner, refused).map_err(Failure::Storage)?;
+            if batch.is_empty() && refused {
+                return Err(RemoteError::Refused.into());
+            }
             if batch.is_empty() {
                 let local = store.load(owner).map_err(Failure::Storage)?;
                 let name = local.ok_or(Failure::NotFound)?.details.name;
@@ -333,7 +346,14 @@ where
                 }
                 return Ok(Synced::Done);
             }
-            settled = send(store, remote, owner, profile, &epoch, &batch)?;
+            settled = match send(store, remote, owner, profile, &epoch, &batch) {
+                // Service plein : supprimer fait de la place pour l'échange suivant.
+                Err(Failure::Remote(RemoteError::Refused)) if !refused => {
+                    refused = true;
+                    true
+                }
+                other => other?,
+            };
         }
     }
     Err(Failure::Remote(RemoteError::Busy))
@@ -352,7 +372,13 @@ where
     S: Syncs<Error = E>,
     R: Remote,
 {
-    let receipts = remote.push(profile, epoch, operations)?;
+    let receipts = match remote.push(profile, epoch, operations) {
+        Err(RemoteError::Refused) => {
+            store.retract(owner).map_err(Failure::Storage)?;
+            return Err(RemoteError::Refused.into());
+        }
+        other => other?,
+    };
     let answered = receipts.len() == operations.len()
         && receipts.iter().zip(operations).all(|(r, o)| r.key == o.key);
     if !answered {

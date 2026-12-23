@@ -291,7 +291,7 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 
 ## Synchronisation entre appareils (#44)
 
-Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6. Deux appareils partagent un profil.
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6 et le premier envoi de S44-18. Deux appareils partagent un profil.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -310,3 +310,9 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-13 | Plus d’un an d’absence | Les objets disparus du service attendent un choix |
 | S44-14 | Donnée d’une version plus récente de Memora | Rien n’est rangé, mise à jour demandée |
 | S44-15 | Résultats à départager dans une sauvegarde | Restaurés, le choix reste possible |
+| S44-16 | Service restauré avec des objets dans leur état de la veille | Personne ne recule : résultats, textes et titres plus récents sont renvoyés |
+| S44-17 | Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu |
+| S44-18 | Fiche de douze grandes images, envoi coupé, puis fiche supprimée | Plusieurs envois sous la limite. Aucune image ne reste sur le service |
+| S44-19 | Service plein | La lecture continue, supprimer passe, tout repart quand il y a de la place |
+| S44-20 | Dernière séance contradictoire d’un J repris depuis | Le choix aboutit, la sauvegarde aussi, seule la date du J repris compte |
+| S44-21 | Fiche très longue liée depuis l’autre appareil | L’appareil d’origine garde ses anciennes rédactions |

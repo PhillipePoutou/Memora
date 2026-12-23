@@ -139,6 +139,31 @@ pub(super) fn orphans(
     Ok(kept)
 }
 
+/// Images envoyées d'ici pour une fiche supprimée avant de partir, ou restées après la
+/// sienne. Une image reçue attend sa fiche et n'en est pas.
+pub(super) fn abandoned(db: &Connection, owner: &ProfileId) -> Result<Vec<String>> {
+    let mut statement = db.prepare_cached(
+        "SELECT object_id FROM sync_objects p
+         WHERE profile_id = ?1 AND kind = 'picture' AND deleted = 0
+             AND NOT EXISTS(SELECT 1 FROM sync_inbox i WHERE i.profile_id = ?1
+                 AND i.kind = 'picture' AND i.object_id = p.object_id)
+             AND NOT EXISTS(SELECT 1 FROM sync_objects s WHERE s.profile_id = ?1
+                 AND s.kind = 'support' AND instr(s.base, char(34) || p.object_id || char(34)) > 0)",
+    )?;
+    let mut left = statement
+        .query_map([owner.as_str()], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if !left.is_empty() {
+        let mut shown = db.prepare("SELECT data FROM support_parts WHERE profile_id = ?")?;
+        let mut rows = shown.query([owner.as_str()])?;
+        while let Some(row) = rows.next()? {
+            let hash = fingerprint(&row.get::<_, String>(0)?);
+            left.retain(|h| *h != hash);
+        }
+    }
+    Ok(left)
+}
+
 /// Fiches dont l'état commun cite cette image.
 pub(super) fn citing(db: &Connection, owner: &ProfileId, hash: &str) -> Result<Vec<String>> {
     let mut statement = db.prepare_cached(
@@ -195,6 +220,32 @@ pub(super) fn ready(db: &Connection, owner: &ProfileId, id: &str, support: &Valu
     Ok(true)
 }
 
+/// Rédactions d'ici que l'envoi a laissées de côté parce que la fiche est trop longue :
+/// elles restent sur cet appareil.
+fn with_older(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &str,
+    shape: &content::Shape,
+    support: &Value,
+) -> Result<Value> {
+    let mut support = support.clone();
+    let Some(here) = content::collect(db, owner, shape, id)? else {
+        return Ok(support);
+    };
+    let (Some(here), Some(kept)) = (
+        here["support_versions"].as_array(),
+        support["support_versions"].as_array_mut(),
+    ) else {
+        return Err(unreadable());
+    };
+    // Même histoire seulement : la première rédaction reçue est aussi ici.
+    if let Some(at) = here.iter().position(|v| Some(v) == kept.first()) {
+        kept.splice(0..0, here[..at].iter().cloned());
+    }
+    Ok(support)
+}
+
 /// Range une carte ou une fiche avec ses images.
 pub(super) fn write_support(
     db: &Connection,
@@ -208,7 +259,8 @@ pub(super) fn write_support(
         found.push((number, data));
     }
     let shape = content::shape(Kind::Support).ok_or_else(unreadable)?;
-    content::write(db, owner, shape, id, support)?;
+    let support = with_older(db, owner, id, shape, support)?;
+    content::write(db, owner, shape, id, &support)?;
     db.execute(
         "DELETE FROM support_parts WHERE profile_id = ? AND support_id = ?",
         [owner.as_str(), id],
@@ -253,7 +305,8 @@ fn duplicate(db: &Connection, owner: &ProfileId, id: &str) -> Result<String> {
 }
 
 /// Réunit deux états d'un support. Un texte changé des deux côtés donne deux supports :
-/// le second est rendu avec l'identifiant de la copie faite ici.
+/// le second est rendu avec l'identifiant de la copie faite ici. Dans le `doubt`, l'état
+/// commun ne dit pas qui a changé : les rédactions passées le disent.
 pub(super) fn merge(
     db: &Connection,
     owner: &ProfileId,
@@ -261,11 +314,22 @@ pub(super) fn merge(
     base: Option<&Value>,
     local: &Value,
     remote: &Value,
+    doubt: bool,
 ) -> Result<(Value, Option<String>)> {
     let shape = content::shape(Kind::Support).ok_or_else(unreadable)?;
     let texts = |support: &Value| support["support_versions"].clone();
     let changed = |side: &Value| base.is_none_or(|base| texts(base) != texts(side));
-    let (here, there) = (changed(local), changed(remote));
+    let holds = |side: &Value, last: Option<&Value>| {
+        let versions = side["support_versions"].as_array();
+        last.is_some_and(|last| versions.is_some_and(|v| v.contains(last)))
+    };
+    let last = |side: &Value| side["support_versions"].as_array()?.last().cloned();
+    let (here, there) = if doubt {
+        let here = !holds(remote, last(local).as_ref());
+        (here, !holds(local, last(remote).as_ref()))
+    } else {
+        (changed(local), changed(remote))
+    };
     let differ = texts(local) != texts(remote);
     let copy = if differ && here && there {
         Some(duplicate(db, owner, id)?)

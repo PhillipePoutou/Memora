@@ -112,7 +112,7 @@ impl Line {
     }
 
     /// Tous ses résultats sont au début de l'autre suite.
-    fn within(&self, other: &Self) -> bool {
+    pub fn within(&self, other: &Self) -> bool {
         self.shared(other) == self.outcomes.len()
     }
 
@@ -163,6 +163,12 @@ impl Shared {
     }
 }
 
+/// `longer` commence par les résultats de `mark`, ou n'a qu'eux.
+fn begins(longer: &str, mark: &str) -> bool {
+    let rest = longer.strip_prefix(mark);
+    rest.is_some_and(|rest| rest.is_empty() || (!mark.is_empty() && rest.starts_with(", ")))
+}
+
 /// Réunit deux états du même cycle. `remote` l'emporte à égalité : chaque appareil
 /// arrive ainsi au même état. Aucun résultat ne disparaît, sauf ceux qu'un choix de
 /// l'élève a déjà écartés.
@@ -174,11 +180,12 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
         return local.clone();
     }
     let mut settled: BTreeSet<String> = local.settled.union(&remote.settled).cloned().collect();
-    let rejected = |line: &Line, by: &Shared| by.settled.contains(&line.mark());
-    // Deux choix opposés faits hors ligne : la question est posée de nouveau.
-    if rejected(&local.line, remote) && rejected(&remote.line, local) {
-        settled.remove(&local.line.mark());
-        settled.remove(&remote.line.mark());
+    let (here, there) = (local.line.mark(), remote.line.mark());
+    let rejected = |line: &str, by: &Shared| by.settled.iter().any(|mark| begins(line, mark));
+    // Deux choix opposés faits hors ligne, même suivis d'autres séances : la question est
+    // posée de nouveau.
+    if rejected(&here, remote) && rejected(&there, local) {
+        settled.retain(|mark| !begins(&here, mark) && !begins(&there, mark));
     }
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
     let keep_local = moved || local.line.evaluated();
@@ -188,7 +195,8 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
         .chain(&remote.others)
         .chain(&local.others);
     for line in candidates {
-        if settled.contains(&line.mark()) {
+        // Un appareil en retard peut n'avoir que le début d'une suite écartée.
+        if settled.iter().any(|mark| begins(mark, &line.mark())) {
             continue;
         }
         match kept.iter().position(|k| line.within(k) || k.within(line)) {
@@ -316,6 +324,45 @@ mod tests {
             settled,
             ..cycle.clone()
         }
+    }
+
+    #[test]
+    fn opposite_choices_followed_by_a_review_ask_again() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("l", 40)]),
+            &cycle(&[("a", 80), ("r", 90)]),
+        );
+        let mut here = settle(&dispute, "l");
+        here.line
+            .outcomes
+            .push(outcome("m", 5, "2026-12-27", 3, 70));
+        here.line.version += 1;
+        let there = settle(&dispute, "r");
+        for (l, r) in [(&here, &there), (&there, &here)] {
+            let merged = merge(Some(&dispute), l, r);
+            let mut found = tails(&merged);
+            found.sort_unstable();
+            assert_eq!(found, ["m", "r"]);
+            assert!(merged.settled.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_start_of_a_rejected_line_does_not_ask_again() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("l", 40), ("m", 80)]),
+            &cycle(&[("a", 80), ("r", 90)]),
+        );
+        let chosen = settle(&dispute, "r");
+        let mut late = cycle(&[("a", 80), ("l", 40)]);
+        late.line.version += 1;
+        let merged = merge(Some(&cycle(&[("a", 80), ("l", 40)])), &late, &chosen);
+        assert_eq!(tails(&merged), ["r"]);
+        // Une séance de plus sur la suite écartée est un résultat jamais montré.
+        let more = cycle(&[("a", 80), ("l", 40), ("m", 80), ("n", 60)]);
+        assert_eq!(tails(&merge(None, &more, &chosen)), ["r", "n"]);
     }
 
     #[test]

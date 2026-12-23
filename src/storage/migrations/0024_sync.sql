@@ -29,6 +29,8 @@ CREATE TABLE sync_objects (
     kind TEXT NOT NULL,
     object_id TEXT NOT NULL,
     revision INTEGER NOT NULL CHECK(revision >= 0),
+    -- Révision connue avant une relecture entière, 0 une fois l'objet relu.
+    prior INTEGER NOT NULL DEFAULT 0 CHECK(prior >= 0),
     -- Absent d'une image, qui ne change jamais, et d'un objet supprimé.
     base TEXT,
     deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0, 1)),

@@ -30,7 +30,8 @@ pub(super) use cycles::relabel;
 
 /// Bornes d'un envoi, sous celles du service.
 const MOST_OPERATIONS: usize = 200;
-const BATCH_BYTES: usize = 6 * 1024 * 1024;
+/// Petite, pour qu'une connexion lente passe dans le délai d'une requête.
+const BATCH_BYTES: usize = 2 * 1024 * 1024;
 const OBJECT_BYTES: usize = 2 * 1024 * 1024 - 1024;
 
 /// Table et identifiant de tous les objets d'un genre, dans leur ordre de création.
@@ -70,23 +71,25 @@ fn parse(text: &str) -> Result<Value> {
 /// Dernier état commun d'un objet.
 struct Known {
     revision: i64,
+    prior: i64,
     base: Option<Value>,
 }
 
 fn known(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) -> Result<Option<Known>> {
-    let found: Option<(i64, Option<String>)> = db
+    let found: Option<(i64, i64, Option<String>)> = db
         .prepare_cached(
-            "SELECT revision, base FROM sync_objects
+            "SELECT revision, prior, base FROM sync_objects
              WHERE profile_id = ? AND kind = ? AND object_id = ?",
         )?
         .query_row([owner.as_str(), kind.name(), id], |r| {
-            Ok((r.get(0)?, r.get(1)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .optional()?;
     found
-        .map(|(revision, base)| {
+        .map(|(revision, prior, base)| {
             Ok(Known {
                 revision,
+                prior,
                 base: base.as_deref().map(parse).transpose()?,
             })
         })
@@ -109,7 +112,7 @@ fn remember(
         "INSERT INTO sync_objects(profile_id, kind, object_id, revision, base, deleted)
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(profile_id, kind, object_id) DO UPDATE SET revision = excluded.revision,
-             base = excluded.base, deleted = excluded.deleted, seen = 1",
+             base = excluded.base, deleted = excluded.deleted, seen = 1, prior = 0",
     )?
     .execute(params![
         owner.as_str(),
@@ -165,23 +168,31 @@ fn mark_all(db: &Connection, owner: &ProfileId) -> Result<()> {
     Ok(())
 }
 
-/// Repart de zéro : tout sera relu, puis ce qui manque renvoyé. L'état commun reste, pour
-/// fusionner sans rien écraser.
-fn restart(db: &Connection, owner: &ProfileId) -> Result<()> {
-    let owner_only = [owner.as_str()];
-    // Un envoi sans réponse redevient un simple changement.
-    db.execute(
+/// Un envoi sans réponse, ou refusé en entier, redevient un simple changement. Ses images
+/// sont retrouvées par leur fiche.
+fn retract(db: &Connection, owner: &ProfileId) -> Result<()> {
+    for sql in [
         "INSERT INTO sync_changes(profile_id, kind, object_id)
          SELECT profile_id, kind, object_id FROM sync_operations
          WHERE profile_id = ? AND kind <> 'picture'
          ON CONFLICT(profile_id, kind, object_id) DO NOTHING",
-        owner_only,
-    )?;
-    for sql in [
         "DELETE FROM sync_operations WHERE profile_id = ?",
+    ] {
+        db.execute(sql, [owner.as_str()])?;
+    }
+    Ok(())
+}
+
+/// Repart de zéro : tout sera relu, puis ce qui manque renvoyé. L'état commun reste, pour
+/// fusionner sans rien écraser.
+fn restart(db: &Connection, owner: &ProfileId) -> Result<()> {
+    let owner_only = [owner.as_str()];
+    retract(db, owner)?;
+    for sql in [
         "DELETE FROM sync_inbox WHERE profile_id = ?",
         "DELETE FROM sync_objects WHERE profile_id = ? AND (deleted = 1 OR kind = 'picture')",
-        "UPDATE sync_objects SET revision = 0, seen = 0 WHERE profile_id = ?",
+        "UPDATE sync_objects SET prior = max(prior, revision), revision = 0, seen = 0
+         WHERE profile_id = ?",
         "UPDATE sync_profiles SET cursor = 0, relisting = 1 WHERE profile_id = ?",
     ] {
         db.execute(sql, owner_only)?;
@@ -241,9 +252,9 @@ struct Batch<'a> {
 }
 
 impl Batch<'_> {
-    fn fits(&self, extra: usize, bytes: usize) -> bool {
-        self.count == 0
-            || (self.count + extra <= MOST_OPERATIONS && self.bytes + bytes <= BATCH_BYTES)
+    /// Un objet de plus. Seul, il part quelle que soit sa taille, déjà bornée.
+    fn fits(&self, bytes: usize) -> bool {
+        self.count == 0 || (self.count < MOST_OPERATIONS && self.bytes + bytes <= BATCH_BYTES)
     }
 
     /// Fige l'opération : elle sera répétée telle quelle, même si l'objet change encore.
@@ -265,7 +276,8 @@ impl Batch<'_> {
     }
 }
 
-fn prepare(db: &Connection, owner: &ProfileId) -> Result<()> {
+/// `freeing` ne prépare que des suppressions : elles passent même si le service est plein.
+fn prepare(db: &Connection, owner: &ProfileId, freeing: bool) -> Result<()> {
     let mut statement = db.prepare(
         "SELECT c.kind, c.object_id FROM sync_changes c
          WHERE c.profile_id = ?1 AND c.held = 0 AND NOT EXISTS(
@@ -295,6 +307,9 @@ fn prepare(db: &Connection, owner: &ProfileId) -> Result<()> {
             gone.push((kind, id));
             continue;
         };
+        if freeing {
+            continue;
+        }
         let missing = match kind {
             Kind::Support => pictures::unsent(db, owner, &id, &content)?,
             _ => Vec::new(),
@@ -310,12 +325,15 @@ fn prepare(db: &Connection, owner: &ProfileId) -> Result<()> {
         if size > OBJECT_BYTES {
             continue;
         }
-        let bytes = size + missing.iter().map(|(_, data)| data.len()).sum::<usize>();
-        if !batch.fits(missing.len() + 1, bytes) {
-            return Ok(());
-        }
+        // Les images d'abord, en plusieurs envois s'il le faut : la fiche reste à envoyer.
         for (hash, data) in &missing {
+            if !batch.fits(data.len()) {
+                return Ok(());
+            }
             batch.add(Kind::Picture, hash, Some(&pictures::content(data)))?;
+        }
+        if !batch.fits(size) {
+            return Ok(());
         }
         if !unchanged {
             batch.add(kind, &id, Some(&content))?;
@@ -330,15 +348,25 @@ fn prepare(db: &Connection, owner: &ProfileId) -> Result<()> {
                 Kind::Support => pictures::orphans(db, owner, &id, &base)?,
                 _ => Vec::new(),
             };
-            if !batch.fits(orphans.len() + 1, 0) {
+            if !batch.fits(0) {
                 return Ok(());
             }
             batch.add(kind, &id, None)?;
+            // Celles qui ne tiennent pas partent avec les images abandonnées.
             for hash in orphans {
-                batch.add(Kind::Picture, &hash, None)?;
+                if batch.fits(0) {
+                    batch.add(Kind::Picture, &hash, None)?;
+                }
             }
         }
         unmark(db, owner, kind, &id)?;
+    }
+    if batch.count == 0 {
+        for hash in pictures::abandoned(db, owner)? {
+            if batch.fits(0) {
+                batch.add(Kind::Picture, &hash, None)?;
+            }
+        }
     }
     Ok(())
 }
@@ -641,7 +669,14 @@ impl Syncs for Store {
         unanswered(&tx, owner)
     }
 
-    fn next_batch(&self, owner: &ProfileId) -> Result<Vec<Operation>> {
+    fn retract(&self, owner: &ProfileId) -> Result<()> {
+        let tx = self.writing()?;
+        retract(&tx, owner)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn next_batch(&self, owner: &ProfileId, freeing: bool) -> Result<Vec<Operation>> {
         let tx = self.writing()?;
         let settings = settings(&tx, owner)?;
         if !settings.sends(Usage::Reviews) {
@@ -649,7 +684,7 @@ impl Syncs for Store {
         }
         let mut operations = unanswered(&tx, owner)?;
         if operations.is_empty() {
-            prepare(&tx, owner)?;
+            prepare(&tx, owner, freeing)?;
             operations = unanswered(&tx, owner)?;
         }
         debug_assert!(operations.iter().all(|o| settings.sends(o.kind.usage())));

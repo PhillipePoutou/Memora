@@ -452,3 +452,45 @@ fn an_expired_or_revoked_session_leaves_the_reviews_alone() {
     assert_eq!(a.scores(&cycle), [80, 80]);
     running.end();
 }
+
+/// Une fiche de douze grandes images dépasse à elle seule la taille d'un envoi.
+#[test]
+fn a_sheet_full_of_large_pictures_reaches_the_other_device() {
+    let running = Running::new();
+    let a = Device::first(&running);
+    a.agree(Usage::Reviews);
+    let (subject, _) = a.course();
+    let picture = |seed: u8| {
+        let data = vec![seed; 690 * 1024];
+        let png = [
+            &b"\x89PNG\r\n\x1a\n"[..],
+            &[0, 0, 0, 13],
+            b"IHDR",
+            &[0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 0, 0, 0, 0],
+            &u32::try_from(data.len()).unwrap().to_be_bytes(),
+            b"IDAT",
+            &data,
+            &[0; 4],
+            &[0; 4],
+            b"IEND",
+            &[0; 4],
+        ];
+        Block::Illustration(Figure {
+            picture: Picture::new(&png.concat()).unwrap(),
+            alt: "Image fictive".into(),
+            caption: String::new(),
+        })
+    };
+    let sheet = Sheet {
+        title: "Grande fiche".into(),
+        blocks: (1..=12).map(picture).collect(),
+    };
+    let made = sheets::create(&a.store, &a.owner, &subject, sheet, &[]).unwrap();
+    a.sync();
+    let b = Device::other(&running);
+    b.agree(Usage::Reviews);
+    b.sync();
+    let read = |device: &Device| sheets::open(&device.store, &device.owner, &made.id).unwrap();
+    assert!(read(&a) == read(&b));
+    running.end();
+}

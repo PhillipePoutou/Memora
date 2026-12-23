@@ -7,6 +7,7 @@ use common::TempDb;
 use memora::{
     domain::{
         account::{AccountId, RemoteProfileId},
+        archive::Reactivation,
         backup::Pictures,
         capacity::Limit,
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
@@ -26,8 +27,8 @@ use memora::{
     },
     storage::{Store, StoreError},
     usecases::{
-        Error, accounts, backup, capacity, courses, disputes, engine, exams, new_course, profiles,
-        reschedule, review, sheets, subjects, supports,
+        Error, accounts, backup, capacity, courses, disputes, engine, exams, maintenance,
+        new_course, profiles, reschedule, review, sheets, subjects, supports,
         sync::{self, Failure, Remote, RemoteCopy, RemoteError, Synced},
     },
 };
@@ -68,7 +69,7 @@ struct Cloud {
     head: i64,
     /// Curseurs antérieurs refusés.
     purged: i64,
-    objects: BTreeMap<(String, String), (i64, Option<Value>)>,
+    objects: Objects,
     answered: HashMap<String, i64>,
     /// Marques d'effacement qui survivent à une base restaurée.
     erased: Vec<(String, String)>,
@@ -76,7 +77,12 @@ struct Cloud {
     sent: String,
     calls: usize,
     page: usize,
+    /// Place épuisée : seules les suppressions passent.
+    full: bool,
+    largest: usize,
 }
+
+type Objects = BTreeMap<(String, String), (i64, Option<Value>)>;
 
 impl Cloud {
     fn new() -> Rc<RefCell<Self>> {
@@ -85,6 +91,13 @@ impl Cloud {
             page: 7,
             ..Self::default()
         }))
+    }
+    /// Remet une ancienne sauvegarde. Aucune révision n'est donnée deux fois.
+    fn restore(&mut self, saved: Objects) {
+        self.objects = saved;
+        self.answered.clear();
+        self.head += 1_000_000_000;
+        self.epoch += 1;
     }
     fn count(&self, kind: &str) -> usize {
         let of = |((k, _), (_, content)): (&(String, String), &(i64, Option<Value>))| {
@@ -236,6 +249,14 @@ impl Remote for Session<'_> {
             }
             if epoch != cloud.epoch.to_string() {
                 return Err(RemoteError::EpochChanged);
+            }
+            // Un envoi trop gros est refusé en entier, comme au-delà de 8 Mio par le service.
+            let size = |o: &Operation| o.content.as_ref().map_or(0, |c| c.to_string().len());
+            let size = operations.iter().map(size).sum::<usize>();
+            cloud.largest = cloud.largest.max(size);
+            let full = cloud.full && operations.iter().any(|o| o.content.is_some());
+            if size > 8 * 1024 * 1024 - 100_000 || operations.len() > 200 || full {
+                return Err(RemoteError::Refused);
             }
             let answer = |o: &Operation| {
                 let content = o.content.as_ref().map(Value::to_string);
@@ -542,6 +563,10 @@ fn card(front: &str) -> Content {
 
 /// PNG dont seule la structure compte.
 fn picture(seed: u32) -> Picture {
+    sized_picture(seed, 8)
+}
+
+fn sized_picture(seed: u32, size: usize) -> Picture {
     let chunk = |name: &[u8], data: &[u8]| {
         let length = u32::try_from(data.len()).unwrap().to_be_bytes();
         [&length[..], name, data, &[0; 4]].concat()
@@ -555,7 +580,7 @@ fn picture(seed: u32) -> Picture {
     let png = [
         b"\x89PNG\r\n\x1a\n".to_vec(),
         chunk(b"IHDR", &header),
-        chunk(b"IDAT", &[7; 8]),
+        chunk(b"IDAT", &vec![7; size]),
         chunk(b"IEND", &[]),
     ];
     Picture::new(&png.concat()).unwrap()
@@ -1148,10 +1173,9 @@ fn a_restored_service_is_filled_again_without_duplicate() {
         // Sauvegarde ancienne remise en place : la moitié des objets manque.
         let mut cloud = cloud.borrow_mut();
         let half = cloud.head / 2;
-        cloud.objects.retain(|_, (revision, _)| *revision <= half);
-        cloud.head = half;
-        cloud.answered.clear();
-        cloud.epoch += 1;
+        let mut saved = cloud.objects.clone();
+        saved.retain(|_, (revision, _)| *revision <= half);
+        cloud.restore(saved);
     }
     let before = a.dump();
     converge(&cloud, &a, &b);
@@ -1237,4 +1261,225 @@ fn two_profiles_of_one_device_never_mix() {
     let zone = "Europe/Paris".parse().unwrap();
     let twice = sync::receive_profile(&a.store, &account('a'), &copy(), zone);
     assert_eq!(twice.err(), Some(Error::Conflict));
+}
+
+/// Le service rend des objets dans leur état de la veille : personne ne recule.
+#[test]
+fn an_older_state_from_a_restored_service_erases_nothing() {
+    let (cloud, a, b, l) = pair();
+    let draft = Draft {
+        subject_id: l.subject.clone(),
+        deck_id: None,
+        content: card("Lundi"),
+        links: Vec::new(),
+    };
+    let text = supports::create(&a.store, &a.owner, draft).unwrap();
+    converge(&cloud, &a, &b);
+    let monday = cloud.borrow().objects.clone();
+    // Mardi, connu du seul premier appareil, puis des deux.
+    a.run(&l.cycle, 1, 90);
+    supports::edit(&a.store, &a.owner, &text.id, text.version, card("Mardi")).unwrap();
+    let rename = |device: &Device, title: &str| {
+        let shown = courses::course(&device.store, &device.owner, &l.course).unwrap();
+        let details = CourseDetails {
+            title: Some(title.into()),
+            ..shown.details.clone()
+        };
+        courses::update_course(
+            &device.store,
+            &device.owner,
+            &l.course,
+            shown.version,
+            details,
+        )
+        .unwrap();
+    };
+    rename(&a, "Titre de mardi");
+    a.sync(&cloud);
+    for late in [true, false] {
+        if !late {
+            converge(&cloud, &a, &b);
+        }
+        let before = a.dump();
+        cloud.borrow_mut().restore(monday.clone());
+        // En retard, l'autre appareil remplit le service le premier avec l'état de lundi.
+        b.sync(&cloud);
+        converge(&cloud, &a, &b);
+        assert_eq!(a.scores(&l.cycle), [80, 90], "{late}");
+        assert_eq!(a.dump(), before, "{late}");
+        assert_eq!(library(&a.store, &a.owner).len(), 1, "aucune copie inutile");
+    }
+    // Une vraie écriture faite après la restauration est suivie.
+    cloud.borrow_mut().restore(monday);
+    b.sync(&cloud);
+    rename(&b, "Titre de mercredi");
+    b.run(&l.cycle, 5, 70);
+    converge(&cloud, &b, &a);
+    assert_eq!(a.scores(&l.cycle), [80, 90, 70]);
+    let shown = courses::course(&a.store, &a.owner, &l.course).unwrap();
+    assert_eq!(shown.details.title.as_deref(), Some("Titre de mercredi"));
+}
+
+/// Service vidé, puis rempli d'abord par un appareil qui n'avait pas les derniers résultats.
+#[test]
+fn a_late_device_refilling_an_erased_service_loses_nothing() {
+    let (cloud, a, b, l) = pair();
+    let draft = Draft {
+        subject_id: l.subject.clone(),
+        deck_id: None,
+        content: card("Lundi"),
+        links: Vec::new(),
+    };
+    let text = supports::create(&a.store, &a.owner, draft).unwrap();
+    converge(&cloud, &a, &b);
+    a.run(&l.cycle, 1, 90);
+    supports::edit(&a.store, &a.owner, &text.id, text.version, card("Mardi")).unwrap();
+    a.sync(&cloud);
+    sync::stop(&a.store, &a.owner, Usage::Reviews, true).unwrap();
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), Ok(Synced::Off));
+    assert_eq!(b.try_sync(&mut Session::new(&cloud)), Ok(Synced::Withdrawn));
+    let before = a.dump();
+    let (b, a) = (b.agree(), a.agree());
+    b.sync(&cloud);
+    converge(&cloud, &a, &b);
+    assert_eq!(a.scores(&l.cycle), [80, 90]);
+    assert_eq!(a.dump(), before);
+}
+
+/// Douze grandes images : plusieurs envois, chacun sous la limite, même coupés.
+#[test]
+fn a_sheet_full_of_large_pictures_goes_in_several_sends() {
+    let (cloud, a, b, l) = pair();
+    let mut full = sheet("Grande", &[]);
+    full.blocks.extend((1..=12).map(|seed| {
+        Block::Illustration(Figure {
+            picture: sized_picture(seed, 690 * 1024),
+            alt: "Image fictive".into(),
+            caption: String::new(),
+        })
+    }));
+    let made = sheets::create(&a.store, &a.owner, &l.subject, full, &[]).unwrap();
+    let mut cut = Session::new(&cloud);
+    cut.fault = Some(Fault::After(5));
+    assert!(a.try_sync(&mut cut).is_err());
+    let some = cloud.borrow().count("picture");
+    assert!((1..12).contains(&some), "{some}");
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 12);
+    assert!(cloud.borrow().largest <= 2 * 1024 * 1024 + 1024);
+
+    // Supprimée au milieu de son envoi, elle ne laisse aucune image derrière elle.
+    supports::delete(&a.store, &a.owner, &made.id, made.version).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 0);
+    let mut other = sheet("Autre", &[]);
+    other.blocks.extend((21..=26).map(|seed| {
+        Block::Illustration(Figure {
+            picture: sized_picture(seed, 690 * 1024),
+            alt: "Image fictive".into(),
+            caption: String::new(),
+        })
+    }));
+    let made = sheets::create(&a.store, &a.owner, &l.subject, other, &[]).unwrap();
+    let mut cut = Session::new(&cloud);
+    cut.fault = Some(Fault::After(4));
+    assert!(a.try_sync(&mut cut).is_err());
+    assert!(cloud.borrow().count("picture") > 0);
+    supports::delete(&a.store, &a.owner, &made.id, made.version).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 0);
+}
+
+/// Service plein : la lecture continue, supprimer fait de la place, puis tout repart.
+#[test]
+fn a_refused_send_blocks_neither_reading_nor_deleting() {
+    let (cloud, a, b, l) = pair();
+    let old = sheets::create(&a.store, &a.owner, &l.subject, sheet("Vieille", &[1]), &[]).unwrap();
+    converge(&cloud, &a, &b);
+    b.run(&l.cycle, 1, 70);
+    b.sync(&cloud);
+    cloud.borrow_mut().full = true;
+    sheets::create(&a.store, &a.owner, &l.subject, sheet("Neuve", &[2]), &[]).unwrap();
+    let refused = Err(Failure::Remote(RemoteError::Refused));
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), refused);
+    assert_eq!(a.scores(&l.cycle), [80, 70]);
+    assert!(a.situation().waiting > 0);
+    supports::delete(&a.store, &a.owner, &old.id, old.version).unwrap();
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), refused);
+    assert_eq!(cloud.borrow().count("picture"), 0);
+    cloud.borrow_mut().full = false;
+    converge(&cloud, &a, &b);
+    assert_eq!(library(&b.store, &b.owner).len(), 1);
+}
+
+/// Dernière séance à 100 % ici et 40 % là, puis J repris ici avant le choix.
+#[test]
+fn a_dispute_on_a_resumed_course_can_be_settled_and_saved() {
+    for kept in [40, 100] {
+        let (cloud, a, b, l) = pair();
+        let due = |d: &Device| {
+            let due = d.cycle(&l.cycle).due.unwrap();
+            (due - date("2026-12-21")).num_days()
+        };
+        // Jusqu'à la dernière séance.
+        let last = loop {
+            converge(&cloud, &a, &b);
+            let day = due(&a);
+            a.run(&l.cycle, day, 100);
+            if a.cycle(&l.cycle).state == CycleState::Archived {
+                break day;
+            }
+        };
+        b.run(&l.cycle, last, 40);
+        let done = a.cycle(&l.cycle);
+        let request = Reactivation {
+            cycle_id: l.cycle.clone(),
+            target: done.target.clone(),
+            version: done.version,
+        };
+        let resumed = maintenance::reactivate(&a.store, &a.owner, &request, on(last + 1)).unwrap();
+        // `converge` sauvegarde aussi chaque profil.
+        converge(&cloud, &a, &b);
+        assert_eq!(b.situation().disputes, 1);
+        b.choose(kept).unwrap();
+        converge(&cloud, &a, &b);
+        for device in [&a, &b] {
+            assert_eq!(device.scores(&l.cycle).last(), Some(&kept));
+            assert_eq!(device.situation().disputes, 0);
+            assert_eq!(device.cycle(&l.cycle).due, None);
+            assert_eq!(device.cycle(&resumed.id).due, resumed.due);
+        }
+    }
+}
+
+#[test]
+fn the_oldest_revisions_of_a_very_long_sheet_stay_on_their_device() {
+    let (cloud, a, b, l) = pair();
+    let long = |n: usize| {
+        let mut page = sheet("Longue", &[]);
+        page.blocks = (0..18)
+            .map(|_| Block::Text(vec![Span::plain(format!("{n} {}", "a".repeat(9_000)))]))
+            .collect();
+        page
+    };
+    let mut made = sheets::create(&a.store, &a.owner, &l.subject, long(0), &[]).unwrap();
+    for n in 1..16 {
+        made = sheets::save(&a.store, &a.owner, &made.id, made.version, long(n)).unwrap();
+    }
+    let versions = |d: &Device| -> i64 {
+        let sql = "SELECT count(*) FROM support_versions";
+        d.sql().query_row(sql, [], |r| r.get(0)).unwrap()
+    };
+    a.sync(&cloud);
+    b.sync(&cloud);
+    assert_eq!(versions(&a), 16);
+    assert!((1..16).contains(&versions(&b)));
+    let links = [Target::Course(l.course.clone())];
+    supports::attach(&b.store, &b.owner, &made.id, &links[0]).unwrap();
+    for device in [&b, &a, &b, &a] {
+        device.sync(&cloud);
+    }
+    assert_eq!(versions(&a), 16);
+    let linked = supports::support(&a.store, &a.owner, &made.id).unwrap();
+    assert_eq!(linked.links, links);
 }

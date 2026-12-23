@@ -5,7 +5,7 @@ use super::{
         Result, Store, StoreError,
         courses::{Record, day, exists, lineage, require, step},
         engine::{context, record},
-        subjects,
+        review, subjects,
     },
     content::{claim, unreadable},
 };
@@ -14,7 +14,7 @@ use crate::{
         cycle::{Cycle, CycleId, CycleState},
         cycle_line::{Adjusted, Line, Outcome, Shared, Shift, Sitting, Ticked},
         engine::{Attempt, LearnerProfile, Score, next_step},
-        profile::{Invalid, ProfileId},
+        profile::ProfileId,
         sync::{Choice, Dispute, FORMAT},
     },
     usecases::{courses::Write, disputes::Disputes},
@@ -243,6 +243,20 @@ pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Op
     }))
 }
 
+/// Relit les séances d'un cycle, comme le ferait l'application.
+pub(super) fn check_sittings(db: &Connection, owner: &ProfileId, id: &str) -> Result<()> {
+    let ids: Vec<String> = list(
+        db,
+        "SELECT id FROM reviews WHERE profile_id = ? AND cycle_id = ?",
+        [owner.as_str(), id],
+        |r| r.get(0),
+    )?;
+    for id in ids {
+        review::load(db, owner, &id)?;
+    }
+    Ok(())
+}
+
 /// La cible et les notions cochées sont déjà là.
 pub(super) fn ready(db: &Connection, owner: &ProfileId, shared: &Shared) -> Result<bool> {
     let tables = ["chapters", "courses", "notions"];
@@ -283,8 +297,14 @@ pub(super) fn rival(
 /// Range un cycle entier à la place de ce que l'appareil en avait.
 pub(super) fn write(db: &Connection, owner: &ProfileId, id: &str, shared: &Shared) -> Result<()> {
     sound(&shared.line)?;
+    let mut lines = vec![&shared.line];
     for other in &shared.others {
         sound(other)?;
+        // Deux suites en attente s'opposent toujours par un résultat.
+        if lines.iter().any(|l| l.within(other) || other.within(l)) {
+            return Err(unreadable());
+        }
+        lines.push(other);
     }
     if !exists(db, "cycles", owner, id)? {
         claim(db, owner, "cycles", id)?;
@@ -665,10 +685,6 @@ fn choose(
         return Ok(Write::Missing);
     };
     let mut chosen = chosen.clone();
-    // Un autre cycle a été ouvert depuis sur la même cible : il ne disparaît pas ici.
-    if chosen.state == "active" && rival(db, owner, &shared, id.as_str())?.is_some() {
-        return Ok(Write::Refused(Invalid::ActiveCycle));
-    }
     let next = shared.next_version();
     if let Some(open) = chosen
         .sittings
@@ -678,10 +694,18 @@ fn choose(
         open.cycle_version = next;
     }
     chosen.version = next;
-    let line = recomputed(db, owner, id.as_str(), &chosen)?;
-    if line.state == "active" && rival(db, owner, &shared, id.as_str())?.is_some() {
-        return Ok(Write::Refused(Invalid::ActiveCycle));
-    }
+    let line = if rival(db, owner, &shared, id.as_str())?.is_none() {
+        recomputed(db, owner, id.as_str(), &chosen)?
+    } else {
+        // L'élève a repris ce J depuis, dans un autre cycle qui a déjà sa date : celui-ci
+        // garde le résultat choisi et reste fini.
+        chosen.sittings.retain(|s| s.reason.is_some());
+        Line {
+            state: "archived".into(),
+            due_day: None,
+            ..chosen
+        }
+    };
     let mut settled = shared.settled.clone();
     settled.extend(
         lines()
@@ -722,6 +746,7 @@ impl Disputes for Store {
             let lines: Vec<&Line> = std::iter::once(&shared.line)
                 .chain(&shared.others)
                 .collect();
+            let resumed = rival(&tx, owner, &shared, cycle.id.as_str())?.is_some();
             let mut choices = Vec::new();
             for (at, line) in lines.iter().enumerate() {
                 // Premier résultat qu'aucune autre suite ne partage.
@@ -734,7 +759,12 @@ impl Disputes for Store {
                     current: at == 0,
                     attempt: attempt(outcome)?,
                     later: line.outcomes.len() - first - 1,
-                    due: line.due_day.clone().map(day).transpose()?,
+                    due: line
+                        .due_day
+                        .clone()
+                        .filter(|_| !resumed)
+                        .map(day)
+                        .transpose()?,
                 });
             }
             let (chapter, course) = lineage(&tx, owner, &cycle.target)?;
@@ -779,7 +809,7 @@ impl Store {
                     &shared.ok_or_else(unreadable)?,
                 )?;
                 match choose(&tx, owner, &dispute.cycle, dispute.version, &choice.id)? {
-                    Write::Done(_) | Write::Refused(Invalid::ActiveCycle) => {}
+                    Write::Done(_) => {}
                     _ => return Err(unreadable()),
                 }
             }
