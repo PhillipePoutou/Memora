@@ -432,3 +432,41 @@ fn another_profile_sees_nothing() {
     let view = planning::view(&store, &forged, View::Month, date("2026-12-21"), on(0));
     assert_eq!(view.err(), not_found);
 }
+
+#[test]
+fn upcoming_reviews_leave_out_today_late_ones_and_other_profiles() {
+    let store = Store::open(":memory:").unwrap();
+    let (a, b) = (lesson(&store, "A"), lesson(&store, "B"));
+    let upcoming = |l: &Lesson, today| planning::upcoming(&store, &l.owner, on(today)).unwrap();
+    // J0 prévu le jour même, puis en retard.
+    assert_eq!(entries(&upcoming(&a, 0)), []);
+    assert_eq!(entries(&upcoming(&a, 1)), []);
+
+    // Un cours plus lointain, saisi avant que le premier n'avance.
+    let Target::Course(course) = &a.course else {
+        unreachable!()
+    };
+    let chapter = courses::course(&store, &a.owner, course)
+        .unwrap()
+        .chapter_id;
+    let far = CourseDetails::new(date("2027-06-01"));
+    let far = courses::create_course(&store, &a.owner, &chapter, far).unwrap();
+    let target = Target::Course(far.id);
+    courses::open_cycle(&store, &a.owner, &target, date("2027-06-01")).unwrap();
+    a.step(&store, 0, 40);
+    let planned = Mark::Planned { recovering: false };
+    assert_eq!(
+        entries(&upcoming(&a, 0)),
+        [
+            ("2026-12-22".into(), 1, planned),
+            ("2027-06-01".into(), 0, planned),
+        ]
+    );
+    assert_eq!(entries(&upcoming(&b, 0)), []);
+
+    // Un zéro sur J1 : reprise le lendemain, annoncée comme telle.
+    a.step(&store, 1, 0);
+    let recovering = Mark::Planned { recovering: true };
+    let next = entries(&upcoming(&a, 1));
+    assert_eq!(next[0], ("2026-12-23".into(), 1, recovering));
+}
