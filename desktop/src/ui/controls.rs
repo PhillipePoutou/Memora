@@ -41,7 +41,7 @@ pub fn reveal_on_focus(focus: FocusHandle, window: &Window) -> impl IntoElement 
         .child(follow)
 }
 
-fn reveal(control: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+pub fn reveal(control: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let page = cx.global_mut::<PageScroll>();
     page.follow_focus = false;
     let (view, offset) = (page.handle.bounds(), page.handle.offset());

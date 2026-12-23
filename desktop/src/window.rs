@@ -216,7 +216,7 @@ impl Shell {
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa
-        // liste, comme J finis et l'emploi du temps : un accord laissé sans réponse ne reste
+        // liste, comme J finis, les supports et l'emploi du temps : une carte retournée ou un accord laissé sans réponse ne reste
         // pas. Une saisie en cours, elle, est retrouvée.
         let state = self.state.read(cx);
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {
@@ -226,6 +226,7 @@ impl Shell {
                 screens::exams::SECTION.id,
                 screens::archives::SECTION.id,
                 screens::timetable::SECTION.id,
+                screens::supports::SECTION.id,
             ];
             if reopened.contains(&section.id) && !state.holds(section.id) {
                 *screen = None;

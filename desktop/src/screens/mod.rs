@@ -11,6 +11,7 @@ use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions,
 
 pub mod archives;
 mod batch;
+mod card;
 mod display;
 pub mod exams;
 mod history;
@@ -25,6 +26,7 @@ mod review;
 mod scene;
 pub mod statistics;
 pub mod subjects;
+pub mod supports;
 pub mod timetable;
 mod timetable_forms;
 pub mod today;
@@ -92,6 +94,7 @@ pub fn sections() -> Vec<Section> {
         timetable::SECTION,
         new_course::SECTION,
         subjects::SECTION,
+        supports::SECTION,
         limits::SECTION,
         archives::SECTION,
         statistics::SECTION,
