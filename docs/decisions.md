@@ -245,6 +245,17 @@ Options réversibles, à confirmer.
 | Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. L’élève peut les garder ainsi, les déplacer ou modifier ses plafonds. Un jour rempli par des préparations seules n’a aucun J à lister, et l’écran le dit |
+| J d’entretien | « J3 d’entretien » en toutes lettres partout où le J s’affiche, « J3 · entretien » sur une bulle |
+| J finis, nom d’une ligne | Matière, chapitre, date du cours, palier et fin. Ni titre de cours ni notion avant l’ouverture, le J pouvant être ressorti |
+| J finis, lecture | Essais et cases des séances. Fiches et cartes restent hors de cet écran |
+| Vacances | Case « Je suis en vacances », oubliée en quittant le profil |
+| Reprise en apprentissage | Proposée à l’ouverture de la séance d’un entretien en difficulté et après son résultat, pas dans J finis. « Continuer l’entretien » l’écarte jusqu’à la prochaine ouverture de la séance |
+| Statistiques | La moyenne et l’historique des J sont deux vues séparées du même écran |
+| Courbe | Un trait ne relie que deux jours notés distants de 14 jours au plus. Au-delà, la lacune reste vide |
+| Glissement | Par durée entière, avec des boutons, jamais après aujourd’hui ni avant la première note |
+| Note saisie | Chiffres avec virgule ou point, deux décimales au plus. Aucun barème ni coefficient supposé |
+| Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
+| Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre |
 
 ## Choix provisoires de l’accueil (#20)
 
@@ -518,7 +529,7 @@ Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer
 | Avancer un J | Permis : le J se fait alors à la date choisie, et la suite part de cette séance, avec l'intervalle habituel. Limite connue : en avançant chaque jour le J suivant, l'élève peut enchaîner les paliers sur des jours consécutifs |
 | Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6), à partir de la date prévue (d'aujourd'hui en retard), quand la date choisie tombe ce jour-là ou après. Les contrôles antérieurs à la date prévue sont ignorés. Seuls le premier contrôle et la première échéance sont cités. Un jour jamais réglé n'a pas de limite |
 | Accord | Un seul, pour tous les conflits de l'aperçu. La confirmation recalcule l'aperçu et l'exige identique, sinon rien n'est écrit |
-| Premier jour libre | Proposé quand la date choisie n'a pas de place : parmi les sept jours suivants, avant le contrôle et l'échéance |
+| Premier jour libre | Proposé quand la date choisie n'a pas de place, jamais la date actuelle du J : parmi les sept jours suivants, avant le contrôle et l'échéance |
 | Motif | L'origine du déplacement : choix de l'élève ou redistribution. Ni texte libre, ni trace des conflits acceptés |
 | Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
 | Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
