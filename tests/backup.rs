@@ -16,6 +16,7 @@ use memora::{
         cycle::Target,
         document::{Change as PageChange, DocumentId, NewPage, PageEdit, Zone},
         engine::Score,
+        envelope::{NewPassphrase, Passphrase},
         exam::{ExamDetails, ExamKind, Outcome, Scale},
         new_course::{ChapterChoice, NewCourse, RequestKey},
         preferences::{CardSize, Preferences, Theme},
@@ -30,7 +31,7 @@ use memora::{
     },
     storage::{Store, StoreError},
     usecases::{
-        backup::{self, Error},
+        backup::{self, Error, Locked, Recognized, Unlocked},
         capacity, courses, documents, engine, exams, new_course, preparations, profiles,
         redistribution, reminders, reschedule, review,
         sheets::{self, Opened},
@@ -39,7 +40,7 @@ use memora::{
 };
 use rusqlite::{Connection, types::Value};
 use std::{
-    io::Cursor,
+    io::{Cursor, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
@@ -403,13 +404,17 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
         .collect()
 }
 
-/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Les
-/// tables propres à l'appareil n'y sont pas.
+/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
+/// profil actif, le rattachement à un compte (`tests/account.rs`) et l'analyse des
+/// documents restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
-        .filter(|(table, _)| table != "active_profile" && !table.starts_with("extraction"))
+        .filter(|(table, _)| {
+            !["active_profile", "account_links"].contains(&table.as_str())
+                && !table.starts_with("extraction")
+        })
         .map(|(table, rows)| {
             let rows = rows
                 .into_iter()
@@ -725,6 +730,7 @@ fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
     let cases = [
         (Vec::new(), Refusal::NotAnArchive),
         (b"{}".to_vec(), Refusal::NotAnArchive),
+        (b"a".to_vec(), Refusal::NotAnArchive),
         (flipped, Refusal::Corrupted),
         (bytes[..bytes.len() - 1].to_vec(), Refusal::Corrupted),
         (bytes[..bytes.len() / 2].to_vec(), Refusal::Corrupted),
@@ -1190,7 +1196,7 @@ fn files_are_never_replaced_nor_followed() {
 }
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
-/// des préparations, par celui des rappels et par celui des documents, que toute version suivante doit savoir
+/// des préparations, par ceux des rappels, du rattachement et des documents, que toute version suivante doit savoir
 /// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1199,6 +1205,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(17, include_bytes!("data/schema-17.memora"));
     still_restored(18, include_bytes!("data/schema-18.memora"));
     still_restored(19, include_bytes!("data/schema-19.memora"));
+    still_restored(20, include_bytes!("data/schema-20.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1233,7 +1240,7 @@ fn write_reference_archive() {
     let owner = pupil(&store, "Élève");
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-19.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-20.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
@@ -1463,7 +1470,7 @@ fn voluminous(store: &Store, count: usize) -> ProfileId {
 
 /// Exporte et restaure un profil de `count` images, en donnant les durées.
 /// `compare` relit les deux bases en mémoire : hors des mesures.
-fn round_trip(count: usize, compare: bool) {
+fn round_trip(count: usize, compare: bool, encrypted: bool) {
     let (from, to) = (TempDb::new("heavy"), TempDb::new("heavy-target"));
     let store = Store::open(from.path()).unwrap();
     let owner = voluminous(&store, count);
@@ -1475,21 +1482,35 @@ fn round_trip(count: usize, compare: bool) {
         start = std::time::Instant::now();
     };
 
-    let summary = backup::export(&store, &owner, J0, Pictures::Included, &file).unwrap();
+    let summary = if encrypted {
+        backup::export_encrypted(&store, &owner, J0, Pictures::Included, &file, &chosen())
+    } else {
+        backup::export(&store, &owner, J0, Pictures::Included, &file)
+    };
+    let summary = summary.unwrap();
     step("export et relecture");
     assert_eq!(summary.pictures.count, count);
     assert_eq!(summary.supports, count.div_ceil(MAX_PICTURES));
-    assert_eq!(std::fs::metadata(&file).unwrap().len(), summary.bytes);
+    let written = std::fs::metadata(&file).unwrap().len();
+    if encrypted {
+        assert!(written > summary.bytes && written < summary.bytes + summary.bytes / 1000);
+    } else {
+        assert_eq!(written, summary.bytes);
+    }
     // Plus que la limite d'une archive avant #42.
     assert!(summary.bytes > 64 * 1024 * 1024);
     println!("{} images, {} octets", count, summary.bytes);
-    let mut opened = backup::open::<()>(&file).unwrap();
+    let mut opened: Box<dyn backup::Source> = if encrypted {
+        Box::new(unlocked(&file))
+    } else {
+        Box::new(backup::open::<()>(&file).unwrap())
+    };
     assert_eq!(
-        backup::inspect(&other, &mut opened).unwrap().summary,
+        backup::inspect(&other, &mut *opened).unwrap().summary,
         summary
     );
     step("examen");
-    let restored = backup::restore(&other, &mut opened, OnDuplicate::Refuse)
+    let restored = backup::restore(&other, &mut *opened, OnDuplicate::Refuse)
         .unwrap()
         .id;
     step("restauration");
@@ -1506,17 +1527,290 @@ fn round_trip(count: usize, compare: bool) {
 
 #[test]
 fn a_profile_full_of_pictures_is_still_exported_and_restored() {
-    round_trip(96, true);
+    round_trip(96, true, false);
+}
+
+#[test]
+fn a_profile_full_of_pictures_travels_encrypted_too() {
+    round_trip(96, true, true);
 }
 
 /// Mesures, à lancer en version optimisée, avec `/usr/bin/time -l` pour le pic de
 /// mémoire : `MEMORA_IMAGES=500 cargo test --release --test backup -- --ignored
-/// measure --nocapture`.
+/// measure --nocapture`. `MEMORA_ENCRYPTED=1` mesure l'archive chiffrée.
 #[test]
 #[ignore = "mesure, sur plusieurs centaines de mébioctets"]
 fn measure_a_voluminous_profile() {
     let count = std::env::var("MEMORA_IMAGES");
-    round_trip(count.map_or(200, |count| count.parse().unwrap()), false);
+    let count = count.map_or(200, |count| count.parse().unwrap());
+    round_trip(count, false, std::env::var("MEMORA_ENCRYPTED").is_ok());
+}
+
+/// Phrase fictive, aussi celle de `data/age-tool.memora`.
+const PHRASE: &str = "été, douze cerises bleues";
+
+fn chosen() -> NewPassphrase {
+    NewPassphrase::new(PHRASE.into()).unwrap()
+}
+
+fn locked(file: &Path) -> Locked {
+    let file = backup::open::<()>(file).unwrap();
+    match backup::recognize::<()>(file).unwrap() {
+        Recognized::Locked(locked) => locked,
+        Recognized::Plain(_) => panic!("archive en clair"),
+    }
+}
+
+fn unlocked(file: &Path) -> Unlocked {
+    let phrase = Passphrase::new(PHRASE.into());
+    let opened = locked(file).unlock::<()>(&phrase);
+    opened.map_err(|(_, error)| error).unwrap()
+}
+
+fn sealed(store: &Store, owner: &ProfileId, folder: &TempDb) -> PathBuf {
+    let file = fresh(folder);
+    backup::export_encrypted(store, owner, J0, Pictures::Included, &file, &chosen()).unwrap();
+    file
+}
+
+/// Un écran la passe d'un fil à l'autre entre l'examen et la restauration.
+#[test]
+fn an_opened_backup_can_change_thread() {
+    fn movable<T: Send>() {}
+    movable::<Locked>();
+    movable::<Unlocked>();
+    movable::<Passphrase>();
+    movable::<NewPassphrase>();
+}
+
+#[test]
+fn an_encrypted_backup_restores_the_same_as_a_plain_one() {
+    let (first, second) = (TempDb::new("sealed"), TempDb::new("sealed-target"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let plain = exported(&source, &owner);
+    let file = sealed(&source, &owner, &first);
+
+    let bytes = std::fs::read(&file).unwrap();
+    for clear in ["MEMORA", "Élève", "Enseignant", "profiles", PHRASE] {
+        let found = bytes.windows(clear.len()).any(|w| w == clear.as_bytes());
+        assert!(!found, "{clear}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+    // L'enveloppe ne change rien à l'archive : dates, scores, images et liens.
+    let mut opened = unlocked(&file);
+    let mut content_inside = Vec::new();
+    opened.read_to_end(&mut content_inside).unwrap();
+    assert!(content_inside == plain.bytes);
+
+    let target = Store::open(second.path()).unwrap();
+    let preview = backup::inspect(&target, &mut opened).unwrap();
+    assert_eq!(preview.summary, plain.summary);
+    // La phrase n'est pas redemandée entre l'examen et la restauration.
+    let restored = backup::restore(&target, &mut opened, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&second, &restored.id), content(&first, &owner));
+}
+
+#[test]
+fn a_wrong_passphrase_a_damaged_file_and_an_unknown_one_are_told_apart() {
+    let (first, second) = (TempDb::new("sealed-bad"), TempDb::new("sealed-kept"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let file = sealed(&source, &owner, &first);
+    let target = Store::open(second.path()).unwrap();
+    pupil(&target, "Autre");
+    let before = dump(&second);
+
+    // Oublier de l'ouvrir ne la fait pas passer pour un fichier étranger.
+    let bytes = std::fs::read(&file).unwrap();
+    assert_eq!(refusal(&target, &bytes), Refusal::Locked);
+
+    // Après une phrase fausse, le même fichier s'ouvre avec la bonne.
+    let wrong = Passphrase::new("été, treize cerises bleues".into());
+    let Err((again, error)) = locked(&file).unlock::<StoreError>(&wrong) else {
+        panic!("ouverte avec une autre phrase");
+    };
+    assert!(matches!(error, Error::Refused(Refusal::WrongPassphrase)));
+    let said = format!("{error} {error:?}");
+    assert!(!said.contains("cerises"), "{said}");
+    let mut opened = again
+        .unlock::<()>(&Passphrase::new(PHRASE.into()))
+        .map_err(|(_, error)| error)
+        .unwrap();
+    backup::inspect(&target, &mut opened).unwrap();
+
+    let mut flipped = bytes.clone();
+    flipped[bytes.len() / 2] ^= 1;
+    let damaged = [
+        flipped,
+        bytes[..bytes.len() - 1].to_vec(),
+        bytes[..bytes.len() / 2].to_vec(),
+        [bytes.as_slice(), b"\n"].concat(),
+    ];
+    for bytes in damaged {
+        let file = fresh(&first);
+        std::fs::write(&file, bytes).unwrap();
+        let mut opened = unlocked(&file);
+        assert!(matches!(
+            backup::inspect(&target, &mut opened),
+            Err(Error::Refused(Refusal::Corrupted))
+        ));
+        assert!(matches!(
+            backup::restore(&target, &mut opened, OnDuplicate::KeepBoth),
+            Err(Error::Refused(Refusal::Corrupted))
+        ));
+    }
+    for (bytes, expected) in [
+        (&b"PK\x03\x04"[..], Refusal::NotAnArchive),
+        (&[], Refusal::NotAnArchive),
+        (&bytes[..100], Refusal::Corrupted),
+    ] {
+        let file = fresh(&first);
+        std::fs::write(&file, bytes).unwrap();
+        let file = backup::open::<()>(&file).unwrap();
+        let Err(Error::Refused(cause)) = backup::recognize::<()>(file) else {
+            panic!("reconnu");
+        };
+        assert_eq!(cause, expected);
+    }
+    assert_eq!(dump(&second), before);
+}
+
+#[test]
+fn plain_backups_old_and_new_are_still_recognized() {
+    let db = TempDb::new("recognized");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Nouveau")).unwrap().id;
+    let recent = exported(&store, &owner).bytes;
+    for bytes in [&include_bytes!("data/schema-15.memora")[..], &recent] {
+        let file = fresh(&db);
+        std::fs::write(&file, bytes).unwrap();
+        let file = backup::open::<()>(&file).unwrap();
+        let Recognized::Plain(mut file) = backup::recognize::<()>(file).unwrap() else {
+            panic!("dite chiffrée");
+        };
+        backup::restore(&store, &mut file, OnDuplicate::KeepBoth).unwrap();
+    }
+}
+
+/// `data/schema-18.memora`, chiffrée par l'outil `age` officiel (`age -p`), et non par
+/// la bibliothèque de Memora.
+#[test]
+fn a_file_encrypted_by_the_age_tool_is_restored() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+    let mut opened = unlocked(&folder.join("age-tool.memora"));
+    let mut bytes = Vec::new();
+    opened.read_to_end(&mut bytes).unwrap();
+    assert!(bytes == include_bytes!("data/schema-18.memora"));
+    let db = TempDb::new("age-tool");
+    let store = Store::open(db.path()).unwrap();
+    backup::restore(&store, &mut opened, OnDuplicate::Refuse).unwrap();
+}
+
+/// Pour l'autre sens, à la main : `MEMORA_OUT=<dossier vide>`, puis dans ce dossier
+/// `age --decrypt chiffree.memora | cmp - claire.memora`, avec la phrase de l'essai.
+#[test]
+#[ignore = "écrit deux fichiers à comparer avec l'outil age"]
+fn write_a_backup_for_the_age_tool() {
+    let folder = PathBuf::from(std::env::var("MEMORA_OUT").unwrap());
+    let db = TempDb::new("for-age-tool");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let clear = folder.join("claire.memora");
+    backup::export(&store, &owner, J0, Pictures::Included, &clear).unwrap();
+    std::fs::rename(sealed(&store, &owner, &db), folder.join("chiffree.memora")).unwrap();
+}
+
+#[test]
+fn a_refused_encrypted_export_leaves_no_file() {
+    let db = TempDb::new("sealed-refused");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    Connection::open(db.path())
+        .unwrap()
+        .execute("UPDATE profiles SET time_zone = 'Ailleurs'", [])
+        .unwrap();
+    let file = fresh(&db);
+    let written =
+        backup::export_encrypted(&store, &owner, J0, Pictures::Included, &file, &chosen());
+    assert!(matches!(
+        written,
+        Err(Error::Refused(Refusal::Inconsistent))
+    ));
+    assert!(!file.exists());
+}
+
+/// Arrête net le programme une fois `left` octets lus.
+struct Crash<R> {
+    inner: R,
+    left: usize,
+    witness: PathBuf,
+}
+
+impl<R: Read> Read for Crash<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        self.left = self.left.checked_sub(count).unwrap_or_else(|| {
+            // Prouve que l'arrêt est bien celui-ci, et non une autre panne.
+            std::fs::write(&self.witness, "").unwrap();
+            std::process::abort();
+        });
+        Ok(count)
+    }
+}
+
+impl<R: Seek> Seek for Crash<R> {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(to)
+    }
+}
+
+/// La base provisoire est en clair : un arrêt brutal au milieu d'une restauration ne
+/// doit en laisser aucun fichier. Le programme arrêté est ce même essai, relancé.
+#[test]
+fn a_crash_while_restoring_leaves_no_clear_file() {
+    if let Ok(file) = std::env::var("MEMORA_CRASH") {
+        let file = PathBuf::from(file);
+        let store = Store::open(file.with_file_name("crash.sqlite")).unwrap();
+        let mut opened = unlocked(&file);
+        let size = opened.seek(SeekFrom::End(0)).unwrap() as usize;
+        // Toute la vérification, puis presque tout le chargement.
+        let mut crash = Crash {
+            inner: opened,
+            left: 2 * size - 200_000,
+            witness: file.with_file_name("crashed"),
+        };
+        let _ = backup::restore(&store, &mut crash, OnDuplicate::Refuse);
+        // Atteint seulement si l'arrêt n'a pas eu lieu.
+        std::process::exit(0);
+    }
+    let db = TempDb::new("crash");
+    let store = Store::open(db.path()).unwrap();
+    // Bien plus que ce que SQLite garde en mémoire avant d'écrire.
+    let owner = voluminous(&store, 24);
+    let file = sealed(&store, &owner, &db);
+    let temporary = db.path().with_file_name("tmp");
+    std::fs::create_dir(&temporary).unwrap();
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+    child
+        .args(["--exact", "a_crash_while_restoring_leaves_no_clear_file"])
+        .env("MEMORA_CRASH", &file)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    for variable in ["SQLITE_TMPDIR", "TMPDIR", "TMP", "TEMP"] {
+        child.env(variable, &temporary);
+    }
+    assert!(!child.status().unwrap().success());
+    assert!(db.path().with_file_name("crashed").exists());
+    let left: Vec<_> = std::fs::read_dir(&temporary).unwrap().collect();
+    assert!(left.is_empty(), "{left:?}");
+    let restored = Store::open(db.path().with_file_name("crash.sqlite")).unwrap();
+    assert_eq!(profiles::Profiles::list(&restored).unwrap(), []);
 }
 
 /// Document de deux pages, l'une masquée, avec un texte de l'élève.

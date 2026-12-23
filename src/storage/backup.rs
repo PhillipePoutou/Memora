@@ -24,7 +24,7 @@ use crate::{
         timetable::SlotId,
     },
     usecases::{
-        backup::{Backups, Failure, Medium, Restore, Source},
+        backup::{Backups, Failure, Restore, Source},
         capacity::Capacities,
         courses::Courses,
         engine::Engine,
@@ -85,14 +85,16 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         15 => Some(SCHEMA_15),
         16 => Some(SCHEMA_16),
         17 => Some(SCHEMA_17),
-        18 => Some(SCHEMA_18),
-        19 => Some(SCHEMA_19),
+        // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
+        18 | 19 => Some(SCHEMA_18),
+        20 => Some(SCHEMA_20),
         _ => None,
     }
 }
 
 /// Dans l'ordre où les clés étrangères permettent de les recréer. `active_profile`
-/// décrit l'appareil, pas l'élève.
+/// décrit l'appareil, pas l'élève. `account_links` non plus n'est pas exportée : une
+/// copie restaurée n'est rattachée à aucun compte.
 const SCHEMA_15: &[Spec] = &[
     table(
         "profiles",
@@ -281,7 +283,7 @@ const SCHEMA_18: &[Spec] = &{
 
 /// Documents (#28), emportés sur demande seulement. L'activation de l'analyse, ses tâches
 /// et ses effacements restent sur l'appareil : une copie restaurée n'envoie rien.
-const SCHEMA_19: &[Spec] = &{
+const SCHEMA_20: &[Spec] = &{
     const ADDED: [Spec; 4] = [
         table("documents", "id version content_version created_utc title"),
         table(
@@ -671,7 +673,7 @@ fn write_archive(
     owner: &str,
     now_utc: i64,
     pictures: Pictures,
-    out: &mut dyn Medium,
+    out: &mut dyn Write,
 ) -> std::result::Result<bool, Stop> {
     let exists: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
@@ -1171,8 +1173,8 @@ impl Backups for Store {
         owner: &ProfileId,
         now_utc: i64,
         pictures: Pictures,
-        out: &mut dyn Medium,
-    ) -> std::result::Result<Option<std::result::Result<Summary, NotExported>>, Failure<StoreError>>
+        out: &mut dyn Write,
+    ) -> std::result::Result<Option<std::result::Result<(), NotExported>>, Failure<StoreError>>
     {
         let written = (|| {
             let tx = self.reading()?;
@@ -1182,14 +1184,18 @@ impl Backups for Store {
             Err(Stop::TooLong(cause)) => return Ok(Some(Err(NotExported::TooLong(cause)))),
             other => answer(other)?,
         };
-        match written {
-            Ok(false) => return Ok(None),
-            Err(refusal) => return Ok(Some(Err(NotExported::Refused(refusal)))),
-            Ok(true) => {}
-        }
-        // Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
-        let read = Staged::load(out).and_then(|staged| Ok(staged.summary()?));
-        Ok(Some(answer(read)?.map_err(NotExported::Refused)))
+        Ok(match written {
+            Ok(true) => Some(Ok(())),
+            Ok(false) => None,
+            Err(refusal) => Some(Err(NotExported::Refused(refusal))),
+        })
+    }
+
+    fn check_archive(
+        &self,
+        input: &mut dyn Source,
+    ) -> std::result::Result<std::result::Result<Summary, Refusal>, Failure<StoreError>> {
+        answer(Staged::load(input).and_then(|staged| Ok(staged.summary()?)))
     }
 
     fn inspect_archive(
@@ -1239,6 +1245,7 @@ mod tests {
                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
                 "active_profile",
             );
+            tables.retain(|table| table != "account_links");
             // L'analyse (#28) est propre à l'appareil : ni accord, ni tâche, ni clé ne part.
             tables.retain(|table| !table.starts_with("extraction"));
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();

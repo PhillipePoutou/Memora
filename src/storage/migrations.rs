@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0016_sheets.sql"),
     include_str!("migrations/0018_preparations.sql"),
     include_str!("migrations/0019_reminders.sql"),
+    include_str!("migrations/0022_account_links.sql"),
     include_str!("migrations/0023_documents.sql"),
 ];
 
@@ -80,6 +81,7 @@ mod tests {
         11882756526524608889,
         5356932520463390890,
         16238398091742457465,
+        9881221123431554461,
         13034537306883969596,
     ];
 

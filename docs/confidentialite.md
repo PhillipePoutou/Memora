@@ -79,6 +79,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Contact du parent (courriel), avant 15 ans | Recueillir l’accord, prévenir d’un changement | Équipe habilitée | — | Jusqu’aux 15 ans déclarés ou à la suppression du compte | Automatique, après l’avoir prévenu |
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
 | Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom. Une session (#43) révoquée est effacée aussitôt, sans rien garder | Automatique |
+| Rattachement d’un profil : identifiants aléatoires du compte et du profil distant, clé de la demande. Ni adresse, ni jeton. Absent de l’archive | Retrouver la copie distante, ne pas l’envoyer deux fois | Appareil | Jusqu’au détachement ou à la suppression du compte | Ces mêmes identifiants, vie du compte | Avec le profil, au détachement ou avec le compte |
 | Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
@@ -128,7 +129,8 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 - **[Règle]** Droit d’accès à ses données dans tous les cas ([RGPD, art. 15][rgpd3]). Droit de recevoir dans un format structuré et lisible par machine les données que l’on a fournies, seulement si le traitement est automatisé et repose sur le consentement ou un contrat ([art. 20][rgpd3]).
 - L’archive de #42 remplit ce rôle pour les données locales : un fichier par profil, à un format documenté ([choix provisoires](decisions.md#choix-provisoires-de-la-sauvegarde-42)). Le serveur doit fournir un export équivalent, avec les accords donnés.
 - Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les images des fiches sont un choix séparé ; une image retirée d’une fiche ne part pas, sauf si elle est portée par un bloc d’une version plus récente, que le cœur ne sait pas lire et emporte entier, même sans les images. Les documents (#28) en sont un troisième : pages d’origine non masquées, zones et textes. Ni l’accord donné à l’analyse ni ses tâches ne partent.
-- L’archive n’est pas chiffrée, et le chiffrement n’est pas encore proposé. L’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant, l’établissement et les images des fiches, et que Memora ne pourra pas l’effacer.
+- L’archive peut être chiffrée par une phrase secrète ([sauvegarde chiffrée](sauvegarde-chiffree.md)). Le cœur le permet, l’écran ne le propose pas encore. Sans phrase, l’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant, l’établissement et les images des fiches. Dans les deux cas, Memora ne pourra pas l’effacer.
+- **Une phrase secrète oubliée rend la sauvegarde illisible, définitivement.** Memora ne l’enregistre pas et ne peut pas la retrouver. L’écran doit le dire avant d’écrire.
 - Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés) : c’est l’élève qui la déplace, Memora n’envoie rien.
 
 ### Révocation
@@ -226,7 +228,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | S5 | L’import rattache tout au profil choisi. Un propriétaire inscrit dans l’archive n’est jamais cru | Test avec un identifiant d’un autre profil |
 | S6 | Les fichiers temporaires sont effacés, même après un échec | Test avec panne simulée |
 
-État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Pour vérifier une archive sans la garder en mémoire, SQLite la charge dans une base temporaire, en clair, qu’il efface à sa fermeture ; sur Unix, son nom est retiré dès la création, même un arrêt brutal ne la laisse donc pas (S6, non testé par une panne simulée). Un fichier entamé est retiré si l’export est refusé ou échoue. Le choix des images et leur poids sont au cœur (S2) ; la case décochée relève de l’écran. Le client ordinateur (#38) avertit avant d’écrire et laisse la case des images décochée. Les documents (#28) ne partent que sur demande expresse, avec leur poids annoncé ; aucun écran ne le propose encore. **Manque** : le chiffrement proposé (S3).
+État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Pour vérifier une archive sans la garder en mémoire, SQLite la charge dans une base temporaire, en clair, qu’il efface à sa fermeture ; sur Unix, son nom est retiré dès la création, même un arrêt brutal ne la laisse donc pas (S6, testé). Cette base est aussi en clair quand l’archive est chiffrée : vérifier les liens demande de la charger, et la garder en mémoire interdirait les profils riches en images. Un essai arrête net le programme au milieu d’une restauration et ne retrouve aucun fichier. Le contenu effacé peut rester sur le disque jusqu’à sa réécriture, comme celui de la base locale, en clair elle aussi. Sous Windows, c’est le système qui efface le fichier à l’arrêt du programme ; une coupure de courant à cet instant peut le laisser. Un fichier entamé est retiré si l’export est refusé ou échoue ; chiffré, il ne contient jamais rien en clair, même incomplet. Le choix des images et leur poids sont au cœur (S2) ; la case décochée relève de l’écran. Le client ordinateur (#38) avertit avant d’écrire et laisse la case des images décochée. Le chiffrement par phrase secrète est au cœur (S3) : la phrase n’est ni enregistrée, ni affichée, ni citée dans une erreur, et elle est effacée de la mémoire après usage, autant que le système et la bibliothèque le permettent. Les documents (#28) ne partent que sur demande expresse, avec leur poids annoncé. **Manque** : l’écran qui propose les documents et le chiffrement (S3).
 
 ### #43 — Serveur
 
@@ -246,9 +248,9 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 État dans `server` au 23 décembre 2026 ([contrat](serveur.md)), sans mise en service :
 
-- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
+- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V11 dans le cœur (`tests/account.rs`), écran non fait. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
 - **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
-- **À venir** : V2 avec #28, V9 avec l’exploitant, V11 avec le rattachement dans le cœur.
+- **À venir** : V2 avec #28 et V9 avec l’exploitant.
 
 ### #44 — Synchronisation
 

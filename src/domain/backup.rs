@@ -1,6 +1,7 @@
 //! Archive portable d'un profil (MJ-BACKUP-001) : format et contrôles.
 //!
-//! Un seul fichier, sans compression ni chiffrement. Il ne contient aucun nom de
+//! Un seul fichier, sans compression. Il est en clair, ou entier dans une enveloppe
+//! chiffrée ([`super::envelope`]) qui ne change rien à ce format. Il ne contient aucun nom de
 //! fichier ni chemin : rien ne peut en sortir à la lecture.
 //!
 //! ```text
@@ -17,13 +18,13 @@
 //!
 //! Les sommes de contrôle repèrent un fichier abîmé. Elles ne prouvent pas son
 //! origine : le contenu reste une saisie non fiable, à valider après lecture.
-use super::profile::ProfileId;
+use super::{envelope, profile::ProfileId};
 use serde::de::{DeserializeSeed, Deserializer, Error, SeqAccess, Visitor};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, BufRead, Read};
 
-const MAGIC: &str = "MEMORA-ARCHIVE ";
+pub(crate) const MAGIC: &str = "MEMORA-ARCHIVE ";
 /// Version du format de fichier. Le schéma des données est suivi à part.
 const FORMAT: &str = "1";
 
@@ -62,6 +63,14 @@ pub enum Refusal {
     Corrupted,
     /// Données lisibles dont les valeurs ou les liens ne tiennent pas.
     Inconsistent,
+    /// Sauvegarde chiffrée, à ouvrir d'abord avec sa phrase secrète.
+    Locked,
+    /// Le format ne distingue pas une phrase fausse d'une clé abîmée dans l'en-tête.
+    WrongPassphrase,
+    /// Fichier `age` d'une autre version, ou chiffré autrement que par une phrase.
+    UnsupportedEncryption,
+    /// La phrase demanderait trop de calcul et de mémoire à vérifier.
+    TooCostly,
 }
 
 impl std::fmt::Display for Refusal {
@@ -72,6 +81,14 @@ impl std::fmt::Display for Refusal {
             Self::TooLarge => "l'archive est trop grande",
             Self::Corrupted => "l'archive est abîmée",
             Self::Inconsistent => "les données de l'archive sont incohérentes",
+            Self::Locked => "cette sauvegarde est protégée par une phrase secrète",
+            Self::WrongPassphrase => {
+                "la phrase secrète est fausse, ou le début du fichier est abîmé"
+            }
+            Self::UnsupportedEncryption => {
+                "ce fichier est chiffré d'une façon que Memora ne sait pas lire"
+            }
+            Self::TooCostly => "ouvrir ce fichier demanderait trop de calcul",
         })
     }
 }
@@ -128,6 +145,7 @@ pub struct PictureWeight {
 pub struct Summary {
     pub profile_name: String,
     pub created_utc: i64,
+    /// Taille de l'archive en clair. Chiffrée, elle pèse à peine plus.
     pub bytes: u64,
     pub subjects: usize,
     pub chapters: usize,
@@ -369,7 +387,14 @@ impl From<Refusal> for Broken {
 
 impl From<io::Error> for Broken {
     fn from(error: io::Error) -> Self {
-        Self::File(error.kind())
+        match error.kind() {
+            // Un fichier ne répond jamais ainsi : c'est le déchiffrement, qui n'a pas
+            // reconnu un morceau ou n'a pas trouvé le dernier.
+            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+                Self::Refused(Refusal::Corrupted)
+            }
+            kind => Self::File(kind),
+        }
     }
 }
 
@@ -415,6 +440,9 @@ pub(crate) fn manifest(input: &mut impl BufRead) -> Result<Manifest, Broken> {
         .by_ref()
         .take(MAGIC.len() as u64)
         .read_to_end(&mut magic)?;
+    if magic.len() == MAGIC.len() && envelope::MAGIC.as_bytes().starts_with(&magic) {
+        return Err(Refusal::Locked.into());
+    }
     if magic != MAGIC.as_bytes() {
         return Err(Refusal::NotAnArchive.into());
     }

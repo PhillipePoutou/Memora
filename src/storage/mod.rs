@@ -18,6 +18,7 @@ macro_rules! done {
     };
 }
 
+mod accounts;
 mod archives;
 mod backup;
 mod capacity;

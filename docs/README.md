@@ -9,6 +9,7 @@
 - [Lecture de Pronote : API, sécurité et limites](pronote.md)
 - [Client ordinateur : lancement, écrans et limites par OS](client-ordinateur.md)
 - [Liaison Swift et Kotlin : contrat, durée de vie et tests](liaison-mobile.md)
+- [Sauvegarde chiffrée : emploi, erreurs et ouverture sans Memora](sauvegarde-chiffree.md)
 - [Format d’une fiche mémo](format-fiche.md)
 - [Documents privés et extraction : zones, accord, tâche et reprise](documents.md)
 - [Service facultatif : contrat `/v1`, réglages et exploitation](serveur.md)

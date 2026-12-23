@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 
 [dependencies]
+# Sauvegarde protégée par une phrase secrète (#42), au format age. Sans ses
+# clés X25519 ni SSH : seul le mode phrase secrète sert.
+age = { version = "0.13", default-features = false }
 # Fiches en blocs (#48) : images en texte, et blocs inconnus gardés tels quels.
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
@@ -20,6 +23,8 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
+# Efface de la mémoire la phrase secrète saisie (#42).
+zeroize = "1"
 
 # Le client ordinateur, la liaison Swift et Kotlin (#39), la lecture de Pronote (#27) et le
 # service facultatif (#43) sont des crates à part.
@@ -31,4 +36,19 @@ members = ["desktop", "mobile", "pronote", "server"]
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+
+# La dérivation d'une phrase secrète est lente exprès : sans optimisation, elle
+# prendrait plusieurs secondes à chaque essai.
+[profile.dev.package.age]
+opt-level = 3
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.poly1305]
 opt-level = 3
