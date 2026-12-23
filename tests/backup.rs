@@ -527,7 +527,7 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
 /// profil actif, le rattachement à un compte (`tests/account.rs`), l'analyse des
-/// documents et les brouillons de cours restent sur l'appareil.
+/// documents, les brouillons de cours et les copies corrigées restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
@@ -535,6 +535,7 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
         .filter(|(table, _)| {
             !["active_profile", "account_links", "course_drafts"].contains(&table.as_str())
                 && !table.starts_with("extraction")
+                && !table.starts_with("cop")
         })
         .map(|(table, rows)| {
             let rows = rows
@@ -1988,16 +1989,30 @@ fn documents_leave_only_when_asked() {
              VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'x', 0, 0);
              INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
                  document_version, content)
-             VALUES ('{0}', '{1}', 'ZZBROUILLON', 0, 1, '{{}}')",
+             VALUES ('{0}', '{1}', 'ZZBROUILLON', 0, 1, '{{}}');
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('{2}', '{0}', 'Maths', '#000000', 'generic', 100);
+             INSERT INTO chapters(id, profile_id, subject_id, title)
+             VALUES ('{2}', '{0}', '{2}', 'Angles');
+             INSERT INTO exams(id, profile_id, source, subject_id, kind, day, state)
+             VALUES ('{2}', '{0}', 'manual', '{2}', 'test', '2026-12-21', 'planned');
+             INSERT INTO exam_chapters VALUES ('{0}', '{2}', '{2}');
+             INSERT INTO copies VALUES ('{0}', '{1}', '{2}', 'ZZRATTACHEMENT');
+             INSERT INTO copy_questions(profile_id, document_id, origin, version,
+                 document_version, content)
+             VALUES ('{0}', '{1}', 'student', 1, 1, '[\"ZZQUESTION\"]')",
             owner.as_str(),
-            id.as_str()
+            id.as_str(),
+            "f".repeat(32)
         ))
         .unwrap();
     let export = export_with(&store, &owner, Pictures::WithDocuments);
     assert_eq!(export.summary.documents, weight);
     let written = String::from_utf8(export.bytes.clone()).unwrap();
     assert!(!written.contains("ZZCLE") && !written.contains("ZZSERVICE"));
-    assert!(!written.contains("ZZBROUILLON"));
+    for absent in ["ZZBROUILLON", "ZZRATTACHEMENT", "ZZQUESTION"] {
+        assert!(!written.contains(absent), "{absent}");
+    }
 
     let elsewhere = Store::open(second.path()).unwrap();
     let restored = restore(&elsewhere, &export.bytes, OnDuplicate::Refuse).unwrap();

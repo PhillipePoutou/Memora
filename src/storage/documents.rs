@@ -1,4 +1,6 @@
-use super::{Result, Store, StoreError, course_drafts, courses::exists, extractions};
+use super::{
+    Result, Store, StoreError, course_drafts, courses::exists, extractions, marked_copies,
+};
 use crate::{
     domain::{
         document::{
@@ -19,7 +21,7 @@ const COLUMNS: &str = "id, version, content_version, created_utc, title";
 
 /// Texte tiré d'une analyse, ou saisi par l'élève.
 pub(super) const ANALYSIS: &str = "analysis";
-const STUDENT: &str = "student";
+pub(super) const STUDENT: &str = "student";
 
 fn head(row: &Row<'_>) -> rusqlite::Result<Document> {
     Ok(Document {
@@ -163,6 +165,7 @@ fn apply(
                 [owner.as_str(), document.id.as_str()],
             )?;
             course_drafts::forget_text(db, owner, &document.id)?;
+            marked_copies::forget_text(db, owner, &document.id)?;
         }
         Change::Order(order) => {
             let known: HashSet<&PageId> = document.pages.iter().map(|page| &page.id).collect();
@@ -254,7 +257,28 @@ pub(super) fn replace_text(
     Ok(())
 }
 
-fn read_text(
+/// Texte à jour du document, celui de l'élève d'abord : son origine et sa version. Vide
+/// s'il n'y en a pas.
+pub(super) fn text_stamp(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+) -> Result<String> {
+    let found: Option<String> = db
+        .query_row(
+            "SELECT t.origin || ':' || t.version FROM document_texts t
+             JOIN documents d ON d.profile_id = t.profile_id AND d.id = t.document_id
+             WHERE t.profile_id = ? AND t.document_id = ?
+                 AND t.document_version = d.content_version
+             ORDER BY t.origin = 'student' DESC LIMIT 1",
+            [owner.as_str(), document.as_str()],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(found.unwrap_or_default())
+}
+
+pub(super) fn read_text(
     db: &Connection,
     owner: &ProfileId,
     document: &DocumentId,

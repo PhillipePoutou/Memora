@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     // Livrée après la 0023, donc jouée après elle : l'ordre de cette liste compte, pas le numéro.
     include_str!("migrations/0021_school_import.sql"),
     include_str!("migrations/0026_course_drafts.sql"),
+    include_str!("migrations/0027_marked_copies.sql"),
 ];
 
 /// Schéma que cette version écrit.
@@ -88,6 +89,7 @@ mod tests {
         13193991241052934540,
         4986795363973951979,
         11018860878207327711,
+        2205796519639655604,
     ];
 
     fn fingerprint(sql: &str) -> u64 {

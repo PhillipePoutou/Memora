@@ -89,7 +89,8 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         18 | 19 => Some(SCHEMA_18),
         20 => Some(SCHEMA_20),
         // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
-        21 | 22 => Some(SCHEMA_21),
+        // Le schéma 23 n'ajoute que les copies corrigées, qui restent sur l'appareil aussi.
+        21..=23 => Some(SCHEMA_21),
         _ => None,
     }
 }
@@ -1283,6 +1284,8 @@ mod tests {
             tables.retain(|table| !table.starts_with("extraction"));
             // Un brouillon de cours (#29) reste sur l'appareil.
             tables.retain(|table| table != "course_drafts");
+            // Une copie corrigée (#30) aussi : ni rattachement, ni questions, ni réponse.
+            tables.retain(|table| !table.starts_with("cop"));
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();
             listed.sort();

@@ -830,7 +830,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Zones d’une page abîmées | La page ne part plus. Une sauvegarde avec les documents est refusée tant que l’élève n’a pas refait ces zones ou supprimé la page. Le message ne nomme pas encore le document |
 | Texte lu et texte de l’élève | Gardés séparément. Rien ne vérifie un texte à la place de l’élève |
 | Masque ajouté après une lecture | Le texte déjà lu reste, signalé comme dépassé. Il peut donc contenir ce que le masque cache |
-| Rattachement | Au profil seulement. Matière, cours et contrôle viendront avec #29 et #30 |
+| Rattachement | Au profil. Une copie corrigée se rattache aussi à une évaluation (#30) |
 | Nouvelle dépendance du cœur | `image`, licence MIT ou Apache 2.0, déjà utilisée par le client dans la même version |
 
 ## Choix provisoires de la livraison ordinateur (#56)
@@ -859,6 +859,26 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Matière | Jamais créée par le brouillon : l’élève choisit ou en crée une |
 | Doublon | **À confirmer.** Même titre affiché dans la matière, quelle que soit la date : à confirmer. Une deuxième leçon sans titre propre dans un même chapitre le demande donc aussi |
 | Brouillons | Un par document. Non accepté, effacé après 30 jours sans changement. **À confirmer** : accepté, gardé avec le document et non abandonnable, pour qu’il ne crée pas un second cours. Une photo ne donne donc qu’un cours |
-| Pages changées | Le brouillon se relit et s’enregistre avant d’être accepté. Une page retirée l’efface, corrections comprises |
+| Pages ou texte changés | Le brouillon se relit et s’enregistre avant d’être accepté. Une page retirée l’efface, corrections comprises |
 | Texte coupé | **À confirmer.** Ce qui dépasse les bornes proposées est laissé de côté sans le signaler |
 | Sauvegarde | Les brouillons restent sur l’appareil, hors des archives |
+
+## Choix provisoires de l’analyse de copie (#30)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#copie-corrigée-30). Aucun écran ni fournisseur n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Ce qui part à l’analyse | **À confirmer.** Le texte relu par l’élève et les titres des notions de l’évaluation. Ni image, ni barème, ni note reçue, ni auto-évaluation |
+| Relecture | L’analyse d’une copie exige le texte relu par l’élève. Le brouillon de cours (#29), non |
+| Note d’une question | **À confirmer.** Certaine si l’élève la confirme, ou si la lecture est sûre et que points et barème figurent dans la copie. Sinon « à vérifier » |
+| Note de l’évaluation | Jamais écrite ni proposée à partir de la copie : l’élève la saisit |
+| Écart | **À confirmer.** 30 points de pourcentage, seuil compris, sur au moins 2 questions comparables |
+| Auto-évaluation comparée | **À confirmer.** La dernière avant le jour du contrôle, 30 jours au plus, J0 exclu |
+| Questions comparées | Justes, ou perdues par défaut de mémoire. Méthode, étourderie et cause inconnue sont laissées de côté. Une question à cheval sur un autre cours aussi |
+| Adaptation proposée | **À confirmer.** Avancer le prochain J au premier jour libre dès demain. Ni palier, ni seuil, ni notion difficile changés. Rien pour un J fini |
+| Réponse | Définitive pour cette copie, cette évaluation et ce cycle. Un J avancé s’annule comme un déplacement, sans être reproposé |
+| Limites | **À confirmer.** 60 questions, 200 Kio de texte |
+| Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses restent avec le document. Aucune purge automatique |
+| Sauvegarde et synchronisation | **À confirmer.** Rien n’en part : rattachement, questions et réponses restent sur l’appareil. Le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
+| Information avant envoi | Version 2, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |

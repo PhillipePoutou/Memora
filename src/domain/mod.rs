@@ -17,6 +17,7 @@ pub mod extraction;
 pub mod group;
 pub mod help;
 pub mod history;
+pub mod marked_copy;
 pub mod mascot;
 pub mod new_course;
 pub mod picture;

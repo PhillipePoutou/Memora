@@ -10,7 +10,7 @@ use memora::{
     domain::{
         color::Color,
         course::{ChapterDetails, CourseDetails, NotionDetails},
-        course_draft::{CourseDraft, DraftForm, LIFETIME_SECONDS},
+        course_draft::{CourseDraft, DraftForm, LIFETIME_SECONDS, Seen},
         document::{Certainty, Change, Document, NewPage, PageEdit, Untrusted, Zone},
         extraction::AgeBand,
         new_course::{ChapterChoice, NewCourse},
@@ -62,7 +62,7 @@ fn subject(store: &Store, owner: &ProfileId, name: &str) -> Subject {
 
 /// Lit le document par le faux fournisseur, comme le ferait un client.
 fn transcribe(store: &Store, owner: &ProfileId, document: &Document, reads: Vec<Read>) {
-    let fake = FakeAnalyst::new([Script::Answer(reads)]);
+    let fake = FakeAnalyst::new([Script::Answer(reads.into())]);
     let age = Some(AgeBand::From15);
     extractions::enable(store, Some(&fake), owner, age, NOW).unwrap();
     let purpose = Purpose::Transcribe;
@@ -113,18 +113,18 @@ impl Desk {
         course_drafts::open(&self.store, &self.owner, &self.document.id, now).unwrap()
     }
 
-    fn edit(&self, version: i64, form: DraftForm) -> CourseDraft {
+    fn edit(&self, seen: &Seen, form: DraftForm) -> CourseDraft {
         let id = &self.document.id;
-        course_drafts::edit(&self.store, &self.owner, id, version, form, NOW).unwrap()
+        course_drafts::edit(&self.store, &self.owner, id, seen, form, NOW).unwrap()
     }
 
     fn accept(
         &self,
-        version: i64,
+        seen: &Seen,
         despite: bool,
     ) -> Result<memora::domain::new_course::CreatedCourse, Error<memora::storage::StoreError>> {
         let id = &self.document.id;
-        course_drafts::accept(&self.store, &self.owner, id, version, despite, NOW)
+        course_drafts::accept(&self.store, &self.owner, id, seen, despite, NOW)
     }
 
     /// Programme arrêté puis relancé sur la même base.
@@ -184,12 +184,12 @@ fn written_text_works_without_analysis_and_the_subject_stays_to_choose() {
     let draft = propose().unwrap();
     assert_eq!(draft.form.subject, None);
     assert_eq!(draft.form.chapter, ChapterChoice::Titled("Les ions".into()));
-    let refused = desk.accept(draft.version, false);
+    let refused = desk.accept(&draft.seen, false);
     assert_eq!(refused, Err(Error::Invalid(Invalid::MissingSubject)));
     let mut form = draft.form;
     form.subject = Some(desk.subject.id.clone());
-    let draft = desk.edit(draft.version, form);
-    desk.accept(draft.version, false).unwrap();
+    let draft = desk.edit(&draft.seen, form);
+    desk.accept(&draft.seen, false).unwrap();
     assert_eq!(desk.created(), [1, 1, 1, 1]);
 }
 
@@ -219,14 +219,14 @@ fn only_the_corrected_and_accepted_draft_is_created() {
     form.notions.remove(0);
     form.chapter = ChapterChoice::Titled("Suites numériques".into());
     form.course.title = Some("Limites".into());
-    let edited = desk.edit(draft.version, form.clone());
+    let edited = desk.edit(&draft.seen, form.clone());
     assert_eq!(desk.created(), [0; 4]);
     let desk = desk.restarted();
     // Reproposer ne perd pas les corrections.
     assert_eq!(desk.propose(), edited);
     assert_eq!(edited.form, form);
-    assert_eq!(desk.accept(draft.version, false), Err(Error::Conflict));
-    let created = desk.accept(edited.version, false).unwrap();
+    assert_eq!(desk.accept(&draft.seen, false), Err(Error::Conflict));
+    let created = desk.accept(&edited.seen, false).unwrap();
     assert_eq!(created.course.details.title.as_deref(), Some("Limites"));
     let notions = courses::notions(&desk.store, &desk.owner, &created.course.id).unwrap();
     assert_eq!(notions.len(), 1);
@@ -243,11 +243,11 @@ fn a_second_validation_after_a_crash_does_not_double_the_cycle() {
     let desk = desk.restarted();
     let again = desk.open(NOW).unwrap();
     assert!(again.accepted);
-    assert_eq!(desk.accept(draft.version, false), Ok(first.clone()));
-    assert_eq!(desk.accept(99, true), Ok(first));
+    assert_eq!(desk.accept(&draft.seen, false), Ok(first.clone()));
+    assert_eq!(desk.accept(&again.seen, true), Ok(first));
     assert_eq!(desk.created(), [1, 1, 2, 1]);
     let id = &desk.document.id;
-    let edit = course_drafts::edit(&desk.store, &desk.owner, id, again.version, again.form, NOW);
+    let edit = course_drafts::edit(&desk.store, &desk.owner, id, &again.seen, again.form, NOW);
     assert_eq!(edit, Err(Error::Invalid(Invalid::DraftAccepted)));
 }
 
@@ -264,7 +264,7 @@ fn discarding_creates_nothing() {
         course_drafts::discard(&desk.store, &desk.owner, id),
         Ok(false)
     );
-    assert_eq!(desk.accept(draft.version, true), Err(Error::NotFound));
+    assert_eq!(desk.accept(&draft.seen, true), Err(Error::NotFound));
     assert_eq!(desk.created(), [0; 4]);
     assert_eq!(desk.count("course_drafts"), 0);
 }
@@ -285,10 +285,10 @@ fn a_course_already_there_must_be_confirmed() {
     let id = &desk.document.id;
     let found = course_drafts::duplicates(&desk.store, &desk.owner, id, NOW).unwrap();
     assert_eq!(found, [earlier.course]);
-    let refused = desk.accept(draft.version, false);
+    let refused = desk.accept(&draft.seen, false);
     assert_eq!(refused, Err(Error::Invalid(Invalid::PossibleDuplicate)));
     assert_eq!(desk.created(), [1, 1, 1, 1]);
-    desk.accept(draft.version, true).unwrap();
+    desk.accept(&draft.seen, true).unwrap();
     assert_eq!(desk.created(), [1, 2, 3, 2]);
     let found = course_drafts::duplicates(&desk.store, &desk.owner, id, NOW).unwrap();
     assert_eq!(found, []);
@@ -306,15 +306,15 @@ fn another_profile_sees_and_changes_nothing() {
     let proposed = course_drafts::propose(store, &other, id, NOW);
     assert_eq!(proposed.map(Some), missing);
     let form = draft.form.clone();
-    let edit = course_drafts::edit(store, &other, id, draft.version, form, NOW);
+    let edit = course_drafts::edit(store, &other, id, &draft.seen, form, NOW);
     assert_eq!(edit.map(Some), Err(Error::NotFound));
-    let accepted = course_drafts::accept(store, &other, id, draft.version, true, NOW);
+    let accepted = course_drafts::accept(store, &other, id, &draft.seen, true, NOW);
     assert_eq!(accepted.err(), Some(Error::NotFound));
     assert_eq!(course_drafts::discard(store, &other, id), Ok(false));
     // La matière d'un autre profil ne se rattache pas.
     let mut form = draft.form.clone();
     form.subject = Some(theirs.id);
-    let edit = course_drafts::edit(store, &desk.owner, id, draft.version, form, NOW);
+    let edit = course_drafts::edit(store, &desk.owner, id, &draft.seen, form, NOW);
     assert_eq!(edit.map(Some), Err(Error::NotFound));
     assert_eq!(desk.open(NOW), Some(draft));
     assert_eq!(desk.created(), [0; 4]);
@@ -366,10 +366,13 @@ fn changed_pages_are_reported_and_old_text_is_not_proposed_again() {
     documents::change(&desk.store, &desk.owner, id, version, change, NOW).unwrap();
     let outdated = desk.open(NOW).unwrap();
     assert!(outdated.outdated && outdated.form == draft.form);
-    let refused = desk.accept(draft.version, false);
+    let refused = desk.accept(&draft.seen, false);
     assert_eq!(refused, Err(Error::Invalid(Invalid::OutdatedDraft)));
     // Relu et enregistré, il redevient acceptable.
-    let read_again = desk.edit(draft.version, outdated.form);
+    // Un écran ouvert avant le changement ne lève pas le signal.
+    let edit = course_drafts::edit(&desk.store, &desk.owner, id, &draft.seen, draft.form, NOW);
+    assert_eq!(edit, Err(Error::Conflict));
+    let read_again = desk.edit(&outdated.seen, outdated.form);
     assert!(!read_again.outdated);
     course_drafts::discard(&desk.store, &desk.owner, id).unwrap();
     let again = course_drafts::propose(&desk.store, &desk.owner, id, NOW);
@@ -384,14 +387,14 @@ fn an_edit_or_a_discard_wins_over_an_acceptance_already_started() {
     let draft = desk.propose();
     let form = draft.new_course();
     let id = &desk.document.id;
-    let accept = |version| {
-        let write = (desk.store).accept_draft(&desk.owner, id, version, false, &form);
+    let accept = |seen: &Seen| {
+        let write = (desk.store).accept_draft(&desk.owner, id, seen, false, &form);
         format!("{:?}", write.unwrap())
     };
-    desk.edit(draft.version, draft.form.clone());
-    assert_eq!(accept(draft.version), "Stale");
+    let edited = desk.edit(&draft.seen, draft.form.clone());
+    assert_eq!(accept(&draft.seen), "Stale");
     course_drafts::discard(&desk.store, &desk.owner, id).unwrap();
-    assert_eq!(accept(draft.version + 1), "Missing");
+    assert_eq!(accept(&edited.seen), "Missing");
     assert_eq!(desk.created(), [0; 4]);
 }
 
@@ -402,8 +405,8 @@ fn an_accepted_draft_cannot_be_dropped_and_made_again() {
     let draft = desk.propose();
     let mut form = draft.form.clone();
     form.course.title = Some("Titre corrigé".into());
-    let draft = desk.edit(draft.version, form);
-    let created = desk.accept(draft.version, false).unwrap();
+    let draft = desk.edit(&draft.seen, form);
+    let created = desk.accept(&draft.seen, false).unwrap();
     let id = &desk.document.id;
     assert_eq!(
         course_drafts::discard(&desk.store, &desk.owner, id),
@@ -413,7 +416,7 @@ fn an_accepted_draft_cannot_be_dropped_and_made_again() {
     assert!(desk.open(later).is_some_and(|d| d.accepted));
     let again = course_drafts::propose(&desk.store, &desk.owner, id, later).unwrap();
     assert_eq!(again.key, draft.key);
-    assert_eq!(desk.accept(again.version, true), Ok(created));
+    assert_eq!(desk.accept(&again.seen, true), Ok(created));
     assert_eq!(desk.created(), [1, 1, 2, 1]);
 }
 
@@ -438,7 +441,7 @@ fn removing_a_page_removes_the_text_taken_from_the_document() {
             .collect();
         documents::write(&desk.store, &desk.owner, id, 0, &text).unwrap();
         let draft = desk.propose();
-        let first = accepted.then(|| desk.accept(draft.version, false).unwrap());
+        let first = accepted.then(|| desk.accept(&draft.seen, false).unwrap());
         let change = Change::Remove(document.pages[1].id.clone());
         documents::change(&desk.store, &desk.owner, id, document.version, change, NOW).unwrap();
         match first {
@@ -446,7 +449,7 @@ fn removing_a_page_removes_the_text_taken_from_the_document() {
             Some(first) => {
                 let kept = desk.open(NOW).unwrap();
                 assert!(kept.form.notions.is_empty() && kept.doubts.is_empty());
-                assert_eq!(desk.accept(kept.version, false), Ok(first));
+                assert_eq!(desk.accept(&kept.seen, false), Ok(first));
             }
         }
     }
@@ -466,6 +469,37 @@ fn a_chapter_of_another_subject_is_refused_and_a_far_label_stays() {
     form.subject = Some(desk.subject.id.clone());
     form.chapter = ChapterChoice::Existing(chapter.id);
     let id = &desk.document.id;
-    let edit = course_drafts::edit(&desk.store, &desk.owner, id, draft.version, form, NOW);
+    let edit = course_drafts::edit(&desk.store, &desk.owner, id, &draft.seen, form, NOW);
     assert_eq!(edit, Err(Error::Invalid(Invalid::ChapterSubject)));
+}
+
+/// Après un abandon, l'écran resté sur l'ancien brouillon n'accepte pas le nouveau.
+#[test]
+fn an_old_screen_does_not_accept_the_next_draft() {
+    let desk = Desk::copy("draft-again");
+    let old = desk.propose();
+    course_drafts::discard(&desk.store, &desk.owner, &desk.document.id).unwrap();
+    let new = desk.propose();
+    assert_eq!(old.version, new.version);
+    assert_eq!(desk.accept(&old.seen, false), Err(Error::Conflict));
+    assert_eq!(desk.created(), [0; 4]);
+    desk.accept(&new.seen, false).unwrap();
+}
+
+/// Le texte réécrit périme le brouillon, sans changement de pages.
+#[test]
+fn a_rewritten_text_outdates_the_draft() {
+    let desk = Desk::copy("draft-rewritten");
+    let draft = desk.propose();
+    let id = &desk.document.id;
+    let text = [(desk.document.pages[0].id.clone(), "Les ions".to_owned())];
+    documents::write(&desk.store, &desk.owner, id, 0, &text).unwrap();
+    let now = desk.open(NOW).unwrap();
+    assert!(now.outdated && now.form == draft.form);
+    let refused = Err(Error::Invalid(Invalid::OutdatedDraft));
+    assert_eq!(desk.accept(&draft.seen, false), refused);
+    assert_eq!(desk.accept(&now.seen, false), refused);
+    let saved = desk.edit(&now.seen, now.form);
+    assert!(!saved.outdated);
+    desk.accept(&saved.seen, false).unwrap();
 }

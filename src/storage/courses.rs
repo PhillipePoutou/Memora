@@ -148,7 +148,7 @@ pub(super) fn lineage(
 }
 
 /// Colonne de `cycles`, table de la cible et identifiant.
-fn target_parts(target: &Target) -> (&'static str, &'static str, &str) {
+pub(super) fn target_parts(target: &Target) -> (&'static str, &'static str, &str) {
     match target {
         Target::Chapter(id) => ("chapter_id", Chapter::TABLE, id.as_str()),
         Target::Course(id) => ("course_id", Course::TABLE, id.as_str()),

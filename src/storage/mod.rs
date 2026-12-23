@@ -32,6 +32,7 @@ mod group;
 mod help;
 mod history;
 mod maintenance;
+mod marked_copies;
 mod mascot;
 mod migrations;
 mod new_course;

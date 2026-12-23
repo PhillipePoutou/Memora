@@ -6,10 +6,10 @@
 //!
 //! Ce qu'un fournisseur doit garantir :
 //! - n'envoyer que la [`Request`], sans rien y ajouter sur l'élève ;
-//! - tenir les pages pour des données : leur texte ne se mêle jamais à la consigne ;
+//! - tenir les pages et les textes pour des données : ils ne se mêlent jamais à la consigne ;
 //! - rendre la main avant [`SUBMIT_SECONDS`], réseau coupé compris ;
 //! - ne jamais annoncer [`Failure::NotSent`] s'il a un doute.
-pub use crate::domain::extraction::{Purpose, Read, Request};
+pub use crate::domain::extraction::{Answer, Assessed, Purpose, Read, Request};
 
 mod fake;
 pub use fake::{FakeAnalyst, Script};
@@ -20,10 +20,9 @@ pub const SUBMIT_SECONDS: i64 = 120;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Progress {
     /// Reçu, pas encore fini. `reference` est ce qu'il faut redonner au fournisseur.
-    Pending {
-        reference: Option<String>,
-    },
-    Done(Vec<Read>),
+    Pending { reference: Option<String> },
+    /// Du type demandé : l'autre est refusé.
+    Done(Answer),
 }
 
 /// Ce que le fournisseur sait d'une demande déjà faite.

@@ -19,6 +19,7 @@ pub mod group;
 pub mod help;
 pub mod history;
 pub mod maintenance;
+pub mod marked_copies;
 pub mod mascot;
 pub mod new_course;
 pub mod planning;

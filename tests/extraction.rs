@@ -219,12 +219,15 @@ fn what_leaves_is_exactly_what_was_shown() {
             key,
             purpose,
             pages,
+            texts,
+            notions,
         },
     ] = &fake.sent()[..]
     else {
         panic!("un seul envoi attendu");
     };
     assert_eq!((pages, *purpose), (&shown, Purpose::Transcribe));
+    assert!(texts.is_empty() && notions.is_empty());
     assert_eq!(key.len(), 32);
     for known in [desk.owner.as_str(), desk.document.id.as_str()] {
         assert_ne!(key, known);
@@ -269,7 +272,7 @@ fn a_consent_is_worth_only_for_what_was_shown() {
 #[test]
 fn a_lost_answer_is_found_again_without_a_second_sending() {
     let desk = Desk::new("extraction-lost");
-    let fake = FakeAnalyst::new([Script::Lost(both())]);
+    let fake = FakeAnalyst::new([Script::Lost(both().into())]);
     let consent = desk.consent(&fake);
     let request = |at| extractions::request(&desk.store, &desk.owner, &consent, at);
     let first = request(NOW).unwrap();
@@ -312,7 +315,7 @@ fn a_sending_that_never_arrived_is_done_once() {
 
     // Un fournisseur qui ne sait pas répondre : jamais de renvoi sans l'élève.
     let desk = Desk::new("extraction-unknown");
-    let fake = FakeAnalyst::new([Script::Lost(both())]);
+    let fake = FakeAnalyst::new([Script::Lost(both().into())]);
     desk.accept(&fake);
     desk.advance(&fake, NOW);
     fake.set_forgetful(true);
@@ -332,7 +335,7 @@ fn failures_leave_the_document_and_the_manual_text() {
     let busy = Failure::NotSent {
         retry_after: Some(100),
     };
-    let fake = FakeAnalyst::new([Script::Fail(busy), Script::Later(both())]);
+    let fake = FakeAnalyst::new([Script::Fail(busy), Script::Later(both().into())]);
     fake.set_offline(true);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Queued));
@@ -369,10 +372,13 @@ fn failures_leave_the_document_and_the_manual_text() {
 #[test]
 fn t20_an_unreadable_copy_stays_to_verify() {
     let desk = Desk::new("extraction-doubt");
-    let fake = FakeAnalyst::new([Script::Answer(vec![
-        read(0, Certainty::Sure, "Exercice 1"),
-        read(0, Certainty::Uncertain, "note : 1?/20"),
-    ])]);
+    let fake = FakeAnalyst::new([Script::Answer(
+        vec![
+            read(0, Certainty::Sure, "Exercice 1"),
+            read(0, Certainty::Uncertain, "note : 1?/20"),
+        ]
+        .into(),
+    )]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
     let id = &desk.document.id;
@@ -412,7 +418,7 @@ fn a_trap_in_a_copy_is_only_text() {
     documents::create(&desk.store, &desk.owner, None, &[other]).unwrap();
     let mut reads = both();
     reads[0].text = Untrusted::new(trap);
-    let fake = FakeAnalyst::new([Script::Answer(reads)]);
+    let fake = FakeAnalyst::new([Script::Answer(reads.into())]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
     assert_eq!(desk.advance(&fake, NOW + 9999), None);
@@ -438,7 +444,7 @@ fn an_absurd_answer_is_refused_whole() {
         ],
     ] {
         let desk = Desk::new("extraction-absurd");
-        let fake = FakeAnalyst::new([Script::Answer(reads)]);
+        let fake = FakeAnalyst::new([Script::Answer(reads.into())]);
         desk.accept(&fake);
         let refused = Some(State::Failed(Cause::Incompatible));
         assert_eq!(desk.advance(&fake, NOW), refused);
@@ -537,7 +543,7 @@ fn the_service_keeps_nothing_once_the_answer_is_saved() {
     let next = || extractions::next_due(&desk.store, Some(&analyst), &desk.owner, NOW).unwrap();
     assert_eq!(next(), None);
 
-    let fake = FakeAnalyst::new([Script::Later(both())]);
+    let fake = FakeAnalyst::new([Script::Later(both().into())]);
     desk.accept(&fake);
     assert_eq!(next(), Some(NOW));
     desk.advance(&fake, NOW);
@@ -767,7 +773,7 @@ fn invisible_text_is_illegible() {
         Certainty::Sure,
         "\u{200b}\u{200f} \u{2800}\u{3164}\u{e0041}",
     );
-    let fake = FakeAnalyst::new([Script::Answer(vec![hidden, both().remove(1)])]);
+    let fake = FakeAnalyst::new([Script::Answer(vec![hidden, both().remove(1)].into())]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
     let texts = documents::texts(&desk.store, &desk.owner, &desk.document.id).unwrap();
@@ -804,7 +810,7 @@ fn waiting_for_the_next_time_always_ends() {
             let desk = Desk::new("extraction-loop");
             desk.accept(&offline);
             if sent {
-                desk.advance(&FakeAnalyst::new([Script::Later(both())]), NOW);
+                desk.advance(&FakeAnalyst::new([Script::Later(both().into())]), NOW);
                 let id = &desk.document.id;
                 documents::delete(&desk.store, &desk.owner, id, NOW).unwrap();
             }
@@ -826,7 +832,7 @@ fn waiting_for_the_next_time_always_ends() {
 fn a_corrected_clock_delays_nothing_for_long() {
     let year = 365 * 86_400;
     let desk = Desk::new("extraction-clock");
-    let fake = FakeAnalyst::new([Script::Later(both()), Script::Lost(both())]);
+    let fake = FakeAnalyst::new([Script::Later(both().into()), Script::Lost(both().into())]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Waiting));
     let back = NOW - 7200;
@@ -872,7 +878,7 @@ fn an_endless_reference_is_refused() {
 fn a_late_worker_does_not_undo_a_newer_sending() {
     let desk = Desk::new("extraction-late");
     let late = FakeAnalyst::new([Script::Fail(Failure::NotSent { retry_after: None })]);
-    let newer = FakeAnalyst::new([Script::Lost(both())]);
+    let newer = FakeAnalyst::new([Script::Lost(both().into())]);
     desk.accept(&late);
     let other = Store::open(desk.db.path()).unwrap();
     let act = || {
@@ -932,7 +938,9 @@ fn erasures_are_asked_even_if_a_task_is_unreadable() {
 #[test]
 fn a_full_answer_with_a_silent_page_is_kept() {
     let desk = Desk::new("extraction-full");
-    let fake = FakeAnalyst::new([Script::Answer(vec![read(0, Certainty::Sure, "a"); 2000])]);
+    let fake = FakeAnalyst::new([Script::Answer(
+        vec![read(0, Certainty::Sure, "a"); 2000].into(),
+    )]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
 }

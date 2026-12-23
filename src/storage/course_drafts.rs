@@ -1,13 +1,13 @@
 use super::{
     Result, Store, StoreError,
     courses::{chapters_of, courses_of},
-    documents::read_document,
+    documents::{read_document, text_stamp},
     new_course::{create, submitted},
 };
 use crate::{
     domain::{
         course::{ChapterId, CourseDetails, NotionDetails},
-        course_draft::{CourseDraft, Doubt, DraftForm, DraftNotion, same_courses},
+        course_draft::{CourseDraft, Doubt, DraftForm, DraftNotion, Seen, same_courses},
         document::{Certainty, DocumentId, PageId, Untrusted},
         new_course::{ChapterChoice, CreatedCourse, NewCourse, RequestKey},
         profile::{Invalid, ProfileId},
@@ -137,7 +137,7 @@ fn read(db: &Connection, owner: &ProfileId, document: &DocumentId) -> Result<Opt
     let row = db
         .query_row(
             "SELECT c.request_key, c.version, c.updated_utc,
-                    c.document_version <> d.content_version,
+                    c.document_version <> d.content_version, d.content_version, c.text_stamp,
                     EXISTS(SELECT 1 FROM course_requests q
                         WHERE q.profile_id = c.profile_id AND q.request_key = c.request_key),
                     c.content
@@ -150,21 +150,32 @@ fn read(db: &Connection, owner: &ProfileId, document: &DocumentId) -> Result<Opt
                     r.get::<_, String>(0)?,
                     r.get(1)?,
                     r.get(2)?,
-                    r.get(3)?,
+                    r.get::<_, bool>(3)?,
                     r.get(4)?,
-                    r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get(6)?,
+                    r.get::<_, String>(7)?,
                 ))
             },
         )
         .optional()?;
-    let Some((key, version, updated_utc, outdated, accepted, content)) = row else {
+    let Some((key, version, updated_utc, changed, pages, stamp, accepted, content)) = row else {
         return Ok(None);
     };
+    let text = text_stamp(db, owner, document)?;
+    let outdated = changed || stamp.is_some_and(|stamp| stamp != text);
+    let key = RequestKey::new(key);
     let (form, doubts) = decode(&content).ok_or(StoreError::Unreadable("brouillon de cours"))?;
     Ok(Some(CourseDraft {
         document: document.clone(),
         version,
-        key: RequestKey::new(key),
+        seen: Seen {
+            key: key.clone(),
+            version,
+            pages,
+            text,
+        },
+        key,
         updated_utc,
         outdated,
         accepted,
@@ -198,19 +209,22 @@ impl CourseDrafts for Store {
             let Some(found) = read_document(db, owner, document)? else {
                 return Ok(Write::Missing);
             };
-            if found.content_version != first.content_version {
+            if found.content_version != first.content_version
+                || text_stamp(db, owner, document)? != first.text
+            {
                 return Ok(Write::Stale);
             }
             db.execute(
                 "INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
-                     document_version, content)
-                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                     document_version, text_stamp, content)
+                 VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 params![
                     owner.as_str(),
                     document.as_str(),
                     first.key.as_str(),
                     now_utc,
                     first.content_version,
+                    first.text,
                     encode(&first.form, &first.doubts)
                 ],
             )?;
@@ -227,7 +241,7 @@ impl CourseDrafts for Store {
         &self,
         owner: &ProfileId,
         document: &DocumentId,
-        version: i64,
+        seen: &Seen,
         form: &DraftForm,
         now_utc: i64,
     ) -> Result<Write<CourseDraft>> {
@@ -238,11 +252,12 @@ impl CourseDrafts for Store {
             if draft.accepted {
                 return Ok(Write::Refused(Invalid::DraftAccepted));
             }
-            if draft.version != version {
+            if draft.seen != *seen {
                 return Ok(Write::Stale);
             }
             db.execute(
                 "UPDATE course_drafts SET version = version + 1, updated_utc = ?, content = ?,
+                     text_stamp = ?,
                      document_version = (SELECT content_version FROM documents d
                          WHERE d.profile_id = course_drafts.profile_id
                              AND d.id = course_drafts.document_id)
@@ -250,6 +265,7 @@ impl CourseDrafts for Store {
                 params![
                     now_utc,
                     encode(form, &draft.doubts),
+                    draft.seen.text,
                     owner.as_str(),
                     document.as_str()
                 ],
@@ -262,7 +278,7 @@ impl CourseDrafts for Store {
         &self,
         owner: &ProfileId,
         document: &DocumentId,
-        version: i64,
+        seen: &Seen,
         despite_duplicates: bool,
         form: &NewCourse,
     ) -> Result<Write<CreatedCourse>> {
@@ -273,7 +289,7 @@ impl CourseDrafts for Store {
             if let Some(created) = submitted(db, owner, &draft.key)? {
                 return Ok(Write::Done(created));
             }
-            if draft.version != version || draft.key != form.key {
+            if draft.version != seen.version || draft.key != seen.key || draft.key != form.key {
                 return Ok(Write::Stale);
             }
             if draft.outdated {
