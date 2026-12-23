@@ -316,3 +316,17 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 | P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
 | P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
 | P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
+
+## Paquets du client ordinateur (#56)
+
+R56-1 à R56-4 sont joués par le workflow `Paquets`, sur une machine jetable et pour chaque système (macOS : pas encore, faute de runner). R56-5 a été vérifié à la main le 23 décembre 2026. Voir [livraison](../docs/livraison.md).
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R56-1 | Installer un paquet, poser une base au schéma 9 avec un cours et une révision | Base lisible |
+| R56-2 | Mettre à niveau par le nouveau paquet | Version, licences et icône en place, base ni touchée ni effacée |
+| R56-3 | Lancer l’application installée | Base migrée au dernier schéma, cours, date et score inchangés, application encore ouverte |
+| R56-4 | Désinstaller | Application retirée, données gardées |
+| R56-5 | Ajouter une dépendance sous licence non admise | La fabrication s’arrête |
+| R56-6 | Installer sur une vraie machine un paquet téléchargé, puis restaurer une sauvegarde | À la main, pas encore fait |
+| R56-7 | Installer sous Windows, laisser partir un rappel | Raccourci identifié (automatisé), notification au nom de « Memora » (à la main, pas encore fait) |

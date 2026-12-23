@@ -1,0 +1,40 @@
+Memora — licences des composants livrés avec l'application
+==========================================================
+
+Memora n'a pas encore de licence propre : le choix reste ouvert (docs/decisions.md).
+Sans elle, tous les droits sur son code restent à ses auteurs.
+
+Ce fichier accompagne l'exécutable. Il est généré à partir de Cargo.lock pour la
+plateforme du paquet, et la fabrication s'arrête si un composant y manque.
+
+Composants sous MPL-2.0
+    Utilisés sans modification. La MPL-2.0 couvre leurs seuls fichiers. Leurs sources
+    exactes sont à l'adresse indiquée pour chacun dans la liste des composants, sous
+    « Download ».
+
+SQLite
+    Compilé dans l'exécutable par libsqlite3-sys. Domaine public :
+    https://www.sqlite.org/copyright.html
+
+Bibliothèque standard de Rust
+    MIT ou Apache-2.0 : https://github.com/rust-lang/rust
+
+FreeType, sous Linux
+    Compilé dans l'exécutable par freetype-sys, sous licence FreeType (FTL) : sa mention
+    et ses textes sont plus bas.
+
+Sous Linux, bibliothèques du système
+    Memora les charge à l'exécution et ne les livre pas. libasound (ALSA, pour le son)
+    est sous LGPL-2.1 ou ultérieure, sources : https://www.alsa-project.org . Sont
+    aussi utilisées : libxcb, libxkbcommon, Wayland et le chargeur Vulkan, chacune
+    sous la licence fournie par la distribution. Memora lit la configuration des
+    polices du système sans charger la bibliothèque fontconfig.
+
+Sous Windows
+    L'exécutable contient la bibliothèque d'exécution C de Microsoft, liée
+    statiquement et redistribuée selon les conditions de Visual Studio. L'installateur
+    est produit par Inno Setup : https://jrsoftware.org/files/is/license.txt
+
+Polices
+    Memora n'en livre aucune : il utilise celles du système.
+

@@ -21,6 +21,8 @@ use std::{
     time::Duration,
 };
 pub use system::System;
+#[cfg(windows)]
+pub use system::identify;
 
 /// Notifications d'un système. Appelé hors du fil d'affichage.
 pub trait Notifier: Send + Sync {
