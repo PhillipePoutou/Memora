@@ -1,7 +1,7 @@
 //! État partagé par les écrans : la session, le dernier message, l'écran demandé et le
 //! zoom.
 mod desk;
-pub use desk::{Desk, Work};
+pub use desk::{Asked, Desk, Work};
 
 use crate::{
     labels::sentence,
@@ -26,7 +26,7 @@ use std::{
 };
 
 const BLOCKED: &str =
-    "Sauvegarde en cours : rien ne s’enregistre avant qu’elle soit terminée. Ta saisie reste là.";
+    "Sauvegarde ou restauration en cours : rien ne s’enregistre avant la fin. Réessaie ensuite.";
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
@@ -262,7 +262,7 @@ impl AppState {
     }
 
     /// Pendant une sauvegarde, dit pourquoi rien ne s'enregistre.
-    fn writes_blocked(&mut self, cx: &mut Context<Self>) -> bool {
+    pub fn writes_blocked(&mut self, cx: &mut Context<Self>) -> bool {
         let blocked = self.desk.blocks_writes();
         if blocked {
             self.notice = Some(Notice::bad(BLOCKED));

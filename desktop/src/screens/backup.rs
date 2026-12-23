@@ -3,14 +3,15 @@
 use super::{Section, profiles, row};
 use crate::{
     labels,
-    state::{AppState, Work},
+    state::{AppState, Asked, Work},
     ui::{
-        controls::{Button, heading, panel, paragraph},
+        controls::{Button, focus_on, heading, panel, paragraph},
         palette::Palette,
     },
 };
 use gpui::{
-    App, AppContext, ClickEvent, Context, Div, Entity, Subscription, Window, div, prelude::*,
+    App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Subscription, Window, div,
+    prelude::*,
 };
 use memora::domain::{
     backup::{OnDuplicate, Preview, Summary},
@@ -28,6 +29,8 @@ struct Backup {
     state: Entity<AppState>,
     /// Données pour lesquelles les images ont été pesées.
     weighed: Option<u64>,
+    /// « Choisir une sauvegarde », où revient le clavier quand l'aperçu disparaît.
+    choose: FocusHandle,
     _changes: Subscription,
 }
 
@@ -37,6 +40,7 @@ impl Backup {
             _changes: cx.observe(&state, |_, _, cx| cx.notify()),
             state,
             weighed: None,
+            choose: cx.focus_handle().tab_stop(true),
         }
     }
 
@@ -50,6 +54,22 @@ impl Backup {
         let state = self.state.clone();
         let click = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
             state.update(cx, |state, cx| act(state, cx));
+        };
+        Button::new(id, label, colors, click)
+    }
+
+    /// Une action qui retire son bouton rend le clavier au choix d'une sauvegarde.
+    fn leaving(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        colors: Palette,
+        act: impl Fn(&mut AppState, &mut Context<AppState>) + 'static,
+    ) -> Button {
+        let (state, choose) = (self.state.clone(), self.choose.clone());
+        let click = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+            state.update(cx, |state, cx| act(state, cx));
+            focus_on(&choose, window, cx);
         };
         Button::new(id, label, colors, click)
     }
@@ -89,13 +109,15 @@ impl Backup {
                     ))
             }
         };
-        if !desk.busy() {
-            let export = self.button(
-                "exporter",
-                "Choisir où enregistrer…",
-                colors,
-                AppState::export_backup,
-            );
+        // Le bouton reste, pour garder le clavier, et dit ce qui se passe.
+        let label = match desk.asked() {
+            Some(Asked::Save) => Some("Sauvegarde en cours…"),
+            Some(Asked::Open) => None,
+            None if desk.busy() => None,
+            None => Some("Choisir où enregistrer…"),
+        };
+        if let Some(label) = label {
+            let export = self.button("exporter", label, colors, AppState::export_backup);
             panel = panel.child(row().child(export.primary()));
         }
         match desk.exported() {
@@ -180,29 +202,31 @@ impl Backup {
                 ),
             ));
         }
-        let mut actions = row();
-        if preview.duplicates.is_empty() {
-            let restore = self.button("restaurer", "Restaurer ce profil", colors, |state, cx| {
+        if desk.busy() {
+            return found;
+        }
+        // Un seul bouton à cette place : le clavier y reste d'une étape à l'autre.
+        let action = if preview.duplicates.is_empty() {
+            self.leaving("avancer", "Restaurer ce profil", colors, |state, cx| {
                 state.restore_archive(OnDuplicate::Refuse, cx);
-            });
-            actions = actions.child(restore.primary());
+            })
+            .primary()
         } else if desk.confirming() {
             found = found.child(paragraph(
                 "accord",
                 "Un second profil sera ajouté à côté. Rien n’est remplacé ni fusionné.",
             ));
-            let keep = self.button("confirmer", "Oui, garder les deux", colors, |state, cx| {
+            self.leaving("avancer", "Oui, garder les deux", colors, |state, cx| {
                 state.restore_archive(OnDuplicate::KeepBoth, cx);
-            });
-            actions = actions.child(keep.primary());
+            })
+            .primary()
         } else {
-            let ask = self.button("garder", "Garder les deux…", colors, |state, cx| {
+            self.button("avancer", "Garder les deux…", colors, |state, cx| {
                 state.ask_to_keep_both(true, cx);
-            });
-            actions = actions.child(ask);
-        }
-        let give_up = self.button("abandonner", "Annuler", colors, AppState::discard_archive);
-        found.child(actions.child(give_up))
+            })
+        };
+        let give_up = self.leaving("abandonner", "Annuler", colors, AppState::discard_archive);
+        found.child(row().child(action).child(give_up))
     }
 
     fn restore(&self, colors: Palette, cx: &App) -> Div {
@@ -215,14 +239,16 @@ impl Backup {
                 "La sauvegarde ajoute un profil. Aucun profil de cet appareil n’est remplacé. \
                  Son contenu s’affiche avant toute écriture.",
             ));
-        if !desk.busy() {
-            let choose = self.button(
-                "choisir",
-                "Choisir une sauvegarde…",
-                colors,
-                AppState::choose_archive,
-            );
-            panel = panel.child(row().child(choose));
+        let label = match desk.asked() {
+            Some(Asked::Open) => Some("Lecture en cours…"),
+            Some(Asked::Save) => None,
+            None if desk.working() == Some(Work::Restore) => Some("Restauration en cours…"),
+            None if desk.busy() => None,
+            None => Some("Choisir une sauvegarde…"),
+        };
+        if let Some(label) = label {
+            let choose = self.button("choisir", label, colors, AppState::choose_archive);
+            panel = panel.child(row().child(choose.tracked(&self.choose)));
         }
         if let Some(preview) = desk.found() {
             panel = panel.child(self.found(preview, colors, cx));
@@ -285,10 +311,12 @@ impl Render for Backup {
                 Work::Read => "Lecture de la sauvegarde…",
                 Work::Restore => "Restauration en cours…",
             };
-            let text = format!(
-                "{text} Laisse Memora ouvert. Tu peux changer d’écran, mais rien ne \
-                 s’enregistre pendant une sauvegarde ou une restauration."
-            );
+            let waiting = if work == Work::Read {
+                ""
+            } else {
+                " Tu peux changer d’écran, mais rien ne s’enregistre avant la fin."
+            };
+            let text = format!("{text} Laisse Memora ouvert.{waiting}");
             paragraph("en-cours", text).role(gpui::Role::Status)
         });
         let back = (!open).then(|| {
