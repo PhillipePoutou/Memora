@@ -256,6 +256,15 @@ Options réversibles, à confirmer.
 | Note saisie | Chiffres avec virgule ou point, deux décimales au plus. Aucun barème ni coefficient supposé |
 | Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
 | Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
+| Score d’un J terminé | À confirmer : il reste visible dans Aujourd’hui et le Planning. Seule la moyenne générale est réservée à Statistiques (#21) |
+| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut |
+| Semaines A et B à l’écran | « Semaine A » ou « Semaine B » pose un repère sur la semaine affichée. « Retirer ce repère » n’apparaît que sur une semaine qui en porte un. Sans confirmation : un refus du cœur est expliqué |
+| Actions sur un cours | Annuler, déplacer et rétablir une date ; modifier ou retirer le créneau. Annuler et rétablir sans confirmation. Retirer un créneau demande un accord |
+| Saisie des heures | « 08:30 », « 8:30 » ou « 8h30 » |
+| Pictogramme de contrôle | Un losange en tête du jour, avec le type et la matière. Il ouvre le détail sur place : chapitres, date, enseignant et note. Pas sur le créneau lui-même (#22) |
+| Suggestions du jour (#23) | Dans « Nouveau J », avec un accès depuis le jour courant de l’emploi du temps. Rien sur Aujourd’hui. « Préparer ces cours » ajoute une ligne non confirmée par matière, sans doubler une ligne en attente. Fermées, elles le restent jusqu’au prochain lancement ou changement de profil, et « Revoir les suggestions » les rouvre |
+| Saisie groupée (#24) | « Plusieurs cours », dans « Nouveau J ». Par ligne : matière, chapitre, date, titre et notions, sans description ni « à savoir pour le ». Vérification à la confirmation d’une ligne, à la demande et par Entrée, qui ne crée jamais rien. Une ligne créée reste affichée, sans champs ; la liste ne se vide que lorsque toutes le sont |
+| Saisie en cours | Un contrôle, un créneau, un déplacement de cours, un cours et une saisie groupée sont retrouvés en revenant sur leur écran, sans confirmation à le quitter. Un accord en attente est abandonné. Changer de profil ou quitter l’application perd la saisie |
 
 ## Choix provisoires de l’accueil (#20)
 

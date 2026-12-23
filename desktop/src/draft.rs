@@ -5,6 +5,7 @@ use memora::domain::{
     profile::{Invalid, ProfileDetails},
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
     time_zone::UnknownTimeZone,
+    timetable::ClockTime,
 };
 use std::fmt;
 
@@ -131,6 +132,17 @@ pub fn hundredths(text: &str) -> Option<u32> {
         .checked_add(rest)
 }
 
+/// Heure saisie : « 8:00 », « 08:00 » ou « 8h30 ». « 8h » vaut 8 h pile.
+pub fn clock(text: &str) -> Option<ClockTime> {
+    let (hours, minutes) = text.trim().split_once([':', 'h', 'H'])?;
+    let hour_only = minutes.is_empty() && text.trim().ends_with(['h', 'H']);
+    if hours.is_empty() {
+        return None;
+    }
+    let minutes = if hour_only { "00" } else { minutes };
+    format!("{hours:0>2}:{minutes}").parse().ok()
+}
+
 /// Notions séparées par des points-virgules : une virgule sert souvent dans un titre.
 pub fn notions(text: &str) -> Vec<String> {
     let titles = text.split(';').map(str::trim);
@@ -239,6 +251,16 @@ mod tests {
             "", ",5", "5,", "-1", "+1", "1,234", "douze", "1 000", "99999999",
         ] {
             assert_eq!(hundredths(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_read_with_a_colon_or_an_h() {
+        for (text, read) in [("8:00", "08:00"), (" 08h30 ", "08:30"), ("14H", "14:00")] {
+            assert_eq!(clock(text).map(|t| t.to_string()).as_deref(), Some(read));
+        }
+        for text in ["", "8", "24:00", "8:5", "8:60", ":00", "h", "8:"] {
+            assert_eq!(clock(text), None, "{text}");
         }
     }
 

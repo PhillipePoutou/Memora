@@ -151,6 +151,10 @@ impl Exams {
 
     /// Change de contenu : le clavier repart du début, loin de tout bouton d'accord.
     fn show(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        // Seule une saisie se retrouve en revenant : un accord en attente est abandonné.
+        let typing = matches!(mode, Mode::Form(_));
+        self.state
+            .update(cx, |state, _| state.hold(SECTION.id, typing));
         self.mode = mode;
         self.round += 1;
         back_to_top(cx);

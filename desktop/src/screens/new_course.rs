@@ -1,5 +1,7 @@
 //! Nouveau J : saisir un cours, qui reçoit son J0. Rien n'est écrit avant la validation.
-use super::{FORM, Section, Submit, invite, row, subjects, today, unreadable};
+use super::{
+    FORM, Section, Submit, batch::Batch, invite, review::is_first, row, subjects, today, unreadable,
+};
 use crate::{
     draft, labels,
     state::{AppState, Loaded},
@@ -14,6 +16,7 @@ use memora::domain::{
     course::{Chapter, CourseDetails, NotionDetails},
     new_course::{ChapterChoice, NewCourse},
     subject::{Subject, SubjectId, name_key},
+    suggestion::Suggestion,
 };
 
 pub const SECTION: Section = Section {
@@ -66,6 +69,12 @@ struct Form {
     draft: Loaded<NewCourse>,
     subject: Option<SubjectId>,
     fields: Fields,
+    suggestions: Loaded<Vec<Suggestion>>,
+    /// Fermées : rien n'est enregistré, elles reviennent au prochain lancement.
+    dismissed: bool,
+    /// Plusieurs cours à la fois.
+    many: bool,
+    batch: Entity<Batch>,
     revision: u64,
     _changes: [Subscription; 2],
 }
@@ -91,6 +100,10 @@ impl Form {
             draft: Err("".into()),
             subject: None,
             fields,
+            suggestions: Ok(Vec::new()),
+            dismissed: false,
+            many: false,
+            batch: cx.new(|cx| Batch::new(state.clone(), cx)),
             revision: state.read(cx).revision(),
             _changes: changes,
             state,
@@ -104,6 +117,7 @@ impl Form {
     fn reload(&mut self, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         self.subjects = state.load_with(|session| session.subjects());
+        self.suggestions = state.load_with(|session| session.suggestions());
         let fresh = state.load_with(|session| session.new_course());
         self.reload_chapters(cx);
         let written = self.fields.date.read(cx).text();
@@ -193,6 +207,84 @@ impl Form {
         }
     }
 
+    fn enter_many(&mut self, many: bool, cx: &mut Context<Self>) {
+        self.many = many;
+        if many {
+            self.batch.update(cx, Batch::open);
+        }
+        cx.notify();
+    }
+
+    /// Les cours du jour, à préparer en lignes à confirmer. Rien n'est créé ici.
+    fn suggested(&self, colors: Palette, cx: &mut Context<Self>) -> Option<Div> {
+        let suggestions = match &self.suggestions {
+            Ok(suggestions) if suggestions.is_empty() => return None,
+            Ok(suggestions) => suggestions,
+            Err(cause) => return Some(unreadable(cause.clone(), &self.state, colors)),
+        };
+        if self.dismissed {
+            let reopen = cx.listener(|this, event: &ClickEvent, _, cx| {
+                if is_first(event) {
+                    this.dismissed = false;
+                    cx.notify();
+                }
+            });
+            let button = Button::new("revoir", "Revoir les suggestions", colors, reopen);
+            return Some(row().child(button));
+        }
+        let lines = suggestions.iter().enumerate().map(|(rank, suggestion)| {
+            let lesson = &suggestion.lesson;
+            let hours: Vec<_> = lesson
+                .hours
+                .iter()
+                .map(|h| format!("{}–{}", h.start(), h.end()))
+                .collect();
+            let text = format!("{} · {}", lesson.subject_name, hours.join(", "));
+            paragraph(("suggestion", rank), text)
+        });
+        let prepare = cx.listener(|this, event: &ClickEvent, _, cx| {
+            let Ok(suggestions) = &this.suggestions else {
+                return;
+            };
+            if is_first(event) {
+                let lessons: Vec<_> = suggestions
+                    .iter()
+                    .map(|s| (s.lesson.subject.clone(), s.draft.course.date))
+                    .collect();
+                this.many = true;
+                this.batch
+                    .update(cx, |batch, cx| batch.suggest(&lessons, cx));
+                cx.notify();
+            }
+        });
+        let close = cx.listener(|this, event: &ClickEvent, _, cx| {
+            if is_first(event) {
+                this.dismissed = true;
+                cx.notify();
+            }
+        });
+        Some(
+            panel(colors)
+                .child(heading("titre-suggestions", 2, "Cours d’aujourd’hui"))
+                .children(lines)
+                .child(
+                    row()
+                        .child(Button::new(
+                            "preparer",
+                            "Préparer ces cours",
+                            colors,
+                            prepare,
+                        ))
+                        .child(Button::new(
+                            "fermer-suggestions",
+                            "Fermer les suggestions",
+                            colors,
+                            close,
+                        )),
+                ),
+        )
+    }
+
     fn pick_subject(&self, subjects: &[Subject], colors: Palette, cx: &mut Context<Self>) -> Div {
         let choices = subjects.iter().enumerate().map(|(rank, subject)| {
             let id = subject.id.clone();
@@ -264,6 +356,20 @@ impl Render for Form {
                 &self.state,
                 colors,
             ));
+        }
+        let modes = [(false, "Un cours"), (true, "Plusieurs cours")];
+        let modes = modes.into_iter().enumerate().map(|(rank, (many, name))| {
+            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.enter_many(many, cx);
+            });
+            Button::new(("saisie", rank), name, colors, choose).option(self.many == many)
+        });
+        let modes: Vec<_> = modes.collect();
+        let page = page
+            .children(self.suggested(colors, cx))
+            .child(div().child(options("saisies", "Saisie", colors, modes)));
+        if self.many {
+            return page.child(self.batch.clone());
         }
         let create = cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx));
         let fields = &self.fields;

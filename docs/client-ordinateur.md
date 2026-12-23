@@ -1,20 +1,21 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
 | Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les préparations du jour, les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
 | Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher. Chaque J peut être déplacé, après l’aperçu des conflits, et le déplacement annulé |
 | Contrôles | Contrôles à venir et passés : saisie, modification, annulation, enseignant, barème, coefficient, note, absence ou rendu sans note. Préparations proposées, acceptées en bloc, puis marquées faites |
+| Emploi du temps | Cours du jour ou de la semaine, semaines A et B, à part des J. Créneaux, annulation, déplacement et retrait d’un cours. Contrôles du jour, avec leur détail |
 | J finis | Dossier filtré par année, matière et chapitre, lecture seule des essais et des cases. Réactivation en entretien après un aperçu et un accord. Anciens cours proposés les jours légers, ou pendant des vacances déclarées à la demande |
 | Statistiques | Moyenne générale et par matière sur 1 mois, 3 mois ou 1 an glissants, courbe et valeurs écrites, règles de calcul. À part, historique des J d’une matière ou d’un chapitre |
-| Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le » |
+| Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, emploi du temps, suggestions du jour, moyenne fournie par Pronote, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 
@@ -32,7 +33,7 @@ Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossi
 
 Sur macOS et Linux, le dossier est créé en 0700 et la base reste en 0600. Un dossier existant garde ses droits. Sous Windows, la protection est celle du dossier de l’utilisateur : un autre emplacement choisi avec `MEMORA_DATA_DIR` n’est pas protégé. La base n’est pas chiffrée, et les sauvegardes du système comme Time Machine la copient. L’élève n’en est pas encore informé dans l’application.
 
-Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (Affichage, le dixième, n’a pas de chiffre), `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
+Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (Profils et Affichage, les deux derniers, n’ont pas de chiffre), `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
 
 ## Organisation
 
@@ -42,6 +43,7 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
 | `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, `history.rs`, l’historique, dans Statistiques, `redistribution.rs`, la proposition, et `reschedule.rs`, le déplacement d’un J, dans Planning, et `preparations.rs`, la proposition de préparations, dans Contrôles |
+| `screens/batch.rs`, `screens/timetable_forms.rs` | La saisie groupée, dans Nouveau J, et les formulaires de l’emploi du temps |
 | `screens/scene.rs` | Dessin d’Aujourd’hui : liaisons, disque, anneau, bulles et arrivée d’un J terminé |
 | `motion.rs` | Réglage système de réduction des animations |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte et le curseur |
