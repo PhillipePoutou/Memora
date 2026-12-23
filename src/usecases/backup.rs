@@ -3,7 +3,9 @@
 //! Tout se passe sur l'appareil. L'écran avertit l'élève avant d'écrire : le
 //! fichier n'est pas chiffré et Memora ne pourra pas l'effacer.
 use crate::domain::{
-    backup::{OnDuplicate, PictureWeight, Pictures, Preview, Refusal, Summary},
+    backup::{
+        NotExported, OnDuplicate, Oversized, PictureWeight, Pictures, Preview, Refusal, Summary,
+    },
     profile::{ProfileId, ProfileSummary},
 };
 use std::{
@@ -43,7 +45,7 @@ pub trait Backups {
         now_utc: i64,
         pictures: Pictures,
         out: &mut dyn Medium,
-    ) -> Result<Option<Result<Summary, Refusal>>, Failure<Self::Error>>;
+    ) -> Result<Option<Result<Summary, NotExported>>, Failure<Self::Error>>;
     /// Valide l'archive entière sans rien écrire dans la base.
     fn inspect_archive(
         &self,
@@ -70,6 +72,8 @@ pub enum Error<E> {
     NotFound,
     /// Rien n'est écrit.
     Refused(Refusal),
+    /// Rien n'est écrit ni modifié : un texte est à raccourcir.
+    TooLong(Oversized),
     /// Des profils à montrer avant de recommencer avec `OnDuplicate::KeepBoth`.
     Duplicates(Box<Preview>),
     /// Le fichier n'est ni lu ni écrit : absent, déjà là, lien ou dossier. Le
@@ -86,6 +90,7 @@ impl<E: fmt::Debug> fmt::Debug for Error<E> {
             Self::NotFound => f.write_str("NotFound"),
             Self::Refused(cause) => f.debug_tuple("Refused").field(cause).finish(),
             Self::Duplicates(_) => f.write_str("Duplicates(..)"),
+            Self::TooLong(cause) => f.debug_tuple("TooLong").field(cause).finish(),
             Self::File(kind) => f.debug_tuple("File").field(kind).finish(),
             Self::Storage(cause) => f.debug_tuple("Storage").field(cause).finish(),
         }
@@ -98,6 +103,7 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Self::NotFound => f.write_str("élément introuvable"),
             Self::Refused(cause) => cause.fmt(f),
             Self::Duplicates(_) => f.write_str("un profil ressemblant existe déjà"),
+            Self::TooLong(cause) => cause.fmt(f),
             Self::File(_) => f.write_str("le fichier n'est pas accessible"),
             Self::Storage(cause) => cause.fmt(f),
         }
@@ -144,7 +150,12 @@ pub fn export<S: Backups>(
     let written = store
         .export_profile(owner, now_utc, pictures, &mut file)
         .map_err(Error::from)
-        .and_then(|found| found.ok_or(Error::NotFound)?.map_err(Error::Refused))
+        .and_then(|found| {
+            found.ok_or(Error::NotFound)?.map_err(|cause| match cause {
+                NotExported::Refused(cause) => Error::Refused(cause),
+                NotExported::TooLong(cause) => Error::TooLong(cause),
+            })
+        })
         .and_then(|summary| file.sync_all().map(|()| summary).map_err(file_error));
     if written.is_err() {
         drop(file);
