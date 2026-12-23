@@ -215,7 +215,7 @@ Options réversibles, à confirmer.
 | Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
 | Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
 | Après la saisie d’un cours | Retour à Aujourd’hui avec la date du J0 |
-| Quitter une séance | À tout moment, sans confirmation : rien n’est validé, le score confirmé et les cases sont gardés. Un score non confirmé est perdu |
+| Quitter une séance | À tout moment, sans confirmation, y compris en changeant d’écran : rien n’est validé, le score confirmé et les cases sont gardés. Un score non confirmé est perdu |
 | Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
 
 ## Choix provisoires du planning et de la courbe (#9)

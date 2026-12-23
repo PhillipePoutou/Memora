@@ -9,6 +9,7 @@ use crate::{
         palette::Palette,
     },
 };
+use chrono::NaiveDate;
 use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Subscription, Window, div,
     prelude::*,
@@ -46,7 +47,12 @@ impl Today {
             let state = state.read(cx);
             if this.revision != state.revision() {
                 this.revision = state.revision();
+                let before = this.agenda.as_ref().ok().map(|agenda| agenda.today);
                 this.agenda = read(state);
+                let today = this.agenda.as_ref().ok().map(|agenda| agenda.today);
+                if let Some(today) = today.filter(|_| today != before) {
+                    this.start_day(today, cx);
+                }
             }
             cx.notify();
         });
@@ -57,6 +63,15 @@ impl Today {
             first: cx.focus_handle().tab_stop(true),
             _changes: changes,
             state,
+        }
+    }
+
+    /// Une séance affichée depuis la veille se met à jour, ou laisse place aux listes.
+    fn start_day(&mut self, today: NaiveDate, cx: &mut Context<Self>) {
+        if let Some((view, _)) = &self.review
+            && !view.update(cx, |view, cx| view.follow(today, cx))
+        {
+            self.review = None;
         }
     }
 

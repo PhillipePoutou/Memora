@@ -43,7 +43,7 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 
 Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu. Le premier écran s’ouvre au lancement, ou Profils si aucun profil n’est ouvert. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
 
-Le jour courant est relu à chaque changement d’écran, à chaque action et au retour dans la fenêtre. Une fenêtre laissée active à minuit garde la liste de la veille jusque-là.
+Le jour courant est relu à chaque changement d’écran, à chaque action et au retour dans la fenêtre. Une fenêtre laissée active à minuit garde la liste de la veille jusque-là. Dans une petite fenêtre, un long message défile à la souris.
 
 Les accès à la base se font dans le fil de l’interface. Ils sont brefs, mais une base verrouillée par une autre instance peut figer la fenêtre jusqu’à cinq secondes.
 
