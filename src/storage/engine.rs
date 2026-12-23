@@ -105,7 +105,7 @@ mod tests {
     /// Base du schéma précédent, avec un cycle en cours et un cycle archivé.
     fn upgraded() -> (Store, ProfileId) {
         let mut db = Connection::open_in_memory().unwrap();
-        migrations::run_first(&mut db, 6).unwrap();
+        migrations::run_first(&mut db, 7).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)

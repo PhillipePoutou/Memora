@@ -85,8 +85,20 @@ pub enum Invalid {
     NotionOrder,
     /// La cible a déjà un cycle actif.
     ActiveCycle,
-    /// Score hors de 0 à 100.
+    /// Une évaluation sans chapitre.
+    NoChapter,
+    /// Un chapitre d'une autre matière que l'évaluation.
+    ChapterSubject,
+    /// Barème nul ou hors bornes.
+    Scale,
+    /// Note saisie sans barème.
+    MissingScale,
+    /// Note supérieure au barème.
     Score,
+    /// Une évaluation annulée ne reçoit ni note ni mention.
+    CancelledOutcome,
+    /// Score hors de 0 à 100.
+    RecallScore,
     /// Le cycle est archivé : il n'attend plus de révision.
     FinishedCycle,
     /// Séance antérieure à la date prévue.
@@ -127,7 +139,13 @@ impl fmt::Display for Invalid {
             Self::DuplicateNotion => "une notion porte déjà ce titre",
             Self::NotionOrder => "l'ordre doit citer chaque notion une seule fois",
             Self::ActiveCycle => "un cycle est déjà actif",
-            Self::Score => "le score va de 0 à 100",
+            Self::NoChapter => "aucun chapitre n'est choisi",
+            Self::ChapterSubject => "un chapitre appartient à une autre matière",
+            Self::Scale => "le barème va de 0,01 à 1 000",
+            Self::MissingScale => "le barème de la note n'est pas renseigné",
+            Self::Score => "la note dépasse le barème",
+            Self::CancelledOutcome => "une évaluation annulée n'a pas de note",
+            Self::RecallScore => "le score va de 0 à 100",
             Self::FinishedCycle => "le cycle est terminé",
             Self::EarlyReview => "la révision n'est pas encore due",
         })

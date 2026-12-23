@@ -74,7 +74,7 @@ mod pure {
     #[test]
     fn scores_outside_0_to_100_are_refused() {
         for percent in [i64::MIN, -1, 101, 256, 356, i64::MAX] {
-            assert_eq!(Score::new(percent), Err(Invalid::Score), "{percent}");
+            assert_eq!(Score::new(percent), Err(Invalid::RecallScore), "{percent}");
         }
         for percent in [0, 1, 99, 100] {
             assert_eq!(i64::from(score(percent).percent()), percent);
