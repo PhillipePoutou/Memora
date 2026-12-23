@@ -786,6 +786,13 @@ pub async fn restarted(db: &mut PgConnection, now: i64) -> Result<(), sqlx::Erro
     sqlx::query("DELETE FROM sync_operations")
         .execute(&mut *db)
         .await?;
+    // L'accord d'un profil a pu être donné après la sauvegarde.
+    sqlx::query(
+        "INSERT INTO sync_profiles (profile_id, epoch)
+         SELECT id, gen_random_uuid() FROM profiles ON CONFLICT DO NOTHING",
+    )
+    .execute(&mut *db)
+    .await?;
     sqlx::query(
         "UPDATE sync_profiles s SET epoch = gen_random_uuid(),
              head = greatest(head + 1, $2), bytes = (
