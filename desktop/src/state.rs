@@ -189,8 +189,10 @@ impl AppState {
         let Ok(session) = &mut self.session else {
             return false;
         };
-        self.landing = None;
         let result = session.create(details);
+        if result.is_ok() {
+            self.landing = None;
+        }
         self.revision += 1;
         self.notice = match &result {
             Ok(None) => None,
@@ -206,8 +208,9 @@ impl AppState {
     }
 
     pub fn switch(&mut self, id: &ProfileId, cx: &mut Context<Self>) {
-        self.landing = None;
-        let _ = self.run(cx, |session| session.switch(id));
+        if self.run(cx, |session| session.switch(id)).is_ok() {
+            self.landing = None;
+        }
     }
 
     pub fn set_preferences(&mut self, preferences: Preferences, cx: &mut Context<Self>) {

@@ -11,7 +11,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Plafonds | Nombre de J au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement d’un J choisi par l’élève, congés datés, emploi du temps, suggestions du jour, statistiques, J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement d’un J choisi par l’élève, congés datés, emploi du temps, suggestions du jour, statistiques, préparations avant un contrôle (seulement comptées dans la charge), J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 

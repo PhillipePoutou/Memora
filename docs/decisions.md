@@ -252,9 +252,10 @@ Options réversibles, à confirmer. Sur ordinateur seulement.
 | Place des bulles | Écran moins le titre et la date, 912 × 720 pixels logiques au plus. Même calcul dans l’aperçu d’Affichage. Bulles fixes, sans rotation |
 | Sans place pour une bulle | Petite fenêtre ou fort zoom : progression et « Commencer » en haut, puis tous les J en liste |
 | J au-delà des places | En liste sous les bulles, « Ensuite », ouvrables directement |
-| Place libérée | Le J suivant la prend, les autres bulles ne bougent pas. Tab suit les priorités, pas les places |
+| Place libérée | Le J suivant la prend, les autres bulles ne bougent pas. Passer par un autre écran sans séance ouverte les range de nouveau par priorité. Tab suit les priorités, pas les places |
 | Bulle | Matière, étape et retard. Le chapitre s’ajoute au survol et au focus. Son nom accessible dit tout |
-| Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total |
+| Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total. Les préparations (#19) n’y comptent pas |
+| Préparations (#19) | Sans écran pour l’instant. Le planning et les plafonds les comptent à part des J, « 1 J et 1 préparation ». L’accueil ne les montre pas, et un jour à venir sans J n’y figure pas |
 | Enchaînement | Après une séance, retour à l’accueil, le clavier sur « Commencer ». La séance suivante ne s’ouvre pas d’elle-même |
 | Animation | 1,65 s au retour à l’accueil, après lecture du résultat, y compris par le menu. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
 | Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise, comme un changement du nombre de places. Le J est déjà enregistré |

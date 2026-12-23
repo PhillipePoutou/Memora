@@ -8,11 +8,13 @@ use crate::{
     ui::controls::PageScroll,
     window::{self, Shell, page_size},
 };
+use chrono::NaiveDate;
 use gpui::{Entity, Pixels, Point, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
     capacity::{Limit, Weekday},
     course::{CourseDetails, NotionDetails},
     engine::Score,
+    exam::{ExamDetails, ExamKind},
     new_course::ChapterChoice,
     planning::View,
     preferences::{CardSize, Theme},
@@ -24,7 +26,7 @@ use memora::domain::{
 use memora::{
     domain::cycle::Target,
     storage::Store,
-    usecases::{redistribution::Outcome, supports},
+    usecases::{exams, preparations, redistribution::Outcome, supports},
 };
 use serde_json::Value;
 use std::{
@@ -2054,6 +2056,11 @@ async fn coming_back_by_the_menu_keeps_the_other_bubbles_in_place(cx: &mut TestA
     land(w);
     assert_eq!(bubbles(w), [2, 3, 4, 5]);
     assert_eq!((place_of(w, 5), place_of(w, 2)), (freed, kept));
+    // De même après une séance quittée sans rien terminer.
+    choose(w, "Commencer");
+    command(w, "2");
+    command(w, "1");
+    assert_eq!((place_of(w, 5), place_of(w, 2)), (freed, kept));
 }
 
 /// Une arrivée en attente ne passe ni au lendemain ni à un autre profil.
@@ -2085,6 +2092,70 @@ async fn a_pending_arrival_never_outlives_its_day_or_its_profile(cx: &mut TestAp
         &["2 J terminés sur 2", "Tous les J du jour sont terminés."],
     );
     misses(w, "Bravo");
+}
+
+/// Le jour du contrôle suit deux jours libres, dont l'un reçoit la préparation.
+fn prepare_exam(folder: &Folder, session: &Session, date: &str) -> NaiveDate {
+    let store = Store::open(folder.0.join(FILE)).unwrap();
+    let owner = &session.current().unwrap().id;
+    let subject = session.subjects().unwrap()[0].id.clone();
+    let chapter = session.chapters(&subject).unwrap()[0].id.clone();
+    let date = date.parse().unwrap();
+    let details = ExamDetails::new(subject, vec![chapter], ExamKind::Test, date);
+    let exam = exams::create(&store, owner, details).unwrap();
+    let proposal = preparations::preview(&store, owner, &exam.id, clock()).unwrap();
+    preparations::accept(&store, owner, &proposal, clock()).unwrap();
+    let accepted = preparations::for_exam(&store, owner, &exam.id).unwrap();
+    assert_eq!(accepted.len(), 1);
+    accepted[0].date
+}
+
+/// Une préparation (#19) prend une place dans la charge, sans être un J.
+#[gpui::test]
+async fn preparations_count_in_the_planning_and_the_limits(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    // Contrôle le lendemain : la préparation rejoint le J d'aujourd'hui.
+    let date = prepare_exam(&folder, &session, "2026-12-24");
+    assert_eq!(date.to_string(), "2026-12-23");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    sees(
+        w,
+        &[
+            "1 J et 1 préparation à faire, sans limite.",
+            "À faire : 1 J et 1 préparation, terminés : 0.",
+            "J et préparations par jour",
+        ],
+    );
+    command(w, "5");
+    write(w, "Mercredi", "1");
+    sees(
+        w,
+        &["1 J et 1 préparation à faire, plafond de 1, 1 de trop"],
+    );
+    // Elle ne compte pas dans la progression des J.
+    command(w, "1");
+    sees(w, &["0 J terminé sur 1"]);
+}
+
+#[gpui::test]
+async fn a_day_with_only_a_preparation_announces_no_review(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    // Rien aujourd'hui pour la préparation : elle va au lendemain.
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let date = prepare_exam(&folder, &session, "2026-12-25");
+    assert_eq!(date.to_string(), "2026-12-24");
+    let ahead = session.agenda().unwrap().upcoming;
+    assert!(ahead.len() == 1 && ahead[0].entries.is_empty());
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(w, &["0 J terminé sur 1"]);
+    misses(w, "Prochaines échéances");
 }
 
 /// T21
