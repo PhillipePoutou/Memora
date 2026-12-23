@@ -103,8 +103,82 @@ async fn until(db: &TestDb, filter: &'static str, count: i64) {
     }
 }
 
-/// PostgreSQL finit une écriture déjà reçue, même si le service meurt entre-temps. Elle
-/// est retenue ici par un verrou, pour que la coupure tombe toujours sur elle.
+/// Étape d'une écriture où le service meurt, retenue par un verrou de l'essai.
+struct Cut {
+    lock: &'static str,
+    /// Requête du service qui attend ce verrou.
+    waiting: &'static str,
+    /// Versions gardées au-delà de la dernière annoncée.
+    kept: i64,
+}
+
+/// PostgreSQL attend encore la validation : il annule l'écriture, que personne n'a annoncée.
+const BEFORE_COMMIT: Cut = Cut {
+    lock: "SELECT id FROM profiles FOR UPDATE",
+    waiting: "wait_event_type = 'Lock' AND query LIKE 'UPDATE profiles%'",
+    kept: 0,
+};
+/// PostgreSQL a reçu la validation : il la finit sans le service. Seule la réponse se perd.
+const DURING_COMMIT: Cut = Cut {
+    lock: "SELECT pg_advisory_xact_lock(43)",
+    waiting: "wait_event_type = 'Lock' AND query = 'COMMIT'",
+    kept: 1,
+};
+/// Fait passer chaque validation d'un profil par le verrou de `DURING_COMMIT`.
+const HOLD_COMMITS: &str = "
+    CREATE FUNCTION hold_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(43); RETURN NULL; END $$;
+    CREATE CONSTRAINT TRIGGER hold_commit AFTER UPDATE ON profiles
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hold_commit();";
+
+/// Écrit à la suite depuis `version`, tue le service à l'étape voulue et rend la dernière
+/// version annoncée au client.
+async fn kill_while_writing(
+    db: &TestDb,
+    mut running: Running,
+    path: &str,
+    access: &str,
+    version: i64,
+    cut: &Cut,
+) -> i64 {
+    let writing = tokio::spawn({
+        let (at, path, access) = (
+            running.address.clone(),
+            path.to_string(),
+            access.to_string(),
+        );
+        async move {
+            let mut version = version;
+            loop {
+                let change = json!({ "version": version, "name": version.to_string() });
+                match call(&at, "PUT", &path, &access, &change).await {
+                    Some((200, body)) => version = body["version"].as_i64().unwrap(),
+                    Some(other) => panic!("{other:?}"),
+                    None => return version,
+                }
+            }
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let mut lock = db.pool.begin().await.unwrap();
+    sqlx::query(cut.lock).execute(&mut *lock).await.unwrap();
+    until(db, cut.waiting, 1).await;
+    running.process.start_kill().unwrap();
+    running.process.wait().await.unwrap();
+    let acknowledged = writing.await.unwrap();
+    assert!(acknowledged > version, "aucune écriture avant la coupure");
+    // Rien n'a été annoncé sans être déjà validé.
+    let stored: i64 = sqlx::query_scalar("SELECT version FROM profiles")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, acknowledged);
+    lock.commit().await.unwrap();
+    // PostgreSQL en a fini avec la dernière écriture quand ses connexions sont fermées.
+    until(db, "true", 0).await;
+    acknowledged
+}
+
 #[tokio::test]
 async fn acknowledged_writes_survive_a_brutal_stop() {
     let db = TestDb::new().await;
@@ -136,53 +210,31 @@ async fn acknowledged_writes_survive_a_brutal_stop() {
         .unwrap();
     let path = format!("/v1/profiles/{}", profile["id"].as_str().unwrap());
 
-    // Écritures à la suite, jusqu'à la coupure.
-    let writing = tokio::spawn({
-        let (at, path, access) = (at.clone(), path.clone(), session.access.clone());
-        async move {
-            let mut version = 1;
-            loop {
-                let change = json!({ "version": version, "name": version.to_string() });
-                match call(&at, "PUT", &path, &access, &change).await {
-                    Some((200, body)) => version = body["version"].as_i64().unwrap(),
-                    Some(other) => panic!("{other:?}"),
-                    None => return version,
-                }
-            }
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    let mut lock = db.pool.begin().await.unwrap();
-    sqlx::query("SELECT id FROM profiles FOR UPDATE")
-        .fetch_all(&mut *lock)
+    sqlx::raw_sql(HOLD_COMMITS).execute(&db.pool).await.unwrap();
+    let mut kept = profile;
+    for cut in [BEFORE_COMMIT, DURING_COMMIT] {
+        let version = kept["version"].as_i64().unwrap();
+        let acknowledged =
+            kill_while_writing(&db, running, &path, &session.access, version, &cut).await;
+        // Relance : la même session lit toutes les écritures annoncées. Celle que la coupure
+        // a interrompue est entière ou absente, selon l'étape.
+        running = start(&db, &mails).await;
+        let (status, read) = call(
+            &running.address,
+            "GET",
+            &path,
+            &session.access,
+            &Value::Null,
+        )
         .await
         .unwrap();
-    until(&db, "wait_event_type = 'Lock'", 1).await;
-    running.process.start_kill().unwrap();
-    running.process.wait().await.unwrap();
-    let acknowledged = writing.await.unwrap();
-    assert!(acknowledged > 1, "aucune écriture avant la coupure");
-    // Rien n'est encore écrit de plus que ce qui a été annoncé.
-    let stored: i64 = sqlx::query_scalar("SELECT version FROM profiles")
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
-    assert_eq!(stored, acknowledged);
-    lock.commit().await.unwrap();
-    // Sans cette attente, deux lectures de suite pourraient encadrer la dernière écriture.
-    until(&db, "true", 0).await;
-
-    // Relance : la même session lit les écritures annoncées, et celle dont la réponse
-    // s'est perdue.
-    let running = start(&db, &mails).await;
+        assert_eq!(status, 200);
+        let version = read["version"].as_i64().unwrap();
+        assert_eq!(version, acknowledged + cut.kept, "{}", cut.waiting);
+        assert_eq!(read["name"], (version - 1).to_string());
+        kept = read;
+    }
     let at = running.address.clone();
-    let (status, kept) = call(&at, "GET", &path, &session.access, &Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(status, 200);
-    let version = kept["version"].as_i64().unwrap();
-    assert_eq!(version, acknowledged + 1);
-    assert_eq!(kept["name"], (version - 1).to_string());
     // Le rattachement répété ne crée pas de second profil.
     let (status, again) = call(&at, "POST", "/v1/profiles", &session.access, &attach)
         .await
