@@ -688,3 +688,17 @@ Options prudentes et réversibles, à confirmer. Les sons n’ont pas encore ét
 | Mode silencieux | Le volume et la coupure du système s’appliquent. « Ne pas déranger » et « Concentration » ne sont pas consultés, et l’écran le dit |
 | Échec | Sans périphérique ou sortie refusée, silence sans message. La sortie s’ouvre sur un fil à part, le temps d’un son |
 
+## Choix provisoires de la mascotte (#34)
+
+Options réversibles, à confirmer, surtout les dessins : aucun modèle de référence n’a été consulté.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Dessin | Une petite planète au visage du logo Écho, avec un anneau, deux lunes pour mains et une huppe de comète. Sans nom. Un fichier par état, par thème et par pose, à remplacer sans toucher au code |
+| Contrariété douce | Réservée aux soucis de Memora, quand Aujourd’hui ne se lit pas. Jamais à l’élève : ni score, ni échec, ni retard ne la provoquent |
+| Échecs | Un échec isolé, ou deux de suite, ne montrent rien de particulier. Au troisième, elle accompagne l’aide existante (#46) et disparaît si l’élève la ferme. Aucun texte ajouté |
+| Victoire | Tous les J du jour terminés et aucune préparation en attente. Jour vide, ou préparation restante : état neutre |
+| Où elle paraît | Dans Aujourd’hui seulement : accueil sans J, jour sans J, fin de journée, données illisibles, restitution avant le score, aide. Jamais à côté des J à faire |
+| Mouvement | Un seul, de 1,1 seconde, à l’arrivée d’un état. Aucun avec les animations réduites, ni fenêtre inactive : il s’arrête alors et ne reprend pas. Une journée finie ne se fête qu’une fois |
+| Masquer | Réglages, Affichage. Montrée au départ. Par profil, dans une préférence (ADR-001) comme les sons : aucune migration, et la sauvegarde l’emporte |
+| Mobile | Le réglage n’est pas dans le contrat Swift et Kotlin. Les règles et les descriptions sont dans le cœur, prêtes à être exposées |
