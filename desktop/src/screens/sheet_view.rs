@@ -6,11 +6,11 @@ use crate::ui::{
     text_field::family,
 };
 use gpui::{
-    AnyElement, Div, FontWeight, HighlightStyle, Image, ImageFormat, ObjectFit, Role, SharedString,
-    StyledText, div, img, prelude::*, rems,
+    AnyElement, App, Div, FontWeight, HighlightStyle, Image, ImageFormat, ObjectFit, Role,
+    SharedString, StyledText, div, img, prelude::*, rems,
 };
 use memora::domain::sheet::{Block, Figure, Picture, Sheet, Span, glyph};
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 pub const UNSUPPORTED: &str = "Bloc non pris en charge par cette version. Il est conservé.";
 
@@ -52,26 +52,43 @@ pub fn picture(rank: usize, shown: &Arc<Image>, alt: &str, colors: Palette) -> A
         .into_any_element()
 }
 
-/// Passages mis en forme. Le texte lu est le texte entier.
-fn rich(id: (&'static str, usize), spans: &[Span], colors: Palette) -> gpui::Stateful<Div> {
-    let mut text = String::new();
-    let mut marks = Vec::new();
-    let mut fonts = Vec::new();
+/// Texte entier, découpage à marquer et polices par passage.
+struct Styles {
+    text: String,
+    marks: Vec<(Range<usize>, HighlightStyle)>,
+    fonts: Vec<(Range<usize>, SharedString)>,
+}
+
+fn styles(spans: &[Span], colors: Palette) -> Styles {
+    let mut styles = Styles {
+        text: String::new(),
+        marks: Vec::new(),
+        fonts: Vec::new(),
+    };
     for span in spans {
-        let range = text.len()..text.len() + span.text.len();
-        text.push_str(&span.text);
-        if span.bold || span.highlight {
+        let range = styles.text.len()..styles.text.len() + span.text.len();
+        styles.text.push_str(&span.text);
+        let font = family(span.font);
+        // GPUI ne change de police qu'aux bords d'un découpage : un passage en police
+        // seule en demande un, même sans autre marque.
+        if span.bold || span.highlight || font.is_some() {
             let style = HighlightStyle {
                 font_weight: span.bold.then_some(FontWeight::BOLD),
                 background_color: span.highlight.then(|| colors.accent.opacity(0.25)),
                 ..Default::default()
             };
-            marks.push((range.clone(), style));
+            styles.marks.push((range.clone(), style));
         }
-        if let Some(family) = family(span.font) {
-            fonts.push((range, SharedString::from(family)));
+        if let Some(family) = font {
+            styles.fonts.push((range, SharedString::from(family)));
         }
     }
+    styles
+}
+
+/// Passages mis en forme. Le texte lu est le texte entier.
+fn rich(id: (&'static str, usize), spans: &[Span], colors: Palette) -> gpui::Stateful<Div> {
+    let Styles { text, marks, fonts } = styles(spans, colors);
     div()
         .id(id)
         .role(Role::Paragraph)
@@ -82,6 +99,20 @@ fn rich(id: (&'static str, usize), spans: &[Span], colors: Palette) -> gpui::Sta
                 .with_highlights(marks)
                 .with_font_family_overrides(fonts),
         )
+}
+
+/// Libère une image qui ne s'affiche plus : GPUI la garderait décodée jusqu'à la fermeture.
+pub fn forget(image: Arc<Image>, cx: &mut App) {
+    cx.defer(move |cx| {
+        for window in cx.windows() {
+            let _ = window.update(cx, |_, window, cx| {
+                if let Some(drawn) = image.clone().get_render_image(window, cx) {
+                    cx.drop_image(drawn, Some(window));
+                }
+            });
+        }
+        image.remove_asset(cx);
+    });
 }
 
 fn figure(rank: usize, figure: &Figure, shown: &Arc<Image>, colors: Palette) -> AnyElement {
@@ -99,6 +130,12 @@ fn figure(rank: usize, figure: &Figure, shown: &Arc<Image>, colors: Palette) -> 
 }
 
 impl Shown {
+    pub fn forget(self, cx: &mut App) {
+        for image in self.images.into_iter().flatten() {
+            forget(image, cx);
+        }
+    }
+
     pub fn new(sheet: Sheet) -> Self {
         let images = sheet.blocks.iter().map(|block| match block {
             Block::Illustration(figure) | Block::Schema(figure) => Some(image(&figure.picture)),
@@ -158,5 +195,31 @@ impl Shown {
                 .into_any_element(),
         });
         std::iter::once(title).chain(blocks).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::palette::palette;
+    use memora::domain::preferences::Theme;
+    use memora::domain::sheet::Font;
+
+    #[test]
+    fn a_font_alone_still_cuts_the_text() {
+        let serif = Span {
+            text: "mot".into(),
+            font: Font::Serif,
+            ..Span::plain("")
+        };
+        let spans = [Span::plain("un "), serif, Span::plain(" seul")];
+        let styles = styles(&spans, palette(Theme::default()));
+        let marked: Vec<_> = styles
+            .marks
+            .iter()
+            .map(|(range, _)| range.clone())
+            .collect();
+        assert_eq!(marked, std::slice::from_ref(&(3..6)));
+        assert_eq!(styles.fonts[0].0, 3..6);
     }
 }

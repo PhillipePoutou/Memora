@@ -93,4 +93,6 @@ La compilation et les tests simulés ne valent pas recette. Restent à faire sur
 | Exporter | Fichier `titre.memora.json`, à l’endroit choisi. Sur macOS et Linux, lisible par ce seul compte |
 | Imprimer | Page HTML A4 écrite dans le sous-dossier `impression` des données, puis ouverte par l’application par défaut, d’où l’élève imprime. Supprimée à l’impression suivante, à la fermeture de Memora ou à son prochain lancement |
 
-Une lecture ou une réduction qui dépasse 90 secondes est abandonnée avec un message.
+Une lecture ou une réduction qui dépasse 90 secondes est abandonnée avec un message. Les dialogues et les écritures n’ont pas de limite de temps.
+
+Sous Linux, un navigateur installé en paquet isolé (Snap, Flatpak) peut ne pas lire le dossier des données, qui est caché : la page à imprimer ne s’ouvre alors pas. Non essayé.

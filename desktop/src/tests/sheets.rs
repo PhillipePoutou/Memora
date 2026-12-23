@@ -407,8 +407,14 @@ async fn printing_opens_a_private_page_removed_at_the_next_start(cx: &mut TestAp
     );
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
     sees(w, &["Fiche ouverte pour l’impression", &name, "supprime"]);
+    misses(w, "  ");
+    // Fermée par le bouton de la fenêtre : la racine part avant que l'application quitte.
     w.update(|window, _| window.remove_window());
+    w.run_until_parked();
+    cx.update(|app| app.shutdown());
+    assert!(!path.exists());
 
+    fs::write(&path, "reste d'un arrêt brutal").unwrap();
     let (_, _window) = launch(&folder, cx).await;
     assert!(!path.exists());
 }
@@ -444,4 +450,26 @@ async fn an_unfinished_sheet_survives_another_screen(cx: &mut TestAppContext) {
     assert_eq!(sheet(&session, 0).title, "Autre");
     choose(w, "Enregistrer");
     assert_eq!(sheet(&session, 0).title, "Règles");
+}
+
+#[gpui::test]
+async fn the_pictures_of_a_closed_sheet_are_released(cx: &mut TestAppContext) {
+    let (folder, _) = ready();
+    let bytes = noise(16, 16, ImageFormat::Png);
+    let picture = Picture::new(&bytes).unwrap();
+    let kept = crate::screens::sheet_image(&picture);
+    let figure = Block::Schema(memora::domain::sheet::Figure {
+        picture,
+        alt: "a".into(),
+        caption: String::new(),
+    });
+    add_sheet(&folder.session(), "Image", vec![figure]);
+    let (_, mut window) = fiches(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Fiche : Image");
+    w.run_until_parked();
+    assert!(w.update(|_, cx| kept.is_asset_cached(cx)));
+    choose(w, "Revenir à la liste");
+    w.run_until_parked();
+    assert!(!w.update(|_, cx| kept.is_asset_cached(cx)));
 }
