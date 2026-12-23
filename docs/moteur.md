@@ -47,7 +47,16 @@ Si le score atteint le minimum entre 100 et le seuil majoré de 20 points, autor
 
 ## Priorités et charge
 
-Le score trie les J dus, sans modifier leur maîtrise. Proposition non validée, chaque entrée étant normalisée sur 100 : 0,35 × proximité du contrôle + 0,30 × difficulté du cours + 0,20 × retard + 0,15 × difficulté historique de la matière. À titre de test, (100,80,20,60) donne 72 et (0,60,100,40) donne 44. Définir les normalisations avant activation. En absence de données, proposer un tri explicable par contrôle imminent, rattrapage, échéance initiale puis identifiant stable. Une révision tardive réussie ne subit aucune pénalité de mémoire.
+Le score trie les J dus, sans modifier leur maîtrise. Proposition non validée, chaque entrée étant normalisée sur 100 : 0,35 × proximité du contrôle + 0,30 × difficulté du cours + 0,20 × retard + 0,15 × difficulté historique de la matière. À titre de test, (100,80,20,60) donne 72 et (0,60,100,40) donne 44. Définir les normalisations avant activation. Normalisations (#15), provisoires, sur 100 et arrondies par défaut (`src/domain/priority.rs`) :
+
+| Entrée | Calcul | Donnée insuffisante |
+|---|---|---|
+| E, contrôle | (14 − jours restants) / 14 : 100 le jour même, 0 à 14 jours ou plus. Prochaine évaluation prévue du chapitre, ni annulée ni notée | Jamais : sans contrôle connu, 0 |
+| D, cours | Part des notions signalées difficiles parmi celles de la cible (notion, cours ou chapitre) | Aucune notion |
+| R, retard | Jours de retard / 14, plafonné à 100 | Jamais |
+| H, matière | Part des restitutions sous le seuil dans la matière, J0 exclu. Un retard ne compte pas | Moins de 3 restitutions |
+
+Les poids sont calculés au centième et restent inactifs jusqu’à arbitrage : le tri actif est le tri de repli. En absence de données, proposer un tri explicable par contrôle imminent, rattrapage, échéance initiale puis identifiant stable. Une révision tardive réussie ne subit aucune pénalité de mémoire.
 
 Sept plafonds indépendants en nombre de J, modifiables dans Réglages, zéro pour un jour indisponible. Sur surcharge, protéger d’abord les plus prioritaires. Pour chaque excédent, chercher une place compatible avec le prochain contrôle, la disponibilité, les choix manuels et la capacité restante. Présenter avant/après, explications et conflits. Aucune redistribution avant accord. Sans place, laisser visible et proposer un arbitrage. Ne jamais abandonner une tâche silencieusement.
 

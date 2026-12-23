@@ -3,6 +3,7 @@
 use crate::domain::profile::Invalid;
 use std::fmt;
 
+pub mod archives;
 pub mod averages;
 pub mod capacity;
 pub mod courses;
@@ -11,9 +12,11 @@ pub mod exams;
 pub mod history;
 pub mod new_course;
 pub mod planning;
+pub mod priority;
 pub mod profiles;
 pub mod review;
 pub mod subjects;
+pub mod suggestions;
 pub mod supports;
 pub mod timetable;
 
