@@ -157,6 +157,16 @@ mod pure {
         assert_eq!((done.observed, done.percent), (2, 100));
     }
 
+    /// Un cycle ouvert sous les règles 1 garde sa place dans le profil.
+    #[test]
+    fn attempts_under_the_first_rules_still_count() {
+        let mut old = tried(3, &[40; 3]);
+        for attempt in &mut old {
+            attempt.step = RuleVersion::V1.step(3).unwrap();
+        }
+        assert_eq!(at_threshold(3, old), (80, 3));
+    }
+
     /// Aucun intervalle ne part de J100 : ses échecs jugent celui de J60.
     #[test]
     fn j100_failures_shorten_the_interval_that_leads_to_it() {
@@ -416,9 +426,7 @@ mod recorded {
         assert_eq!(point.attempt.step.rules(), RuleVersion::V2);
         let text = curve.to_string();
         assert!(
-            text.contains(
-                "(règles 2, 3 j, intervalle raccourci à 80 % d’après 3 essais antérieurs)."
-            ),
+            text.contains("(règles 2, 3 j, coefficient 80 % d’après 3 essais antérieurs)."),
             "{text}"
         );
     }

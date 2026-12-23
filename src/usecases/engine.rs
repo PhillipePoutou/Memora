@@ -67,6 +67,8 @@ where
     if cycle.version != version {
         return Err(Error::Conflict);
     }
+    // Lu avant le verrou d'écriture : une révision d'un autre cycle terminée entre
+    // les deux n'est pas vue. Une séance (`finish_review`) décide sous le verrou.
     let context = store.load_context(owner, id, today);
     let context = context.map_err(Error::Storage)?.ok_or(Error::NotFound)?;
     let transition =
