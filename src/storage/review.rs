@@ -1,12 +1,12 @@
 use super::{
     Result, Store, StoreError,
-    courses::{day, read, require, step},
+    courses::{day, lineage, read, require, step},
     engine::record,
     subjects,
 };
 use crate::{
     domain::{
-        course::{Chapter, Course, Notion, NotionId},
+        course::NotionId,
         cycle::{Cycle, CycleId, CycleState, Target},
         engine::{Attempt, LearnerProfile, NextReview, Reason, Score, next_step},
         new_course::RequestKey,
@@ -310,24 +310,7 @@ fn sheet(
     due: NaiveDate,
     today: NaiveDate,
 ) -> Result<Sheet> {
-    let (chapter, course): (Chapter, Option<Course>) = match &cycle.target {
-        Target::Chapter(id) => (require(db, owner, id.as_str())?, None),
-        Target::Course(id) => {
-            let course: Course = require(db, owner, id.as_str())?;
-            (
-                require(db, owner, course.chapter_id.as_str())?,
-                Some(course),
-            )
-        }
-        Target::Notion(id) => {
-            let notion: Notion = require(db, owner, id.as_str())?;
-            let course: Course = require(db, owner, notion.course_id.as_str())?;
-            (
-                require(db, owner, course.chapter_id.as_str())?,
-                Some(course),
-            )
-        }
-    };
+    let (chapter, course) = lineage(db, owner, &cycle.target)?;
     let subject = subjects::require(db, owner, &chapter.subject_id)?.details;
     let late = (today - due).num_days();
     Ok(Sheet {

@@ -1,11 +1,12 @@
 use super::{
     Result, Store, StoreError,
-    courses::{day, read, require, step},
+    courses::{read, require},
+    planning,
 };
 use crate::{
     domain::{
         cycle::{Cycle, CycleId, CycleState},
-        engine::{Attempt, Score, Transition},
+        engine::{Attempt, Transition},
         profile::ProfileId,
     },
     usecases::{courses::Write, engine::Engine},
@@ -88,20 +89,7 @@ impl Engine for Store {
         if read::<Cycle>(&tx, owner, id.as_str())?.is_none() {
             return Ok(None);
         }
-        let mut statement = tx.prepare(
-            "SELECT day, rule_version, step, score FROM cycle_results
-             WHERE profile_id = ? AND cycle_id = ? ORDER BY cycle_version",
-        )?;
-        let mut rows = statement.query([owner.as_str(), id.as_str()])?;
-        let mut attempts = Vec::new();
-        while let Some(row) = rows.next()? {
-            attempts.push(Attempt {
-                date: day(row.get(0)?)?,
-                step: step(row.get(1)?, row.get(2)?)?,
-                score: Score::new(row.get(3)?).map_err(|_| StoreError::Unreadable("score"))?,
-            });
-        }
-        Ok(Some(attempts))
+        Ok(Some(planning::attempts(&tx, owner, id)?))
     }
 }
 
