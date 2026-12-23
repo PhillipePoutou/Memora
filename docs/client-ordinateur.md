@@ -1,17 +1,18 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning, saisit les contrôles et leurs préparations, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
-| Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
-| Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher |
+| Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les préparations du jour, les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
+| Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher. Chaque J peut être déplacé, après l’aperçu des conflits, et le déplacement annulé |
+| Contrôles | Contrôles à venir : saisie, modification, annulation. Préparations proposées, acceptées en bloc, puis marquées faites |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le » |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement d’un J choisi par l’élève, congés datés, emploi du temps, suggestions du jour, statistiques, préparations avant un contrôle (seulement comptées dans la charge), J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement par glisser-déposer, note d’un contrôle, congés datés, emploi du temps, suggestions du jour, statistiques, J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 
@@ -38,7 +39,7 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 | `paths.rs`, `session.rs` | Dossier de données et appels aux cas d’usage. Seuls à toucher le disque, sans dépendance à GPUI |
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
-| `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, et `redistribution.rs`, la proposition, dans Planning |
+| `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, `redistribution.rs`, la proposition, et `reschedule.rs`, le déplacement d’un J, dans Planning, et `preparations.rs`, la proposition de préparations, dans Contrôles |
 | `screens/scene.rs` | Dessin d’Aujourd’hui : liaisons, disque, anneau, bulles et arrivée d’un J terminé |
 | `motion.rs` | Réglage système de réduction des animations |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte et le curseur |

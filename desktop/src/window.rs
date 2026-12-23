@@ -214,9 +214,15 @@ impl Shell {
         self.shown = rank;
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
-        // semaine en cours, pas sur une proposition laissée sans réponse.
+        // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa
+        // liste.
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {
-            if [screens::today::SECTION.id, screens::planning::SECTION.id].contains(&section.id) {
+            let reopened = [
+                screens::today::SECTION.id,
+                screens::planning::SECTION.id,
+                screens::exams::SECTION.id,
+            ];
+            if reopened.contains(&section.id) {
                 *screen = None;
             }
         }

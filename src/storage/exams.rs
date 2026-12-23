@@ -7,6 +7,7 @@ use crate::{
     domain::{
         course::{Chapter, ChapterId},
         exam::{Exam, ExamDetails, ExamId, ExamKind, ExamSource, ExamState, Outcome, Scale},
+        preparation::Preparation,
         profile::{Invalid, ProfileId},
         subject::{Coefficient, SubjectId},
     },
@@ -89,46 +90,24 @@ impl Exams for Store {
         version: i64,
         details: &ExamDetails,
     ) -> Result<Write<Exam>> {
-        self.committed(|db| {
-            let Some(current) = read_exam(db, owner, id.as_str())? else {
-                return Ok(Write::Missing);
-            };
-            if current.version != version {
-                return Ok(Write::Stale);
-            }
-            if current.details == *details {
-                return Ok(Write::Done(current));
-            }
-            if let Some(refused) = refused(db, owner, details)? {
-                return Ok(refused);
-            }
-            let (outcome, score) = outcome_columns(details.outcome);
-            db.execute(
-                "UPDATE exams SET subject_id = ?, kind = ?, day = ?, state = ?, teacher = ?,
-                     out_of = ?, coefficient = ?, outcome = ?, score = ?, version = version + 1
-                 WHERE profile_id = ? AND id = ?",
-                params![
-                    details.subject.as_str(),
-                    kind_name(details.kind),
-                    details.date.to_string(),
-                    state_name(details.state),
-                    details.teacher,
-                    details.scale.map(Scale::hundredths),
-                    details.coefficient.map(Coefficient::hundredths),
-                    outcome,
-                    score,
-                    owner.as_str(),
-                    id.as_str(),
-                ],
-            )?;
-            db.execute(
-                "DELETE FROM exam_chapters WHERE profile_id = ? AND exam_id = ?",
-                [owner.as_str(), id.as_str()],
-            )?;
-            link(db, owner, id.as_str(), &details.chapters)?;
-            preparations::settle(db, owner, id)?;
-            Ok(Write::Done(require_exam(db, owner, id.as_str())?))
-        })
+        self.committed(|db| update(db, owner, id, version, details))
+    }
+
+    fn preview_exam_update(
+        &self,
+        owner: &ProfileId,
+        id: &ExamId,
+        version: i64,
+        details: &ExamDetails,
+    ) -> Result<Write<Vec<Preparation>>> {
+        // La vraie écriture, puis abandonnée avec sa transaction : l'aperçu ne peut pas
+        // suivre une autre règle qu'elle.
+        let tx = self.writing()?;
+        let mut removed = preparations::of_exam(&tx, owner, id)?;
+        done!(update(&tx, owner, id, version, details));
+        let kept = preparations::of_exam(&tx, owner, id)?;
+        removed.retain(|p| !kept.contains(p));
+        Ok(Write::Done(removed))
     }
 
     fn delete_exam(&self, owner: &ProfileId, id: &ExamId, version: i64) -> Result<Write<()>> {
@@ -147,6 +126,53 @@ impl Exams for Store {
             Ok(Write::Done(()))
         })
     }
+}
+
+fn update(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &ExamId,
+    version: i64,
+    details: &ExamDetails,
+) -> Result<Write<Exam>> {
+    let Some(current) = read_exam(db, owner, id.as_str())? else {
+        return Ok(Write::Missing);
+    };
+    if current.version != version {
+        return Ok(Write::Stale);
+    }
+    if current.details == *details {
+        return Ok(Write::Done(current));
+    }
+    if let Some(refused) = refused(db, owner, details)? {
+        return Ok(refused);
+    }
+    let (outcome, score) = outcome_columns(details.outcome);
+    db.execute(
+        "UPDATE exams SET subject_id = ?, kind = ?, day = ?, state = ?, teacher = ?,
+             out_of = ?, coefficient = ?, outcome = ?, score = ?, version = version + 1
+         WHERE profile_id = ? AND id = ?",
+        params![
+            details.subject.as_str(),
+            kind_name(details.kind),
+            details.date.to_string(),
+            state_name(details.state),
+            details.teacher,
+            details.scale.map(Scale::hundredths),
+            details.coefficient.map(Coefficient::hundredths),
+            outcome,
+            score,
+            owner.as_str(),
+            id.as_str(),
+        ],
+    )?;
+    db.execute(
+        "DELETE FROM exam_chapters WHERE profile_id = ? AND exam_id = ?",
+        [owner.as_str(), id.as_str()],
+    )?;
+    link(db, owner, id.as_str(), &details.chapters)?;
+    preparations::settle(db, owner, id)?;
+    Ok(Write::Done(require_exam(db, owner, id.as_str())?))
 }
 
 pub(super) fn between(
