@@ -1,2 +1,4 @@
 # Les migrations livrées sont figées, y compris leurs fins de ligne.
 *.sql text eol=lf
+# Une archive se vérifie octet par octet.
+*.memora binary
