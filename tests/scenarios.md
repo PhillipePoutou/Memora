@@ -399,7 +399,8 @@ Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écr
 | CC15 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
 | CC16 | Page retirée, évaluation changée ou supprimée, document supprimé | Questions effacées |
 | CC17 | Sauvegarde avec les documents | Ni rattachement, ni question dans l’archive (`tests/backup.rs`) |
-| CC18 | Nouvelle analyse terminée, écran resté sur la précédente | Enregistrement refusé, la nouvelle analyse reste visible |
+| CC18 | Nouvelle analyse terminée, écran resté sur la précédente | Enregistrement refusé. La nouvelle analyse est montrée, ou signalée derrière les corrections de l’élève |
 | CC19 | Points changés par l’élève, absents de la copie | « À vérifier » jusqu’à sa confirmation |
 | CC20 | Chapitres de l’évaluation changés après l’analyse | Questions toujours modifiables, aucun écart |
 | CC21 | Cycle supprimé après une réponse | Suppression possible, la réponse part avec lui |
+| CC22 | Note prêtée à une autre question, numéro d’exercice ou date pris pour une note | « À vérifier » |

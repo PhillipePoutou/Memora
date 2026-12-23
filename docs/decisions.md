@@ -871,7 +871,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 |---|---|
 | Ce qui part à l’analyse | **À confirmer.** Le texte relu par l’élève et les titres des notions de l’évaluation. Ni image, ni barème, ni note reçue, ni auto-évaluation |
 | Relecture | L’analyse d’une copie exige le texte relu par l’élève. Le brouillon de cours (#29), non |
-| Note d’une question | **À confirmer.** Certaine si l’élève la confirme, ou si la lecture est sûre et que points et barème figurent dans la copie. Sinon « à vérifier » |
+| Note d’une question | **À confirmer.** Certaine si l’élève la confirme, ou si la lecture est sûre et que la copie porte « points/barème » (ou « points sur barème »), autant de fois que de questions qui s’en réclament. Sinon « à vérifier ». Limite : si l’analyse prête la note d’une question à une autre et oublie la première, rien ne le montre |
 | Note de l’évaluation | Jamais écrite ni proposée à partir de la copie : l’élève la saisit |
 | Écart | **À confirmer.** 30 points de pourcentage, seuil compris, sur au moins 2 questions comparables |
 | Auto-évaluation comparée | **À confirmer.** La dernière avant le jour du contrôle, 30 jours au plus, J0 exclu |
@@ -879,6 +879,6 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Adaptation proposée | **À confirmer.** Avancer le prochain J au premier jour libre dès demain. Ni palier, ni seuil, ni notion difficile changés. Rien pour un J fini |
 | Réponse | **À confirmer.** Définitive pour un cycle, dès qu’elle vient de cette copie **ou** d’une autre copie de la même évaluation. Une réponse donnée sur une évaluation rattachée par erreur vaut donc aussi après correction. Un cycle supprimé emporte la réponse. Un J avancé s’annule comme un déplacement, sans être reproposé |
 | Limites | **À confirmer.** 60 questions, 200 Kio de texte |
-| Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses restent avec le document. Aucune purge automatique |
+| Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses partent avec le document : la même photo importée de nouveau peut donc refaire une proposition déjà tranchée. Les garder laisserait une trace d’un document supprimé. Aucune purge automatique |
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part : rattachement, questions et réponses restent sur l’appareil. Le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
 | Information avant envoi | Version 2, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |

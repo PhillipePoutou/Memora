@@ -16,7 +16,7 @@ use super::{
     reschedule,
 };
 use chrono::NaiveDate;
-use std::{collections::HashSet, fmt};
+use std::{collections::HashMap, fmt};
 
 /// Bornes et seuils provisoires (docs/decisions.md).
 pub const MAX_QUESTIONS: usize = 60;
@@ -146,27 +146,43 @@ fn within_bounds(questions: &[Question]) -> bool {
     questions.len() <= MAX_QUESTIONS && questions.iter().map(size).sum::<usize>() <= MAX_TEXT_BYTES
 }
 
-/// Nombres écrits dans la copie, au centième.
-fn numbers(texts: &[Untrusted]) -> HashSet<u32> {
-    let hundredths = |raw: &str| {
-        let raw = raw.trim_matches([',', '.']);
-        let (whole, part) = raw.split_once([',', '.']).unwrap_or((raw, ""));
-        if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+/// Un nombre écrit à la main, au centième.
+fn hundredths(raw: &str) -> Option<u32> {
+    let (whole, part) = raw.split_once([',', '.']).unwrap_or((raw, ""));
+    if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let part: u32 = format!("{part:0<2}").parse().ok()?;
+    (whole.parse::<u32>().ok()?.checked_mul(100)?).checked_add(part)
+}
+
+/// Notes « points/barème » écrites dans la copie, autant de fois qu'elles y sont. Un
+/// nombre isolé, comme un numéro d'exercice, n'en est pas une. Une date non plus.
+fn written_marks(texts: &[Untrusted]) -> HashMap<(u32, u32), usize> {
+    let mut found = HashMap::new();
+    let number = |c: char| c.is_ascii_digit() || matches!(c, ',' | '.');
+    for text in texts {
+        let mut text = text.as_untrusted().to_lowercase().replace('\u{2044}', "/");
+        for unit in ["points", "point", "pts", "pt"] {
+            text = text.replace(&format!(" {unit} "), " ");
         }
-        let part: u32 = format!("{part:0<2}").parse().ok()?;
-        whole
-            .parse::<u32>()
-            .ok()?
-            .checked_mul(100)?
-            .checked_add(part)
-    };
-    (texts.iter())
-        .flat_map(|text| {
-            (text.as_untrusted()).split(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | '.'))
-        })
-        .filter_map(hundredths)
-        .collect()
+        let text = text.replace(" sur ", "/");
+        let parts: Vec<&str> = text.split('/').map(str::trim).collect();
+        // Ce qui suit une barre n'est un barème que s'il n'en précède pas une autre.
+        let whole = |part: &str| !part.is_empty() && part.chars().all(number);
+        for (index, pair) in parts.windows(2).enumerate() {
+            let chained =
+                (index > 0 && whole(pair[0])) || (index + 2 < parts.len() && whole(pair[1]));
+            let start = pair[0].trim_end_matches(number).len();
+            let end = pair[1].len() - pair[1].trim_start_matches(number).len();
+            let points = hundredths(&pair[0][start..]);
+            let scale = hundredths(pair[1][..end].trim_end_matches([',', '.']));
+            if let (false, Some(points), Some(scale)) = (chained, points, scale) {
+                *found.entry((points, scale)).or_default() += 1;
+            }
+        }
+    }
+    found
 }
 
 /// Contrôle une réponse d'analyse, qui peut contenir n'importe quoi. `None` si elle est
@@ -180,7 +196,6 @@ pub(crate) fn questions(
     if raw.is_empty() || raw.len() > MAX_QUESTIONS {
         return None;
     }
-    let written = numbers(copy);
     let mut questions = Vec::new();
     for item in raw {
         let scale = item.out_of.and_then(|s| Scale::from_hundredths(s).ok());
@@ -189,10 +204,6 @@ pub(crate) fn questions(
             (item.points).filter(|p| legible && scale.is_none_or(|scale| *p <= scale.hundredths()));
         let scale = scale.filter(|_| legible);
         let kept = points == item.points && scale.map(Scale::hundredths) == item.out_of;
-        let found = [points, scale.map(Scale::hundredths)]
-            .into_iter()
-            .flatten()
-            .all(|number| written.contains(&number));
         let mut linked = Vec::new();
         for index in item.notions {
             let notion = notions.get(index)?;
@@ -210,26 +221,33 @@ pub(crate) fn questions(
             notions: linked,
             fault: item.fault,
             certainty: match item.certainty {
-                Certainty::Sure if !(kept && found) => Certainty::Uncertain,
+                Certainty::Sure if !kept => Certainty::Uncertain,
                 other => other,
             },
             confirmed: false,
         });
     }
-    within_bounds(&questions).then_some(questions)
+    within_bounds(&questions).then(|| cautious(&questions, copy))
 }
 
-/// Des points ou un barème absents de la copie restent à vérifier tant que l'élève ne les
-/// a pas confirmés, même s'il les a changés lui-même.
+/// Une note reste à vérifier tant que l'élève ne l'a pas confirmée, même s'il l'a changée
+/// lui-même, si la copie ne la porte pas, ou la porte moins de fois qu'il n'y a de
+/// questions pour s'en réclamer.
 pub(crate) fn cautious(questions: &[Question], copy: &[Untrusted]) -> Vec<Question> {
-    let written = numbers(copy);
+    let written = written_marks(copy);
+    let mark = |q: &Question| q.points.zip(q.scale.map(Scale::hundredths));
+    let mut claimed: HashMap<_, usize> = HashMap::new();
+    for claim in questions.iter().filter_map(mark) {
+        *claimed.entry(claim).or_default() += 1;
+    }
     let mut questions = questions.to_vec();
     for question in &mut questions {
-        let found = [question.points, question.scale.map(Scale::hundredths)]
-            .into_iter()
-            .flatten()
-            .all(|number| written.contains(&number));
-        if !question.confirmed && question.certainty == Certainty::Sure && !found {
+        let shown = mark(question).is_none_or(|mark| {
+            written
+                .get(&mark)
+                .is_some_and(|found| *found >= claimed[&mark])
+        });
+        if !question.confirmed && question.certainty == Certainty::Sure && !shown {
             question.certainty = Certainty::Uncertain;
         }
     }
@@ -280,6 +298,9 @@ pub struct MarkedCopy {
     pub seen: Seen,
     /// Les questions de l'élève si elles sont à jour, sinon celles de l'analyse.
     pub breakdown: Option<Breakdown>,
+    /// L'autre liste, s'il y en a une : une nouvelle analyse derrière les questions de
+    /// l'élève, ou une liste dépassée. À signaler, rien n'en est déduit.
+    pub hidden: Option<Breakdown>,
     /// Pages sans texte relu par l'élève.
     pub silent_pages: Vec<PageId>,
 }
@@ -427,8 +448,8 @@ pub(crate) fn gaps(
         .collect()
 }
 
-/// Réponse de l'élève à une proposition. Elle vaut pour cette copie, cette évaluation
-/// et ce cycle, définitivement.
+/// Réponse de l'élève à une proposition. Elle vaut pour le cycle, avec cette copie ou une
+/// autre de la même évaluation, tant que le document existe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     Refused,
@@ -480,6 +501,8 @@ mod tests {
             (Some(150), Some(400), Certainty::Uncertain, false),
             (Some(150), Some(400), Certainty::Illegible, false),
             (Some(175), Some(400), Certainty::Sure, false),
+            (Some(100), Some(400), Certainty::Sure, false),
+            (Some(200), Some(300), Certainty::Sure, false),
             (Some(150), Some(500), Certainty::Sure, false),
             (Some(400), Some(150), Certainty::Sure, false),
             (Some(150), None, Certainty::Sure, false),
@@ -491,6 +514,27 @@ mod tests {
             assert_eq!(found[0].notions, known);
             assert!(certain || !found[0].doubts().is_empty());
         }
+    }
+
+    /// Un numéro d'exercice ou une date n'est pas une note, et une note écrite une fois ne
+    /// sert pas à deux questions.
+    #[test]
+    fn each_written_mark_serves_one_question() {
+        let marks = |text| written_marks(&[Untrusted::new(text)]);
+        assert_eq!(marks("Ex 1 : cours non su, 3 fautes"), HashMap::new());
+        assert_eq!(marks("Le 12/01/2026, page 4"), HashMap::new());
+        let twice = HashMap::from([((100, 500), 2), ((50, 400), 1)]);
+        assert_eq!(marks("a) 1/5, b) 1 / 5. c) 0,5\u{2044}4"), twice);
+
+        let known = [NotionId::new("n")];
+        let one = || raw(Some(100), Some(500), Certainty::Sure);
+        let certain = |count: usize, text| {
+            let found = questions(vec![one(); count], &known, &[Untrusted::new(text)]).unwrap();
+            found.iter().filter(|q| q.mark().is_some()).count()
+        };
+        let once = "Ex 1 : cours non su\nEx 2 : 1/5 faux";
+        assert_eq!((certain(1, once), certain(2, once)), (1, 0));
+        assert_eq!(certain(2, "1/5 puis 1/5"), 2);
     }
 
     #[test]

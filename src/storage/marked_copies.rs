@@ -250,11 +250,13 @@ fn read_copy(
         .filter(|page| !read(*page))
         .cloned()
         .collect();
+    let mut lists = lists.into_iter();
     Ok(Some(MarkedCopy {
         document: document.clone(),
         exam: require_exam(db, owner, exam.as_str())?,
         seen,
-        breakdown: lists.into_iter().next(),
+        breakdown: lists.next(),
+        hidden: lists.next(),
         silent_pages,
     }))
 }

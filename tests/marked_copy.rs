@@ -505,9 +505,14 @@ fn nothing_is_concluded_without_comparable_notions() {
     for (name, expected, change) in cases {
         let desk = Desk::new(&format!("copy-none-{name}"), 90);
         desk.attach();
-        desk.write(0, COPY);
         let mut answer = marks();
         change(&mut answer);
+        // La copie porte ces notes : seul l'écart est en cause.
+        let decimal = |n: Option<u32>| f64::from(n.unwrap()) / 100.0;
+        let written: Vec<String> = (answer.iter())
+            .map(|mark| format!("{}/{}", decimal(mark.points), decimal(mark.out_of)))
+            .collect();
+        desk.write(0, &written.join("\n"));
         assert_eq!(desk.assess(answer), Some(State::Done), "{name}");
         assert_eq!(desk.suggestions().len(), expected, "{name}");
     }
@@ -548,6 +553,10 @@ fn corrections_are_kept_and_an_old_screen_is_refused() {
     assert_eq!(desk.assess(marks()), Some(State::Done));
     let kept = desk.open();
     assert_eq!(kept.current(), questions);
+    // La nouvelle analyse n'est pas perdue de vue.
+    let hidden = kept.hidden.as_ref().unwrap();
+    assert_eq!((hidden.author, hidden.outdated), (Author::Analysis, false));
+    assert_eq!(hidden.questions, copy.current());
     assert_eq!(kept.breakdown.as_ref().unwrap().author, Author::Student);
 
     let invalid = |change: fn(&mut Vec<memora::domain::marked_copy::Question>)| {
@@ -780,14 +789,15 @@ fn changed_points_stay_to_verify_until_confirmed() {
     let copy = desk.open();
     let (store, owner, id) = (&desk.store, &desk.owner, &desk.document.id);
     let mut questions = copy.current().to_vec();
-    questions[0].points = Some(333);
+    // « 4 » est bien dans la copie, mais pas « 4/5 ».
+    questions[0].points = Some(400);
     let saved = marked_copies::correct(store, owner, id, &copy.seen, &questions).unwrap();
     assert_eq!(saved.current()[0].mark(), None);
     assert!(saved.current()[0].doubts().contains(&Doubt::Uncertain));
     assert_eq!(saved.total(), Total::ToVerify);
     questions[0].confirmed = true;
     let saved = marked_copies::correct(store, owner, id, &saved.seen, &questions).unwrap();
-    assert!(matches!(saved.total(), Total::Certain { points: 1033, .. }));
+    assert!(matches!(saved.total(), Total::Certain { points: 1100, .. }));
 }
 
 /// Les chapitres de l'évaluation changent : les questions restent modifiables, sans écart.
