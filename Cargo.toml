@@ -19,7 +19,8 @@ sha2 = "0.11"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"
 
-# Le client ordinateur et la liaison Swift et Kotlin (#39) sont des crates à part.
+# Le client ordinateur, la liaison Swift et Kotlin (#39) et la lecture de Pronote (#27)
+# sont des crates à part.
 # `cargo test` seul ne vise que le cœur.
 [workspace]
-members = ["desktop", "mobile"]
+members = ["desktop", "mobile", "pronote"]

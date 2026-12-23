@@ -172,3 +172,21 @@ Profil fictif avec deux J à faire aujourd’hui, et un second profil.
 | R37-9 | Parcourir l’écran Sons au clavier, petite fenêtre, zoom 200 %, deux thèmes, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, états annoncés |
 | R37-10 | Refaire R37-3 à R37-7 sous Windows et Linux | Même résultat |
 
+## Lecture de Pronote (#27)
+
+Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base (T18) viendra avec la suite de #27.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| P27-1 | Vecteurs synthétiques du POC : chiffrement, code QR, enveloppes, réponses | Octets identiques |
+| P27-2 | Même cours et même note lus dans deux sessions où Pronote change ses identifiants | Mêmes identifiants pour Memora |
+| P27-3 | Cours maintenu, puis annulé | Même identifiant, annulation visible |
+| P27-4 | Connexion par code QR, puis réouverture | Session rouverte par le dernier jeton. Un autre profil ne voit rien |
+| P27-5 | Connexion par mot de passe, puis session perdue | Rien dans le stockage. Reconnexion demandée, aucun réessai |
+| P27-6 | Session perdue une fois, puis deux fois de suite | Une reconnexion et une reprise, puis échec sans insister |
+| P27-7 | Erreur 25 | Aucune requête pendant une heure |
+| P27-8 | Coupure pendant une lecture, puis juste après le renouvellement du jeton | Le nouveau jeton est gardé et la lecture suivante réussit |
+| P27-9 | Déconnexion, y compris pendant une connexion en cours | Stockage vide, plus aucune requête, réponse tardive jetée |
+| P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
+| P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
+| P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |

@@ -12,6 +12,9 @@
 //! dans une liste `Available` : la période couverte par la source n'est pas
 //! connue. Les deux autres issues ne modifient aucune donnée locale.
 //!
+//! Un identifiant externe reste le même d'une connexion à l'autre : un fournisseur
+//! dont les identifiants changent doit en calculer un.
+//!
 //! Les dates sont civiles (`AAAA-MM-JJ`), les heures locales (`HH:MM`), les
 //! bornes `from` et `to` sont incluses. Aucun identifiant de connexion ne passe
 //! par cette interface : l'authentification appartient au fournisseur.
@@ -65,6 +68,7 @@ pub struct Lesson {
     pub date: String,
     pub start: String,
     pub end: String,
+    pub place: Option<String>,
     /// `None` : la source ne permet pas de le savoir.
     pub cancelled: Option<bool>,
 }
@@ -92,8 +96,10 @@ pub enum Mark {
         value: f64,
         out_of: f64,
     },
-    /// Mention non numérique (absent, non noté…), jamais comptée comme zéro.
-    Other(String),
+    /// Absent, jamais compté comme zéro. Aucun motif.
+    Absent,
+    /// Toute autre mention, jamais comptée comme zéro ni détaillée.
+    NotGraded,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -101,8 +107,11 @@ pub struct Grade {
     pub external_id: String,
     pub subject_id: Option<String>,
     pub date: String,
+    /// `value` peut dépasser `out_of`, avec des points en plus.
     pub mark: Mark,
     pub coefficient: Option<f64>,
+    pub bonus: bool,
+    pub optional: bool,
 }
 
 /// Moyenne publiée par la source, jamais recalculée. Sans identifiant externe :
@@ -122,6 +131,8 @@ pub struct TeacherAbsence {
 
 /// Port de lecture seule. Les annulations sont portées par [`Lesson::cancelled`].
 pub trait SchoolSource {
+    /// À lire en dernier : un fournisseur peut ne connaître que les matières
+    /// rencontrées dans les autres lectures.
     fn subjects(&self) -> Read<Subject>;
     fn lessons(&self, from: &str, to: &str) -> Read<Lesson>;
     /// Filtre sur la date de rendu.
