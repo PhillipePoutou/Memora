@@ -69,6 +69,7 @@ async fn an_export_says_what_it_holds_and_leaves_pictures_out_unless_asked(
         w,
         &[
             "Le fichier n’est pas chiffré",
+            "l’établissement",
             "Emporter les images : 1 image",
         ],
     );
@@ -106,7 +107,13 @@ async fn an_export_never_replaces_a_file_and_can_be_given_up(cx: &mut TestAppCon
     assert!(state.read_with(w, |s, _| !s.desk().busy() && s.desk().exported().is_none()));
     choose(w, "Choisir où enregistrer…");
     save_as(w, &taken);
-    sees(w, &["n’en remplace jamais", "Aucun fichier n’a été écrit."]);
+    sees(
+        w,
+        &[
+            "n’en remplace jamais",
+            "La sauvegarde n’a pas été enregistrée.",
+        ],
+    );
     assert_eq!(fs::read_to_string(&taken).unwrap(), "autre chose");
 }
 

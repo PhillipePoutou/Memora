@@ -175,7 +175,10 @@ impl AppState {
                 }
             };
             if this
-                .update(cx, |this, cx| this.start(Work::Export, cx))
+                .update(cx, |this, cx| {
+                    this.desk.exported = None;
+                    this.start(Work::Export, cx);
+                })
                 .is_err()
             {
                 return;
@@ -194,7 +197,8 @@ impl AppState {
                     }
                     Err(error) => {
                         let text: SharedString =
-                            format!("{} Aucun fichier n’a été écrit.", reason(&error)).into();
+                            format!("{} La sauvegarde n’a pas été enregistrée.", reason(&error))
+                                .into();
                         this.finish(Some((text.clone(), false)), cx);
                         Err(text)
                     }
@@ -275,6 +279,7 @@ impl AppState {
         }
         self.desk.found = None;
         self.desk.confirming = false;
+        self.desk.restored = None;
         cx.notify();
     }
 
@@ -291,6 +296,7 @@ impl AppState {
         };
         self.desk.confirming = false;
         self.desk.asked = None;
+        self.desk.restored = None;
         self.start(Work::Restore, cx);
         self.desk.pending = Some(cx.spawn(async move |this, cx| {
             let (file, restored) = cx

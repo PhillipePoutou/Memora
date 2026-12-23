@@ -81,7 +81,7 @@ impl Backup {
             .child(paragraph(
                 "clair",
                 "Le fichier n’est pas chiffré : qui l’obtient lit tout ce qu’il contient, dont le \
-                 nom du profil, les notes et les enseignants. Memora ne pourra pas l’effacer.",
+                 nom du profil, l’établissement, les notes et les enseignants. Memora ne pourra pas l’effacer.",
             ));
         panel = match desk.weight() {
             None => panel.child(paragraph("images", "Mesure des images…")),
