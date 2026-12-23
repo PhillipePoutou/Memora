@@ -57,17 +57,20 @@ Le cœur (`usecases::accounts`) prépare et garde le rattachement, sans rien env
 
 1. `preview` : ce qui partira (le nom, seul) et ce qui restera sur l’appareil. N’écrit rien.
 2. `confirm`, après un accord explicite, avec la version montrée et l’`account_id` de la session. Rend `request_key` et `name`, à envoyer tels quels à `POST /profiles`.
-3. `complete` avec l’`id` reçu. Si le `name` reçu n’est pas celui accepté (profil renommé entre deux essais), envoyer ensuite `PUT /profiles/{id}` avec le nom accepté.
+3. Si le `name` reçu n’est pas celui accepté (profil renommé entre deux essais), envoyer d’abord `PUT /profiles/{id}` avec la `version` reçue et le nom accepté. Une coupure ici laisse la demande en attente, donc à reprendre.
+4. `complete` avec l’`id` reçu.
 
 | Situation | Que faire |
 |---|---|
 | Coupure avant la réponse | Montrer l’aperçu et confirmer de nouveau : même clé, donc aucun doublon |
 | `Conflict` à `confirm` | Lire `link`. `LocalOnly` ou en attente pour ce compte : le profil a changé, montrer l’aperçu de nouveau. Déjà rattaché, ou en attente pour un autre compte : détacher d’abord |
-| L’élève renonce à une demande en attente | Chercher sa `request_key`, donnée par `link`, dans `GET /profiles`. Si elle y est, `DELETE /profiles/{id}`. Puis `detach` |
+| L’élève renonce à une demande en attente | Attendre la fin d’un envoi en cours. Chercher sa `request_key`, donnée par `link`, dans `GET /profiles`. Si elle y est, `DELETE /profiles/{id}`. Puis `detach` |
 | `Conflict` à `complete` | La demande a été abandonnée pendant l’envoi : effacer l’`id` reçu par `DELETE /profiles/{id}` |
 | 404 à l’envoi | Ce profil a été effacé du service depuis : `detach`, puis un nouvel accord s’il est voulu |
 | 422 `name` | Nom de plus de 100 caractères, ou avec un caractère de commande : le faire corriger, puis montrer l’aperçu |
 | 422 `too_many_profiles` | `detach`, et dire à l’élève d’effacer un profil du compte |
+
+Chercher et effacer la copie se fait avec une session **du compte donné par `link`**, pas d’un autre : le service y répondrait comme si elle n’existait pas. Sans cette session, dire à l’élève que son nom peut rester sur ce compte avant de détacher.
 
 `detach` oublie le rattachement : envoyer `DELETE /profiles/{id}` avant, sans quoi la copie resterait sur le service. `forget` fait de même pour tous les profils d’un compte supprimé. Une déconnexion n’appelle ni l’un ni l’autre.
 
