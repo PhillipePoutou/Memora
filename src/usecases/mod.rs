@@ -12,6 +12,7 @@ pub mod exams;
 pub mod history;
 pub mod new_course;
 pub mod planning;
+pub mod priority;
 pub mod profiles;
 pub mod review;
 pub mod subjects;
