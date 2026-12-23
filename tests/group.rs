@@ -98,7 +98,8 @@ fn pair(store: &Store) -> Pair {
         let course = course(store, &owner, &chapter, title);
         let id = cycle(store, &owner, Target::Course(course));
         run(store, &owner, &id, 0, 0);
-        run(store, &owner, &id, 1, 80);
+        // Sous le seuil majoré de 20 points : ni fenêtre, les deux J3 tombent le 24.
+        run(store, &owner, &id, 1, 60);
         id
     });
     Pair {
@@ -231,10 +232,11 @@ fn a_partial_validation_leaves_the_others_open_and_two_j3_go_their_own_way() {
         (passed.attempt.step.day(), passed.reason),
         (3, Reason::Passed)
     );
+    // Règles 2 : 90 % ouvre un jour de plus, libre et donc retenu.
     let next = passed.next.unwrap();
     assert_eq!(
         (next.step.day(), next.due),
-        (7, "2026-12-28".parse().unwrap())
+        (7, "2026-12-29".parse().unwrap())
     );
 
     // L'autre J n'a pas bougé, sa séance non plus.
@@ -269,12 +271,51 @@ fn a_partial_validation_leaves_the_others_open_and_two_j3_go_their_own_way() {
     assert_eq!(last(weak), (3, score(40)));
     assert_eq!(last(strong), (3, score(90)));
     let strong = courses::cycle(&store, &pair.owner, strong).unwrap();
-    assert_eq!(strong.due, Some("2026-12-28".parse().unwrap()));
+    assert_eq!(strong.due, Some("2026-12-29".parse().unwrap()));
 
     assert_eq!(
         group::open(&store, &pair.owner, &pair.chapter, on(3)),
         Err(Error::NotFound)
     );
+}
+
+/// Sous l'adaptation (#12), la section validée en second voit l'essai et la date de
+/// la première, sans que sa suite en soit changée ici.
+#[test]
+fn the_order_of_validation_does_not_mix_the_two_outcomes() {
+    for (name, weak_first) in [("group-weak-first", true), ("group-strong-first", false)] {
+        let db = TempDb::new(name);
+        let store = Store::open(db.path()).unwrap();
+        let pair = pair(&store);
+        let [weak, strong] = &pair.cycles;
+        let opened = pair.open(&store);
+        pair.confirm(&store, section(&opened, weak), 40);
+        let full = pair.confirm(&store, section(&opened, strong), 90);
+        let order = if weak_first {
+            [weak, strong]
+        } else {
+            [strong, weak]
+        };
+        for id in order {
+            let session = section(&full, id);
+            let review = &session.review;
+            review::finish(
+                &store,
+                &pair.owner,
+                &review.id,
+                review.version,
+                &session.key,
+                on(3),
+            )
+            .unwrap();
+        }
+        let next = |id| {
+            let cycle = courses::cycle(&store, &pair.owner, id).unwrap();
+            (cycle.step.day(), cycle.due.unwrap().to_string())
+        };
+        assert_eq!(next(weak), (3, "2026-12-25".into()), "{name}");
+        assert_eq!(next(strong), (7, "2026-12-29".into()), "{name}");
+    }
 }
 
 #[test]
@@ -375,7 +416,7 @@ fn late_chapter_and_notion_reviews_join_the_day_but_future_ones_do_not() {
     let pair = pair(&store);
     let [late, ahead] = &pair.cycles;
     // Le second passe son J3 : il revient le 28.
-    run(&store, &pair.owner, ahead, 3, 90);
+    run(&store, &pair.owner, ahead, 3, 70);
     let whole = cycle(&store, &pair.owner, Target::Chapter(pair.chapter.clone()));
     let extra = course(&store, &pair.owner, &pair.chapter, "Quotient");
     let notion = courses::notions(&store, &pair.owner, &extra).unwrap()[0]

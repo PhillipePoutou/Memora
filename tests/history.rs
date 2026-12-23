@@ -101,7 +101,7 @@ fn t22_a_missing_score_is_never_counted_as_zero() {
     review::confirm_score(&store, &a, &session.review.id, score(0)).unwrap();
     let current = courses::cycle(&store, &a, &id).unwrap();
     let day = "2026-12-22".parse().unwrap();
-    next_step(&current, day, score(0), LearnerProfile::Neutral, &[]).unwrap();
+    next_step(&current, day, score(0), &LearnerProfile::NEUTRAL, &[]).unwrap();
     let mut exam = ExamDetails::new(maths.clone(), vec![fractions], ExamKind::Test, day);
     exam.scale = Some(Scale::from_hundredths(2000).unwrap());
     exam.outcome = Some(Outcome::Score(0));
@@ -214,7 +214,7 @@ fn a_climb_after_a_zero_is_not_a_first_attempt() {
         Target::Chapter(chapter(&store, &a, &maths, "Fractions")),
     );
     run(&store, &a, &id, 0, 100);
-    run(&store, &a, &id, 1, 100);
+    run(&store, &a, &id, 1, 60);
     run(&store, &a, &id, 3, 0);
     run(&store, &a, &id, 4, 100);
     run(&store, &a, &id, 5, 100);
@@ -241,27 +241,24 @@ fn list_progress_stays_apart_from_scores() {
             .id
     });
     let id = cycle(&store, &a, Target::Course(course));
-    let session = |days, checked: usize| {
+    let session = |days, percent, checked: usize| {
         let session = review::open(&store, &a, &id, on(days)).unwrap();
         let mut current =
-            review::confirm_score(&store, &a, &session.review.id, score(100)).unwrap();
+            review::confirm_score(&store, &a, &session.review.id, score(percent)).unwrap();
         for item in current.items.clone().iter().take(checked) {
             current = review::check(&store, &a, &current.id, &item.notion_id, true).unwrap();
         }
         let version = current.version;
         review::finish(&store, &a, &current.id, version, &session.key, on(days)).unwrap();
     };
-    session(0, 2);
-    session(1, 1);
+    session(0, 100, 2);
+    session(1, 60, 1);
 
     let history = read(&store, &a, &maths);
     let lists: Vec<_> = history.entries.iter().map(|e| e.checklist).collect();
     assert_eq!(lists, [Some(ratio(2, 2)), Some(ratio(1, 2))]);
     let summary = history.summary();
-    assert_eq!(
-        (summary.lists, summary.mean_score),
-        (ratio(1, 2), Some(100))
-    );
+    assert_eq!((summary.lists, summary.mean_score), (ratio(1, 2), Some(60)));
 
     // Résultat validé à côté d'une séance restée ouverte : pas de checklist.
     let open = review::open(&store, &a, &id, on(3)).unwrap();
