@@ -141,6 +141,8 @@ pub struct Shared {
     pub others: Vec<Line>,
     /// Suites écartées par un choix, sous la forme de `Line::mark`.
     pub settled: BTreeSet<String>,
+    /// Cycles finis ou arrêtés que l'élève a repris dans celui-ci.
+    pub resumes: BTreeSet<String>,
 }
 
 impl Shared {
@@ -227,6 +229,7 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
         line,
         others: distinct.collect(),
         settled,
+        resumes: local.resumes.union(&remote.resumes).cloned().collect(),
         ..remote.clone()
     };
     merged.others.sort_by(|a, b| a.tail().cmp(&b.tail()));
@@ -299,6 +302,7 @@ mod tests {
             },
             others: Vec::new(),
             settled: BTreeSet::new(),
+            resumes: BTreeSet::new(),
         }
     }
 

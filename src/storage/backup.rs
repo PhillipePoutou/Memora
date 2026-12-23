@@ -1187,7 +1187,8 @@ mod tests {
             );
             // Ce qui ne concerne que cet appareil et son compte.
             tables.retain(|table| {
-                table != "account_links" && table != "settled_lines" && !table.starts_with("sync_")
+                !["account_links", "settled_lines", "cycle_resumes"].contains(&table.as_str())
+                    && !table.starts_with("sync_")
             });
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();

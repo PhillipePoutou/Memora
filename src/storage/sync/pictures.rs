@@ -329,6 +329,9 @@ pub(super) fn merge(
         last.is_some_and(|last| versions.is_some_and(|v| v.contains(last)))
     };
     let (here, there) = if doubt {
+        // Sans les rédactions laissées de côté, une plus ancienne semblerait inconnue.
+        let whole = content::collect(db, owner, shape, id)?;
+        let local = whole.as_ref().unwrap_or(local);
         let here = !holds(remote, last(local).as_ref());
         (here, !holds(local, last(remote).as_ref()))
     } else {

@@ -418,9 +418,6 @@ fn settle_cycle(
         Trust::Doubtful => None,
     };
     let local = cycles::collect(db, owner, id)?;
-    let ended = cycles::finished(&remote)
-        || local.as_ref().is_some_and(cycles::finished)
-        || base.as_ref().is_some_and(cycles::finished);
     remember(db, owner, Kind::Cycle, id, revision, Some(&sent))?;
     forget(db, owner, Kind::Cycle, id)?;
     let mut merged = match &local {
@@ -431,6 +428,20 @@ fn settle_cycle(
         }
         _ => remote,
     };
+    // Un cycle repris dans un autre reste fini, même prolongé ailleurs et dans quelque ordre
+    // qu'ils arrivent.
+    if cycles::resumed(db, owner, id)? {
+        cycles::close(&mut merged);
+    }
+    for previous in &merged.resumes {
+        if let Some(mut ended) = cycles::collect(db, owner, previous)?
+            && ended.line.state == "active"
+        {
+            cycles::close(&mut ended);
+            cycles::write(db, owner, previous, &ended)?;
+            mark(db, owner, Kind::Cycle, previous)?;
+        }
+    }
     // Deux cycles ouverts hors ligne pour la même cible n'en font qu'un : le plus petit
     // identifiant reste, sur tous les appareils.
     let rival = match merged.line.state.as_str() {
@@ -443,39 +454,31 @@ fn settle_cycle(
         }
         return agree(db, owner, Kind::Cycle, id, &sent);
     };
-    let mut other = cycles::collect(db, owner, &rival)?.ok_or_else(unreadable)?;
-    // Un cycle fini quelque part, puis prolongé ailleurs, a pour rival celui qui l'a repris :
-    // ils ne sont pas réunis.
-    let other_ended = cycles::finished(&other) || {
-        let base = known(db, owner, Kind::Cycle, &rival)?.and_then(|k| k.base);
-        let base: Option<Shared> = base
-            .map(serde_json::from_value)
-            .transpose()
-            .map_err(|_| unreadable())?;
-        base.as_ref().is_some_and(cycles::finished)
-    };
-    if ended || other_ended {
-        let first = (merged.created_utc, id) < (other.created_utc, rival.as_str());
-        if ended && (first || !other_ended) {
-            cycles::close(&mut merged);
-        } else {
-            cycles::close(&mut other);
-            cycles::write(db, owner, &rival, &other)?;
-            mark(db, owner, Kind::Cycle, &rival)?;
-        }
-        cycles::write(db, owner, id, &merged)?;
-        return agree(db, owner, Kind::Cycle, id, &sent);
-    }
-    let (kept, gone, joined) = if rival.as_str() < id {
+    let other = cycles::collect(db, owner, &rival)?.ok_or_else(unreadable)?;
+    let (kept, gone, mut joined) = if rival.as_str() < id {
         (rival.as_str(), id, unite(&other, &merged))
     } else {
         (id, rival.as_str(), unite(&merged, &other))
     };
+    joined
+        .resumes
+        .retain(|previous| previous != kept && previous != gone);
     let requests = cycles::remove(db, owner, gone)?;
+    redirect(db, owner, gone, kept)?;
+    if cycles::resumed(db, owner, kept)? {
+        cycles::close(&mut joined);
+    }
     cycles::write(db, owner, kept, &joined)?;
     cycles::follow(db, owner, &requests, kept)?;
     mark(db, owner, Kind::Cycle, kept)?;
     mark(db, owner, Kind::Cycle, gone)
+}
+
+fn redirect(db: &Connection, owner: &ProfileId, gone: &str, kept: &str) -> Result<()> {
+    for cycle in cycles::redirect(db, owner, gone, kept)? {
+        mark(db, owner, Kind::Cycle, &cycle)?;
+    }
+    Ok(())
 }
 
 /// Réunit l'histoire d'un cycle à celle d'un autre de même cible, qui la garde.
@@ -485,6 +488,7 @@ fn unite(kept: &Shared, other: &Shared) -> Shared {
 
 /// Cycle retiré par le service, le plus souvent parce qu'il a été réuni à un autre.
 struct Lost {
+    id: String,
     cycle: Shared,
     /// Changé ici depuis : son histoire rejoint celle du cycle qui reste.
     changed: bool,
@@ -502,6 +506,7 @@ fn drop_cycle(db: &Connection, owner: &ProfileId, object: &Arrived) -> Result<Op
     remember(db, owner, Kind::Cycle, id, object.revision, None)?;
     forget(db, owner, Kind::Cycle, id)?;
     Ok(local.map(|cycle| Lost {
+        id: id.to_owned(),
         cycle,
         changed,
         requests,
@@ -510,13 +515,21 @@ fn drop_cycle(db: &Connection, owner: &ProfileId, object: &Arrived) -> Result<Op
 
 /// Une fois les autres cycles rangés, aucune séance faite ici n'est perdue.
 fn rescue(db: &Connection, owner: &ProfileId, lost: &Lost) -> Result<()> {
-    let mut heir = cycles::heir(db, owner, &lost.cycle)?;
+    let mut heir = cycles::heir(db, owner, &lost.id, &lost.cycle)?;
+    if let Some((id, _)) = &heir {
+        redirect(db, owner, &lost.id, id)?;
+    }
     if lost.changed {
-        let (id, joined) = match &heir {
+        let (id, mut joined) = match &heir {
             Some((id, kept)) => (id.clone(), unite(kept, &lost.cycle)),
             // Le service n'accepte plus l'ancien identifiant.
             None => (cycles::fresh(db)?, lost.cycle.clone()),
         };
+        joined.resumes.remove(&id);
+        redirect(db, owner, &lost.id, &id)?;
+        if cycles::resumed(db, owner, &id)? {
+            cycles::close(&mut joined);
+        }
         cycles::write(db, owner, &id, &joined)?;
         mark(db, owner, Kind::Cycle, &id)?;
         heir = Some((id, joined));

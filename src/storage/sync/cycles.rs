@@ -222,6 +222,12 @@ pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Op
         key,
         |r| r.get(0),
     )?;
+    let resumes = list(
+        db,
+        "SELECT previous_id FROM cycle_resumes WHERE profile_id = ? AND cycle_id = ?",
+        key,
+        |r| r.get(0),
+    )?;
     let (chapter_id, course_id, notion_id, created_utc) = db.query_row(
         "SELECT chapter_id, course_id, notion_id, created_utc FROM cycles
          WHERE profile_id = ? AND id = ?",
@@ -240,6 +246,7 @@ pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Op
             .map(|content| parsed(content))
             .collect::<Result<_>>()?,
         settled: settled.into_iter().collect(),
+        resumes: resumes.into_iter().collect(),
     }))
 }
 
@@ -294,10 +301,40 @@ pub(super) fn rival(
         .optional()?)
 }
 
-/// Une suite de ce cycle a été finie ou arrêtée.
-pub(super) fn finished(shared: &Shared) -> bool {
-    let mut lines = std::iter::once(&shared.line).chain(&shared.others);
-    lines.any(|line| line.state == "archived")
+/// Un autre cycle reprend celui-ci.
+pub(super) fn resumed(db: &Connection, owner: &ProfileId, id: &str) -> Result<bool> {
+    Ok(db
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?)",
+        )?
+        .query_row([owner.as_str(), id], |r| r.get(0))?)
+}
+
+/// `gone` a été réuni à `kept` : les cycles qui le reprenaient reprennent celui-ci. Rend
+/// ceux qui changent.
+pub(super) fn redirect(
+    db: &Connection,
+    owner: &ProfileId,
+    gone: &str,
+    kept: &str,
+) -> Result<Vec<String>> {
+    let changed = list(
+        db,
+        "SELECT cycle_id FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?",
+        [owner.as_str(), gone],
+        |r| r.get(0),
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO cycle_resumes(profile_id, cycle_id, previous_id)
+         SELECT profile_id, cycle_id, ?3 FROM cycle_resumes
+         WHERE profile_id = ?1 AND previous_id = ?2 AND cycle_id <> ?3",
+        [owner.as_str(), gone, kept],
+    )?;
+    db.execute(
+        "DELETE FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?",
+        [owner.as_str(), gone],
+    )?;
+    Ok(changed)
 }
 
 /// L'élève a repris ce J dans un autre cycle, qui a déjà sa date : celui-ci garde ses
@@ -362,6 +399,16 @@ pub(super) fn write(db: &Connection, owner: &ProfileId, id: &str, shared: &Share
         db.execute(
             "INSERT INTO settled_lines(profile_id, cycle_id, line) VALUES (?, ?, ?)",
             [owner.as_str(), id, result],
+        )?;
+    }
+    db.execute(
+        "DELETE FROM cycle_resumes WHERE profile_id = ? AND cycle_id = ?",
+        key,
+    )?;
+    for previous in &shared.resumes {
+        db.execute(
+            "INSERT INTO cycle_resumes(profile_id, cycle_id, previous_id) VALUES (?, ?, ?)",
+            [owner.as_str(), id, previous],
         )?;
     }
     Ok(())
@@ -562,10 +609,11 @@ pub(super) fn fresh(db: &Connection) -> Result<String> {
 }
 
 /// Cycle de même cible qui prend la suite d'un cycle retiré : celui en cours, sinon un
-/// cycle fini de même histoire.
+/// cycle fini de même histoire. Un cycle qui le reprend n'est pas sa suite.
 pub(super) fn heir(
     db: &Connection,
     owner: &ProfileId,
+    gone: &str,
     lost: &Shared,
 ) -> Result<Option<(String, Shared)>> {
     let [chapter, course, notion] = lost.target();
@@ -578,6 +626,9 @@ pub(super) fn heir(
     )?;
     for id in ids {
         let kept = collect(db, owner, &id)?.ok_or_else(unreadable)?;
+        if kept.resumes.contains(gone) {
+            continue;
+        }
         if kept.line.state == "active" || kept.line.shared(&lost.line) > 0 {
             return Ok(Some((id, kept)));
         }
@@ -711,7 +762,9 @@ fn choose(
         open.cycle_version = next;
     }
     chosen.version = next;
-    let line = if rival(db, owner, &shared, id.as_str())?.is_none() {
+    let taken =
+        resumed(db, owner, id.as_str())? || rival(db, owner, &shared, id.as_str())?.is_some();
+    let line = if !taken {
         recomputed(db, owner, id.as_str(), &chosen)?
     } else {
         // L'élève a repris ce J depuis, dans un autre cycle qui a déjà sa date : celui-ci
@@ -763,7 +816,8 @@ impl Disputes for Store {
             let lines: Vec<&Line> = std::iter::once(&shared.line)
                 .chain(&shared.others)
                 .collect();
-            let resumed = rival(&tx, owner, &shared, cycle.id.as_str())?.is_some();
+            let resumed = resumed(&tx, owner, cycle.id.as_str())?
+                || rival(&tx, owner, &shared, cycle.id.as_str())?.is_some();
             let mut choices = Vec::new();
             for (at, line) in lines.iter().enumerate() {
                 // Premier résultat qu'aucune autre suite ne partage.

@@ -8,7 +8,7 @@ use memora::{
     domain::{
         account::{AccountId, RemoteProfileId},
         archive::Reactivation,
-        backup::Pictures,
+        backup::{OnDuplicate, Pictures},
         capacity::Limit,
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
@@ -464,6 +464,7 @@ const SHARED: &[(&str, &str)] = &[
     ("review_items", "review_id notion_id position title checked"),
     ("cycle_disputes", "id cycle_id content"),
     ("settled_lines", "cycle_id line"),
+    ("cycle_resumes", "cycle_id previous_id"),
     ("supports", "id subject_id deck_id kind version"),
     (
         "support_versions",
@@ -1479,17 +1480,67 @@ fn a_dispute_on_a_resumed_course_can_be_settled_and_saved() {
     }
 }
 
+/// L'ancien cycle, prolongé ailleurs, arrive après celui qui le reprend. L'ordre des
+/// identifiants est tiré au hasard : plusieurs essais couvrent les deux.
+#[test]
+fn a_resumed_course_is_kept_whatever_the_order_of_arrival() {
+    for _ in 0..4 {
+        let (cloud, a, b, l) = pair();
+        let last = finish(&cloud, &a, &b, &l.cycle);
+        b.run(&l.cycle, last, 40);
+        converge(&cloud, &a, &b);
+        // Le choix rouvre l'ancien cycle, repris au même moment sur l'autre appareil.
+        b.choose(40).unwrap();
+        b.sync(&cloud);
+        let resumed = resume(&a, &l.cycle, last + 1);
+        // Seul le nouveau cycle passe, l'ancien est en conflit, puis la connexion coupe.
+        let day = (b.cycle(&l.cycle).due.unwrap() - date("2026-12-21")).num_days();
+        let mut cut = Session::new(&cloud);
+        cut.meanwhile = Some(Box::new(|| {
+            b.run(&l.cycle, day, 40);
+            b.sync(&cloud);
+        }));
+        cut.fault = Some(Fault::Before(4));
+        let _ = a.try_sync(&mut cut);
+        drop(cut);
+        converge(&cloud, &b, &a);
+        for device in [&a, &b] {
+            assert_eq!(device.cycle(&resumed.id).due, resumed.due);
+            assert_eq!(device.cycle(&l.cycle).due, None);
+            assert_eq!(device.scores(&l.cycle).last(), Some(&40));
+        }
+        // Une sauvegarde restaurée ailleurs retrouve quel cycle reprend l'autre.
+        let file = a.db.path().with_extension("memora");
+        let db = TempDb::new("sync-restored");
+        let store = Store::open(db.path()).unwrap();
+        let mut file = backup::open::<()>(&file).unwrap();
+        backup::restore(&store, &mut file, OnDuplicate::Refuse).unwrap();
+        let links = |path: &std::path::Path| -> Vec<(String, String)> {
+            let db = Connection::open(path).unwrap();
+            let mut found = db
+                .prepare("SELECT cycle_id, previous_id FROM cycle_resumes")
+                .unwrap();
+            let found = found.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+            found.map(Result::unwrap).collect()
+        };
+        assert_eq!(links(&db.path()).len(), 1);
+        assert_eq!(links(&db.path()), links(&a.db.path()));
+    }
+}
+
 /// L'entretien est quitté ici pour un nouvel apprentissage, et poursuivi là-bas.
 #[test]
 fn a_relearning_accepted_on_one_device_is_kept() {
     for a_first in [true, false] {
         let (cloud, a, b, l) = pair();
+        let late = Device::other().agree();
         let last = finish(&cloud, &a, &b, &l.cycle);
         let upkeep = resume(&a, &l.cycle, last + 1);
         for day in 1..=3 {
             a.run(&upkeep.id, last + day, 10);
         }
         converge(&cloud, &a, &b);
+        late.sync(&cloud);
         let offer = maintenance::relearning(&a.store, &a.owner, &upkeep.id).unwrap();
         let offer = offer.unwrap();
         let new = maintenance::relearn(&a.store, &a.owner, &offer, on(last + 4)).unwrap();
@@ -1499,7 +1550,10 @@ fn a_relearning_accepted_on_one_device_is_kept() {
         } else {
             converge(&cloud, &b, &a);
         }
-        for device in [&a, &b] {
+        late.sync(&cloud);
+        converge(&cloud, &late, &a);
+        b.sync(&cloud);
+        for device in [&a, &b, &late] {
             assert_eq!(device.cycle(&new.id).due, new.due, "{a_first}");
             assert_eq!(device.cycle(&upkeep.id).due, None);
             assert_eq!(device.scores(&upkeep.id), [10, 10, 10, 80]);

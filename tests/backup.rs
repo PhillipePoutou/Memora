@@ -411,7 +411,12 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     dump(db)
         .into_iter()
         .filter(|(table, _)| {
-            let kept = ["active_profile", "account_links", "settled_lines"];
+            let kept = [
+                "active_profile",
+                "account_links",
+                "settled_lines",
+                "cycle_resumes",
+            ];
             !kept.contains(&table.as_str()) && !table.starts_with("sync_")
         })
         .map(|(table, rows)| {
