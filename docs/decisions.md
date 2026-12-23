@@ -294,4 +294,19 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Limite : pour plusieurs cours d’un chapitre dus ensemble, le cœur ne retient pas les supports communs jusqu’au dernier score, comme le demandent les [parcours](produit.md) ; l’écran (#38) devra recueillir tous les scores avant de les demander |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
+## Choix provisoires de l’aide après trois échecs (#46)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Échec | Score sous le seuil du palier, zéro compris. J0 ne compte pas. Un retard n'est pas un échec |
+| Série | Propre à un cycle, reprise après un zéro comprise. Seule une réussite la remet à zéro. Un nouveau cycle repart de zéro |
+| Moment | Dès le score confirmé, avant de terminer la séance, pour que l'élève s'en serve en révisant. La réponse reste la même si la séance est reprise ou terminée |
+| Une seule fois | Une proposition par série, portée par la séance du troisième échec : aucune autre séance ne la reçoit, ni au quatrième échec ni aux suivants, jusqu’à une réussite. Ce n’est pas un nombre d’affichages |
+| Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
+| Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
+| Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
+| Découpage | Un conseil seulement : rien n'est découpé ni créé |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
