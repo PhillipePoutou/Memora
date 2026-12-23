@@ -316,3 +316,23 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 | P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
 | P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
 | P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
+
+## Photo du cahier (#29)
+
+Automatisés dans `tests/course_draft.rs`, avec un fournisseur fictif. La prise de vue et les écrans ne sont pas faits.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| PC1 | Copie transcrite avec matière, chapitre, phrases et puces | Brouillon rempli, aucun cours ni J |
+| PC2 | Texte saisi à la main, sans analyse ni matière reconnue | Brouillon proposé, matière à choisir avant d’accepter |
+| PC3 | Passages incertains et illisibles | Notion marquée, passages joints |
+| PC4 | Notion retirée, champs corrigés, relance, puis acceptation | Seul le contenu corrigé est créé, avec un J0. Version dépassée refusée |
+| PC5 | Arrêt juste après la création, puis nouvelle validation | Même cours, un seul cycle |
+| PC6 | Abandon | Ni chapitre, ni cours, ni notion, ni J |
+| PC7 | Même titre déjà présent dans la matière | Signalé, créé seulement après confirmation |
+| PC8 | Autre profil, ou matière d’un autre profil | Introuvable, rien ne change |
+| PC9 | Consigne écrite sur la copie | Elle reste du texte, rien n’est créé ni envoyé |
+| PC10 | 30 jours sans changement, ou document supprimé | Brouillon effacé |
+| PC11 | Page masquée après le brouillon | Brouillon signalé dépassé, l’ancien texte n’est pas reproposé |
+| PC12 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
+

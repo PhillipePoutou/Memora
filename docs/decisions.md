@@ -782,7 +782,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Fournisseur | **À confirmer.** Aucun : ni nom, ni clé, ni appel réseau. Seul un faux sert aux tests |
 | Coûts | **À confirmer.** Inconnus sans fournisseur. Aucun plafond d’envois n’existe encore : à fixer avant d’en brancher un |
 | Limites d’un document | **À confirmer.** 10 pages, 50 masques par page, titre de 200 caractères. Une page suit les bornes des images de fiche : 700 Kio, 4 096 pixels de côté. Nombre de documents non borné |
-| Limites d’un texte | **À confirmer.** 200 Kio et 2 000 passages. Une réponse plus longue est refusée en entier |
+| Limites d’un texte | **À confirmer.** 200 Kio et 2 000 passages lus, plus un passage illisible par page restée muette : 2 010 au plus. Une réponse plus longue est refusée en entier |
 | Conservation locale | **À confirmer.** Documents, textes et traces de l’accord jusqu’à la suppression du document. Aucune purge automatique |
 | Conservation chez le fournisseur | **À confirmer** par contrat. Effacement demandé dès la réponse enregistrée, redemandé chaque heure tant que Memora tourne, abandonné après 30 jours |
 | Durée d’une tâche | **À confirmer.** 24 heures après l’accord, puis abandon. Attente entre deux essais de 15 secondes à une heure |
@@ -797,3 +797,19 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Masque ajouté après une lecture | Le texte déjà lu reste, signalé comme dépassé. Il peut donc contenir ce que le masque cache |
 | Rattachement | Au profil seulement. Matière, cours et contrôle viendront avec #29 et #30 |
 | Nouvelle dépendance du cœur | `image`, licence MIT ou Apache 2.0, déjà utilisée par le client dans la même version |
+
+## Choix provisoires de la photo du cahier (#29)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#brouillon-de-cours-29). Aucun écran n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Découpage du texte | **À confirmer.** Règles fixes sur l’appareil, à partir de la transcription. Aucune demande de résumé à un fournisseur. Un texte sans titre ni puces donne un brouillon à compléter |
+| Résumé | **À confirmer.** Description du cours, 500 caractères au plus |
+| Bornes proposées | **À confirmer.** 30 notions, titres de 200 caractères. Elles ne limitent pas les corrections de l’élève |
+| Date du J0 | **À confirmer.** Le jour où le brouillon est proposé, modifiable |
+| Matière | Jamais créée par le brouillon : l’élève choisit ou en crée une |
+| Doublon | **À confirmer.** Même titre affiché dans la matière, quelle que soit la date : à confirmer. Une deuxième leçon sans titre propre dans un même chapitre le demande donc aussi |
+| Brouillons | Un par document. Effacé après 30 jours sans changement, même accepté : le cours reste. Le reproposer donne une nouvelle clé, et seule la détection de doublon protège alors |
+| Sauvegarde | Les brouillons restent sur l’appareil, hors des archives |
+

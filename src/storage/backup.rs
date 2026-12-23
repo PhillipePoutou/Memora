@@ -87,7 +87,8 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         17 => Some(SCHEMA_17),
         // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
         18 | 19 => Some(SCHEMA_18),
-        20 => Some(SCHEMA_20),
+        // Le schéma 21 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
+        20 | 21 => Some(SCHEMA_20),
         _ => None,
     }
 }
@@ -1248,6 +1249,8 @@ mod tests {
             tables.retain(|table| table != "account_links");
             // L'analyse (#28) est propre à l'appareil : ni accord, ni tâche, ni clé ne part.
             tables.retain(|table| !table.starts_with("extraction"));
+            // Un brouillon de cours (#29) reste sur l'appareil.
+            tables.retain(|table| table != "course_drafts");
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();
             listed.sort();
