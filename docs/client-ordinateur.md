@@ -103,7 +103,7 @@ Les accès à la base se font dans le fil de l’interface, sauf la sauvegarde e
 
 | OS | Limites connues | Vérifié |
 |---|---|---|
-| macOS | [Paquet](livraison.md) non signé. Version minimale de macOS non établie par GPUI | Tests et lancement sur Apple Silicon |
+| macOS | [Paquet](livraison.md) préparé, jamais fabriqué faute de runner. Version minimale de macOS non établie par GPUI | Tests et lancement sur Apple Silicon |
 | Windows | Direct3D 11 obligatoire. Le manifeste Common Controls v6, fourni par GPUI, est indispensable : sans lui l’exécutable échoue sur `TaskDialogIndirect`. [Installateur](livraison.md) non signé. Un échec au démarrage, par exemple sans Direct3D 11, reste muet en mode `release` | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre. Mode `release` non essayé |
 | Linux | Wayland choisi dès que `WAYLAND_DISPLAY` est défini, sinon X11, sans repli de l’un vers l’autre. Sélecteur de fichiers dépendant de `xdg-desktop-portal`. Sur un support aux droits figés, comme une clé FAT ou certains partages réseau, la base peut être refusée | Tests et démarrage de l’exécutable en CI, sans ouvrir de fenêtre |
 

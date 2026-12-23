@@ -1,6 +1,6 @@
 # Livraison du client ordinateur
 
-Ticket #56. Les paquets se fabriquent à la demande. **Rien n’est publié** : ni release, ni étiquette, ni mise à jour automatique, et aucun paquet n’a été installé sur une vraie machine.
+Ticket #56. Les paquets se fabriquent à la demande. **Rien n’est publié** : ni release, ni étiquette, ni mise à jour automatique, et aucun paquet n’a été installé sur une vraie machine. **Le paquet macOS n’a jamais été fabriqué.**
 
 ## Fabriquer les paquets
 
@@ -24,12 +24,13 @@ Le workflow essaie chaque paquet sur une machine jetable : installation d’un p
 
 Le paquet « 0.0.9 » contient le même exécutable que le nouveau : aucune version antérieure n’a jamais été livrée. L’essai porte sur l’installateur et sur la migration d’une base ancienne.
 
+État au 23 décembre 2026, avant la fusion de ce ticket :
+
 | Plateforme | Essayé par le workflow | Pas essayé |
 |---|---|---|
-| macOS Apple Silicon | Copie depuis le `.dmg`, démarrage, migration, retrait | Vraie machine, Gatekeeper sur un fichier téléchargé, écran regardé, version de macOS plus ancienne que celle du runner |
-| macOS Intel | Présence de la tranche `x86_64` | Aucune exécution |
-| Windows x64 | Installateur silencieux sur Windows Server 2025, démarrage, migration, désinstallation | Windows 10 et 11, assistant à l’écran, SmartScreen, antivirus |
-| Linux x86-64 | `.deb` dans un conteneur Ubuntu 24.04 neuf, serveur X virtuel et rendu logiciel | Vraie carte graphique, Wayland, Debian, Ubuntu 22.04, menu des applications |
+| Windows x64 | Installateur silencieux sur Windows Server 2025, raccourci, licences, démarrage, migration, désinstallation | Windows 10 et 11, assistant à l’écran, SmartScreen, antivirus, notification |
+| Linux x86-64 | `.deb` dans un conteneur Ubuntu 24.04 neuf : `--version` avec les seules dépendances déclarées, puis mise à niveau, démarrage sur un serveur X virtuel avec rendu logiciel, désinstallation | Vraie carte graphique, Wayland, texte à l’écran, Debian, Ubuntu 22.04, menu des applications |
+| macOS Apple Silicon et Intel | **Rien.** GitHub n’a attribué aucun runner macOS à ce dépôt. Les scripts d’assemblage n’ont tourné qu’avec un faux exécutable | Compilation universelle, `.dmg`, installation, démarrage, mise à niveau, Gatekeeper, signature |
 | Linux hors Debian et Ubuntu | Aucun paquet | Tout |
 | Windows et Linux ARM | Aucun paquet | Tout |
 | iPhone, Android | Aucun paquet (#40, #41) | Tout |

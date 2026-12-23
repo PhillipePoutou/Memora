@@ -4,12 +4,6 @@ name: Paquets
 
 on:
   workflow_dispatch:
-  # Provisoire, pour éprouver le workflow avant qu'il soit sur `main`.
-  pull_request:
-    paths:
-      - .github/workflows/paquets.yml
-      - packaging/**
-      - desktop/build.rs
 
 permissions:
   contents: read
