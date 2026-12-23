@@ -26,6 +26,7 @@ use crate::{
         preparations::Preparations,
         profiles::Profiles,
         redistribution::Redistributions,
+        reminders::Reminders,
         review::Reviews,
         subjects::Subjects,
         supports::Supports,
@@ -73,6 +74,7 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         15 => Some(SCHEMA_15),
         16 => Some(SCHEMA_16),
         17 => Some(SCHEMA_17),
+        18 => Some(SCHEMA_18),
         _ => None,
     }
 }
@@ -248,6 +250,18 @@ const SCHEMA_17: &[Spec] = &{
     let mut index = 0;
     while index < SCHEMA_16.len() {
         all[index] = SCHEMA_16[index];
+        index += 1;
+    }
+    all
+};
+
+/// Préférences de rappel (#33). La file programmée sur un appareil n'est pas
+/// enregistrée.
+const SCHEMA_18: &[Spec] = &{
+    let mut all = [keyed("reminder_settings", "kind enabled minute"); SCHEMA_17.len() + 1];
+    let mut index = 0;
+    while index < SCHEMA_17.len() {
+        all[index] = SCHEMA_17[index];
         index += 1;
     }
     all
@@ -557,6 +571,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
     };
     store.program_history(owner)?;
     store.load_capacity(owner)?;
+    store.load_reminders(owner)?;
     store.load_weeks(owner)?;
     store.list_slots(owner)?;
     store.list_subjects(owner)?;
