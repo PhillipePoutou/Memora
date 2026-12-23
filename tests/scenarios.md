@@ -172,3 +172,21 @@ Profil fictif avec deux J à faire aujourd’hui, et un second profil.
 | R37-9 | Parcourir l’écran Sons au clavier, petite fenêtre, zoom 200 %, deux thèmes, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, états annoncés |
 | R37-10 | Refaire R37-3 à R37-7 sous Windows et Linux | Même résultat |
 
+## Recette à l’écran, client ordinateur : mascotte (#34)
+
+Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R34-1 | Ouvrir un profil neuf, dans les deux thèmes | Mascotte souriante à côté de « Bienvenue », un seul petit mouvement, puis plus rien ne bouge |
+| R34-2 | Ouvrir une séance | Mascotte concentrée, yeux fermés, à côté de « De quoi te souviens-tu ? » |
+| R34-3 | Confirmer un score sous le seuil une première, puis une deuxième fois | Aucune mascotte ni remarque après le score |
+| R34-4 | Échouer une troisième fois de suite au même cours | Mascotte tendant une étoile, dans l’aide. « Fermer l’aide » retire les deux |
+| R34-5 | Terminer le dernier J du jour, passer par Planning, revenir | Elle saute une fois à l’arrivée du J au centre, puis reste joyeuse sans bouger au retour |
+| R34-6 | Laisser une préparation à faire en terminant le dernier J | Mascotte neutre, sans fête ni reproche |
+| R34-7 | Choisir « Réduites » dans Affichage, ou réduire les animations du système avant le lancement, puis refaire R34-1 et R34-5 | Mêmes états, immobiles |
+| R34-8 | Changer de fenêtre pendant le mouvement, puis revenir | Il s’arrête et ne reprend pas |
+| R34-9 | Choisir « Masquée » dans Affichage, puis refaire R34-1 à R34-5 | Aucune mascotte, aucun vide à sa place, tout s’enregistre pareil. Choix retrouvé après redémarrage, propre au profil |
+| R34-10 | Regarder chaque état en fenêtre de 420 × 420, au zoom de 200 % | Reconnaissable, rien de coupé, textes et boutons atteignables |
+| R34-11 | Parcourir ces écrans avec un lecteur d’écran | Chaque état est décrit une fois, comme une image, sans prendre le clavier |
+| R34-12 | Une fois la journée finie, agrandir et réduire la fenêtre | Au centre, la mascotte rapetisse puis s’efface. Avec elle, ni dessin ni texte ne touche l’anneau. Le mouvement ne recommence pas |

@@ -341,9 +341,16 @@ const THEME_KEY: &str = "theme";
 /// Sons (#37), lus et écrits par `sounds`.
 pub(super) const SOUNDS_KEY: &str = "sounds";
 pub(super) const SOUND_VOLUME_KEY: &str = "sound_volume";
+/// Mascotte (#34), lue et écrite par `mascot`.
+pub(super) const MASCOT_KEY: &str = "mascot";
 /// Toutes les clés écrites : la sauvegarde n'emporte qu'elles.
-pub(super) const PREFERENCE_KEYS: [&str; 4] =
-    [CARD_SIZE_KEY, THEME_KEY, SOUNDS_KEY, SOUND_VOLUME_KEY];
+pub(super) const PREFERENCE_KEYS: [&str; 5] = [
+    CARD_SIZE_KEY,
+    THEME_KEY,
+    SOUNDS_KEY,
+    SOUND_VOLUME_KEY,
+    MASCOT_KEY,
+];
 
 /// Une préférence absente ou illisible vaut sa valeur par défaut : un réglage
 /// d'affichage ne doit pas empêcher d'ouvrir un profil. Les clés inconnues, dont

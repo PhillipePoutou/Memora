@@ -10,7 +10,8 @@ use crate::{
     },
 };
 use gpui::{
-    AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*, rems,
+    AnyElement, AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div,
+    prelude::*, rems,
 };
 
 pub mod archives;
@@ -76,11 +77,23 @@ fn invite(
     state: &Entity<AppState>,
     colors: Palette,
 ) -> Div {
+    let drawing = topic_of(section).map(|topic| colored(topic.drawing, 3.).into_any_element());
+    invite_with(drawing, text, (id, label), section, state, colors)
+}
+
+/// La même, avec un autre dessin que celui de la rubrique.
+fn invite_with(
+    drawing: Option<AnyElement>,
+    text: &'static str,
+    (id, label): (&'static str, &'static str),
+    section: &'static str,
+    state: &Entity<AppState>,
+    colors: Palette,
+) -> Div {
     let state = state.clone();
     let go = move |_: &_, _: &mut Window, cx: &mut App| {
         state.update(cx, |state, cx| state.visit(section, cx));
     };
-    let drawing = topic_of(section).map(|topic| colored(topic.drawing, 3.));
     panel(colors)
         .flex_row()
         .flex_wrap()

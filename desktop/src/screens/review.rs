@@ -10,6 +10,7 @@ use crate::{
     state::{AppState, message},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
+        mascot::Mascot,
         palette::Palette,
         slider::Slider,
     },
@@ -24,6 +25,7 @@ use memora::domain::{
     cycle::CycleId,
     engine::Score,
     help::{Help, Tip},
+    mascot::Situation,
     profile::Invalid,
     review::{Finished, Item, Review, ReviewId, Sheet, Status},
     support::{Face, Support, SupportId},
@@ -458,6 +460,12 @@ impl ReviewView {
         )
     }
 
+    /// À côté d'un titre.
+    fn mascot(&self, situation: Situation, cx: &Context<Self>) -> Option<Mascot> {
+        let mascot = self.state.read(cx).mascot(situation);
+        mascot.map(Mascot::small)
+    }
+
     fn header(&self, colors: Palette) -> Option<Div> {
         let sheet = self.sheet.as_ref()?;
         let subject = paragraph("matiere", sheet.subject_name.clone()).min_w_0();
@@ -497,7 +505,12 @@ impl ReviewView {
                     ),
                 ))
             })
-            .child(heading("titre-score", 2, "De quoi te souviens-tu ?"))
+            .child(
+                row()
+                    .gap_3()
+                    .children(self.mascot(Situation::Recall, cx))
+                    .child(heading("titre-score", 2, "De quoi te souviens-tu ?")),
+            )
             .child(paragraph(
                 "consigne",
                 "Restitue le cours de mémoire, puis indique la part retrouvée. Les flèches \
@@ -713,11 +726,16 @@ impl ReviewView {
             .rounded_lg()
             .border_1()
             .border_color(colors.accent)
-            .child(heading(
-                "titre-aide",
-                2,
-                "Trois essais sous le seuil : quelques pistes",
-            ))
+            .child(
+                row()
+                    .gap_3()
+                    .children(self.mascot(Situation::Scored { help: true }, cx))
+                    .child(heading(
+                        "titre-aide",
+                        2,
+                        "Trois essais sous le seuil : quelques pistes",
+                    )),
+            )
             .children(tips)
             .child(row().child(if first {
                 close.tracked(&self.main)
