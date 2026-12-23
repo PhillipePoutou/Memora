@@ -35,6 +35,7 @@ mod profiles;
 mod redistribution;
 mod reschedule;
 mod review;
+mod sheets;
 mod subjects;
 mod supports;
 mod timetable;
