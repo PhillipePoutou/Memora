@@ -165,9 +165,30 @@ mod tests {
             .unwrap()
         };
         assert_eq!((count(&db, "documents"), count(&db, "schools")), (1, 0));
-        db.execute_batch("INSERT INTO profiles(name) VALUES ('Élève')")
-            .unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(name) VALUES ('Élève');
+             INSERT INTO documents(profile_id, title) SELECT id, 'Copie fictive' FROM profiles;
+             INSERT INTO document_pages(profile_id, document_id, position, width, height, edit, data)
+                 SELECT profile_id, id, 0, 2, 3, '{}', 'page fictive' FROM documents;
+             INSERT INTO document_texts(profile_id, document_id, origin, version, document_version)
+                 SELECT profile_id, id, 'student', 1, 1 FROM documents;",
+        )
+        .unwrap();
+        let rows = |db: &Connection| -> Vec<Vec<rusqlite::types::Value>> {
+            ["profiles", "documents", "document_pages", "document_texts"]
+                .iter()
+                .map(|table| {
+                    let mut all = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
+                    let width = all.column_count();
+                    // Une ligne et une seule par table.
+                    all.query_one([], |r| (0..width).map(|i| r.get(i)).collect())
+                        .unwrap()
+                })
+                .collect()
+        };
+        let before = rows(&db);
         run(&mut db).unwrap();
+        assert_eq!(rows(&db), before);
         for table in [
             "documents",
             "schools",
@@ -178,10 +199,11 @@ mod tests {
         ] {
             assert_eq!(count(&db, table), 1, "{table}");
         }
-        db.execute_batch(
+        let added = db.execute(
             "INSERT INTO schools(profile_id, source) SELECT id, 'pronote' FROM profiles",
-        )
-        .unwrap();
+            [],
+        );
+        assert_eq!(added, Ok(1));
         let version: i64 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();

@@ -336,6 +336,7 @@ Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/te
 | P27-25 | Sauvegarde puis restauration | Profil déconnecté, sans accord ; réimporter n’ajoute rien |
 | P27-27 | Note redatée, ou matière renommée par l’établissement | Question, puis aucune seconde note |
 | P27-28 | Horloge en avance pendant l’attente, puis remise à l’heure | Bloqué un jour au plus |
+| P27-29 | Deux établissements du profil : l’un annule un cours, l’autre le maintient | Cours affiché comme prévu dans les deux ordres, signalé à vérifier |
 | P27-26 | Profil sans Pronote | Matières, évaluations et créneaux entièrement manuels |
 
 ## Paquets du client ordinateur (#56)

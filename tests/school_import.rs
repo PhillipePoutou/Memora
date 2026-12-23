@@ -1447,3 +1447,79 @@ fn an_inherited_cancellation_goes_to_the_connected_school_without_a_doubt() {
         }
     }
 }
+
+/// Deux établissements se contredisent : l'élève ne doit pas manquer le cours.
+#[test]
+fn a_lesson_one_school_maintains_is_never_shown_cancelled() {
+    let state = |cancelled| {
+        let mut lesson = lesson("2030-01-07", "08:00", "09:00", "maths");
+        lesson.cancelled = Some(cancelled);
+        source(vec![lesson], vec![])
+    };
+    let day = date("2030-01-07");
+    let two = |test: &str| {
+        let pupil = Pupil::new(test);
+        let maths = pupil.subject("Mathématiques");
+        let hours = hours("08:00", "09:00");
+        let slot = pupil.slot(SlotDetails::new(maths, Weekday::Mon, hours, day));
+        (pupil, slot)
+    };
+    let status = |pupil: &Pupil| {
+        let entries = pupil.day("2030-01-07");
+        assert_eq!(entries.len(), 1);
+        entries[0].status
+    };
+    let other = |pupil: &mut Pupil| {
+        let second = link(&pupil.store, &pupil.owner);
+        std::mem::replace(&mut pupil.school, second)
+    };
+    let back = |pupil: &mut Pupil, school: SchoolId| {
+        let (store, owner) = (&pupil.store, &pupil.owner);
+        import::declare_consent(store, owner, Some(&school), NOW).unwrap();
+        import::connected(store, owner, &school).unwrap();
+        std::mem::replace(&mut pupil.school, school)
+    };
+
+    // Le premier annule, le second maintient, qu'il ait ou non vu l'annulation.
+    for seen in [false, true] {
+        let (mut pupil, _) = two("contradiction");
+        assert_eq!(pupil.done(&state(true)).cancelled, 1);
+        let first = other(&mut pupil);
+        if seen {
+            pupil.done(&state(true));
+            assert_eq!(status(&pupil), Status::Cancelled);
+        }
+        assert_eq!(pupil.done(&state(false)).restored, 1);
+        assert_eq!(status(&pupil), Status::Planned);
+        assert_eq!(pupil.done(&state(false)), Report::default());
+
+        // Le premier annonce encore l'annulation : à vérifier, jamais annulé.
+        let second = back(&mut pupil, first);
+        for _ in 0..2 {
+            let report = pupil.done(&state(true));
+            assert_eq!((report.cancelled, report.uncertain), (0, 1));
+            assert_eq!(status(&pupil), Status::Planned);
+        }
+        // Le second effacé, plus rien ne contredit l'annulation.
+        import::disconnect(&pupil.store, &pupil.owner, &second, Imported::Erase).unwrap();
+        assert_eq!(pupil.done(&state(true)).cancelled, 1);
+        assert_eq!(status(&pupil), Status::Cancelled);
+    }
+
+    // Dans l'autre ordre.
+    let (mut pupil, _) = two("contradiction-reversed");
+    pupil.done(&state(false));
+    other(&mut pupil);
+    let report = pupil.done(&state(true));
+    assert_eq!((report.cancelled, report.uncertain), (0, 1));
+    assert_eq!(status(&pupil), Status::Planned);
+
+    // L'annulation de l'élève reste la sienne.
+    let (mut pupil, slot) = two("contradiction-own");
+    let (store, owner) = (&pupil.store, &pupil.owner);
+    timetable::change(store, owner, &slot.id, slot.version, day, Change::Cancelled).unwrap();
+    pupil.done(&state(true));
+    other(&mut pupil);
+    assert_eq!(pupil.done(&state(false)).restored, 0);
+    assert_eq!(status(&pupil), Status::Cancelled);
+}

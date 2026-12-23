@@ -794,8 +794,11 @@ impl Run<'_> {
     }
 
     /// Montre l'annulation d'un jour dont tous les cours lus sont annulés, ou retire
-    /// celle que l'import avait posée. Ce que l'élève a changé ce jour-là reste. Un
+    /// celle qu'un import avait posée. Ce que l'élève a changé ce jour-là reste. Un
     /// `doubt` sur l'un des cours empêche de poser l'annulation, pas de la lever.
+    ///
+    /// Entre deux établissements du profil qui se contredisent, le cours reste affiché :
+    /// mieux vaut venir pour rien que manquer un cours.
     fn settle_cancellation(
         &mut self,
         id: &SlotId,
@@ -812,35 +815,62 @@ impl Run<'_> {
                  WHERE profile_id = ? AND school_id = ? AND slot_id = ? AND day = ?",
             )?
             .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
-        if cancelled == imposed.is_some() || (cancelled && doubt) {
+        // Les autres établissements : l'un d'eux maintient-il un cours, ou a-t-il posé
+        // l'annulation ?
+        let (maintained, imposed_elsewhere): (bool, bool) = self
+            .db
+            .prepare_cached(
+                "SELECT coalesce(min(cancelled), 1) = 0, coalesce(max(imposed), 0)
+                 FROM school_lessons
+                 WHERE profile_id = ? AND school_id <> ? AND slot_id = ? AND day = ?",
+            )?
+            .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let settled = if cancelled {
+            imposed.is_some() || doubt
+        } else {
+            imposed.is_none() && !imposed_elsewhere
+        };
+        if settled {
             return Ok(());
         }
         let slot = self.slot(id)?;
         let local = slot.exceptions.get(&day);
-        let free = if cancelled {
-            local.is_none() && slot.details.occurs_on(day, weeks)
-        } else {
-            imposed == Some(true) && local == Some(&Change::Cancelled)
-        };
-        if free {
-            let change = cancelled.then_some(Change::Cancelled);
+        if cancelled && maintained && local.is_none() {
+            self.report().uncertain += 1;
+            return Ok(());
+        }
+        let lifted = !cancelled
+            && (imposed == Some(true) || imposed_elsewhere)
+            && local == Some(&Change::Cancelled);
+        let posed = cancelled && local.is_none() && slot.details.occurs_on(day, weeks);
+        if lifted || posed {
+            let change = posed.then_some(Change::Cancelled);
             let version = slot.version;
             let written =
                 timetable::except(self.db, self.owner, id, version, day, change.as_ref())?;
             accepted(written)?;
-            if cancelled {
+            if posed {
                 self.report().cancelled += 1;
             } else {
                 self.report().restored += 1;
             }
-        } else {
+        } else if cancelled || imposed.is_some() {
             self.report().kept += 1;
         }
-        self.db.execute(
-            "UPDATE school_lessons SET imposed = ?5
-             WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
-            params![key[0], key[1], key[2], key[3], cancelled.then_some(free)],
-        )?;
+        if lifted {
+            // Plus personne n'a d'annulation à lever ce jour-là.
+            self.db.execute(
+                "UPDATE school_lessons SET imposed = NULL
+                 WHERE profile_id = ? AND slot_id = ? AND day = ?",
+                [key[0], key[2], key[3]],
+            )?;
+        } else {
+            self.db.execute(
+                "UPDATE school_lessons SET imposed = ?5
+                 WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
+                params![key[0], key[1], key[2], key[3], cancelled.then_some(posed)],
+            )?;
+        }
         Ok(())
     }
 

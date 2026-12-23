@@ -761,6 +761,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Note proche d’une évaluation saisie | Demander le même jour, ou à sept jours près sans résultat différent. De même pour une note importée qui n’est plus lue, car sa date a pu changer |
 | Bonus et notes facultatives | Importés sans coefficient, donc hors des moyennes. Une note au-dessus de son barème n’est pas importée |
 | Correction de l’élève | Elle l’emporte pour toujours, champ par champ. La nouveauté laissée de côté est comptée |
+| Deux établissements qui se contredisent sur un créneau saisi | Le cours reste affiché comme prévu, et l’import le signale à vérifier. Mieux vaut venir pour rien que manquer un cours |
 | Cours disparu de Pronote | Reste affiché : une absence ne prouve pas une annulation |
 | Période lue | Cours de deux semaines avant à quatre semaines après |
 | Actualisation | À la demande seulement, sans tâche de fond |
