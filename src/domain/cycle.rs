@@ -1,6 +1,8 @@
-//! Cycle de révision : ce qu'il suit et son état. Les paliers et les échéances
-//! relèvent du moteur.
-use super::course::{ChapterId, CourseId, NotionId};
+//! Cycle de révision : ce qu'il suit et où il en est. Le moteur calcule la suite.
+use super::{
+    course::{ChapterId, CourseId, NotionId},
+    engine::Step,
+};
 use chrono::NaiveDate;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -39,6 +41,20 @@ pub struct Cycle {
     /// Jour de l'apprentissage initial, J0.
     pub start: NaiveDate,
     pub state: CycleState,
+    /// Palier visé, ou dernier palier validé d'un cycle archivé. Il porte la
+    /// version des règles du cycle.
+    pub step: Step,
+    /// Palier perdu après un zéro, tant qu'il n'est pas reconquis.
+    pub lost: Option<Step>,
+    /// Date prévue de la prochaine révision. Absente d'un cycle archivé.
+    pub due: Option<NaiveDate>,
     pub version: i64,
     pub created_utc: i64,
+}
+
+impl Cycle {
+    /// J chronologique : jours civils depuis J0, quel que soit le palier visé.
+    pub fn days_since_start(&self, date: NaiveDate) -> i64 {
+        (date - self.start).num_days()
+    }
 }

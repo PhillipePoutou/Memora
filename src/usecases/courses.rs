@@ -267,7 +267,7 @@ pub fn reorder_notions<S: Courses>(
     written(store.reorder_notions(owner, course, version, order))
 }
 
-/// Ouvre un cycle actif sur une cible choisie. Aucune échéance n'est calculée.
+/// Ouvre un cycle actif sur une cible choisie. Son J0 est attendu le jour `start`.
 pub fn open_cycle<S: Courses>(
     store: &S,
     owner: &ProfileId,

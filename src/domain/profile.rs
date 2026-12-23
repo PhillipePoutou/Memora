@@ -97,6 +97,12 @@ pub enum Invalid {
     Score,
     /// Une évaluation annulée ne reçoit ni note ni mention.
     CancelledOutcome,
+    /// Score hors de 0 à 100.
+    RecallScore,
+    /// Le cycle est archivé : il n'attend plus de révision.
+    FinishedCycle,
+    /// Séance antérieure à la date prévue.
+    EarlyReview,
 }
 
 impl ProfileDetails {
@@ -139,6 +145,9 @@ impl fmt::Display for Invalid {
             Self::MissingScale => "le barème de la note n'est pas renseigné",
             Self::Score => "la note dépasse le barème",
             Self::CancelledOutcome => "une évaluation annulée n'a pas de note",
+            Self::RecallScore => "le score va de 0 à 100",
+            Self::FinishedCycle => "le cycle est terminé",
+            Self::EarlyReview => "la révision n'est pas encore due",
         })
     }
 }

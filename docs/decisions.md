@@ -100,7 +100,7 @@ Options prudentes et réversibles, à confirmer.
 | Sujet | Choix provisoire |
 |---|---|
 | Échéance | Date facultative à laquelle le cours doit être su (un contrôle, par exemple), jamais avant la date du cours. Elle ne planifie rien. Les évaluations gardent leur propre ticket |
-| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Les paliers suivants relèvent de #7 |
+| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Le moteur (#7) calcule les paliers suivants |
 | Date proposée | Le jour courant dans le fuseau du profil, modifiable, passé ou futur |
 | Chapitre saisi | S'il porte le titre d'un chapitre de la matière, le cours y est rattaché sans le modifier. Sinon le chapitre est créé avec le cours |
 | Brouillon | En mémoire seulement : fermer le formulaire ou l'application l'abandonne |
@@ -125,6 +125,22 @@ Options prudentes et réversibles, à confirmer.
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
 | Retrait | Définitif, avec la note et les liaisons. Chapitres, cours et cycles restent |
 | Double soumission | Non détectée : deux envois créent deux évaluations, qu'on peut retirer |
+
+## Choix provisoires du moteur (#7)
+
+Options prudentes et réversibles, à confirmer. Les seuils et intervalles restent expérimentaux.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
+| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
+| Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
+| J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
+| Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
+| Reprise après zéro | Quotidienne jusqu'au palier perdu inclus. Le valider rétablit l'intervalle normal. Un nouveau zéro garde le premier palier perdu |
+| Résultats | Un par séance (date, palier, seuil, version des règles, score), gardé après l'archivage. La séance et sa checklist (#8) s'y rattacheront, les statistiques (#11) le liront |
+| Double validation | La seconde est un conflit de version et n'écrit rien. Rendre le premier résultat, par une clé de requête, relève de #8 |
+| Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
 
 ## Choix provisoires du client ordinateur (#38)
 

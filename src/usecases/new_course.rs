@@ -2,12 +2,12 @@
 use super::{
     Error,
     courses::{self, Write},
-    profiles::Profiles,
+    profiles::{self, Profiles},
 };
 use crate::domain::{
     course::CourseDetails,
     new_course::{ChapterChoice, CreatedCourse, NewCourse, RequestKey},
-    profile::{Invalid, ProfileId},
+    profile::ProfileId,
 };
 
 pub trait NewCourses {
@@ -31,16 +31,7 @@ pub fn draft<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<NewCour
 where
     S: NewCourses<Error = E> + Profiles<Error = E>,
 {
-    let profile = store
-        .load(owner)
-        .map_err(Error::Storage)?
-        .ok_or(Error::NotFound)?;
-    let today = profile
-        .details
-        .time_zone
-        .date_at(now_utc)
-        .ok_or(Error::Invalid(Invalid::Date))?;
-    courses::storable(today)?;
+    let today = profiles::today(store, owner, now_utc)?;
     Ok(NewCourse {
         key: store.new_request_key().map_err(Error::Storage)?,
         subject: None,
