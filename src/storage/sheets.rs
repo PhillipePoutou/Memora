@@ -7,7 +7,10 @@ use crate::{
     domain::{
         cycle::Target,
         profile::{Invalid, ProfileId},
-        sheet::{MAX_FILE_BYTES, MAX_PICTURES, MAX_SPANS, Picture, Sheet, inline_picture},
+        sheet::{
+            MAX_DOCUMENT_BYTES, MAX_FILE_BYTES, MAX_PICTURES, MAX_SPANS, Picture, Sheet,
+            inline_picture,
+        },
         subject::SubjectId,
         support::{Face, Support, SupportId},
     },
@@ -42,8 +45,9 @@ impl Store {
         };
         let mut rows = revisions.query([owner.as_str(), id.as_str()])?;
         while let Some(row) = rows.next()? {
-            let document: String = row.get(0)?;
-            let readable = check.revision(&document);
+            // Emprunté à la base : un document démesuré n'est pas même recopié.
+            let document = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            let readable = check.revision(document);
             // Une panne de lecture n'accuse pas l'archive.
             if let Some(error) = check.failure.take() {
                 return Err(error.into());
@@ -121,6 +125,10 @@ impl Check<'_> {
 
     /// Faux si la rédaction ne se rouvrirait pas, ou ne s'exporterait pas.
     fn revision(&mut self, document: &str) -> bool {
+        // L'application n'écrit rien de plus long : inutile de l'analyser.
+        if document.len() > MAX_DOCUMENT_BYTES {
+            return false;
+        }
         let mut cited = Weight {
             bytes: 0,
             spans: 0,
@@ -236,7 +244,12 @@ impl Sheets for Store {
                 return Ok(Write::Done(current));
             }
             let blocks = stored(db, owner, id.as_str(), sheet)?;
-            if before.as_ref() == Some(&blocks) {
+            // Deux vignettes d'images absentes (#42) partagent leur numéro à la
+            // réécriture : la forme change sans que la fiche change.
+            if before.as_ref().is_some_and(|before| {
+                *before == blocks
+                    || restored(db, owner, id.as_str(), before).is_ok_and(|kept| kept == *sheet)
+            }) {
                 return Ok(Write::Done(current));
             }
             write_version(db, owner, id.as_str(), version + 1, sheet, &blocks)?;

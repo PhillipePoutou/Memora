@@ -151,7 +151,14 @@ pub(crate) fn spaced(name: &str) -> String {
         .filter(|c| !matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}'))
         .nfc()
         .collect();
-    let spaced = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Sans liste des mots : un texte reçu d'une archive peut en compter des millions.
+    let mut spaced = String::with_capacity(kept.len());
+    for word in kept.split_whitespace() {
+        if !spaced.is_empty() {
+            spaced.push(' ');
+        }
+        spaced.push_str(word);
+    }
     // Les liants ne se voient qu'entre d'autres caractères.
     if spaced
         .chars()

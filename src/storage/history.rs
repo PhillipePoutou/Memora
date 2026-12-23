@@ -81,7 +81,8 @@ pub(super) fn entries(
     subject: &SubjectId,
     chapter: Option<&ChapterId>,
 ) -> Result<Vec<Entry>> {
-    let mut statement = db.prepare(QUERY)?;
+    // En cache : la sauvegarde la rejoue pour chaque matière (#42).
+    let mut statement = db.prepare_cached(QUERY)?;
     let mut rows = statement.query(params![
         owner.as_str(),
         subject.as_str(),

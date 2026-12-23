@@ -406,7 +406,7 @@ Options prudentes et réversibles, à confirmer. L’éditeur et la feuille d’
 | Images retirées | Gardées avec les anciennes rédactions, jusqu’à la suppression de la fiche |
 | Transfert | Un fichier par fiche. L’importer crée une nouvelle fiche, sans liaison, dans la matière choisie ; les doublons ne sont pas détectés |
 | Impression | Document HTML autonome en A4, sans script. Images jamais coupées, réduites à 220 mm de haut |
-| Sauvegarde (#42) | L’archive emporte les fiches, leurs rédactions, images et blocs inconnus, sous ses limites inchangées. Avec des images proches de 700 Kio, quelques dizaines, retirées comprises, dépassent 64 Mio : le profil ne s’exporte alors plus. À revoir avec l’écran |
+| Sauvegarde (#42) | L’archive emporte les fiches, leurs rédactions et blocs inconnus, et les images de la rédaction courante au choix de l’élève ([sauvegarde](#choix-provisoires-de-la-sauvegarde-42)) |
 
 ## Choix provisoires de l'adaptation (#12)
 
@@ -459,15 +459,21 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 | Sujet | Choix provisoire |
 |---|---|
-| Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
+| Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser. Il s'écrit et se lit ligne à ligne |
 | Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
-| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
-| Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
+| Contenu | Tout le profil choisi : programmes, préférences connues, réglages des rappels, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Images des fiches | Au choix à l'export : avec ou sans. Leur nombre et leur poids dans l'archive sont donnés avant d'écrire. L'écran propose la case décochée, comme pour les pièces (S2), et dit ce que l'élève perd ainsi |
+| Image non emportée | Remplacée dans l'archive par une vignette « IMAGE ABSENTE », signalée par le cœur. Description, légende, texte et blocs restent, la fiche se modifie et l'élève peut reprendre la photo. Le format ne change pas |
+| Images retirées | L'archive n'emporte que les images de la rédaction courante de chaque fiche. Les anciennes rédactions y gardent leur texte, avec la vignette à la place d'une image retirée. Rien n'est effacé sur l'appareil. **Après une restauration, une image retirée par erreur ne se retrouve plus** |
+| Images d'un bloc inconnu | Le cœur ne sait pas les lire : le bloc part entier, même sans les images ou retiré de la fiche, et elles ne sont pas comptées |
+| Copies et photos | Aucune n'est encore enregistrée par le cœur. Elles arriveront avec #28, dans une version 2 du format |
 | Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
 | Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
-| Limites | 64 Mio par archive, 500 000 enregistrements, 1 Mio par enregistrement. Un profil qui les dépasse n'est pas exporté |
-| Export | L'archive est relue comme à l'import avant d'être remise : un profil aux données incohérentes n'est pas exporté |
+| Limites | Aucune sur la taille du fichier : les images n'empêchent jamais d'exporter. 500 000 enregistrements, 1 Mio par image ou bloc gardé à part, 16 Mio par autre enregistrement et 256 Mio pour leur ensemble. La saisie ne borne pas tous les textes et n'est pas changée : un texte au-delà de 16 Mio, qu'aucune saisie à la main n'approche, est refusé à l'export avec un message qui nomme l'élément à raccourcir, sans rien modifier. Pour une carte ou une fiche, les anciennes rédactions comptent : il faut la recopier en plus court puis la supprimer. Un profil qui dépasse les autres bornes n'est pas exporté |
+| Place libre | Écrire ou restaurer demande en plus, le temps de la vérification, à peu près la taille de l'archive dans le dossier temporaire du système. Sans place, l'opération échoue sans rien laisser, même si la destination, une clé par exemple, en a assez : l'export sans images reste alors possible |
+| Archive fabriquée | Les images et blocs gardés à part n'ont pas de borne d'ensemble, et un élément qu'aucune rédaction ne cite est conservé. Une fois restaurée, la base peut peser plusieurs fois le fichier choisi par l'élève, à cause de ses index. La lecture d'une archive et d'une fiche est bornée |
+| Export | L'archive est écrite dans le fichier choisi puis relue comme à l'import : un profil aux données incohérentes n'est pas exporté, et le fichier entamé est retiré. Une application fermée en plein export peut laisser un fichier incomplet, que la restauration refuse |
 | Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
 | Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
 

@@ -1,11 +1,14 @@
 //! Sauvegarde et transfert sans compte (MJ-BACKUP-001). Données fictives seulement.
 mod common;
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{NaiveDate, Weekday};
 use common::TempDb;
 use memora::{
     domain::{
-        backup::{Archive, Cell, Export, MAX_BYTES, OnDuplicate, Refusal},
+        backup::{
+            Archive, Cell, Item, OnDuplicate, PictureWeight, Pictures, Preview, Refusal, Summary,
+        },
         capacity::{Capacity, Limit},
         course::{ChapterDetails, CourseDetails, NotionDetails},
         cycle::Target,
@@ -13,16 +16,16 @@ use memora::{
         exam::{ExamDetails, ExamKind, Outcome, Scale},
         new_course::{ChapterChoice, NewCourse, RequestKey},
         preferences::{CardSize, Preferences, Theme},
-        profile::{ProfileDetails, ProfileId},
+        profile::{ProfileDetails, ProfileId, ProfileSummary},
         program::{LyceeGrade, Program},
         redistribution::Origin,
         reminder::{Kind as ReminderKind, Setting},
-        sheet::{Block, Figure, Picture},
+        sheet::{Block, Figure, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
-    storage::Store,
+    storage::{Store, StoreError},
     usecases::{
         backup::{self, Error},
         capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
@@ -32,6 +35,10 @@ use memora::{
     },
 };
 use rusqlite::{Connection, types::Value};
+use std::{
+    io::Cursor,
+    path::{Path, PathBuf},
+};
 
 /// Midi UTC, le 21 décembre 2026, un lundi.
 const J0: i64 = 1_797_854_400;
@@ -219,6 +226,10 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
 
 /// Début d'un PNG d'un pixel, avec `pixels` octets de données.
 fn png(pixels: u8) -> Vec<u8> {
+    png_of(&vec![7; usize::from(pixels)])
+}
+
+fn png_of(data: &[u8]) -> Vec<u8> {
     let chunk = |name: &[u8], data: &[u8]| {
         let mut chunk = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
         chunk.extend_from_slice(name);
@@ -228,7 +239,7 @@ fn png(pixels: u8) -> Vec<u8> {
     };
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     png.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]));
-    png.extend(chunk(b"IDAT", &vec![7; usize::from(pixels)]));
+    png.extend(chunk(b"IDAT", data));
     png.extend(chunk(b"IEND", &[]));
     png
 }
@@ -283,10 +294,10 @@ fn block_sheets_travel_with_their_pictures_and_newer_blocks() {
 
     let other = Store::open(to.path()).unwrap();
     assert_eq!(
-        backup::inspect(&other, &export.bytes).unwrap().summary,
+        inspect(&other, &export.bytes).unwrap().summary,
         export.summary
     );
-    let restored = backup::restore(&other, &export.bytes, OnDuplicate::Refuse)
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
         .unwrap()
         .id;
     let sheets = sheets_of(&other, &restored);
@@ -297,7 +308,7 @@ fn block_sheets_travel_with_their_pictures_and_newer_blocks() {
     assert_eq!(content(&to, &restored), content(&from, &owner));
 
     // Restaurée à côté d'elle-même, la copie reçoit ses propres identifiants.
-    let copy = backup::restore(&store, &export.bytes, OnDuplicate::KeepBoth)
+    let copy = restore(&store, &export.bytes, OnDuplicate::KeepBoth)
         .unwrap()
         .id;
     let copied = sheets_of(&store, &copy);
@@ -359,7 +370,7 @@ fn many_revisions_of_a_sheet_are_checked_quickly() {
     }
     let start = std::time::Instant::now();
     let export = exported(&store, &owner);
-    backup::inspect(&store, &export.bytes).unwrap();
+    inspect(&store, &export.bytes).unwrap();
     assert!(start.elapsed().as_secs() < 30);
 }
 
@@ -406,8 +417,43 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
         .collect()
 }
 
+/// Archive écrite puis relue en entier, pour l'examiner et la modifier.
+struct Export {
+    summary: Summary,
+    bytes: Vec<u8>,
+}
+
+/// Fichier neuf à côté de la base d'un essai, retiré avec elle.
+fn fresh(db: &TempDb) -> PathBuf {
+    static NUMBER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let number = NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    db.path().with_file_name(format!("{number}.memora"))
+}
+
+fn export_with(store: &Store, owner: &ProfileId, pictures: Pictures) -> Export {
+    let folder = TempDb::new("export-file");
+    let file = fresh(&folder);
+    let summary = backup::export(store, owner, J0, pictures, &file).unwrap();
+    Export {
+        summary,
+        bytes: std::fs::read(&file).unwrap(),
+    }
+}
+
 fn exported(store: &Store, owner: &ProfileId) -> Export {
-    backup::export(store, owner, J0).unwrap()
+    export_with(store, owner, Pictures::Included)
+}
+
+fn inspect(store: &Store, bytes: &[u8]) -> Result<Preview, Error<StoreError>> {
+    backup::inspect(store, &mut Cursor::new(bytes))
+}
+
+fn restore(
+    store: &Store,
+    bytes: &[u8],
+    duplicates: OnDuplicate,
+) -> Result<ProfileSummary, Error<StoreError>> {
+    backup::restore(store, &mut Cursor::new(bytes), duplicates)
 }
 
 /// Archive dont les sommes sont justes mais le contenu modifié.
@@ -456,12 +502,12 @@ fn text(value: &str) -> Cell {
 }
 
 fn refusal(store: &Store, bytes: &[u8]) -> Refusal {
-    let inspected = backup::inspect(store, bytes);
+    let inspected = inspect(store, bytes);
     let Err(Error::Refused(seen)) = inspected else {
         panic!("archive acceptée à l'examen");
     };
     for choice in [OnDuplicate::Refuse, OnDuplicate::KeepBoth] {
-        let Err(Error::Refused(cause)) = backup::restore(store, bytes, choice) else {
+        let Err(Error::Refused(cause)) = restore(store, bytes, choice) else {
             panic!("archive restaurée");
         };
         assert_eq!(cause, seen);
@@ -492,15 +538,18 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
         export.summary
     );
     let file = usb.path().with_file_name(export.summary.file_name());
-    backup::write::<()>(&export, &file).unwrap();
+    backup::export(&source, &owner, J0, Pictures::Included, &file).unwrap();
 
     let target = Store::open(second.path()).unwrap();
-    let bytes = backup::read::<()>(&file).unwrap();
+    let bytes = std::fs::read(&file).unwrap();
     assert!(bytes == export.bytes);
-    let preview = backup::inspect(&target, &bytes).unwrap();
+    let mut opened = backup::open::<()>(&file).unwrap();
+    let from_file = backup::inspect(&target, &mut opened).unwrap();
+    assert_eq!(from_file.summary, export.summary);
+    let preview = inspect(&target, &bytes).unwrap();
     assert_eq!(preview.summary, export.summary);
     assert_eq!(preview.duplicates, []);
-    let restored = backup::restore(&target, &bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &bytes, OnDuplicate::Refuse).unwrap();
 
     assert_eq!(content(&second, &restored.id), original);
     assert_eq!(
@@ -566,7 +615,7 @@ fn a_cloze_card_keeps_its_gaps_and_solutions() {
     let owner = pupil(&source, "Élève");
     let export = exported(&source, &owner);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     let library = |store: &Store, owner: &ProfileId| {
         supports::library(store, owner, Kind::Card, &Filter::default()).unwrap()
     };
@@ -586,7 +635,7 @@ fn a_moved_review_keeps_its_dates_and_origin() {
     let owner = pupil(&source, "Élève");
     let export = exported(&source, &owner);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     let maths = subjects::list(&target, &restored.id).unwrap()[0].id.clone();
     let chapters = courses::chapters(&target, &restored.id, &maths).unwrap();
     let course = courses::courses(&target, &restored.id, &chapters[0].id).unwrap()[0]
@@ -635,7 +684,7 @@ fn a_chosen_date_stays_protected_and_can_still_be_undone() {
 
     let export = exported(&source, &owner);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(content(&second, &restored.id), content(&first, &owner));
     let cycle = followed(&target, &restored.id);
     assert_eq!(cycle.due, Some(date("2027-01-02")));
@@ -649,7 +698,7 @@ fn a_chosen_date_stays_protected_and_can_still_be_undone() {
     // Après annulation, la ligne manque mais la version a avancé.
     let export = exported(&target, &restored.id);
     let other = Store::open(third.path()).unwrap();
-    let again = backup::restore(&other, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let again = restore(&other, &export.bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(content(&third, &again.id), content(&second, &restored.id));
 }
 
@@ -674,7 +723,12 @@ fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
         (flipped, Refusal::Corrupted),
         (bytes[..bytes.len() - 1].to_vec(), Refusal::Corrupted),
         (bytes[..bytes.len() / 2].to_vec(), Refusal::Corrupted),
-        (vec![b'x'; MAX_BYTES + 1], Refusal::TooLarge),
+        // Une ligne sans fin, et un fichier qui continue après la dernière table.
+        (
+            [b"MEMORA-ARCHIVE ".as_slice(), &[b'1'; 1000]].concat(),
+            Refusal::TooLarge,
+        ),
+        ([bytes.as_slice(), b"[]\n"].concat(), Refusal::Corrupted),
         (newer, Refusal::UnknownVersion),
         (forged(&export, |a| a.schema += 1), Refusal::UnknownVersion),
         (forged(&export, |a| a.schema = 14), Refusal::UnknownVersion),
@@ -873,7 +927,7 @@ fn a_failure_in_the_middle_of_a_restore_writes_nothing() {
         )
         .unwrap();
     let before = dump(&second);
-    let failed = backup::restore(&target, &export.bytes, OnDuplicate::Refuse);
+    let failed = restore(&target, &export.bytes, OnDuplicate::Refuse);
     assert!(matches!(failed, Err(Error::Storage(_))));
     assert_eq!(dump(&second), before);
 }
@@ -886,24 +940,24 @@ fn duplicates_are_shown_and_never_merged() {
     let export = exported(&store, &owner);
     let before = dump(&db);
 
-    let preview = backup::inspect(&store, &export.bytes).unwrap();
+    let preview = inspect(&store, &export.bytes).unwrap();
     let [duplicate] = &preview.duplicates[..] else {
         panic!("{preview:?}");
     };
     assert_eq!(duplicate.profile, owner);
     assert!(duplicate.same_name);
     assert!(duplicate.shared > 10);
-    let refused = backup::restore(&store, &export.bytes, OnDuplicate::Refuse);
+    let refused = restore(&store, &export.bytes, OnDuplicate::Refuse);
     assert!(!format!("{refused:?}").contains("Élève"));
-    assert!(matches!(refused, Err(Error::Duplicates(seen)) if seen == preview));
+    assert!(matches!(refused, Err(Error::Duplicates(seen)) if *seen == preview));
     assert_eq!(dump(&db), before);
 
     // À côté : identifiants neufs, mêmes liens, et l'original intact.
     let kept = content(&db, &owner);
-    let copy = backup::restore(&store, &export.bytes, OnDuplicate::KeepBoth).unwrap();
+    let copy = restore(&store, &export.bytes, OnDuplicate::KeepBoth).unwrap();
     assert_ne!(copy.id, owner);
     assert_eq!(content(&db, &owner), kept);
-    let again = backup::export(&store, &copy.id, J0).unwrap();
+    let again = exported(&store, &copy.id);
     let (a, b) = (
         Archive::decode(&export.bytes).unwrap(),
         Archive::decode(&again.bytes).unwrap(),
@@ -943,8 +997,13 @@ fn only_the_chosen_profile_leaves_and_no_secret_with_it() {
     for absent in ["ZZAUTRE", "ZZSECRET", owner.as_str(), other.as_str()] {
         assert!(!written.contains(absent), "{absent}");
     }
-    let unknown = backup::export(&store, &ProfileId::new("inconnu"), J0);
-    assert!(matches!(unknown, Err(Error::NotFound)));
+    let unknown = ProfileId::new("inconnu");
+    let file = fresh(&db);
+    let refused = backup::export(&store, &unknown, J0, Pictures::Included, &file);
+    assert!(matches!(refused, Err(Error::NotFound)));
+    assert!(!file.exists());
+    let weight = backup::pictures(&store, &unknown);
+    assert!(matches!(weight, Err(Error::NotFound)));
 }
 
 /// Une préférence ajoutée ne compile pas ici tant qu'elle n'est pas essayée.
@@ -962,7 +1021,7 @@ fn every_preference_travels() {
     let owner = profiles::create(&source, details("Élève")).unwrap();
     let export = exported(&source, &owner.id);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     let restored = profiles::Profiles::load(&target, &restored.id).unwrap();
     assert_eq!(restored.unwrap().details, owner.details);
 }
@@ -982,7 +1041,7 @@ fn reminder_settings_travel() {
     }
     let export = exported(&source, &owner);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(
         reminders::settings(&target, &restored.id),
         reminders::settings(&source, &owner)
@@ -997,19 +1056,102 @@ fn a_profile_without_content_travels_too() {
     let owner = profiles::create(&source, details("Neuf")).unwrap().id;
     let export = exported(&source, &owner);
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(content(&second, &restored.id), content(&first, &owner));
 }
 
+/// Bien au-delà de ce qui se saisit à la main, et sous la borne.
 #[test]
-fn a_text_too_long_to_be_read_back_is_not_exported() {
-    let db = TempDb::new("long");
-    let store = Store::open(db.path()).unwrap();
+fn a_very_long_text_is_exported_and_restored() {
+    let (from, to) = (TempDb::new("long"), TempDb::new("long-target"));
+    let store = Store::open(from.path()).unwrap();
+    // Guillemets et retours à la ligne doublent dans l'archive.
+    let long = "é\"\n".repeat(1 << 20);
     let owner = profiles::create(&store, details(&"x".repeat(2 << 20)))
         .unwrap()
         .id;
-    let refused = backup::export(&store, &owner, J0);
-    assert!(matches!(refused, Err(Error::Refused(Refusal::TooLarge))));
+    let subject = SubjectDetails::new("Histoire", PALETTE[0]);
+    let subject = subjects::create(&store, &owner, subject).unwrap().id;
+    let card = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Card {
+            front: long.clone(),
+            back: long,
+        },
+        links: vec![],
+    };
+    supports::create(&store, &owner, card).unwrap();
+
+    let export = exported(&store, &owner);
+    let other = Store::open(to.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    assert_eq!(content(&to, &restored), content(&from, &owner));
+}
+
+/// Le refus vient ici de la relecture, une fois le fichier écrit.
+#[test]
+fn a_file_refused_once_written_is_removed() {
+    let db = TempDb::new("unreadable");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    Connection::open(db.path())
+        .unwrap()
+        .execute("UPDATE profiles SET time_zone = 'Ailleurs'", [])
+        .unwrap();
+    let file = fresh(&db);
+    let refused = backup::export(&store, &owner, J0, Pictures::Included, &file);
+    assert!(matches!(
+        refused,
+        Err(Error::Refused(Refusal::Inconsistent))
+    ));
+    assert!(!file.exists());
+}
+
+/// Un texte au-delà de la borne est refusé en nommant ce qui le porte, sans rien
+/// modifier.
+#[test]
+fn a_text_over_the_bound_names_what_to_shorten() {
+    let db = TempDb::new("over");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    let subject = SubjectDetails::new("Histoire", PALETTE[0]);
+    let subject = subjects::create(&store, &owner, subject).unwrap().id;
+    let card = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Card {
+            front: "La Révolution".into(),
+            back: "x".repeat(17 << 20),
+        },
+        links: vec![],
+    };
+    let card = supports::create(&store, &owner, card).unwrap();
+    // Corriger la carte ne suffit pas : l'ancienne rédaction reste.
+    let shorter = Content::Card {
+        front: "La Révolution".into(),
+        back: "1789".into(),
+    };
+    let card = supports::edit(&store, &owner, &card.id, card.version, shorter).unwrap();
+    let before = dump(&db);
+    let file = fresh(&db);
+    let write = || backup::export(&store, &owner, J0, Pictures::Included, &file);
+    let Err(Error::TooLong(found)) = write() else {
+        panic!("exporté");
+    };
+    assert_eq!((found.item, &*found.label), (Item::Card, "La Révolution"));
+    assert_eq!(
+        found.to_string(),
+        "un texte trop long empêche la sauvegarde dans la carte « La Révolution » : \
+         recopiez-la en plus court, puis supprimez-la"
+    );
+    assert!(!format!("{found:?}").contains("Révolution"));
+    assert!(!file.exists());
+    assert_eq!(dump(&db), before);
+    supports::delete(&store, &owner, &card.id, card.version).unwrap();
+    write().unwrap();
 }
 
 #[test]
@@ -1017,35 +1159,26 @@ fn files_are_never_replaced_nor_followed() {
     let db = TempDb::new("files");
     let store = Store::open(db.path()).unwrap();
     let owner = profiles::create(&store, details("Élève")).unwrap().id;
-    let export = exported(&store, &owner);
     let folder = db.path().parent().unwrap().to_owned();
     let existing = folder.join("notes.txt");
     std::fs::write(&existing, "gardé").unwrap();
-    let replaced = backup::write::<()>(&export, &existing);
-    assert!(matches!(replaced, Err(Error::File(_))));
+    let write = |path: &Path| backup::export(&store, &owner, J0, Pictures::Included, path);
+    assert!(matches!(write(&existing), Err(Error::File(_))));
     assert_eq!(std::fs::read_to_string(&existing).unwrap(), "gardé");
-    assert!(matches!(backup::read::<()>(&folder), Err(Error::File(_))));
-    let big = folder.join("grosse.memora");
-    let file = std::fs::File::create(&big).unwrap();
-    file.set_len(MAX_BYTES as u64 + 1).unwrap();
-    assert!(matches!(
-        backup::read::<()>(&big),
-        Err(Error::Refused(Refusal::TooLarge))
-    ));
+    assert!(matches!(backup::open::<()>(&folder), Err(Error::File(_))));
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::{PermissionsExt, symlink};
         let link = folder.join("lien.memora");
         symlink(&existing, &link).unwrap();
-        assert!(matches!(backup::read::<()>(&link), Err(Error::File(_))));
+        assert!(matches!(backup::open::<()>(&link), Err(Error::File(_))));
         let dangling = folder.join("pendant.memora");
         symlink(folder.join("ailleurs"), &dangling).unwrap();
-        let followed = backup::write::<()>(&export, &dangling);
-        assert!(matches!(followed, Err(Error::File(_))));
+        assert!(matches!(write(&dangling), Err(Error::File(_))));
         assert!(!folder.join("ailleurs").exists());
         let private = folder.join("privee.memora");
-        backup::write::<()>(&export, &private).unwrap();
+        write(&private).unwrap();
         let mode = std::fs::metadata(&private).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
@@ -1066,7 +1199,7 @@ fn still_restored(schema: i64, bytes: &[u8]) {
     let db = TempDb::new("earlier-schema");
     let store = Store::open(db.path()).unwrap();
     assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(schema));
-    let restored = backup::restore(&store, bytes, OnDuplicate::Refuse).unwrap();
+    let restored = restore(&store, bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(restored.name, "Élève");
 
     // Dates, scores et liens : chaque colonne de la référence revient à
@@ -1093,7 +1226,7 @@ fn write_reference_archive() {
     let owner = pupil(&store, "Élève");
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-18.memora.new");
-    backup::write::<()>(&exported(&store, &owner), &path).unwrap();
+    backup::export(&store, &owner, J0, Pictures::Included, &path).unwrap();
 }
 
 /// Une archive retouchée ne fait accepter aucune rédaction qui ne se rouvrirait
@@ -1138,6 +1271,10 @@ fn a_revision_that_would_not_reopen_is_refused() {
         rewrite(repeated(20), Some(large)),
         rewrite(titled.into(), None),
         rewrite(repeated(1), Some(titled.into())),
+        // Plus de blocs qu'une fiche n'en a, puis un document valable mais plus long
+        // que ce que l'application écrit.
+        rewrite(vec![r#"{"type":"x","v":1}"#; 501].join(","), None),
+        rewrite(" ".repeat(MAX_DOCUMENT_BYTES) + &repeated(1), None),
     ]
     .iter()
     .enumerate()
@@ -1148,5 +1285,228 @@ fn a_revision_that_would_not_reopen_is_refused() {
     // Deux blocs inconnus identiques partagent un numéro : la citation répétée
     // reste admise.
     let twice = rewrite(repeated(2), None);
-    assert!(backup::restore(&other, &twice, OnDuplicate::Refuse).is_ok());
+    assert!(restore(&other, &twice, OnDuplicate::Refuse).is_ok());
+}
+
+fn figure(picture: Vec<u8>) -> Block {
+    Block::Illustration(Figure {
+        picture: Picture::new(&picture).unwrap(),
+        alt: "Photo du tableau".into(),
+        caption: "Cours du lundi".into(),
+    })
+}
+
+fn pictures_of(sheet: &Sheet) -> Vec<&Picture> {
+    sheet
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Illustration(figure) | Block::Schema(figure) => Some(&figure.picture),
+            _ => None,
+        })
+        .collect()
+}
+
+/// La fiche en blocs du profil d'essai, telle qu'elle est aujourd'hui.
+fn blocks_sheet(store: &Store, owner: &ProfileId) -> (SupportId, Opened) {
+    let library = supports::library(store, owner, Kind::Sheet, &Filter::default()).unwrap();
+    let id = library[1].id.clone();
+    let opened = sheets::open(store, owner, &id).unwrap();
+    (id, opened)
+}
+
+#[test]
+fn without_pictures_the_sheets_show_them_as_absent_and_stay_editable() {
+    let (from, to) = (TempDb::new("omit"), TempDb::new("omit-target"));
+    let store = Store::open(from.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let before = dump(&from);
+
+    let weight = backup::pictures(&store, &owner).unwrap();
+    assert_eq!(weight.count, 2);
+    let full = export_with(&store, &owner, Pictures::Included);
+    assert_eq!(full.summary.pictures, weight);
+    assert_eq!(full.summary.absent_pictures, 0);
+    assert_eq!(full.summary.bytes, full.bytes.len() as u64);
+    let light = export_with(&store, &owner, Pictures::Omitted);
+    assert_eq!(light.summary.pictures, PictureWeight::default());
+    assert_eq!(light.summary.absent_pictures, 2);
+    // L'appareil garde tout.
+    assert_eq!(dump(&from), before);
+
+    let other = Store::open(to.path()).unwrap();
+    assert_eq!(
+        inspect(&other, &light.bytes).unwrap().summary,
+        light.summary
+    );
+    let restored = restore(&other, &light.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    let (id, mut opened) = blocks_sheet(&other, &restored);
+    let pictures = pictures_of(&opened.sheet);
+    assert_eq!(pictures.len(), 2);
+    assert!(pictures.iter().all(|picture| picture.is_absent()));
+
+    // Tout le reste est là : descriptions, légendes, bloc inconnu et rédactions.
+    let (original, source) = blocks_sheet(&store, &owner);
+    let words = |sheet: &Sheet| sheet.plain();
+    assert_eq!(words(&opened.sheet), words(&source.sheet));
+    assert_eq!(opened.sheet.blocks[0], source.sheet.blocks[0]);
+    assert_eq!(
+        supports::history(&other, &restored, &id).unwrap().len(),
+        supports::history(&store, &owner, &original).unwrap().len()
+    );
+
+    // Rouvrir puis enregistrer sans rien changer n'ajoute pas de rédaction.
+    let kept = sheets::save(&other, &restored, &id, opened.version, opened.sheet.clone()).unwrap();
+    assert_eq!(kept.version, opened.version);
+
+    // La fiche s'enregistre, se transfère, s'imprime et repart en sauvegarde.
+    opened.sheet.title = "Fiche retrouvée".into();
+    sheets::save(&other, &restored, &id, opened.version, opened.sheet.clone()).unwrap();
+    assert_eq!(
+        sheets::open(&other, &restored, &id).unwrap().sheet,
+        opened.sheet
+    );
+    sheets::export(&other, &restored, &id).unwrap();
+    sheets::print(&other, &restored, &id).unwrap();
+    let again = exported(&other, &restored);
+    assert_eq!(again.summary.absent_pictures, 2);
+    assert_eq!(again.summary.pictures.count, 0);
+
+    // Une photo reprise remplace la vignette.
+    let version = sheets::open(&other, &restored, &id).unwrap().version;
+    opened.sheet.blocks[1] = figure(png(9));
+    sheets::save(&other, &restored, &id, version, opened.sheet).unwrap();
+    let again = exported(&other, &restored);
+    assert_eq!(again.summary.absent_pictures, 1);
+    assert_eq!(again.summary.pictures.count, 1);
+}
+
+#[test]
+fn a_picture_removed_from_a_sheet_stays_on_the_device_only() {
+    let (from, to) = (TempDb::new("retired"), TempDb::new("retired-target"));
+    let store = Store::open(from.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let (id, mut opened) = blocks_sheet(&store, &owner);
+    let old_version = opened.version;
+    let removed = opened.sheet.blocks.remove(1);
+    sheets::save(&store, &owner, &id, old_version, opened.sheet).unwrap();
+    let before = dump(&from);
+
+    assert_eq!(backup::pictures(&store, &owner).unwrap().count, 1);
+    let export = exported(&store, &owner);
+    assert_eq!(export.summary.pictures.count, 1);
+    assert_eq!(export.summary.absent_pictures, 0);
+    let Block::Schema(removed) = removed else {
+        panic!("{removed:?}");
+    };
+    let carried = |bytes: &[u8]| {
+        let archive = Archive::decode(bytes).unwrap();
+        let parts = archive.tables.iter().find(|t| t.name == "support_parts");
+        parts.unwrap().rows.clone()
+    };
+    // Le bloc inconnu et les deux images gardent leur numéro : la retirée n'est
+    // plus qu'une vignette, bien plus courte que la suivante n'est longue.
+    let parts = carried(&export.bytes);
+    assert_eq!(parts.len(), 3);
+    let original = Cell::Text(STANDARD.encode(removed.picture.bytes()));
+    assert!(parts.iter().all(|row| row[2] != original));
+    assert_eq!(dump(&from), before);
+    let old = sheets::revision(&store, &owner, &id, old_version).unwrap();
+    assert_eq!(pictures_of(&old.sheet)[0], &removed.picture);
+
+    let other = Store::open(to.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    let (copy, current) = blocks_sheet(&other, &restored);
+    assert_eq!(current.sheet, blocks_sheet(&store, &owner).1.sheet);
+    // L'ancienne rédaction reste lisible, son image retirée signalée absente.
+    let old = sheets::revision(&other, &restored, &copy, old_version).unwrap();
+    let pictures = pictures_of(&old.sheet);
+    assert!(pictures[0].is_absent());
+    assert!(!pictures[1].is_absent());
+}
+
+/// Profil de `count` images distinctes, aussi grandes que l'application les admet.
+fn voluminous(store: &Store, count: usize) -> ProfileId {
+    let owner = profiles::create(store, details("Élève")).unwrap().id;
+    let subject = SubjectDetails::new("Histoire", PALETTE[0]);
+    let subject = subjects::create(store, &owner, subject).unwrap().id;
+    let numbers: Vec<usize> = (0..count).collect();
+    for group in numbers.chunks(MAX_PICTURES) {
+        let blocks = group
+            .iter()
+            .map(|number| {
+                let mut data = vec![7; MAX_IMAGE_BYTES - 100];
+                data[..8].copy_from_slice(&(*number as u64).to_be_bytes());
+                figure(png_of(&data))
+            })
+            .collect();
+        let sheet = Sheet {
+            title: "Fiche".into(),
+            blocks,
+        };
+        sheets::create(store, &owner, &subject, sheet, &[]).unwrap();
+    }
+    owner
+}
+
+/// Exporte et restaure un profil de `count` images, en donnant les durées.
+/// `compare` relit les deux bases en mémoire : hors des mesures.
+fn round_trip(count: usize, compare: bool) {
+    let (from, to) = (TempDb::new("heavy"), TempDb::new("heavy-target"));
+    let store = Store::open(from.path()).unwrap();
+    let owner = voluminous(&store, count);
+    let other = Store::open(to.path()).unwrap();
+    let file = fresh(&to);
+    let mut start = std::time::Instant::now();
+    let mut step = |name: &str| {
+        println!("{name} : {:.1} s", start.elapsed().as_secs_f32());
+        start = std::time::Instant::now();
+    };
+
+    let summary = backup::export(&store, &owner, J0, Pictures::Included, &file).unwrap();
+    step("export et relecture");
+    assert_eq!(summary.pictures.count, count);
+    assert_eq!(summary.supports, count.div_ceil(MAX_PICTURES));
+    assert_eq!(std::fs::metadata(&file).unwrap().len(), summary.bytes);
+    // Plus que la limite d'une archive avant #42.
+    assert!(summary.bytes > 64 * 1024 * 1024);
+    println!("{} images, {} octets", count, summary.bytes);
+    let mut opened = backup::open::<()>(&file).unwrap();
+    assert_eq!(
+        backup::inspect(&other, &mut opened).unwrap().summary,
+        summary
+    );
+    step("examen");
+    let restored = backup::restore(&other, &mut opened, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    step("restauration");
+    if compare {
+        assert_eq!(content(&to, &restored), content(&from, &owner));
+    }
+
+    let light = fresh(&to);
+    let summary = backup::export(&store, &owner, J0, Pictures::Omitted, &light).unwrap();
+    step("export sans images");
+    assert_eq!(summary.absent_pictures, count);
+    assert!(summary.bytes < 1024 * 1024);
+}
+
+#[test]
+fn a_profile_full_of_pictures_is_still_exported_and_restored() {
+    round_trip(96, true);
+}
+
+/// Mesures, à lancer en version optimisée, avec `/usr/bin/time -l` pour le pic de
+/// mémoire : `MEMORA_IMAGES=500 cargo test --release --test backup -- --ignored
+/// measure --nocapture`.
+#[test]
+#[ignore = "mesure, sur plusieurs centaines de mébioctets"]
+fn measure_a_voluminous_profile() {
+    let count = std::env::var("MEMORA_IMAGES");
+    round_trip(count.map_or(200, |count| count.parse().unwrap()), false);
 }

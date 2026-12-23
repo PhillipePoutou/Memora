@@ -122,7 +122,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 - **[Règle]** Droit d’accès à ses données dans tous les cas ([RGPD, art. 15][rgpd3]). Droit de recevoir dans un format structuré et lisible par machine les données que l’on a fournies, seulement si le traitement est automatisé et repose sur le consentement ou un contrat ([art. 20][rgpd3]).
 - L’archive de #42 remplit ce rôle pour les données locales : un fichier par profil, à un format documenté ([choix provisoires](decisions.md#choix-provisoires-de-la-sauvegarde-42)). Le serveur doit fournir un export équivalent, avec les accords donnés.
-- Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les pièces seront un choix séparé quand elles existeront (#28).
+- Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les images des fiches sont un choix séparé ; une image retirée d’une fiche ne part pas, sauf si elle est portée par un bloc d’une version plus récente, que le cœur ne sait pas lire et emporte entier, même sans les images. Les pièces seront un choix de même quand elles existeront (#28).
 - L’archive n’est pas chiffrée, et le chiffrement n’est pas encore proposé. L’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant, l’établissement et les images des fiches, et que Memora ne pourra pas l’effacer.
 - Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés) : c’est l’élève qui la déplace, Memora n’envoie rien.
 
@@ -217,7 +217,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | S5 | L’import rattache tout au profil choisi. Un propriétaire inscrit dans l’archive n’est jamais cru | Test avec un identifiant d’un autre profil |
 | S6 | Les fichiers temporaires sont effacés, même après un échec | Test avec panne simulée |
 
-État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Aucun fichier temporaire n’est écrit (S6), et un fichier entamé est retiré si l’écriture échoue, ce qui n’est pas testé. **Manquent** : les pièces et leur poids (S2, avec #28), l’avertissement à l’écran et le chiffrement proposé (S3).
+État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Pour vérifier une archive sans la garder en mémoire, SQLite la charge dans une base temporaire, en clair, qu’il efface à sa fermeture ; sur Unix, son nom est retiré dès la création, même un arrêt brutal ne la laisse donc pas (S6, non testé par une panne simulée). Un fichier entamé est retiré si l’export est refusé ou échoue. Le choix des images et leur poids sont au cœur (S2) ; la case décochée relève de l’écran. **Manquent** : les pièces (avec #28), l’avertissement à l’écran et le chiffrement proposé (S3).
 
 ### #43 — Serveur
 
