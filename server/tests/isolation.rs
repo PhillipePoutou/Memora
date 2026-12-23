@@ -73,7 +73,9 @@ async fn the_same_request_key_belongs_to_each_account() {
     let s = Service::new().await;
     let a = s.member(A).await;
     let b = s.member(B).await;
-    let body = json!({ "request_key": Uuid::new_v4(), "name": "Profil factice" });
+    // Clé sous la forme que tire le cœur : 32 chiffres sans tiret.
+    let key = Uuid::new_v4().simple().to_string();
+    let body = json!({ "request_key": key, "name": "Profil factice" });
     let send = async |token: &str| s.call("POST", "/v1/profiles", token, body.clone()).await;
     let (x, y) = tokio::join!(send(&a.access), send(&a.access));
     let mut codes = [x.status.as_u16(), y.status.as_u16()];

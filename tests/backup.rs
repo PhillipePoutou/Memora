@@ -400,12 +400,13 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
         .collect()
 }
 
-/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration.
+/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
+/// profil actif et le rattachement à un compte restent sur l'appareil (`tests/account.rs`).
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
-        .filter(|(table, _)| table != "active_profile")
+        .filter(|(table, _)| !["active_profile", "account_links"].contains(&table.as_str()))
         .map(|(table, rows)| {
             let rows = rows
                 .into_iter()

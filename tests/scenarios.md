@@ -49,7 +49,7 @@ Automatisés, sauf L09. « Trois langages » : Rust, Swift et Kotlin.
 
 ## Service facultatif (#43)
 
-Automatisés dans `server/tests`, sur un vrai PostgreSQL et avec des données fictives.
+Automatisés avec des données fictives : V01 à V16 dans `server/tests`, sur un vrai PostgreSQL, V17 à V21 dans `tests/account.rs`.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -69,6 +69,11 @@ Automatisés dans `server/tests`, sur un vrai PostgreSQL et avec des données fi
 | V14 | Marques rejouées sur une base restaurée, dont une ligne abîmée | Tout ou rien. Compte et profil effacés de nouveau |
 | V15 | Migrations depuis une base vide, depuis le schéma précédent, interrompues, base plus récente | Schéma courant, comptes gardés, reprise possible, refus sans changement |
 | V16 | Service tué pendant des écritures, puis relancé. Connexions coupées par la base | Aucune écriture annoncée perdue, session valable, aucun doublon. Reprise sans relance |
+| V17 | Aperçu du rattachement, fermé puis accepté | Rien d’écrit avant l’accord. Seuls une clé et le nom partent. Établissement et enseignants annoncés comme restant sur l’appareil |
+| V18 | Profil renommé entre l’aperçu et l’accord | Refus, nouvel aperçu à montrer |
+| V19 | Application fermée avant la réponse du service, ou réponse arrivée après un abandon | Même clé à la reprise. La réponse tardive ne rattache rien |
+| V20 | Révision d’un profil rattaché, session expirée | Même résultat que sans compte |
+| V21 | Sauvegarde d’un profil rattaché, puis restauration. Compte supprimé | Copie locale, aucun identifiant dans l’archive. Profils gardés, redevenus locaux |
 
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
