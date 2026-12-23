@@ -44,3 +44,5 @@ Titre de 200 caractères ; description, légende et libellé de 300 ; 500 blocs,
 ## Dans la base
 
 La colonne `support_versions.blocks` garde ce même JSON, chaque `image` remplacée par son numéro dans `support_parts` et chaque bloc inconnu par `{"part":n}`, son texte d’origine étant dans `support_parts`. Une version qui apprend à lire un tel bloc y trouve son image en `{"data":…}`, qu’elle doit accepter comme un numéro. `front` est le titre et `back` le texte sans mise en forme, lu par les bibliothèques et les J. Une nouvelle version de bloc portant une image doit s’accompagner d’une migration : une version antérieure ne doit pas ouvrir cette base.
+
+La [sauvegarde d’un profil](decisions.md#choix-provisoires-de-la-sauvegarde-42) emporte `blocks` et `support_parts`. Restaurer relit toutes les rédactions : une image ou un bloc manquant ou illisible fait refuser l’archive.
