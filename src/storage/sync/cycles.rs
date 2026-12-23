@@ -190,14 +190,9 @@ fn sound(line: &Line) -> Result<()> {
     for outcome in &line.outcomes {
         attempt(outcome)?;
     }
-    for next in line
-        .sittings
-        .iter()
-        .flat_map(|s| [s.next_step, s.next_lost])
-    {
-        if let Some(next) = next {
-            step(line.rule_version, next)?;
-        }
+    let decided = line.sittings.iter();
+    for next in decided.flat_map(|s| [s.next_step, s.next_lost]).flatten() {
+        step(line.rule_version, next)?;
     }
     let due = line.outcomes.iter().filter_map(|o| o.due_day.as_ref());
     let shifts = line.shifts.iter().flat_map(|s| [&s.from_day, &s.to_day]);

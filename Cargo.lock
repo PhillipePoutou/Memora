@@ -4167,6 +4167,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "memora-sync"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "http-body-util",
+ "memora",
+ "memora-server",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
+ "ureq",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
