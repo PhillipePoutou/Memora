@@ -40,6 +40,7 @@ pub async fn attach(
     Body(body): Body<Attachment>,
 ) -> Result<(StatusCode, Json<Value>), Failure> {
     let name = accounts::label(&body.name).ok_or(Failure::Invalid("name"))?;
+    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
     let mut tx = app.db.begin().await?;
     // Deux envois du même compte passent l'un après l'autre.
     let account: Option<Uuid> =
@@ -143,6 +144,7 @@ pub async fn change(
     Body(body): Body<Change>,
 ) -> Result<Json<Value>, Failure> {
     let name = accounts::label(&body.name).ok_or(Failure::Invalid("name"))?;
+    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
     let changed: Option<Row> = sqlx::query_as(
         "UPDATE profiles SET name = $4, version = version + 1, updated_utc = $5
          WHERE account_id = $1 AND id = $2 AND version = $3
@@ -171,6 +173,7 @@ pub async fn detach(
     session: Session,
     Id(id): Id,
 ) -> Result<StatusCode, Failure> {
+    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
     let mut tx = app.db.begin().await?;
     // Même ordre de verrous que la suppression du compte.
     sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")

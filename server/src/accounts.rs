@@ -276,6 +276,7 @@ pub async fn delete(
     if !app.passwords.verify(body.password, stored).await? {
         return Err(Failure::Closed("wrong_password"));
     }
+    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
     let mut tx = app.db.begin().await?;
     erase(&mut tx, id, app.now()).await?;
     tx.commit().await?;

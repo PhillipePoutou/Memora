@@ -81,6 +81,7 @@ pub async fn open(
     let same = app.passwords.verify(body.password, stored).await?;
     let refused = || Failure::Refused("invalid_credentials");
     let account = account.filter(|_| same).ok_or_else(refused)?;
+    let _turn = app.turns.accounts.enter(Some(account)).await?;
 
     let mut tx = app.db.begin().await?;
     // Le compte a pu être supprimé pendant la vérification.
@@ -172,6 +173,7 @@ pub async fn refresh(
     .fetch_optional(&app.db)
     .await?;
     let (id, account) = owner.ok_or_else(refused)?;
+    let _turn = app.turns.accounts.enter(Some(account)).await?;
     let mut tx = app.db.begin().await?;
     sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
         .bind(account)

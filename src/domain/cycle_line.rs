@@ -488,9 +488,10 @@ mod tests {
     }
 
     /// Des milliers d'histoires au hasard, à deux ou trois appareils. Tous finissent
-    /// pareils et aucun résultat ne disparaît sans avoir été écarté par un choix. À deux
-    /// appareils, deux choix opposés faits sans se connaître ne se règlent jamais sans
-    /// question. À trois, un troisième choix fait hors ligne peut y répondre.
+    /// pareils et aucun résultat ne disparaît sans avoir été écarté par un choix. Dans
+    /// ces histoires, à deux appareils, deux choix opposés faits sans se connaître ne se
+    /// règlent pas sans question. Un cas plus rare reste possible, voir `docs/decisions.md`.
+    /// À trois, un troisième choix fait hors ligne peut y répondre.
     #[test]
     fn random_histories_converge_and_lose_no_choice() {
         let mut seed: u64 = 44;

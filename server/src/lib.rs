@@ -21,6 +21,7 @@ pub mod profiles;
 pub mod purge;
 pub mod sessions;
 pub mod sync;
+pub mod turns;
 
 use crypto::{Key, Passwords};
 use mail::Mailer;
@@ -40,6 +41,7 @@ pub struct App {
     pub passwords: Passwords,
     pub mailer: Arc<dyn Mailer>,
     pub clock: Clock,
+    pub turns: Arc<turns::Turns>,
 }
 
 impl App {

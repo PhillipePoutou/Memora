@@ -349,6 +349,9 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-24 | Pronote connecté sur les deux appareils | Une note déjà synchronisée est reconnue, une note corrigée pose une question, une note déjà reliée puis retirée ne revient pas. Matière créée des deux côtés : la note suivante n’est comptée qu’une fois |
 | S44-25 | Le second appareil synchronise le premier | Niveau, spécialités et fuseau de l’appareil d’origine restent, et arrivent sur l’autre |
 | S44-26 | Trois résultats pour le même J, le troisième reçu pendant que la question est à l’écran | Choix refusé, question reposée avec les trois |
+| S44-27 | Limite d’usage atteinte pendant un échange | L’appareil n’insiste pas avant le délai donné. L’élève continue, rien n’est perdu, la suite part ensuite. Un retrait d’accord et une déconnexion passent sans attendre |
+| S44-28 | Compte plein, tous profils confondus | Envoi refusé en entier, rien ne change sur l’appareil. Supprimer passe et rend la place aux autres profils |
+| S44-29 | Beaucoup de demandes d’un même compte à la fois | Les autres comptes sont servis sans attendre. Les demandes en trop reçoivent un délai |
 
 ## Import de Pronote (#27)
 
