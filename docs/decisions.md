@@ -517,7 +517,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
 | Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même. Une séance restée ouverte est perdue, score confirmé compris |
 | Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
-| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient, et ne sait plus lire les J d'un profil de la base où un entretien est en cours. À revoir avant une première diffusion |
+| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient, et ne sait plus lire une partie des données d'un profil de la base qui contient un entretien, en cours, fini ou arrêté (planning, J finis, historique et séances de la matière). À revoir avant une première diffusion |
 | Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
