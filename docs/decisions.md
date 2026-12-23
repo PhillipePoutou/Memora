@@ -142,4 +142,20 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Double validation | La seconde est un conflit de version et n'écrit rien. Rendre le premier résultat, par une clé de requête, relève de #8 |
 | Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
 
+## Choix provisoires de la moyenne générale (#21)
+
+Options prudentes et réversibles, à confirmer. La formule est à confronter à la source scolaire.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Moyenne d'une matière | Notes ramenées sur 20, pondérées par leur coefficient |
+| Moyenne générale | Moyennes des matières notées sur la durée, pondérées par le coefficient actuel de la matière : le corriger change aussi le passé |
+| Note sans coefficient | Laissée de côté et signalée, pour que le client demande le coefficient. La compter comme 1 contredirait #14. Limite : sans aucun coefficient saisi, il n'y a pas de moyenne |
+| Absence, évaluation non notée | Exclues, jamais comptées zéro. Une matière sans note comptée ne pèse rien |
+| Arrondi | Au centième, demi vers le haut, sur le résultat seulement |
+| Durées | Glissantes, terminées au jour choisi (aujourd'hui par défaut) : un, trois ou douze mois, bornes incluses. Ni mois civil, ni trimestre ou année scolaire |
+| Courbe | Un point par jour noté : la moyenne générale des notes de la durée jusqu'à ce jour. La valeur d'un même jour change donc avec la durée affichée. Rien n'est ajouté entre deux points |
+| Moyenne de la source scolaire | Distincte de la moyenne calculée, qui ne la remplace ni ne la complète. Son import et son affichage relèvent de #27 |
+| Emplacement | « Statistiques » seulement, comme le dit le ticket, et non « Aujourd'hui » comme l'indiquent encore les [parcours](produit.md) |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
