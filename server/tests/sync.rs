@@ -496,12 +496,12 @@ async fn a_restored_backup_does_not_bring_a_deleted_object_back() {
         token: tokens.access,
         ..device
     };
-    // L'époque a changé : l'appareil relit tout et renvoie ce qui manque.
+    // L'époque a changé : l'appareil relit tout et renvoie ce qui manque, sous une révision
+    // jamais donnée.
     assert_ne!(device.epoch().await, epoch);
-    assert_eq!(
-        device.write("support", "b", 0, json!({})).await.0,
-        "accepted"
-    );
+    let (status, revision) = device.write("support", "b", 0, json!({})).await;
+    assert_eq!(status, "accepted");
+    assert!(revision > 1_000_000_000);
     // Même la ligne disparue, la marque suffit.
     sqlx::query("DELETE FROM sync_objects WHERE object_id = 'a'")
         .execute(&s.db.pool)
@@ -817,5 +817,72 @@ async fn sends_never_cross_a_withdrawal_or_an_erasure() {
         s.advance(60 * 60);
     }
     assert_eq!(s.count("sync_objects").await, 0);
+    s.end().await;
+}
+
+/// N4 : une pièce supprimée pendant l'absence d'un appareil, puis cachée par l'arrêt des
+/// copies, est annoncée quand l'accord revient.
+#[tokio::test]
+async fn a_hidden_deletion_is_told_once_documents_are_back() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.agree("documents").await;
+    device.write("document", "d", 0, json!({ "v": 1 })).await;
+    device.write("document", "d", 1, Value::Null).await;
+    // Toutes les pièces sont déjà supprimées : l'arrêt n'efface rien.
+    device.withdraw("documents", false).await;
+    let hidden = device.read(0).await.expect(200);
+    assert_eq!(
+        (&hidden["objects"], &hidden["next"]),
+        (&json!([]), &json!(2))
+    );
+    let before = device.epoch().await;
+    device.agree("documents").await;
+    let after = device.epoch().await;
+    assert_ne!(after, before);
+    let page = device.read(0).await.expect(200);
+    assert_eq!(page["objects"][0]["id"], "d");
+    assert_eq!(page["objects"][0]["content"], Value::Null);
+    // Répéter l'accord, ou redonner celui des J, ne fait rien relire.
+    device.agree("documents").await;
+    device.withdraw("reviews", false).await;
+    device.agree("reviews").await;
+    assert_eq!(device.epoch().await, after);
+    s.end().await;
+}
+
+#[tokio::test]
+async fn a_new_text_is_recorded_and_purged_marks_free_the_quota() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.write("subject", "a", 0, json!({})).await;
+    device.write("subject", "a", 1, Value::Null).await;
+    // Accord donné pour un texte d'avant.
+    run(
+        &s,
+        "UPDATE consents SET version = '2020-01' WHERE purpose = 'sync_reviews'",
+    )
+    .await;
+    s.advance(60);
+    device.agree("reviews").await;
+    device.agree("reviews").await;
+    let given: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT version, withdrawn_utc IS NULL FROM consents
+         WHERE purpose = 'sync_reviews' ORDER BY given_utc",
+    )
+    .fetch_all(&s.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(given, [("2020-01".into(), false), ("2026-12".into(), true)]);
+    let bytes = async || -> i64 {
+        let found = sqlx::query_scalar("SELECT bytes FROM sync_profiles");
+        found.fetch_one(&s.db.pool).await.unwrap()
+    };
+    assert_eq!(bytes().await, 1000);
+    s.advance(s.app.rules.deletion_marks + DAY);
+    memora_server::sync::purge(&s.app).await.unwrap();
+    assert_eq!((bytes().await, s.count("sync_objects").await), (0, 0));
     s.end().await;
 }

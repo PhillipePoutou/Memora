@@ -155,7 +155,7 @@ async fn lock_account(db: &mut PgConnection, account: Uuid) -> Result<(), Failur
     Ok(())
 }
 
-/// Accord donné pour un seul usage. Le répéter ne change rien.
+/// Accord donné pour un seul usage. Le répéter ne change rien, sauf pour un nouveau texte.
 pub async fn agree(
     State(app): State<App>,
     session: Session,
@@ -177,23 +177,42 @@ pub async fn agree(
             "INSERT INTO sync_profiles (profile_id, reviews, documents, epoch)
              VALUES ($1, $2, NOT $2, $3) ON CONFLICT (profile_id) DO UPDATE SET
                  reviews = sync_profiles.reviews OR excluded.reviews,
-                 documents = sync_profiles.documents OR excluded.documents",
+                 documents = sync_profiles.documents OR excluded.documents,
+                 -- Un appareil a pu lire au-delà des pièces cachées : il relit tout.
+                 epoch = CASE WHEN excluded.documents AND EXISTS (
+                         SELECT FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($4))
+                     THEN excluded.epoch ELSE sync_profiles.epoch END",
         )
         .bind(profile)
         .bind(body.usage == Usage::Reviews)
         .bind(Uuid::new_v4())
+        .bind(DOCUMENT_KINDS)
         .execute(&mut *tx)
         .await?;
+    }
+    let recorded: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM consents WHERE account_id = $1 AND profile_id = $2
+             AND purpose = $3 AND version = $4 AND withdrawn_utc IS NULL)",
+    )
+    .bind(session.account)
+    .bind(profile)
+    .bind(body.usage.purpose())
+    .bind(&body.consent_version)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !given || !recorded {
+        let now = app.now();
+        end_consent(&mut tx, session.account, profile, Some(body.usage), now).await?;
         sqlx::query(
             "INSERT INTO consents (account_id, purpose, version, given_utc, profile_id)
              VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (account_id, purpose, profile_id, given_utc)
-             DO UPDATE SET withdrawn_utc = NULL",
+             DO UPDATE SET withdrawn_utc = NULL, version = excluded.version",
         )
         .bind(session.account)
         .bind(body.usage.purpose())
         .bind(body.consent_version)
-        .bind(app.now())
+        .bind(now)
         .bind(profile)
         .execute(&mut *tx)
         .await?;
@@ -716,11 +735,13 @@ pub async fn purge(app: &App) -> Result<(), Failure> {
                  WHERE profile_id = $1 AND content IS NULL AND changed_utc <= $2
                  RETURNING revision)
              UPDATE sync_profiles
-             SET purged = greatest(purged, (SELECT coalesce(max(revision), 0) FROM gone))
+             SET purged = greatest(purged, (SELECT coalesce(max(revision), 0) FROM gone)),
+                 bytes = greatest(bytes - $3 * (SELECT count(*) FROM gone), 0)
              WHERE profile_id = $1",
         )
         .bind(profile)
         .bind(marks)
+        .bind(OBJECT_COST)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -739,10 +760,11 @@ pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(
     .execute(&mut *db)
     .await?;
     sqlx::query(
-        "INSERT INTO deletions (kind, object_id, deleted_utc)
+        "INSERT INTO deletions AS d (kind, object_id, deleted_utc)
          SELECT 'object', $1, $2 WHERE NOT EXISTS (
              SELECT FROM sync_objects WHERE mark = $1 AND content IS NOT NULL)
-         ON CONFLICT DO NOTHING",
+         ON CONFLICT (kind, object_id)
+         DO UPDATE SET deleted_utc = greatest(d.deleted_utc, excluded.deleted_utc)",
     )
     .bind(mark)
     .bind(at)
@@ -751,18 +773,23 @@ pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(
     Ok(())
 }
 
+/// Bien plus que les écritures perdues par une restauration.
+const REVISION_JUMP: i64 = 1_000_000_000;
+
 /// À la fin d'une restauration : quota recompté, et nouvelle époque. Les révisions données
 /// depuis la sauvegarde n'existent plus, chaque appareil relit tout et renvoie ce qui manque.
+/// Aucune n'est donnée deux fois : un appareil reconnaît ainsi un contenu plus ancien.
 pub async fn restarted(db: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM sync_operations")
         .execute(&mut *db)
         .await?;
     sqlx::query(
-        "UPDATE sync_profiles s SET epoch = gen_random_uuid(), bytes = (
+        "UPDATE sync_profiles s SET epoch = gen_random_uuid(), head = head + $2, bytes = (
              SELECT coalesce(sum(coalesce(octet_length(content), 0)::bigint + $1), 0)::bigint
              FROM sync_objects o WHERE o.profile_id = s.profile_id)",
     )
     .bind(OBJECT_COST)
+    .bind(REVISION_JUMP)
     .execute(db)
     .await?;
     Ok(())
