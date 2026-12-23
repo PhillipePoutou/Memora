@@ -74,6 +74,7 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 |---|---|
 | Catalogue | 18 [pictogrammes](../assets/matieres/README.md), `generic` compris. Identifiants en anglais, comme `generic`, jamais renommés ni réutilisés après livraison. Une seule icône pour toutes les langues vivantes |
 | Dessin | SVG au trait sur une grille de 24, en `currentColor`, sans image tierce. Les icônes de navigation restent à part (#51) |
+| Couleurs | Le catalogue n’en porte aucune : un pictogramme prend celle de sa matière |
 | Teinte | Celle de la règle de lisibilité : la couleur choisie, sinon sa nuance la plus proche à 4,5 sur le fond du thème. Les surfaces des cartes restent à vérifier |
 | Identifiant inconnu | `generic` à l’affichage, l’identifiant enregistré est gardé. Un identifiant bien formé mais hors catalogue est accepté à l’écriture |
 | Texte de remplacement | « Pictogramme de … », sans le nom de la matière, qui reste montré à côté |
