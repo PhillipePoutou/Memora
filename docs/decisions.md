@@ -278,4 +278,16 @@ Options prudentes et réversibles, à confirmer.
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
 | Fiches et cartes | N'existent pas encore (#25). L'archivage n'efface rien |
 
+## Choix provisoires de la saisie groupée (#24)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Confirmation | Ligne par ligne, aucune cochée au départ. Seules les lignes confirmées sont créées |
+| Échec partiel | Pas de tout ou rien : chaque ligne a sa transaction et sa clé. Les réussites restent, les autres lignes gardent leur saisie |
+| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. Des lignes identiques : la première confirmée est créée, les suivantes refusées |
+| Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
+| Nombre de lignes | Sans limite |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

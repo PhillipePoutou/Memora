@@ -1,6 +1,7 @@
 //! Types et calculs purs. Un fichier par sujet.
 pub mod archive;
 pub mod average;
+pub mod batch;
 pub mod capacity;
 pub mod color;
 pub mod course;
