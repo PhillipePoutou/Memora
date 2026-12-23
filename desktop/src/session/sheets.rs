@@ -36,10 +36,6 @@ impl Session {
         sheets::save(&self.store, self.owner()?, id, version, sheet)
     }
 
-    pub fn export_sheet(&self, id: &SupportId) -> Result<String, Problem> {
-        sheets::export(&self.store, self.owner()?, id)
-    }
-
     pub fn print_sheet(&self, id: &SupportId) -> Result<Page, Problem> {
         sheets::print(&self.store, self.owner()?, id)
     }

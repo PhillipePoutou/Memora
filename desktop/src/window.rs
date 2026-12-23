@@ -132,7 +132,7 @@ pub struct Shell {
     screens: Vec<Option<AnyView>>,
     shown: usize,
     owner: Option<ProfileId>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 3],
 }
 
 impl Shell {
@@ -147,6 +147,15 @@ impl Shell {
             files::clear_prints(folder);
         }
         let printed = folder.clone();
+        // Sur l'application : à la fermeture, la fenêtre et sa racine sont déjà parties.
+        let app: &mut App = cx;
+        app.on_app_quit(move |_| {
+            if let Some(folder) = &printed {
+                files::clear_prints(folder);
+            }
+            std::future::ready(())
+        })
+        .detach();
         let state = cx.new(|_| AppState::open(folder, clock));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -161,12 +170,6 @@ impl Shell {
             }),
             // Un contrôle disparu ne doit pas emporter le clavier avec lui.
             cx.on_focus_lost(window, |this, window, cx| this.content.focus(window, cx)),
-            cx.on_app_quit(move |_, _| {
-                if let Some(folder) = &printed {
-                    files::clear_prints(folder);
-                }
-                std::future::ready(())
-            }),
         ];
         let owner = state.read(cx).profile().map(|p| p.id.clone());
         Self {
@@ -224,6 +227,9 @@ impl Shell {
             return false;
         }
         self.shown = rank;
+        let section = self.sections[rank].id;
+        self.state
+            .update(cx, |state, _| state.set_on_screen(section));
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa

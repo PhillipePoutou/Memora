@@ -30,6 +30,7 @@ use memora::domain::{
     subject::SubjectId,
     support::{Answer, Content, DeckId, Draft, Face, Filter, Kind, Segment, Support, SupportId},
 };
+use memora::usecases::sheets;
 use std::{ops::Range, path::PathBuf};
 
 pub const SECTION: Section = Section {
@@ -415,8 +416,10 @@ impl Supports {
         });
         if let Ok(created) = created {
             self.announce("Fiche importée.".into(), cx);
-            // Une saisie commencée entre-temps reste à l'écran.
-            if matches!(self.mode, Mode::List) {
+            // Une saisie commencée entre-temps reste à l'écran, et un autre écran
+            // garde son clavier.
+            let shown = self.state.read(cx).on_screen() == SECTION.id;
+            if shown && matches!(self.mode, Mode::List) {
                 self.read(vec![created], 0, window, cx);
             }
         }
@@ -439,26 +442,28 @@ impl Supports {
                 Err(_) => Ok(None),
             };
             // La fiche telle qu'elle est quand le nom est choisi.
-            let export = this.update(cx, |this, cx| {
-                let path = path.map(|path| path.map(|path| (path, id)));
-                let found = path.and_then(|path| match path {
-                    Some((path, id)) => {
-                        let state = this.state.read(cx);
-                        let file = state.load_with(|s| s.export_sheet(&id));
-                        file.map(|file| Some((path, file)))
-                            .map_err(|cause| cause.to_string())
+            let opened = this.update(cx, |this, cx| match path {
+                Ok(Some(path)) => {
+                    let state = this.state.read(cx);
+                    match state.load_with(|s| s.open_sheet(&id)) {
+                        Ok(opened) => Some((path, opened.sheet)),
+                        Err(cause) => {
+                            this.refuse(&cause, cx);
+                            None
+                        }
                     }
-                    None => Ok(None),
-                });
-                found
-                    .map_err(|reason| this.refuse(&reason, cx))
-                    .ok()
-                    .flatten()
+                }
+                Ok(None) => None,
+                Err(reason) => {
+                    this.refuse(&reason, cx);
+                    None
+                }
             });
-            let written = match export {
-                Ok(Some((path, file))) => Some(
+            let written = match opened {
+                Ok(Some((path, sheet))) => Some(
                     cx.background_executor()
                         .spawn(async move {
+                            let file = sheets::file(&sheet).map_err(|cause| cause.to_string())?;
                             files::write(&path, file.as_bytes())
                                 .map(|()| path)
                                 .map_err(|cause| cause.to_string())
@@ -508,7 +513,7 @@ impl Supports {
                         cx.open_with_system(&path);
                         this.announce(
                             format!(
-                                "Fiche ouverte pour l’impression : imprime-la depuis                                  l’application qui s’affiche. Fichier temporaire : {}. Memora le                                  supprime à la prochaine impression, à sa fermeture ou à son                                  prochain lancement.",
+                                "Fiche ouverte pour l’impression : imprime-la depuis l’application qui s’affiche. Fichier temporaire : {}. Memora le supprime à la prochaine impression, à sa fermeture ou à son prochain lancement.",
                                 path.display()
                             ),
                             cx,
@@ -1136,5 +1141,9 @@ impl Render for Supports {
             Mode::Form(form) => page.child(self.form(form, library, colors, cx)),
             Mode::Sheet(editor, ..) => page.child(editor.clone()),
         }
+        .children(self.pending.is_some().then(|| {
+            paragraph("fichier-en-cours", "Fichier en cours de traitement…")
+                .text_color(colors.muted)
+        }))
     }
 }

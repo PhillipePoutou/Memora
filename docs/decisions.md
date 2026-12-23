@@ -613,4 +613,5 @@ Options prudentes et réversibles, à confirmer. La première tranche saisit les
 | Liaisons d’une fiche | Choisies à la création, puis sous la fiche. Une fiche importée n’en a aucune |
 | Import | Dans la matière du filtre, ou la seule matière. Sinon, message qui demande d’en choisir une |
 | Impression | Page ouverte par l’application par défaut, souvent le navigateur. Fichier temporaire dans le dossier des données, pas dans celui du système, pour rester privé |
-| Attente | Pendant un dialogue, une lecture ou une réduction, l’écran est gardé. Abandon après 90 secondes |
+| Attente | Pendant un dialogue, une lecture, une réduction ou une écriture, l’écran est gardé. Une lecture ou une réduction est abandonnée après 90 secondes |
+| Retour et retournement | « Revenir » et « Retourner » sont au-dessus de la carte ou de la fiche : une longue lecture s’ouvre à son début, avec le clavier en vue |

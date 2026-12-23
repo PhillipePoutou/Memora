@@ -5,7 +5,7 @@ use super::{
     review::is_first,
     row,
     sheet_view::{self, UNSUPPORTED},
-    supports::targets,
+    supports::{self, targets},
 };
 use crate::{
     files, labels, pictures,
@@ -202,6 +202,14 @@ impl SheetEditor {
             let part = Self::part(block, cx);
             editor.push(part);
         }
+        cx.on_release(|this, cx| {
+            for (_, part) in &this.blocks {
+                if let Part::Figure { shown, .. } = part {
+                    sheet_view::forget(shown.clone(), cx);
+                }
+            }
+        })
+        .detach();
         editor
     }
 
@@ -352,7 +360,9 @@ impl SheetEditor {
                 let schema = matches!(wanted, Wanted::Schema);
                 let part = Self::figure(schema, picture, ("", ""), cx);
                 self.push(part);
-                self.focus_block(self.blocks.len() - 1, window, cx);
+                if self.state.read(cx).on_screen() == supports::SECTION.id {
+                    self.focus_block(self.blocks.len() - 1, window, cx);
+                }
             }
             // Retiré entre-temps, il n'attend plus rien.
             Wanted::Replace(key) => {
@@ -363,7 +373,8 @@ impl SheetEditor {
                     ..
                 } = &mut self.blocks[rank].1
                 {
-                    *shown = sheet_view::image(&picture);
+                    let replaced = std::mem::replace(shown, sheet_view::image(&picture));
+                    sheet_view::forget(replaced, cx);
                     *kept = picture;
                 }
             }
@@ -625,7 +636,9 @@ impl SheetEditor {
         let remove = cx.listener(move |this, event: &ClickEvent, window, cx| {
             let Some(rank) = this.rank(key) else { return };
             if is_first(event) {
-                this.blocks.remove(rank);
+                if let (_, Part::Figure { shown, .. }) = this.blocks.remove(rank) {
+                    sheet_view::forget(shown, cx);
+                }
                 // Le clavier reste à la même hauteur de la fiche.
                 if this.blocks.is_empty() {
                     this.focus(window, cx);

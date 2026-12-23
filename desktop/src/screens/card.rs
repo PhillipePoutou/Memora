@@ -74,10 +74,19 @@ impl CardViewer {
             _changes: changes,
         };
         viewer.open_sheet(cx);
+        cx.on_release(|this, cx| {
+            if let Some(Ok(shown)) = this.sheet.take() {
+                shown.forget(cx);
+            }
+        })
+        .detach();
         viewer
     }
 
     fn open_sheet(&mut self, cx: &mut Context<Self>) {
+        if let Some(Ok(shown)) = self.sheet.take() {
+            shown.forget(cx);
+        }
         let sheet = self.support().filter(|support| !hides(support));
         self.sheet = sheet.map(|support| {
             let state = self.state.read(cx);
@@ -326,8 +335,9 @@ impl Render for CardViewer {
                 .child(Button::new("precedente", "Précédente", colors, previous))
                 .child(Button::new("suivante", "Suivante", colors, next))
         });
-        page.child(card)
-            .child(row().children(turn).child(leave))
+        // Au-dessus : une longue lecture s'ouvre à son début, le clavier en vue.
+        page.child(row().children(turn).child(leave))
+            .child(card)
             .children(around)
     }
 }
