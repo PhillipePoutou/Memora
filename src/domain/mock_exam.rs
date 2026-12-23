@@ -256,9 +256,10 @@ fn announces(text: &str) -> bool {
                 // « Entourer la bonne réponse : 3 ; 4 ; 5 » propose, sans répondre. Seule la
                 // phrase de l'étiquette compte : « Écrire 3/4. Réponse : 0,75 » répond.
                 let phrase = line.rsplit(['.', '?', '!', ':']).next().unwrap_or("");
-                let offers = words(phrase)
-                    .iter()
-                    .any(|word| OFFERS.iter().any(|verb| word.starts_with(verb)));
+                let phrase = words(phrase);
+                // « Barre la mauvaise réponse », mais « la barre » est un nom.
+                let offers = phrase.first().is_some_and(|word| word == "barre")
+                    || (phrase.iter()).any(|word| OFFERS.iter().any(|verb| word.starts_with(verb)));
                 !line.ends_with(char::is_alphanumeric) && !offers
             };
             let after = text[at + word.len()..]
@@ -755,9 +756,9 @@ fn answered(text: &str) -> Vec<String> {
                 && line.starts_with(|c: char| c.is_ascii_digit())
                 && line[1..].starts_with('°')
                 && next.starts_with(char::is_alphabetic)
-                && !["C ", "F "]
+                && !["C", "F", "Celsius", "nord", "sud", "est", "ouest"]
                     .iter()
-                    .any(|unit| format!("{next} ").starts_with(unit))
+                    .any(|unit| next.split(|c: char| !c.is_alphabetic()).next() == Some(unit))
         };
         let after = (rest.strip_prefix("°)"))
             .or_else(|| rest.strip_prefix("°."))
@@ -1023,6 +1024,7 @@ mod tests {
             "Proposer une correction : « les enfants joue dehors »",
             "Entourer la bonne réponse : 3 ; 4 ; 5",
             "Rédiger la réponse : 5 lignes au maximum",
+            "Barre la mauvaise réponse : 3 ; 4 ; 5",
             "Relever le groupe sujet : « la raison vaut trois cinquièmes »",
         ] {
             assert!(check(pair(statement, answer), &[]).is_some(), "{statement}");
@@ -1133,7 +1135,7 @@ mod tests {
     #[test]
     fn a_quote_keeps_its_signs() {
         let copy = answered(
-            "x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40\n15°C\n1°) d ≠ 6, 10 000 m\n7° Paris\n1) 72\n2) 725 ; {1 ; 135}",
+            "x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40\n15°C\n1°) d ≠ 6, 10 000 m\n7° Paris\n1) 72\n2) 725 ; {1 ; 135}\n5° nord\n20  000 ; 30\u{2009}000",
         );
         for (quote, found) in [
             ("x = −3", true),
@@ -1164,6 +1166,10 @@ mod tests {
             ("72", true),
             ("725", true),
             ("135", true),
+            ("5° nord", true),
+            ("6° nord", false),
+            ("20", false),
+            ("30 000", true),
             ("", false),
         ] {
             assert_eq!(cites(&copy, &answered(quote)), found, "{quote}");
