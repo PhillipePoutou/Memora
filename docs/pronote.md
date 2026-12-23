@@ -18,14 +18,14 @@ Tous ces appels sont bloquants : les faire hors du fil de l’interface.
 | Présente le code QR de Pronote et ses quatre chiffres | `PronoteSource::connect(transport, throttle, Login::Qr { .. }, consent, keep)`, avec `keep: Keep { vault, profile, stay_connected }` |
 | Saisit son compte Pronote | `Address::parse(saisie)`, puis `Login::Password { .. }` |
 | Coche « Rester connecté » (décoché au départ) | `stay_connected: true`. Sinon rien n’est écrit, et le jeton d’une connexion précédente est effacé |
-| Rouvre Memora | `PronoteSource::resume(transport, throttle, keep)`. `None` : se reconnecter. N’envoie rien avant la première lecture |
+| Rouvre Memora | `PronoteSource::resume(transport, throttle, keep)`. `None` : se reconnecter. N’envoie rien avant la première lecture. `stay_connected` y est toujours pris pour vrai |
 | Actualise | `lessons`, `grades`, puis `subjects`, du port `SchoolSource` |
 | Se déconnecte | `disconnect()`, sans attendre la lecture en cours |
 
 - `transport` : `Box::new(Https::new())`. `vault` : `Arc::new(SystemVault::new())`. `throttle` : un seul `Arc<Throttle>` pour toute l’application, sinon une nouvelle connexion contournerait l’attente après « trop d’essais ».
 - Après `connect`, `stays_connected()` dit si le jeton est vraiment gardé. Il ne l’est jamais après une connexion par mot de passe, ni si le stockage sécurisé a refusé : l’annoncer.
 - `disconnect()` peut échouer à effacer le jeton. La source est coupée malgré tout ; le dire et proposer de recommencer.
-- `connect` n’est pas interruptible : pour annuler, attendre son retour puis appeler `disconnect()`. S’il échoue, aucun nouveau jeton ne reste : il faut un nouveau code QR. Le jeton d’une connexion précédente survit à un échec précoce, comme une coupure, mais pas à un échec après l’authentification.
+- `connect` n’est pas interruptible : pour annuler, attendre son retour puis appeler `disconnect()`. S’il échoue, aucun nouveau jeton ne reste : il faut un nouveau code QR. Le jeton d’une connexion précédente reste, sauf si le nouveau l’avait déjà remplacé.
 - Garder la même source tant que Memora est ouvert : ses délais entre deux connexions se perdent avec elle.
 - `connect` échoue par `Error`, dont le texte français peut être affiché. Les lectures échouent par `ReadError` : `Transient` avec un délai à respecter, `Unauthorized` pour se reconnecter, `Incompatible` pour ne rien importer.
 

@@ -129,7 +129,11 @@ fn a_kept_token_reopens_without_asking() {
         PronoteSource::resume_at(
             server.transport(),
             Arc::default(),
-            keep(&vault, profile).unwrap(),
+            // Sans effet ici : le jeton renouvelé doit rester gardé.
+            Keep {
+                stay_connected: false,
+                ..keep(&vault, profile).unwrap()
+            },
             time.clock(),
         )
         .unwrap()

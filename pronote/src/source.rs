@@ -206,6 +206,11 @@ impl PronoteSource {
             keep.vault.delete(&keep.profile)?;
             return Ok(None);
         };
+        // Un jeton gardé suppose ce choix. Sans lui, le jeton renouvelé serait perdu.
+        let keep = Keep {
+            stay_connected: true,
+            ..keep
+        };
         let source = Self::new(transport, throttle, keep, clock);
         *lock(&source.kept) = true;
         lock(&source.state).credentials = Some(credentials);
