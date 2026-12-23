@@ -10,6 +10,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut files: Vec<PathBuf> = fs::read_dir("src")?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
+    // Sans les fichiers du système ou de l'éditeur, comme `.DS_Store`.
+    files.retain(|file| file.extension().is_some_and(|kind| kind == "rs"));
     files.sort();
     let mut hash = Sha256::new();
     for file in files {

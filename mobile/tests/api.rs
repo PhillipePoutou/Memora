@@ -174,7 +174,7 @@ fn a_refused_value_names_its_field_and_writes_nothing() {
         assert_eq!(subjects[0].details, subject());
 
         for date in ["2026-1-5", "2026-02-30", "+2026-01-05", "05/01/2026", ""] {
-            let refused = memora.planning(profile.clone(), View::Day, date.into(), NOW);
+            let refused = memora.planning(profile.clone(), PlanningView::Day, date.into(), NOW);
             assert_eq!(refusal(refused.await), InvalidInput::Date, "{date}");
         }
         let cycle = created.cycle.id.clone();
@@ -218,7 +218,7 @@ fn the_checklist_waits_for_the_score_and_the_planning_shows_the_session() {
         let done = memora.finish_review(profile.clone(), review, flagged.version, key, NOW);
         assert_eq!(done.await.unwrap().reason, Reason::Learned);
 
-        let week = memora.planning(profile, View::Week, "2026-10-01".into(), NOW);
+        let week = memora.planning(profile, PlanningView::Week, "2026-10-01".into(), NOW);
         let week = week.await.unwrap();
         assert_eq!((week.len(), week[0].date.as_str()), (7, "2026-09-28"));
         let marks = |day: usize| -> Vec<_> { week[day].entries.iter().map(|e| &e.mark).collect() };
@@ -254,7 +254,7 @@ fn two_simultaneous_validations_record_one_session() {
     });
     assert!(first.is_ok());
     assert_eq!(first, second);
-    let day = memora.planning(profile, View::Day, "2026-10-01".into(), NOW);
+    let day = memora.planning(profile, PlanningView::Day, "2026-10-01".into(), NOW);
     assert_eq!(block_on(day).unwrap()[0].entries.len(), 1);
 }
 

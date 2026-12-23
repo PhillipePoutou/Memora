@@ -14,7 +14,6 @@ use memora::domain::{
 // compile plus ici.
 pub use memora::domain::{
     engine::Reason,
-    planning::View,
     preferences::{CardSize, Preferences, Theme},
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
 };
@@ -85,9 +84,12 @@ pub struct Preferences {
     pub theme: Theme,
 }
 
+// `View` serait ambigu dans tout écran SwiftUI.
+pub type PlanningView = planning::View;
+
 /// Étendue du planning autour d'un jour.
 #[uniffi::remote(Enum)]
-pub enum View {
+pub enum PlanningView {
     Day,
     /// Du lundi au dimanche.
     Week,
@@ -526,7 +528,8 @@ pub struct Review {
     pub version: i64,
     /// Absent tant que l'élève ne s'est pas évalué.
     pub score: Option<i32>,
-    /// Vide tant qu'un score de la bulle manque.
+    /// Vide tant qu'un score de la bulle manque dans une `GroupSession`. `check_notion` et
+    /// `flag_notion` rendent celle de leur seule séance : l'écran suit `all_scored`.
     pub items: Vec<ReviewItem>,
     /// Part des cases cochées, en pourcentage. Absente sans checklist.
     pub progress: Option<i32>,

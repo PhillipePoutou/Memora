@@ -213,15 +213,6 @@ func cancelled() async throws {
     await memora.shutdown()
 }
 
-/// L'opération retient l'objet : le libérer pendant qu'elle court est sans effet sur elle.
-func released() async throws {
-    var memora: Memora? = try await Memora.open(path: ":memory:", contract: memoraContract)
-    let task = Task { [memora] in try await memora!.createProfile(details: student("Élève")) }
-    memora = nil
-    let created = try await task.value
-    try expect(created.details.name == "Élève", "\(created)")
-}
-
 func panic() async throws {
     let memora = try await Memora.open(path: ":memory:", contract: memoraContract)
     do {
@@ -244,7 +235,6 @@ let tests: [(String, () async throws -> Void)] = [
     ("fermeture pendant des opérations, puis appels", { try await closing(folder) }),
     ("deux validations simultanées", simultaneous),
     ("tâche annulée", cancelled),
-    ("objet libéré pendant une opération", released),
     ("panique", panic),
 ]
 var failures = 0

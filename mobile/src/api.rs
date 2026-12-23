@@ -245,7 +245,7 @@ impl Memora {
     pub async fn planning(
         &self,
         profile: String,
-        view: View,
+        view: PlanningView,
         date: String,
         now_utc: i64,
     ) -> Result<Vec<PlanningDay>> {

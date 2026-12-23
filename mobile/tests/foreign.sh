@@ -32,6 +32,18 @@ data=$(mktemp -d)
 trap 'rm -rf "$data"' EXIT
 vectors=tests/vecteurs/j3-j100.tsv
 
+# Exécute les tests, et refuse que le texte d'une panique arrive sur une sortie.
+check() {
+    local status=0
+    "$@" "$vectors" "$data" >"$data/output" 2>&1 || status=$?
+    cat "$data/output"
+    if grep --quiet ZZFICTIF "$data/output"; then
+        echo "le message d'une panique a été écrit" >&2
+        exit 1
+    fi
+    return "$status"
+}
+
 if [ "$language" = swift ]; then
     generated=$out/swift
     # Un module à part, lié à la bibliothèque statique : comme dans une application.
@@ -43,7 +55,9 @@ if [ "$language" = swift ]; then
         -Xcc -fmodule-map-file="$generated/MemoraCoreFFI.modulemap" \
         -o "$out/tests" mobile/tests/main.swift \
         "$out/libMemoraCore.a" "$target/debug/libmemora_mobile.a"
-    "$out/tests" "$vectors" "$data"
+    swiftc -swift-version 6 -typecheck -parse-as-library -I "$out" \
+        -Xcc -fmodule-map-file="$generated/MemoraCoreFFI.modulemap" mobile/tests/screen.swift
+    check "$out/tests"
     exit
 fi
 
@@ -53,7 +67,8 @@ mkdir -p "$jars"
 download() {
     local file=$jars/${1##*/}
     if [ ! -f "$file" ]; then
-        curl --fail --silent --show-error --location --retry 3 \
+        curl --fail --silent --show-error --location \
+            --retry 3 --retry-all-errors --connect-timeout 20 \
             --output "$file.part" "https://repo1.maven.org/maven2/$1"
         mv "$file.part" "$file"
     fi
@@ -72,5 +87,5 @@ classpath=$jars/jna-5.19.1.jar:$jars/kotlinx-coroutines-core-jvm-1.11.0.jar
 
 "${KOTLINC:-kotlinc}" -nowarn -classpath "$classpath" -include-runtime -d "$out/tests.jar" \
     "$out"/kotlin/memora/core/*.kt mobile/tests/main.kt
-"${JAVA:-java}" -Djna.library.path="$target/debug" \
-    -classpath "$out/tests.jar:$classpath" MainKt "$vectors" "$data"
+check "${JAVA:-java}" -Djna.library.path="$target/debug" \
+    -classpath "$out/tests.jar:$classpath" MainKt

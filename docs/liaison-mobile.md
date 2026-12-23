@@ -37,13 +37,13 @@ Pour ajouter une opération :
 
 ## Fils d’exécution
 
-SQLite ne s’exécute que sur un fil Rust nommé `memora`, créé par `Memora.open`, migrations comprises. Les opérations sont `async` en Swift et `suspend` en Kotlin : l’appelant, fil graphique compris, n’est jamais bloqué. Elles s’exécutent une à une, dans l’ordre des appels. Deux appels simultanés ne se mélangent donc pas.
+SQLite ne s’exécute que sur un fil Rust nommé `memora`, créé par `Memora.open`, migrations comprises. Les opérations sont `async` en Swift et `suspend` en Kotlin : l’appelant, fil graphique compris, n’attend jamais la base. Elles s’exécutent une à une, dans l’ordre des appels. Deux appels simultanés ne se mélangent donc pas.
 
-En Kotlin, ne pas appeler avec `Dispatchers.Unconfined` : la suite s’exécuterait sur le fil de la base.
+En Kotlin, le tout premier appel charge JNA et la bibliothèque sur le fil appelant, 0,2 seconde environ sur un Mac : faire `Memora.open` dans `withContext(Dispatchers.IO)`. Ne pas appeler avec `Dispatchers.Unconfined` : la suite s’exécuterait sur le fil de la base.
 
 ## Durée de vie
 
-Garder un seul `Memora` par base, pendant toute la vie de l’application.
+Garder un seul `Memora` par base, pendant toute la vie de l’application. L’ouvrir dans une portée qui vit aussi longtemps : une ouverture Kotlin annulée au dernier instant peut laisser la base ouverte jusqu’à la fin du processus.
 
 | Situation | Comportement |
 |---|---|
@@ -52,6 +52,7 @@ Garder un seul `Memora` par base, pendant toute la vie de l’application.
 | Kotlin, `close()` de l’objet | Libère l’objet, à faire après `shutdown()`. Une opération en cours se termine. Un appel suivant lève `IllegalStateException`, une faute de programmation |
 | Objet libéré sans `shutdown` | La base se ferme d’elle-même après l’opération en cours, sans qu’on puisse l’attendre |
 | Coroutine Kotlin annulée | L’attente cesse aussitôt. Une opération pas encore commencée n’a pas lieu, une opération commencée va à son terme |
+| `shutdown()` dans une coroutine déjà annulée | La fermeture est demandée sans être attendue. Pour l’attendre : `withContext(NonCancellable) { memora.shutdown() }` |
 | `Task` Swift annulée | UniFFI ne transmet pas l’annulation : l’opération a lieu et sa réponse arrive. Tester `Task.isCancelled` avant l’appel |
 | Processus arrêté | Chaque écriture est une transaction : faite en entier ou pas du tout |
 
@@ -59,7 +60,7 @@ Après une annulation ou un doute, relire, ou renvoyer la même demande : `creat
 
 ## Erreurs
 
-Toutes les opérations échouent par `MemoraError`, `MemoraException` en Kotlin. L’objet reste utilisable après chacune, sauf `Closed`.
+Les opérations échouent par `MemoraError`, `MemoraException` en Kotlin. L’objet reste utilisable après chacune, sauf `Closed`. Une exception Kotlin y échappe : un texte coupé au milieu d’un emoji lève `CharacterCodingException`, avant Rust et sans rien écrire. Couper les textes par caractère entier.
 
 | Erreur | Que faire |
 |---|---|

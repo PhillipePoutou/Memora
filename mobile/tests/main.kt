@@ -7,12 +7,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import memora.core.*
 
 inline fun <reified E : Throwable> failure(work: () -> Unit): E {
@@ -98,7 +101,7 @@ suspend fun replay(rows: List<List<String>>) = memory().use { memora ->
             done.next?.lost?.day?.toString() ?: "-",
         )
         same(found, row.subList(1, 3) + row.subList(5, 9), row)
-        val day = memora.planning(profile, View.DAY, row[1], now)
+        val day = memora.planning(profile, PlanningView.DAY, row[1], now)
         same(day[0].entries.map { it.mark }, listOf(PlanningMark.Done(score)), row)
     }
     memora.shutdown()
@@ -171,7 +174,7 @@ suspend fun simultaneous() = memory().use { memora ->
         }.awaitAll()
     }
     same(outcomes[0], outcomes[1])
-    same(memora.planning(profile, View.DAY, "2026-10-01", now)[0].entries.size, 1)
+    same(memora.planning(profile, PlanningView.DAY, "2026-10-01", now)[0].entries.size, 1)
     memora.shutdown()
 }
 
@@ -212,6 +215,28 @@ suspend fun panic() = memory().use { memora ->
     memora.shutdown()
 }
 
+/** Un caractère coupé en deux est refusé par la liaison, avant Rust : pas de `MemoraException`. */
+suspend fun halfCharacter() = memory().use { memora ->
+    failure<CharacterCodingException> { memora.createProfile(student("Élève \uD83D")) }
+    same(memora.profiles(), emptyList<ProfileSummary>())
+    memora.shutdown()
+}
+
+/** Dans une coroutine annulée, `NonCancellable` attend vraiment la fermeture. */
+suspend fun cleanup(folder: String) = coroutineScope {
+    val base = File(folder, "cleanup.sqlite")
+    val memora = Memora.open(base.path, MEMORA_CONTRACT)
+    launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { memora.shutdown() }
+        }
+    }.cancelAndJoin()
+    failure<MemoraException.Closed> { memora.profiles() }
+    memora.close()
+}
+
 fun main(args: Array<String>) {
     val (path, folder) = args
     val tests = listOf<Pair<String, suspend () -> Unit>>(
@@ -221,6 +246,8 @@ fun main(args: Array<String>) {
         "deux validations simultanées" to { simultaneous() },
         "coroutine annulée" to { cancelled() },
         "objet libéré pendant une opération" to { released() },
+        "caractère coupé en deux" to { halfCharacter() },
+        "fermeture dans une coroutine annulée" to { cleanup(folder) },
         "panique" to { panic() },
     )
     var failures = 0
