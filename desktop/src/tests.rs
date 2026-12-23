@@ -916,6 +916,11 @@ fn double_click(cx: &mut VisualTestContext) {
 }
 
 fn click(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    mouse_down(cx, position, click_count);
+    mouse_up(cx, position, click_count);
+}
+
+fn mouse_down(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
     let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
     cx.simulate_event(gpui::MouseDownEvent {
         position,
@@ -924,6 +929,10 @@ fn click(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize
         click_count,
         first_mouse: false,
     });
+}
+
+fn mouse_up(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
     cx.simulate_event(gpui::MouseUpEvent {
         position,
         button,
@@ -1503,20 +1512,37 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
             .weekly(Weekday::Mon)
     };
     assert_eq!(monday(), Some(Limit::new(1)));
-    // De même au retour, pour un jour modifié des deux côtés.
+    // Un clic commencé avant un autre changement n'enregistre pas, message déjà affiché.
+    reach(w, "Enregistrer les plafonds");
+    let save = w.debug_bounds("focus").unwrap().center();
+    mouse_down(w, save, 1);
+    set_limits(&session, &[(Weekday::Mon, Some(2))]);
+    come_back(w, 0);
+    mouse_up(w, save, 1);
+    sees(w, &["Lundi : 4 J au plus. Enregistré : 2 J au plus."]);
+    assert_eq!(monday(), Some(Limit::new(2)));
+    choose(w, "Enregistrer les plafonds");
+    misses(w, compared[0]);
+
+    // De même au retour, même depuis un autre écran.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 5");
+    command(w, "1");
     set_limits(&session, &[(Weekday::Mon, None)]);
     come_back(w, 0);
+    misses(w, compared[0]);
+    command(w, "5");
     sees(
         w,
         &[
             compared[0],
-            "Lundi : 4 J au plus. Enregistré : sans limite.",
+            "Lundi : 5 J au plus. Enregistré : sans limite.",
         ],
     );
     choose(w, "Enregistrer les plafonds");
     sees(w, &["Plafonds enregistrés."]);
-    sees_exactly(w, "Lundi : 4 J au plus.");
-    assert_eq!(monday(), Some(Limit::new(4)));
+    sees_exactly(w, "Lundi : 5 J au plus.");
+    assert_eq!(monday(), Some(Limit::new(5)));
 }
 
 #[gpui::test]
@@ -1575,6 +1601,16 @@ async fn an_outdated_proposal_writes_nothing_and_shows_the_new_one(cx: &mut Test
     press(w, "enter");
     sees(w, &[changed, "Déplacements proposés (2)"]);
     assert_eq!(focused(w).as_deref(), Some("Proposition de répartition"));
+    assert_eq!(due_count(&session), 3);
+
+    // Un clic commencé sur l'ancienne proposition n'accepte pas la nouvelle.
+    reach(w, "Accepter les 2 déplacements");
+    let accept = w.debug_bounds("focus").unwrap().center();
+    mouse_down(w, accept, 1);
+    set_limits(&session, &[(Weekday::Wed, Some(0))]);
+    come_back(w, 0);
+    mouse_up(w, accept, 1);
+    sees(w, &["Déplacements proposés (3)"]);
     assert_eq!(due_count(&session), 3);
 
     // Jusqu'à ne plus rien proposer.

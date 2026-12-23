@@ -1,6 +1,8 @@
 //! Plafonds : combien de J au plus chaque jour de la semaine. Un jour laissé vide n'a pas
 //! de limite, un jour à zéro est indisponible.
-use super::{FORM, Section, Submit, invite, planning, row, today::plural, unreadable};
+use super::{
+    FORM, Section, Submit, invite, planning, review::is_deliberate, row, today::plural, unreadable,
+};
 use crate::{
     labels,
     session::Limits,
@@ -12,8 +14,8 @@ use crate::{
     },
 };
 use gpui::{
-    AppContext, ClickEvent, Context, Div, Entity, Focusable, Subscription, Window, div, prelude::*,
-    rems,
+    AppContext, ClickEvent, Context, Div, Entity, Focusable, Role, Subscription, Window, div,
+    prelude::*, rems,
 };
 use memora::{
     domain::capacity::{Capacity, InvalidCapacity, Limit, Weekday, impact},
@@ -37,8 +39,8 @@ const WEEK: [(Weekday, &str); 7] = [
     (Weekday::Sun, "Dimanche"),
 ];
 
-const CHANGED: &str = "tes plafonds ont changé dans une autre fenêtre. Ta saisie n’est pas \
-                       enregistrée : compare-la à ce qui l’est, puis enregistre de nouveau";
+const CHANGED: &str = "Tes plafonds ont changé dans une autre fenêtre. Ta saisie n’est pas \
+                       enregistrée : compare-la à ce qui l’est, puis enregistre de nouveau.";
 
 /// Jours trop chargés affichés, au plus.
 const SHOWN: usize = 10;
@@ -51,6 +53,11 @@ struct Form {
     /// Du lundi au dimanche.
     fields: [Entity<TextField>; 7],
     revision: u64,
+    /// Un jour modifié ici l'a aussi été ailleurs, sans enregistrement depuis.
+    changed: bool,
+    /// Augmente avec chaque changement venu d'ailleurs : un clic commencé avant n'enregistre
+    /// pas.
+    round: usize,
     _changes: Vec<Subscription>,
 }
 
@@ -80,7 +87,7 @@ impl Form {
         let mut changes = vec![cx.observe(&state, |this, state, cx| {
             let revision = state.read(cx).revision();
             if this.revision != revision && this.reload(false, cx) {
-                state.update(cx, |state, cx| state.refuse(CHANGED, cx));
+                this.warn(cx);
             }
             cx.notify();
         })];
@@ -95,11 +102,19 @@ impl Form {
             known: Capacity::default(),
             fields,
             revision: 0,
+            changed: false,
+            round: 0,
             _changes: changes,
             state,
         };
         form.reload(true, cx);
         form
+    }
+
+    fn warn(&mut self, cx: &mut Context<Self>) {
+        self.changed = true;
+        self.round += 1;
+        cx.notify();
     }
 
     /// Relit les plafonds. Sauf `all`, un champ modifié par l'élève garde sa saisie.
@@ -157,12 +172,15 @@ impl Form {
         });
         match saved {
             Ok(()) => {
+                self.changed = false;
                 self.reload(true, cx);
             }
             // La saisie reste, à côté de ce qui est enregistré.
             Err(usecases::Error::Conflict) => {
                 self.reload(false, cx);
-                self.state.update(cx, |state, cx| state.refuse(CHANGED, cx));
+                // Le formulaire le dit lui-même, à côté des valeurs à comparer.
+                self.state.update(cx, AppState::dismiss);
+                self.warn(cx);
             }
             Err(_) => {}
         }
@@ -215,6 +233,11 @@ impl Form {
                     el.child(paragraph("sans-effet", text))
                 })
                 .children(days)
+                .children((self.changed && differs).then(|| {
+                    paragraph("change-ailleurs", CHANGED)
+                        .role(Role::Alert)
+                        .text_color(colors.danger)
+                }))
                 .when(more > 0, |el| {
                     let s = plural(more);
                     let text = format!("Et {more} autre{s} jour{s} trop chargé{s} ensuite.");
@@ -244,7 +267,13 @@ impl Render for Form {
             Err(cause) => return page.child(unreadable(cause.clone(), &self.state, colors)),
         };
         let effect = self.effect(limits, colors, cx);
-        let save = cx.listener(|this, _: &ClickEvent, window, cx| this.submit(window, cx));
+        let differs = self.proposed(cx).as_ref() != Ok(&self.known);
+        let round = self.round;
+        let save = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_deliberate(event) && this.round == round {
+                this.submit(window, cx);
+            }
+        });
         let days = (0..WEEK.len()).map(|rank| self.day(rank, colors, cx));
         let days: Vec<_> = days.collect();
         page.child(
@@ -263,7 +292,7 @@ impl Render for Form {
                 ))
                 .children(days)
                 .child(row().child(
-                    Button::new("enregistrer", "Enregistrer les plafonds", colors, save).primary(),
+                    Button::new(("enregistrer", round), "Enregistrer les plafonds", colors, save).primary(),
                 )),
         )
         .children(effect)

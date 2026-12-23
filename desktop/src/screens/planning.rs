@@ -1,6 +1,12 @@
 //! Planning : la charge et les J d'une semaine ou d'un mois, et la redistribution proposée
 //! quand un jour proche est trop chargé.
-use super::{Section, redistribution, review::is_first, row, today::line, unreadable};
+use super::{
+    Section, redistribution,
+    review::{is_deliberate, is_first},
+    row,
+    today::line,
+    unreadable,
+};
 use crate::{
     labels,
     session::{Calendar, PlannedDay},
@@ -184,8 +190,9 @@ impl Planning {
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let accept = cx.listener(|this, event: &ClickEvent, window, cx| {
-            if is_first(event) {
+        let round = self.round;
+        let accept = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_deliberate(event) && this.round == round {
                 this.accept(window, cx);
             }
         });

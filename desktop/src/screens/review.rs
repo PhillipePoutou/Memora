@@ -463,6 +463,12 @@ impl ReviewView {
     }
 }
 
+/// Vrai pour un clic qui répond à ce qui est affiché : ni le second d'un double-clic, ni celui
+/// qui ramène à la fenêtre, dont le contenu a pu changer entre-temps.
+pub(super) fn is_deliberate(event: &ClickEvent) -> bool {
+    is_first(event) && !event.first_focus()
+}
+
 /// Faux pour le second clic d'un double-clic, qui viserait ce qui vient d'arriver sous le
 /// pointeur.
 pub(super) fn is_first(event: &ClickEvent) -> bool {
