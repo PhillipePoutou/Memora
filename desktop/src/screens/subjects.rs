@@ -103,7 +103,7 @@ impl Subjects {
         for details in lists.suggested.iter().cloned() {
             let (name, color) = (details.name.clone(), details.color);
             let add = cx.listener(move |this, event: &ClickEvent, window, cx| {
-                // Au double-clic, la proposition suivante a déjà pris la place.
+                // Au double-clic, une autre proposition a pu prendre la place.
                 if event.click_count() < 2 && this.add(details.clone(), cx) {
                     this.suggestions.focus(window, cx);
                 }

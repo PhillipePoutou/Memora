@@ -974,6 +974,20 @@ async fn a_session_started_before_midnight_is_finished_after(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+async fn finishing_right_after_midnight_still_shows_the_result(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    pass_days(1);
+    choose(w, "J terminé");
+    sees(w, &["J0 terminé", "J1, demain, vendredi 25 décembre 2026"]);
+}
+
+#[gpui::test]
 async fn a_review_passed_elsewhere_leaves_the_screen_the_next_day(cx: &mut TestAppContext) {
     let folder = Folder::new();
     with_course(&folder, "2026-12-23", "");
@@ -1005,27 +1019,32 @@ async fn a_review_passed_elsewhere_leaves_the_screen_the_next_day(cx: &mut TestA
 async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
     let folder = Folder::new();
     folder.session().create(details("Alix")).unwrap();
+    let suggested = folder.session().suggested_subjects().unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
+    // Fenêtre étroite : les propositions tiennent sur plusieurs rangées, et chaque ajout
+    // en fait descendre une autre sous le pointeur.
+    w.simulate_resize(size(px(420.), px(760.)));
     command(w, "3");
-    // Un message déjà affiché : la page ne bouge pas entre les deux clics.
-    choose(w, "Ajouter Mathématiques");
-    reach(w, "Ajouter ");
-    let first = w.debug_bounds("focus").unwrap().center();
-    for click_count in [1, 2] {
-        w.simulate_event(gpui::MouseDownEvent {
-            position: first,
-            button: gpui::MouseButton::Left,
-            modifiers: Default::default(),
-            click_count,
-            first_mouse: false,
-        });
-        w.simulate_event(gpui::MouseUpEvent {
-            position: first,
-            button: gpui::MouseButton::Left,
-            modifiers: Default::default(),
-            click_count,
-        });
+    for (rank, subject) in suggested.iter().enumerate() {
+        reach(w, &format!("Ajouter {}", subject.name));
+        let target = w.debug_bounds("focus").unwrap().center();
+        for click_count in [1, 2] {
+            w.simulate_event(gpui::MouseDownEvent {
+                position: target,
+                button: gpui::MouseButton::Left,
+                modifiers: Default::default(),
+                click_count,
+                first_mouse: false,
+            });
+            w.simulate_event(gpui::MouseUpEvent {
+                position: target,
+                button: gpui::MouseButton::Left,
+                modifiers: Default::default(),
+                click_count,
+            });
+        }
+        let added = folder.session().subjects().unwrap().len();
+        assert_eq!(added, rank + 1, "{}", subject.name);
     }
-    assert_eq!(folder.session().subjects().unwrap().len(), 2);
 }
