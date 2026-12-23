@@ -194,7 +194,7 @@ fn situation(
 
 /// Prochaine échéance saisie, à partir de `from`, du cours suivi ou de ceux du
 /// chapitre suivi.
-fn deadline(
+pub(super) fn deadline(
     db: &Connection,
     owner: &ProfileId,
     cycle: &Cycle,

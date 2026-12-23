@@ -16,6 +16,7 @@ use memora::{
         profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
         redistribution::Cause,
+        reschedule::Conflict,
         subject::{PALETTE, SubjectDetails, SubjectId},
     },
     storage::Store,
@@ -24,7 +25,7 @@ use memora::{
         engine::{self, Engine},
         exams, history, planning,
         preparations::{self, Outcome},
-        priority, profiles, redistribution, subjects,
+        priority, profiles, redistribution, reschedule, subjects,
     },
 };
 use rusqlite::Connection;
@@ -576,6 +577,19 @@ fn preparations_count_in_the_load_without_being_reviews() {
         .map(|t| (t.id.as_str(), t.due))
         .collect();
     assert_eq!(kinds, [(saved[0].id.as_str(), day(1))]);
+
+    // Un déplacement volontaire (#18) vers ce jour la compte et la nomme.
+    desk.limits(&[5, 3, 5]);
+    let moved = reschedule::preview(&desk.store, &desk.owner, &open, day(1), on(0)).unwrap();
+    assert_eq!(moved.planned, 3);
+    let conflict = Conflict::OverLimit {
+        planned: 4,
+        preparations: 1,
+        limit: 3,
+    };
+    assert_eq!(moved.conflicts, [conflict]);
+    let text = conflict.to_string();
+    assert_eq!(text, "3 J et 1 préparation(s) prévus pour un plafond de 3");
 
     // Faite, elle rend sa place comme un J terminé.
     desk.complete(&saved[0].id, 0).unwrap();
