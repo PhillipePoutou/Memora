@@ -736,9 +736,11 @@ fn t21_without_any_review_the_day_rests() {
         // Un cours à venir ne crée ni J du jour ni séance.
         c.add("Maths", "Fractions", "A", "2027-01-12", 0);
         let later = [c.due(at), c.day(at, "2026-12-21")];
-        [empty, later].concat()
+        let mut told = [empty, later].concat();
+        told.push(c.day(at, "2027-01-12"));
+        told
     });
-    assert_eq!(told, ["rien"; 4]);
+    assert_eq!(told, ["rien", "rien", "rien", "rien", "A J0/0 prévu"]);
 }
 
 /// Trois échecs au J3 d'un autre cours, puis un J3 réussi en maths.
@@ -764,16 +766,24 @@ fn t22_only_the_history_of_the_same_subject_shortens_an_interval() {
 
 #[test]
 fn q01_one_point_under_each_threshold_retries_and_the_threshold_passes() {
-    let told = walk(
-        "q01",
-        &[
-            ("2026-12-21", 100),
-            ("2026-12-22", 49),
-            ("2026-12-23", 50),
-            ("2026-12-25", 59),
-            ("2026-12-26", 60),
-        ],
-    );
+    let reviews = [
+        ("2026-12-21", 100),
+        ("2026-12-22", 49),
+        ("2026-12-23", 50),
+        ("2026-12-25", 59),
+        ("2026-12-26", 60),
+        ("2026-12-30", 69),
+        ("2026-12-31", 70),
+        ("2027-01-08", 79),
+        ("2027-01-09", 80),
+        ("2027-01-24", 89),
+        ("2027-01-25", 90),
+        ("2027-02-24", 94),
+        ("2027-02-25", 95),
+        ("2027-04-06", 96),
+        ("2027-04-07", 97),
+    ];
+    let told = walk("q01", &reviews);
     assert_eq!(
         told[1..],
         [
@@ -781,6 +791,16 @@ fn q01_one_point_under_each_threshold_retries_and_the_threshold_passes() {
             "A J1/50 50 % Passed, J3/60 le 2026-12-25",
             "A J3/60 59 % BelowThreshold, J3/60 le 2026-12-26",
             "A J3/60 60 % Passed, J7/70 le 2026-12-30",
+            "A J7/70 69 % BelowThreshold, J7/70 le 2026-12-31",
+            "A J7/70 70 % Passed, J15/80 le 2027-01-08",
+            "A J15/80 79 % BelowThreshold, J15/80 le 2027-01-09",
+            "A J15/80 80 % Passed, J30/90 le 2027-01-24",
+            "A J30/90 89 % BelowThreshold, J30/90 le 2027-01-25",
+            "A J30/90 90 % Passed, J60/95 le 2027-02-24",
+            "A J60/95 94 % BelowThreshold, J60/95 le 2027-02-25",
+            "A J60/95 95 % Passed, J100/97 le 2027-04-06",
+            "A J100/97 96 % BelowThreshold, J100/97 le 2027-04-07",
+            "A J100/97 97 % Finished, fini",
         ]
     );
 }

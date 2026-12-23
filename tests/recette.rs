@@ -14,9 +14,11 @@ fn read(path: &str) -> String {
 /// Cellules d'une ligne de tableau qui commence par un scénario, `T01` ou `Q01`.
 fn rows(markdown: &str) -> impl Iterator<Item = Vec<&str>> {
     markdown.lines().filter_map(|line| {
+        // Sans la barre finale, la ligne est lue quand même : elle n'échappe pas au contrôle.
+        let line = line.trim().strip_prefix('|')?;
         let cells: Vec<_> = line
-            .strip_prefix('|')?
-            .strip_suffix('|')?
+            .strip_suffix('|')
+            .unwrap_or(line)
             .split('|')
             .map(str::trim)
             .collect();
@@ -36,14 +38,20 @@ fn declares(source: &str, name: &str) -> bool {
         if line.starts_with("#[") {
             attributes.push(line);
         } else if !line.starts_with("//") {
+            // Une autre ligne peut finir un attribut écrit sur plusieurs lignes.
             let function = line.strip_prefix("async ").unwrap_or(line);
             if function.starts_with(&signature) {
                 return attributes
                     .iter()
                     .any(|a| *a == "#[test]" || *a == "#[gpui::test]")
-                    && !attributes.iter().any(|a| a.starts_with("#[ignore"));
+                    // `ignore`, `cfg_attr` ou `cfg` : le test peut ne pas tourner.
+                    && !attributes
+                        .iter()
+                        .any(|a| a.starts_with("#[cfg") || a.starts_with("#[ignore"));
             }
-            attributes.clear();
+            if line.is_empty() || line.ends_with(['{', '}', ';']) {
+                attributes.clear();
+            }
         }
     }
     false
@@ -121,11 +129,26 @@ fn a_missing_ignored_or_plain_function_is_not_a_test() {
         #[ignore = \"plus tard\"]
         fn skipped() {}
         fn helper() {}
+        #[ignore = \"une raison sur
+            deux lignes\"]
+        #[test]
+        fn split() {}
+        #[test]
+        #[cfg_attr(unix, ignore)]
+        fn conditional() {}
         // #[test] fn commented() {}
     ";
     assert!(declares(source, "kept"));
     assert!(declares(source, "on_screen"));
-    for name in ["skipped", "helper", "commented", "absent", "kep"] {
+    for name in [
+        "skipped",
+        "helper",
+        "split",
+        "conditional",
+        "commented",
+        "absent",
+        "kep",
+    ] {
         assert!(!declares(source, name), "{name}");
     }
 }

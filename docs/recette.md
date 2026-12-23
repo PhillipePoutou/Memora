@@ -1,6 +1,6 @@
 # Recette automatique (#55)
 
-Matrice des scénarios de [`tests/scenarios.md`](../tests/scenarios.md), des tickets et des tests. Elle est vérifiée par `tests/recette.rs` : un test cité mais absent ou ignoré, un scénario sans ligne ou un bilan faux font échouer la CI.
+Matrice des scénarios de [`tests/scenarios.md`](../tests/scenarios.md), des tickets et des tests. Elle est vérifiée par `tests/recette.rs` : un test cité mais absent ou ignoré, un scénario T ou Q sans ligne ou un bilan faux font échouer la CI. Les scénarios L de la liaison et les recettes R à l'écran restent dans `scenarios.md`.
 
 **Bilan** : 27 scénarios automatisés, 2 partiels, 5 en attente.
 
@@ -49,7 +49,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T13 | Double validation sur l'appareil | #8 | stockage | automatisé | `tests/review.rs::t13_double_validation_two_tabs_and_replay_leave_one_session`, `mobile/tests/api.rs::two_simultaneous_validations_record_one_session` |
 | T13 | Double validation sur l'appareil | #8, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t13_a_validation_sent_twice_leaves_one_session_and_one_review_ahead` |
 | T13 | Reprise après une coupure réseau avec le serveur | #43 | intégration | en attente | Aucun serveur. Seul le rejeu local avec la même clé est vérifié |
-| T14 | Six J dus, un terminé | #20 | moteur | automatisé | `src/domain/today.rs::size_changes_the_announced_number` |
+| T14 | Quatre bulles en taille standard | #20 | moteur | automatisé | `src/domain/today.rs::size_changes_the_announced_number` |
 | T14 | Six J dus, un terminé | #20, #38 | interface | automatisé | `desktop/src/tests.rs::a_finished_review_leaves_its_place_to_the_next_one` |
 | T15 | Préparation avant un contrôle | #19, #33 | stockage | automatisé | `tests/preparation.rs::a_preparation_on_day_9_leaves_the_j15_untouched`, `tests/reminder.rs::preparations_are_reminded_until_done_and_never_after_the_exam` |
 | T16 | Isolation entre profils de l'appareil | #3 | stockage | automatisé | `tests/privacy.rs::a_forged_identifier_reaches_no_profile`, `tests/support.rs::another_profile_reaches_nothing`, `tests/sheet.rs::another_profile_reaches_no_sheet` |
@@ -65,8 +65,8 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T22 | Historique d'une autre matière | #12, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t22_only_the_history_of_the_same_subject_shortens_an_interval` |
 | T23 | Entretien d'un J fini | #45 | stockage | automatisé | `tests/maintenance.rs::at_the_maintenance_j1_79_percent_retries_tomorrow_and_80_moves_on`, `tests/maintenance.rs::a_reactivation_opens_a_distinct_cycle_and_keeps_the_acquisition` |
 | T24 | Ancien cours ignoré, réactivation répétée | #45 | stockage | automatisé | `tests/maintenance.rs::a_refusal_writes_nothing_and_leaves_the_archive_intact`, `tests/maintenance.rs::a_repeated_request_never_opens_a_second_running_cycle`, `tests/maintenance.rs::a_finished_maintenance_is_archived_and_nothing_comes_back_at_j160` |
-| Q01 | Seuil moins un, seuil exact, 100 % | #7 | moteur | automatisé | `tests/engine.rs::each_threshold_is_inclusive_and_no_step_is_skipped` |
-| Q01 | Seuil moins un, seuil exact, 100 % | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::q01_one_point_under_each_threshold_retries_and_the_threshold_passes` |
+| Q01 | Seuil moins un, seuil exact, 100 % | #7 | moteur | automatisé | `tests/engine.rs::each_threshold_is_inclusive_and_no_step_is_skipped`, `tests/engine.rs::t05_j100_waits_for_its_threshold_then_finishes` |
+| Q01 | Seuil moins un, seuil exact, 100 % | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::q01_one_point_under_each_threshold_retries_and_the_threshold_passes`, `mobile/tests/recette.rs::t06_a_perfect_j3_goes_to_j8_unless_that_day_is_busier` |
 | Q02 | Double zéro | #7 | moteur | automatisé | `tests/engine.rs::a_second_zero_keeps_the_first_target` |
 | Q02 | Double zéro | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::q02_a_second_zero_keeps_the_lost_step` |
 | Q03 | Année bissextile | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::q03_leap_years_keep_their_29_february` |

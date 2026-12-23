@@ -70,8 +70,10 @@ jobs:
       - name: Tester sans réseau
         if: runner.os == 'Linux'
         run: |
-          sudo --preserve-env unshare --net -- sudo --preserve-env --user "$USER" \
-            env "PATH=$PATH" cargo test -p memora --locked --offline
+          # `sudo` ne transmet pas l'environnement : `env` le rend à l'identique.
+          mapfile -d '' variables < <(env -0)
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+            env "${variables[@]}" cargo test -p memora --locked --offline
       - name: Tester
         if: runner.os != 'Linux'
         run: cargo test -p memora --locked
@@ -98,8 +100,10 @@ jobs:
       - run: cargo test -p memora-mobile --features bindgen,provoked-panic --locked --no-run
       - name: Tester sans réseau
         run: |
-          sudo --preserve-env unshare --net -- sudo --preserve-env --user "$USER" \
-            env "PATH=$PATH" cargo test -p memora-mobile --features bindgen,provoked-panic --locked --offline
+          # `sudo` ne transmet pas l'environnement : `env` le rend à l'identique.
+          mapfile -d '' variables < <(env -0)
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+            env "${variables[@]}" cargo test -p memora-mobile --features bindgen,provoked-panic --locked --offline
       - run: mobile/tests/foreign.sh kotlin
 
   client:
