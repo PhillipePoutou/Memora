@@ -306,7 +306,7 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-9 | Suppression pendant qu’un autre appareil modifie | L’objet reste supprimé partout |
 | S44-10 | Même cours commencé sur les deux appareils | Un seul cycle |
 | S44-11 | Accord retiré avec effacement, hors ligne | Rien ne part dès cet instant. Le service est vidé au retour, l’autre appareil s’arrête, tout reste sur les appareils |
-| S44-12 | Service restauré d’une vieille sauvegarde | Les appareils le remplissent de nouveau sans doublon |
+| S44-12 | Service vidé ou restauré d’une vieille sauvegarde | Les appareils le remplissent de nouveau sans doublon, sans rendre ce qui a été supprimé entre-temps |
 | S44-13 | Plus d’un an d’absence | Les objets disparus du service attendent un choix |
 | S44-14 | Donnée d’une version plus récente de Memora | Rien n’est rangé, mise à jour demandée |
 | S44-15 | Résultats à départager dans une sauvegarde | Restaurés, le choix reste possible |

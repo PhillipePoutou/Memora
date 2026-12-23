@@ -169,9 +169,9 @@ impl Remote for Session<'_> {
                         Usage::Documents => cloud.settings.documents = false,
                     }
                     if *usage == Usage::Reviews && *erase {
-                        cloud.objects.clear();
+                        // Les suppressions déjà faites restent connues.
+                        cloud.objects.retain(|_, (_, content)| content.is_none());
                         cloud.answered.clear();
-                        (cloud.head, cloud.purged) = (0, 0);
                         cloud.epoch += 1;
                     }
                 }
@@ -256,9 +256,6 @@ impl Remote for Session<'_> {
                 let revision = known.unwrap_or(0);
                 if revision != o.base {
                     return (Verdict::Conflict, revision);
-                }
-                if known.is_none() && o.content.is_none() {
-                    return (Verdict::Accepted, 0);
                 }
                 cloud.head += 1;
                 cloud.objects.insert(at, (cloud.head, o.content.clone()));
@@ -1083,6 +1080,50 @@ fn stopping_is_immediate_and_reaches_the_other_devices() {
     converge(&cloud, &a, &b);
     assert_eq!(cloud.borrow().count("cycle"), 1);
     assert_eq!(b.scores(&l.cycle), [80, 80]);
+}
+
+/// Supprimé pendant que le service était vidé, ou restauré d'avant sa création : l'objet ne
+/// revient pas de l'autre appareil. Une image déjà supprimée peut servir de nouveau.
+#[test]
+fn a_deletion_during_an_erasure_or_a_restoration_reaches_the_other_device() {
+    for erased in [true, false] {
+        let (cloud, a, b, l) = pair();
+        let (store, owner) = (&a.store, &a.owner);
+        let make = |pictures: &[u32]| {
+            let content = sheet("Fiche", pictures);
+            sheets::create(store, owner, &l.subject, content, &[]).unwrap()
+        };
+        let old = make(&[1]);
+        let gone = make(&[2]);
+        converge(&cloud, &a, &b);
+        supports::delete(store, owner, &old.id, old.version).unwrap();
+        converge(&cloud, &a, &b);
+        assert_eq!(cloud.borrow().count("picture"), 1);
+        if erased {
+            sync::stop(store, owner, Usage::Reviews, true).unwrap();
+            assert_eq!(a.try_sync(&mut Session::new(&cloud)), Ok(Synced::Off));
+            assert_eq!(b.try_sync(&mut Session::new(&cloud)), Ok(Synced::Withdrawn));
+        } else {
+            let mut cloud = cloud.borrow_mut();
+            cloud.objects.retain(|_, (_, content)| content.is_none());
+            cloud.answered.clear();
+            cloud.epoch += 1;
+        }
+        supports::delete(store, owner, &gone.id, gone.version).unwrap();
+        let kept = make(&[1]);
+        if erased {
+            for device in [&a, &b] {
+                sync::agree(&device.store, &device.owner, Usage::Reviews, TEXT).unwrap();
+            }
+        }
+        converge(&cloud, &a, &b);
+        for device in [&a, &b] {
+            let found = |id| supports::support(&device.store, &device.owner, id).map(|_| ());
+            assert_eq!(found(&gone.id), Err(Error::NotFound), "{erased}");
+            assert_eq!(found(&kept.id), Ok(()));
+        }
+        assert_eq!(cloud.borrow().count("picture"), 1);
+    }
 }
 
 #[test]

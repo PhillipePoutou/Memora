@@ -154,6 +154,14 @@ fn mark_all(db: &Connection, owner: &ProfileId) -> Result<()> {
             )?;
         }
     }
+    // Supprimés ici sans que le service l'ait appris.
+    db.execute(
+        "INSERT INTO sync_changes(profile_id, kind, object_id)
+         SELECT profile_id, kind, object_id FROM sync_objects
+         WHERE profile_id = ? AND base IS NOT NULL
+         ON CONFLICT(profile_id, kind, object_id) DO NOTHING",
+        [owner.as_str()],
+    )?;
     Ok(())
 }
 
@@ -316,9 +324,10 @@ fn prepare(db: &Connection, owner: &ProfileId) -> Result<()> {
     }
     for (kind, id) in gone.into_iter().rev() {
         let shared = known(db, owner, kind, &id)?;
-        if let Some(shared) = shared.filter(|k| k.revision > 0 && k.base.is_some()) {
-            let orphans = match (kind, &shared.base) {
-                (Kind::Support, Some(base)) => pictures::orphans(db, owner, &id, base)?,
+        // Même si le service ne le connaît plus : un autre appareil peut encore l'avoir.
+        if let Some(base) = shared.and_then(|k| k.base) {
+            let orphans = match kind {
+                Kind::Support => pictures::orphans(db, owner, &id, &base)?,
                 _ => Vec::new(),
             };
             if !batch.fits(orphans.len() + 1, 0) {
