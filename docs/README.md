@@ -9,4 +9,8 @@
 - [Client ordinateur : lancement, écrans et limites par OS](client-ordinateur.md)
 - [Liaison Swift et Kotlin : contrat, durée de vie et tests](liaison-mobile.md)
 - [Format d’une fiche mémo](format-fiche.md)
+<<<<<<< HEAD
 - [Service facultatif : contrat `/v1`, réglages et exploitation](serveur.md)
+=======
+- [Recette automatique : scénarios, tickets et tests](recette.md)
+>>>>>>> origin/main
