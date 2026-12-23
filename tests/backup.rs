@@ -20,16 +20,19 @@ use memora::{
         program::{LyceeGrade, Program},
         redistribution::Origin,
         reminder::{Kind as ReminderKind, Setting},
+        school_import::{Choices, SchoolId, SlotChoice},
         sheet::{Block, Figure, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
+    school::{self, FakeSource, Reading},
     storage::{Store, StoreError},
     usecases::{
         backup::{self, Error},
         capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
         reminders, reschedule, review,
+        school_import::{self, Import},
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -221,7 +224,125 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         at: "18:45".parse().unwrap(),
     };
     reminders::set(store, &owner, ReminderKind::Exams, setting).unwrap();
+    school(store, &owner);
     owner
+}
+
+/// Un cours, une note et un créneau saisi suivi, venus d'un import fictif.
+fn school(store: &Store, owner: &ProfileId) -> SchoolId {
+    let id = school_import::declare_consent(store, owner, None, J0)
+        .unwrap()
+        .id;
+    school_import::connected(store, owner, &id).unwrap();
+    let wait = std::time::Duration::from_secs(60);
+    school_import::postpone(store, owner, &id, wait, 0).unwrap();
+    let lesson = |day: &str, start: &str, end: &str| school::Lesson {
+        external_id: format!("{day}T{start}|mathematiques"),
+        subject_id: Some("mathematiques".into()),
+        date: day.into(),
+        start: start.into(),
+        end: end.into(),
+        place: Some("Salle fictive".into()),
+        cancelled: Some(false),
+    };
+    let source = FakeSource {
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "mathematiques".into(),
+            label: "MATHEMATIQUES".into(),
+        }])),
+        lessons: Ok(Reading::Available(vec![
+            lesson("2026-12-22", "10:00", "11:00"),
+            lesson("2027-01-04", "08:00", "08:55"),
+        ])),
+        grades: Ok(Reading::Available(vec![school::Grade {
+            external_id: "2026-11-02|mathematiques|0".into(),
+            subject_id: Some("mathematiques".into()),
+            date: "2026-11-02".into(),
+            mark: school::Mark::Points {
+                value: 13.5,
+                out_of: 20.0,
+            },
+            coefficient: Some(1.0),
+            bonus: false,
+            optional: false,
+        }])),
+        ..FakeSource::demo()
+    };
+    let batch = school_import::fetch(&source, date("2026-12-21")).unwrap();
+    let typed = timetable::slots(store, owner).unwrap()[0].id.clone();
+    let choices = Choices {
+        slots: [(typed, SlotChoice::Follow)].into(),
+        ..Choices::default()
+    };
+    let done = school_import::import(store, owner, &id, &batch, &choices, J0).unwrap();
+    assert!(
+        matches!(&done, Import::Done(r) if r.lessons_added == 1 && r.lessons_linked == 1
+            && r.grades_added == 1),
+        "{done:?}"
+    );
+    id
+}
+
+/// Les correspondances suivent le profil, pas l'accord ni la connexion.
+#[test]
+fn a_restored_profile_is_disconnected_and_imports_without_a_duplicate() {
+    let db = TempDb::new("backup-school");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let archive = Archive::decode(&export.bytes).unwrap();
+    let schools = archive.tables.iter().find(|t| t.name == "schools").unwrap();
+    for column in ["consent_utc", "connected", "retry_utc"] {
+        assert!(!schools.columns.iter().any(|c| c == column), "{column}");
+    }
+    let target = TempDb::new("backup-school-to");
+    let other = Store::open(target.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    let known = school_import::schools(&other, &restored).unwrap();
+    assert_eq!(known.len(), 1);
+    assert_eq!((known[0].connected, known[0].consent_utc), (false, None));
+    assert_eq!(known[0].last_success_utc, Some(J0));
+    assert_eq!(school_import::waiting(&other, 0), Ok(None));
+
+    // Le même lot, une fois reconnecté, n'ajoute rien.
+    let id = &known[0].id;
+    school_import::declare_consent(&other, &restored, Some(id), J0).unwrap();
+    school_import::connected(&other, &restored, id).unwrap();
+    let day = date("2026-12-21");
+    let before = exams::agenda(&other, &restored, day - chrono::Days::new(60), day).unwrap();
+    assert_eq!(
+        before
+            .iter()
+            .filter(|e| e.details.chapters.is_empty())
+            .count(),
+        1
+    );
+    let grade = school::Grade {
+        external_id: "2026-11-02|mathematiques|0".into(),
+        subject_id: Some("mathematiques".into()),
+        date: "2026-11-02".into(),
+        mark: school::Mark::Points {
+            value: 13.5,
+            out_of: 20.0,
+        },
+        coefficient: Some(1.0),
+        bonus: false,
+        optional: false,
+    };
+    let source = FakeSource {
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "mathematiques".into(),
+            label: "MATHEMATIQUES".into(),
+        }])),
+        lessons: Ok(Reading::Available(vec![])),
+        grades: Ok(Reading::Available(vec![grade])),
+        ..FakeSource::demo()
+    };
+    let batch = school_import::fetch(&source, day).unwrap();
+    let done = school_import::import(&other, &restored, id, &batch, &Choices::default(), J0);
+    assert_eq!(done, Ok(Import::Done(Default::default())));
 }
 
 /// Début d'un PNG d'un pixel, avec `pixels` octets de données.
@@ -410,7 +531,12 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
             let rows = rows
                 .into_iter()
                 .filter(|row| row.contains(&owner))
-                .map(|row| row.into_iter().filter(|v| *v != owner).collect())
+                .map(|row| row.into_iter().filter(|v| *v != owner))
+                // Accord, connexion et attente restent à l'appareil.
+                .map(|row| match table.as_str() {
+                    "schools" => row.take(4).collect(),
+                    _ => row.collect(),
+                })
                 .collect();
             (table, rows)
         })
@@ -1185,7 +1311,7 @@ fn files_are_never_replaced_nor_followed() {
 }
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
-/// des préparations et par celui des rappels, que toute version suivante doit savoir
+/// des préparations, par celui des rappels et par celui de l'import scolaire, que toute version suivante doit savoir
 /// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1193,6 +1319,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(16, include_bytes!("data/schema-16.memora"));
     still_restored(17, include_bytes!("data/schema-17.memora"));
     still_restored(18, include_bytes!("data/schema-18.memora"));
+    still_restored(19, include_bytes!("data/schema-19.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1225,7 +1352,7 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-18.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-19.memora.new");
     backup::export(&store, &owner, J0, Pictures::Included, &path).unwrap();
 }
 

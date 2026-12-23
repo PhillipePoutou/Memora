@@ -719,3 +719,24 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Devoirs et moyennes publiées | Non lus : rien dans Memora ne les reçoit |
 | Certificat ajouté au système | Refusé. Pronote est alors injoignable derrière un filtre qui déchiffre le trafic, mais le compte n’est pas exposé |
 | Nouvelles dépendances | `ureq`, `rustls` et `aws-lc` pour HTTPS, licences permissives. Autorités de Mozilla sous CDLA-Permissive-2.0 |
+
+## Choix provisoires de l’import de Pronote (#27)
+
+Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memora](pronote.md#import-dans-memora). Aucun essai contre un vrai serveur Pronote.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Note sans chapitre | Pronote n’en donne pas. L’évaluation importée n’en a aucun, par exception à la règle de #14, plutôt qu’un chapitre inventé. Elle compte dans les moyennes, pas dans les priorités d’un chapitre. La corriger demande d’en choisir un |
+| Type d’une évaluation importée | « Autre » : Pronote ne le dit pas |
+| Emploi du temps | Un créneau par cours daté, sans deviner de récurrence ni de semaines A et B. L’écran des créneaux aura donc beaucoup de lignes importées, à regrouper ou à masquer |
+| Créneau saisi par l’élève | Il fait foi : seules les annulations y sont reportées |
+| Matières | Reliées d’office si le nom est le même à la casse, aux accents et à la ponctuation près, et montrées dans le bilan. Sinon l’élève choisit |
+| Note proche d’une évaluation saisie | Toujours demander, à sept jours près |
+| Bonus et notes facultatives | Importés sans coefficient, donc hors des moyennes. Une note au-dessus de son barème n’est pas importée |
+| Correction de l’élève | Elle l’emporte pour toujours, champ par champ. La nouveauté laissée de côté est comptée |
+| Cours disparu de Pronote | Reste affiché : une absence ne prouve pas une annulation |
+| Période lue | Cours de deux semaines avant à quatre semaines après |
+| Actualisation | À la demande seulement, sans tâche de fond |
+| Établissement | L’élève dit s’il s’agit du même : l’adresse n’est pas gardée en base. Un seul est connecté à la fois par profil |
+| Déconnexion | Garder ou effacer les données importées. L’accord parental est à déclarer de nouveau |
+| Sauvegarde | Correspondances comprises, accord et connexion exclus. Archives au schéma 19 |
