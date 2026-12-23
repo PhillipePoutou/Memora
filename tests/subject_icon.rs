@@ -58,6 +58,36 @@ fn every_catalog_entry_has_its_drawing_and_every_drawing_its_entry() {
     assert_eq!(ids, drawings);
 }
 
+/// Ces valeurs sont enregistrées chez les élèves : en renommer ou en retirer une
+/// ferait passer leurs matières au pictogramme générique. La liste ne fait que
+/// s'allonger.
+#[test]
+fn delivered_identifiers_never_change() {
+    let delivered = [
+        "generic",
+        "french",
+        "mathematics",
+        "history-geography",
+        "civics",
+        "languages",
+        "ancient-languages",
+        "philosophy",
+        "economics",
+        "science",
+        "physics-chemistry",
+        "life-earth-science",
+        "technology",
+        "computing",
+        "health",
+        "arts",
+        "music",
+        "sport",
+    ];
+    for id in delivered {
+        assert!(CATALOG.iter().any(|icon| icon.id == id), "{id}");
+    }
+}
+
 #[test]
 fn every_entry_is_named_in_french_and_can_be_stored() {
     assert_eq!(CATALOG[0].id, IconId::default().as_str());
@@ -76,6 +106,9 @@ fn every_drawing_can_be_tinted() {
     for icon in &CATALOG {
         let svg = icon.svg;
         assert!(svg.starts_with("<svg "), "{}", icon.id);
+        // Sans lui, un tracé serait rempli en noir.
+        let root = svg.split('>').next().unwrap();
+        assert!(root.contains(r#"fill="none""#), "{}", icon.id);
         assert!(svg.contains(r#"viewBox="0 0 24 24""#), "{}", icon.id);
         assert!(svg.contains(r#"stroke="currentColor""#), "{}", icon.id);
         for attribute in ["fill=\"", "stroke=\""] {
@@ -84,7 +117,7 @@ fn every_drawing_can_be_tinted() {
                 assert!(["none", "currentColor"].contains(&value), "{}", icon.id);
             }
         }
-        for forbidden in ["#", "style", "<text", "<image", "href", "<script"] {
+        for forbidden in ["#", "'", "style", "<text", "<image", "href", "<script"] {
             assert!(!svg.contains(forbidden), "{} : {forbidden}", icon.id);
         }
     }
@@ -140,7 +173,7 @@ fn changing_the_icon_keeps_the_color_and_changing_the_color_keeps_the_icon() {
 }
 
 /// Le planning et la fiche d'un J rendent de quoi retrouver le même pictogramme
-/// que la matière, sur laquelle s'appuient les statistiques.
+/// que la matière. Les écrans eux-mêmes restent à vérifier.
 #[test]
 fn planning_session_and_subject_give_the_same_mark() {
     // Midi UTC, le 21 décembre 2026.
@@ -168,6 +201,22 @@ fn planning_session_and_subject_give_the_same_mark() {
         assert_eq!(planned, expected);
         let opened = subject_mark(&sheet.subject_icon, sheet.subject_color, theme);
         assert_eq!(opened, expected);
+    }
+}
+
+/// La teinte reste une nuance du choix : les couleurs proposées ne virent ni au
+/// noir ni au blanc.
+#[test]
+fn a_starting_color_keeps_its_hue() {
+    for color in PALETTE {
+        for theme in THEMES {
+            let tint = subject_mark(&IconId::default(), color, theme).tint;
+            let hue = (tint.to_hsv().hue - color.to_hsv().hue).abs();
+            assert!(
+                tint.to_hsv().saturation > 0.0 && hue < 2.0,
+                "{color} {theme:?}"
+            );
+        }
     }
 }
 
