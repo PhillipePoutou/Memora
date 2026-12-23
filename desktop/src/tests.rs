@@ -2,23 +2,29 @@
 //! lu par son arbre d'accessibilité, comme le ferait un lecteur d'écran.
 use crate::{
     draft,
-    session::{Bubble, FILE, Problem, Session},
+    session::{Bubble, FILE, Limits, Problem, Session},
     state::AppState,
     ui::controls::PageScroll,
     window::{self, Shell, page_size},
 };
 use gpui::{Entity, Pixels, Point, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
+    capacity::{Limit, Weekday},
     course::{CourseDetails, NotionDetails},
     engine::Score,
     new_course::ChapterChoice,
+    planning::View,
     preferences::{CardSize, Theme},
     profile::ProfileDetails,
     program::{CollegeGrade, Program},
     subject::{PALETTE, SubjectDetails},
     support::{Content, Draft, Segment},
 };
-use memora::{domain::cycle::Target, storage::Store, usecases::supports};
+use memora::{
+    domain::cycle::Target,
+    storage::Store,
+    usecases::{redistribution::Outcome, supports},
+};
 use serde_json::Value;
 use std::{
     cell::Cell,
@@ -267,7 +273,7 @@ async fn preferences_follow_their_profile(cx: &mut TestAppContext) {
 
     let (state, mut window) = launch(&folder, cx).await;
     assert_eq!(name(&state, &window).as_deref(), Some("Noé"));
-    command(&mut window, "5");
+    command(&mut window, "7");
     choose(&mut window, "Clair");
     choose(&mut window, "Grande");
     let preferences = state.read_with(&window, |s, _| s.preferences());
@@ -310,7 +316,7 @@ async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppConte
     folder.session().create(details("Alix")).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     window.simulate_resize(size(px(420.), px(300.)));
-    command(&mut window, "4");
+    command(&mut window, "6");
     choose(&mut window, "Nouveau profil");
     window.run_until_parked();
     let focused = window.debug_bounds("focus").expect("champ du nom");
@@ -671,7 +677,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     folder.session().create(details("Alix")).unwrap();
     let (state, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "2");
+    command(w, "3");
     choose(w, "Ajouter une matière");
     reach(w, "Nom de la matière");
     w.simulate_keystrokes("enter");
@@ -682,7 +688,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     w.simulate_keystrokes("enter");
     sees(w, &["Une matière porte déjà ce nom."]);
 
-    command(w, "2");
+    command(w, "3");
     misses(w, "Une matière porte déjà ce nom.");
     reach(w, "Chapitre");
     w.simulate_keystrokes("enter");
@@ -710,7 +716,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     sees(w, &["À faire aujourd’hui (1)"]);
 
     // Le même cours une seconde fois, par le chapitre proposé.
-    command(w, "2");
+    command(w, "3");
     choose(w, "Maths");
     sees_exactly(w, "Chapitre = ");
     choose(w, "Fractions");
@@ -797,7 +803,7 @@ async fn the_day_changes_when_the_window_comes_back(cx: &mut TestAppContext) {
         w,
         &["Rien à faire aujourd’hui.", "Demain, jeudi 24 décembre"],
     );
-    command(w, "2");
+    command(w, "3");
     sees(w, &["Date du cours (JJ/MM/AAAA) = 23/12/2026"]);
     write(w, "Titre du cours", "Partie 2");
     w.deactivate_window();
@@ -834,9 +840,9 @@ async fn every_step_stays_visible_when_zoomed_in_a_small_window(cx: &mut TestApp
         }
     };
     tour(w, 9);
-    command(w, "2");
-    tour(w, 18);
     command(w, "3");
+    tour(w, 18);
+    command(w, "4");
     tour(w, 30);
     command(w, "1");
     choose(w, "J0 · Maths");
@@ -887,7 +893,7 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
         sees(w, &["Prochaine échéance : J1, demain"]);
     };
     finish(w, "J0 · Maths");
-    command(w, "2");
+    command(w, "3");
     choose(w, "Maths");
     write(w, "Chapitre", "Aires");
     choose(w, "Créer le J0");
@@ -910,6 +916,11 @@ fn double_click(cx: &mut VisualTestContext) {
 }
 
 fn click(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    mouse_down(cx, position, click_count);
+    mouse_up(cx, position, click_count);
+}
+
+fn mouse_down(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
     let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
     cx.simulate_event(gpui::MouseDownEvent {
         position,
@@ -918,6 +929,10 @@ fn click(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize
         click_count,
         first_mouse: false,
     });
+}
+
+fn mouse_up(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
     cx.simulate_event(gpui::MouseUpEvent {
         position,
         button,
@@ -1002,7 +1017,7 @@ async fn a_passing_failure_keeps_the_date_already_typed(cx: &mut TestAppContext)
     with_course(&folder, "2026-12-23", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "2");
+    command(w, "3");
     reach(w, "Date du cours");
     for _ in 0..10 {
         w.simulate_keystrokes("backspace");
@@ -1081,7 +1096,7 @@ async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
     // Fenêtre étroite : les propositions tiennent sur plusieurs rangées, et chaque ajout
     // en fait descendre une autre sous le pointeur.
     w.simulate_resize(size(px(420.), px(760.)));
-    command(w, "3");
+    command(w, "4");
     for (rank, subject) in suggested.iter().enumerate() {
         reach(w, &format!("Ajouter {}", subject.name));
         double_click(w);
@@ -1332,4 +1347,503 @@ async fn the_help_of_each_review_waits_and_keeps_the_keyboard_near(cx: &mut Test
         "{kept}"
     );
     sees(w, &["quelques pistes"]);
+}
+
+/// Règle les plafonds comme depuis une autre fenêtre.
+fn set_limits(session: &Session, limits: &[(Weekday, Option<u32>)]) {
+    let Limits { settings, .. } = session.limits().unwrap();
+    let mut capacity = settings.capacity;
+    for (day, limit) in limits {
+        capacity.set_weekly(*day, limit.map(Limit::new));
+    }
+    session.save_limits(settings.version, &capacity).unwrap();
+}
+
+/// Trois J0 le mercredi 23, chacun dans son chapitre.
+fn with_busy_day(folder: &Folder) -> Session {
+    with_course(folder, "2026-12-23", "Somme");
+    let session = folder.session();
+    add_course(&session, "Maths", "Aires", "2026-12-23", "");
+    add_course(&session, "Latin", "Déclinaisons", "2026-12-23", "");
+    session
+}
+
+fn due_count(session: &Session) -> usize {
+    let groups = session.agenda().unwrap().groups;
+    groups.iter().map(|group| group.cycles()).sum()
+}
+
+#[gpui::test]
+async fn the_planning_is_read_by_week_and_by_month_without_a_mouse(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let session = folder.session();
+    pass_bubble(&session, 100);
+    add_course(&session, "Latin", "Déclinaisons", "2026-12-21", "");
+    add_course(&session, "Latin", "Verbes", "2027-01-12", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    sees(
+        w,
+        &[
+            "Du lundi 21 décembre 2026 au dimanche 27 décembre 2026",
+            "Graphique de charge. À faire : 2 J, terminés : 1. Jour le plus chargé : \
+             mercredi 23 décembre 2026, 2 J.",
+            "Mercredi 23 décembre 2026 · aujourd’hui",
+            "1 J terminé, 1 J à faire, sans limite.",
+            "Terminé : J0 · Maths · Fractions · cours du 23/12/2026 · 100 %",
+            "J0 · Latin · Déclinaisons · cours du 21/12/2026 · prévu le 21/12/2026, en retard \
+             de 2 jours",
+            "J1 · Maths · Fractions",
+            "Aucun J terminé.",
+            "Aucun J à faire, sans limite.",
+        ],
+    );
+    misses(w, "Somme");
+    misses(w, "trop chargé");
+    choose(w, "Semaine suivante");
+    sees(w, &["Du lundi 28 décembre 2026 au dimanche 3 janvier 2027"]);
+    sees(w, &["Aucun J sur cette période."]);
+    choose(w, "Semaine en cours");
+    choose(w, "Mois");
+    sees(w, &["Mois = True", "Décembre 2026"]);
+    choose(w, "Mois suivant");
+    sees(w, &["Janvier 2027"]);
+    choose(w, "Mardi 12 janvier 2027 : 1 J à faire, sans limite");
+    // Le clavier suit sur le jour choisi.
+    assert_eq!(focused(w).as_deref(), Some("Mardi 12 janvier 2027"));
+    sees(w, &["Semaine = True", "J0 · Latin · Verbes"]);
+    // Revenir au planning repart de la semaine en cours.
+    command(w, "1");
+    command(w, "2");
+    sees(w, &["aujourd’hui"]);
+}
+
+#[gpui::test]
+async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    let leave = "2027-02-01".parse().unwrap();
+    let mut settings = session.limits().unwrap().settings;
+    settings.capacity.add_leave(leave, leave).unwrap();
+    session.save_limits(0, &settings.capacity).unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "5");
+    sees_exactly(w, "Mercredi : sans limite.");
+    misses(w, "Avec ces plafonds");
+    write(w, "Lundi", "6");
+    write(w, "Mercredi", "0");
+    sees(
+        w,
+        &[
+            "Lundi : 6 J au plus.",
+            "Mercredi : indisponible, aucun J ce jour-là.",
+            "Jeudi : sans limite.",
+            "Avec ces plafonds",
+            "Aujourd’hui, mercredi 23 décembre 2026 : 3 J à faire, jour indisponible, 3 J de \
+             trop.",
+        ],
+    );
+    write(w, "Vendredi", "2,5");
+    w.simulate_keystrokes("enter");
+    sees(
+        w,
+        &["Vendredi : le plafond est un nombre entier, zéro ou plus."],
+    );
+    // Rien n'est écrit, et le clavier est sur le champ à corriger.
+    assert_eq!(focused(w).as_deref(), Some("Vendredi = 2,5"));
+    let saved = || session.limits().unwrap().settings.capacity;
+    assert_eq!(saved().weekly(Weekday::Mon), None);
+    w.simulate_keystrokes("backspace backspace backspace");
+    choose(w, "Enregistrer les plafonds");
+    sees(w, &["Plafonds enregistrés."]);
+    misses(w, "Avec ces plafonds");
+    assert_eq!(saved().weekly(Weekday::Mon), Some(Limit::new(6)));
+    assert_eq!(saved().weekly(Weekday::Wed), Some(Limit::UNAVAILABLE));
+    assert_eq!(saved().weekly(Weekday::Fri), None);
+    assert_eq!(saved().leave().collect::<Vec<_>>(), [leave]);
+    // Aucun J n'a bougé.
+    assert_eq!(due_count(&session), 3);
+
+    choose(w, "Ouvrir le planning");
+    sees(
+        w,
+        &[
+            "3 J à faire, jour indisponible, 3 J de trop.",
+            "Aucun J à faire, sans limite.",
+            "trop chargé",
+        ],
+    );
+    // Vider le champ retire la limite.
+    command(w, "5");
+    reach(w, "Mercredi = 0");
+    w.simulate_keystrokes("backspace enter");
+    assert_eq!(saved().weekly(Weekday::Wed), None);
+}
+
+#[gpui::test]
+async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "5");
+    write(w, "Lundi", "4");
+    set_limits(&session, &[(Weekday::Tue, Some(2))]);
+    // Au retour, le jour modifié ailleurs suit, la saisie reste.
+    come_back(w, 0);
+    sees_exactly(w, "Lundi = 4");
+    sees_exactly(w, "Mardi = 2");
+    set_limits(&session, &[(Weekday::Mon, Some(1))]);
+    let compared = [
+        "Tes plafonds ont changé dans une autre fenêtre.",
+        "Lundi : 4 J au plus. Enregistré : 1 J au plus.",
+    ];
+    choose(w, "Enregistrer les plafonds");
+    sees(w, &compared);
+    let monday = || {
+        session
+            .limits()
+            .unwrap()
+            .settings
+            .capacity
+            .weekly(Weekday::Mon)
+    };
+    assert_eq!(monday(), Some(Limit::new(1)));
+    // Un clic commencé avant un autre changement n'enregistre pas, message déjà affiché.
+    reach(w, "Enregistrer les plafonds");
+    let save = w.debug_bounds("focus").unwrap().center();
+    mouse_down(w, save, 1);
+    set_limits(&session, &[(Weekday::Mon, Some(2))]);
+    come_back(w, 0);
+    mouse_up(w, save, 1);
+    sees(w, &["Lundi : 4 J au plus. Enregistré : 2 J au plus."]);
+    assert_eq!(monday(), Some(Limit::new(2)));
+    choose(w, "Enregistrer les plafonds");
+    misses(w, compared[0]);
+
+    // Au retour, le clavier a quitté le champ : Entrée n'enregistre pas.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 6");
+    set_limits(&session, &[(Weekday::Mon, Some(3))]);
+    come_back(w, 0);
+    assert_eq!(focused(w).as_deref(), Some("Plafonds de la semaine"));
+    press(w, "enter");
+    // Le message du haut remplace le précédent.
+    misses(w, "Plafonds enregistrés.");
+    sees(
+        w,
+        &[
+            compared[0],
+            "Lundi : 6 J au plus. Enregistré : 3 J au plus.",
+        ],
+    );
+    assert_eq!(monday(), Some(Limit::new(3)));
+    // Revenir à la valeur enregistrée clôt la comparaison.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 3");
+    misses(w, compared[0]);
+    reach(w, "Jeudi");
+    w.simulate_keystrokes("2 backspace");
+    misses(w, compared[0]);
+
+    // De même depuis un autre écran, qui ne reçoit pas le message.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 5");
+    command(w, "1");
+    set_limits(&session, &[(Weekday::Mon, None)]);
+    come_back(w, 0);
+    misses(w, compared[0]);
+    command(w, "5");
+    sees(
+        w,
+        &[
+            compared[0],
+            "Lundi : 5 J au plus. Enregistré : sans limite.",
+        ],
+    );
+    choose(w, "Enregistrer les plafonds");
+    sees(w, &["Plafonds enregistrés."]);
+    sees_exactly(w, "Lundi : 5 J au plus.");
+    assert_eq!(monday(), Some(Limit::new(5)));
+}
+
+#[gpui::test]
+async fn an_overloaded_day_is_spread_only_when_accepted(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    let proposed = [
+        "Déplacements proposés (2)",
+        ": du mercredi 23 décembre 2026 au ",
+        "3 J prévus pour un plafond de 1",
+        "Mercredi 23 décembre 2026 : 3 J avant, 1 après, plafond de 1, aucune place restante.",
+        "0 J avant, 2 après, sans limite.",
+    ];
+    sees(w, &proposed);
+    misses(w, "Somme");
+    assert_eq!(focused(w).as_deref(), Some("Proposition de répartition"));
+
+    choose(w, "Refuser, ne rien déplacer");
+    sees(w, &["Du lundi 21 décembre 2026"]);
+    assert_eq!(due_count(&session), 3);
+
+    choose(w, "Voir la répartition proposée");
+    choose(w, "Accepter les 2 déplacements");
+    sees(w, &["2 J déplacés.", "1 J à faire, plafond de 1."]);
+    misses(w, "trop chargé");
+    assert_eq!(due_count(&session), 1);
+}
+
+#[gpui::test]
+async fn an_outdated_proposal_writes_nothing_and_shows_the_new_one(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let changed = "aucun J n’a été déplacé. Voici la nouvelle proposition.";
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    set_limits(&session, &[(Weekday::Wed, Some(2))]);
+    choose(w, "Accepter les 2 déplacements");
+    sees(w, &[changed, "Déplacements proposés (1)"]);
+    assert_eq!(due_count(&session), 3);
+    // Un second appui n'accepte pas la nouvelle sans l'avoir lue.
+    press(w, "enter");
+    assert_eq!(due_count(&session), 3);
+
+    // De même au retour dans la fenêtre, clavier laissé sur l'accord.
+    reach(w, "Accepter ce déplacement");
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    come_back(w, 0);
+    press(w, "enter");
+    sees(w, &[changed, "Déplacements proposés (2)"]);
+    assert_eq!(focused(w).as_deref(), Some("Proposition de répartition"));
+    assert_eq!(due_count(&session), 3);
+
+    // Un clic commencé sur l'ancienne proposition n'accepte pas la nouvelle.
+    reach(w, "Accepter les 2 déplacements");
+    let accept = w.debug_bounds("focus").unwrap().center();
+    mouse_down(w, accept, 1);
+    set_limits(&session, &[(Weekday::Wed, Some(0))]);
+    come_back(w, 0);
+    // Relâché sur le nouveau bouton, où qu'il soit.
+    reach(w, "Accepter les 3 déplacements");
+    let accept = w.debug_bounds("focus").unwrap().center();
+    mouse_up(w, accept, 1);
+    sees(w, &["Déplacements proposés (3)"]);
+    assert_eq!(due_count(&session), 3);
+    // Ni le clic qui ramène à la fenêtre.
+    w.simulate_event(gpui::MouseDownEvent {
+        position: accept,
+        button: gpui::MouseButton::Left,
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: true,
+    });
+    mouse_up(w, accept, 1);
+    assert_eq!(due_count(&session), 3);
+
+    // Jusqu'à ne plus rien proposer.
+    set_limits(&session, &[(Weekday::Wed, None)]);
+    come_back(w, 0);
+    sees(w, &["plus aucun jour proche", "il n’y a rien à déplacer"]);
+    misses(w, "nouvelle proposition");
+    choose(w, "Revenir au planning");
+    sees(w, &["Du lundi 21 décembre 2026"]);
+}
+
+#[gpui::test]
+async fn a_failed_acceptance_keeps_the_proposal(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER panne BEFORE INSERT ON review_moves
+         BEGIN SELECT RAISE(ABORT, 'panne'); END",
+    )
+    .unwrap();
+    choose(w, "Accepter les 2 déplacements");
+    sees(w, &["Memora n’a pas pu", "Déplacements proposés (2)"]);
+    assert_eq!(due_count(&session), 3);
+    db.execute_batch("DROP TRIGGER panne").unwrap();
+    choose(w, "Accepter les 2 déplacements");
+    assert_eq!(due_count(&session), 1);
+}
+
+/// T08 : aucun jour disponible, donc aucun déplacement, et tous les J restent visibles.
+#[gpui::test]
+async fn without_room_every_review_is_left_to_the_student(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    let week = [
+        Weekday::Mon,
+        Weekday::Tue,
+        Weekday::Wed,
+        Weekday::Thu,
+        Weekday::Fri,
+        Weekday::Sat,
+        Weekday::Sun,
+    ];
+    set_limits(&session, &week.map(|day| (day, Some(0))));
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir ce qui est à trancher");
+    sees(
+        w,
+        &[
+            "à toi de trancher",
+            "Mercredi 23 décembre 2026 : jour indisponible, 3 J de trop",
+            "J0 · Maths · Fractions",
+            "J0 · Maths · Aires",
+            "J0 · Latin · Déclinaisons",
+            "aucune place dans les 7 jours suivants",
+            "Aucun jour libre à proposer.",
+        ],
+    );
+    misses(w, "Accepter");
+    choose(w, "Modifier les plafonds");
+    sees(w, &["Mercredi : indisponible"]);
+    assert_eq!(due_count(&session), 3);
+}
+
+/// Quatre J, une place ce jour et deux ensuite : le reste est visible, à trancher.
+#[gpui::test]
+async fn a_partial_spread_shows_moves_and_what_is_left(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    add_course(&session, "Latin", "Verbes", "2026-12-23", "");
+    let limits = [
+        (Weekday::Mon, 0),
+        (Weekday::Tue, 0),
+        (Weekday::Wed, 1),
+        (Weekday::Thu, 1),
+        (Weekday::Fri, 0),
+        (Weekday::Sat, 0),
+        (Weekday::Sun, 0),
+    ];
+    set_limits(&session, &limits.map(|(day, limit)| (day, Some(limit))));
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    sees(
+        w,
+        &[
+            "Déplacements proposés (2)",
+            "au jeudi 24 décembre 2026",
+            "plafond de 1, 1 J de trop",
+            "Les J ci-dessous y restent prévus.",
+        ],
+    );
+    let left = shown(w);
+    let left = left.iter().filter(|t| t.contains("aucune place dans"));
+    assert_eq!(left.count(), 2);
+    reach(w, "Accepter les 2 déplacements");
+    double_click(w);
+    sees(w, &["2 J déplacés.", "trop chargé"]);
+    assert_eq!(due_count(&session), 2);
+}
+
+/// Une séance ouverte ici, dont le J est déplacé ailleurs, ne reçoit plus de score.
+#[gpui::test]
+async fn a_moved_review_closes_its_open_session(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let session = folder.session();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    set_limits(&session, &[(Weekday::Wed, Some(0))]);
+    let proposal = session.calendar(View::Week, None).unwrap().overload;
+    assert_eq!(session.accept(&proposal), Ok(Outcome::Applied));
+    choose(w, "Confirmer 100 %");
+    misses(w, "Somme");
+    sees(w, &["Rien à faire aujourd’hui.", "Prochaines échéances"]);
+    let shown = shown(w);
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.contains("Modifié entre-temps") || t.contains("n’existe plus")),
+        "{shown:#?}"
+    );
+    assert_eq!(session.agenda().unwrap().done.len(), 0);
+}
+
+#[gpui::test]
+async fn an_unreadable_planning_is_not_shown_as_empty(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_busy_day(&folder);
+    let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+    db.execute_batch("ALTER TABLE weekly_limits RENAME TO ailleurs")
+        .unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    for screen in ["2", "5"] {
+        command(w, screen);
+        sees(w, &["Memora n’a pas pu lire"]);
+        misses(w, "sans limite");
+    }
+    db.execute_batch("ALTER TABLE ailleurs RENAME TO weekly_limits")
+        .unwrap();
+    choose(w, "Réessayer");
+    sees(w, &["Mercredi : sans limite."]);
+}
+
+#[gpui::test]
+async fn planning_and_limits_stay_visible_when_zoomed_in_a_small_window(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    set_limits(
+        &session,
+        &[(Weekday::Wed, Some(1)), (Weekday::Thu, Some(0))],
+    );
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    w.simulate_resize(size(px(420.), px(420.)));
+    for _ in 0..8 {
+        command(w, "=");
+    }
+    let tour = |w: &mut VisualTestContext, count: usize| {
+        for _ in 0..count {
+            tabs(w, 1);
+            on_screen(w);
+        }
+    };
+    command(w, "5");
+    tour(w, 18);
+    command(w, "2");
+    tour(w, 14);
+    choose(w, "Voir la répartition proposée");
+    tour(w, 3);
+    // Le texte sans contrôle se lit au clavier.
+    let offset = |w: &mut VisualTestContext| {
+        w.run_until_parked();
+        w.update(|_, cx| cx.global::<PageScroll>().handle.offset().y)
+    };
+    command(w, "2");
+    let top = offset(w);
+    press(w, "pagedown");
+    let lower = offset(w);
+    assert!(lower < top, "{lower:?} {top:?}");
+    press(w, "pageup");
+    assert_eq!(offset(w), top);
+    choose(w, "Mois");
+    tour(w, 45);
+    choose(w, "Jeudi 24 décembre 2026");
+    on_screen(w);
 }
