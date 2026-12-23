@@ -56,7 +56,7 @@ Les notions, le chapitre et le résumé tirés d’un passage incertain sont mar
 
 1. `attach` rattache le document à une évaluation du profil, une seule à la fois. En changer efface les questions.
 2. L’élève relit la transcription et l’enregistre par `documents::write`. Sans ce texte à jour, aucune analyse de copie ne part.
-3. L’analyse, facultative, suit le même chemin que les autres avec `Purpose::Assess` : aperçu, accord, tâche. Seuls partent le texte relu et les titres des notions de l’évaluation. Aucune image. Si le texte, les pages ou le rattachement changent avant la réponse, elle est jetée.
+3. L’analyse, facultative, suit le même chemin que les autres avec `Purpose::Assess` : aperçu, accord, tâche. Seuls partent le texte relu et les titres des notions de l’évaluation. Aucune image. Si le texte est enregistré de nouveau, ou si les pages ou le rattachement changent, rien ne part ; après l’envoi, la réponse est jetée.
 4. `correct` enregistre les questions de l’élève, saisies ou corrigées. Elles sont gardées à part de celles de l’analyse, et l’emportent.
 5. `suggestions` compare la copie à l’auto-évaluation. `accept` avance le prochain J, `refuse` n’y touche pas.
 
@@ -64,7 +64,7 @@ Une question porte la réponse, l’annotation, les points, le barème, les noti
 
 **Écart.** Pour chaque cours, chapitre ou notion suivi par un J, la dernière auto-évaluation avant le contrôle est comparée aux questions qui ne portent que sur ses notions. Une question compte si elle est juste, ou perdue faute de savoir. Une erreur de méthode, ou sans cause connue, est laissée de côté et comptée à part. Dès deux questions et 30 points d’écart, le message « Essaie de mieux t’évaluer lors de ta prochaine révision » s’affiche avec son explication.
 
-**Proposition.** Avancer le prochain J au premier jour libre à partir de demain. C’est un déplacement ordinaire (#18) : palier, scores et règles restent, et il s’annule de la même façon. Rien n’est proposé si le J est déjà proche, commencé ou fini, ou sans place libre. La réponse recalcule tout dans la transaction qui écrit : si la copie, le texte, le J, les plafonds ou le jour ont changé, elle est refusée et la proposition est à relire. Une réponse vaut pour la copie, l’évaluation et le cycle : une seconde validation, un arrêt brutal ou une autre copie de la même évaluation n’avancent rien de plus.
+**Proposition.** Avancer le prochain J au premier jour libre à partir de demain. C’est un déplacement ordinaire (#18) : palier, scores et règles restent, et il s’annule de la même façon. Rien n’est proposé si le J est déjà proche, commencé ou fini, ou sans place libre. La réponse recalcule tout dans la transaction qui écrit : si la copie, le texte, le J, les plafonds ou le jour ont changé, elle est refusée et la proposition est à relire. Une réponse vaut pour le cycle, avec cette copie ou une autre de la même évaluation : une seconde validation, un arrêt brutal ou une autre copie de la même évaluation n’avancent rien de plus.
 
 Retirer une page efface les questions. Supprimer le document ou l’évaluation aussi.
 

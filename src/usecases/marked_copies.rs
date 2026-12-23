@@ -122,8 +122,8 @@ pub fn of_exam<S: MarkedCopies>(
 }
 
 /// Enregistre les questions saisies ou corrigées par l'élève. `Question::confirmed` est à
-/// lui : un client ne le met à vrai que sur son geste. `seen` est celui de la copie
-/// ouverte.
+/// lui : un client ne le met à vrai que sur son geste. Sans cela, des nombres absents de la
+/// copie restent à vérifier. `seen` est celui de la copie ouverte.
 pub fn correct<S: MarkedCopies>(
     store: &S,
     owner: &ProfileId,

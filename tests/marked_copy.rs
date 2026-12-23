@@ -548,12 +548,12 @@ fn corrections_are_kept_and_an_old_screen_is_refused() {
     assert_eq!(desk.assess(marks()), Some(State::Done));
     let kept = desk.open();
     assert_eq!(kept.current(), questions);
-    assert_eq!(kept.breakdown.unwrap().author, Author::Student);
+    assert_eq!(kept.breakdown.as_ref().unwrap().author, Author::Student);
 
     let invalid = |change: fn(&mut Vec<memora::domain::marked_copy::Question>)| {
         let mut changed = questions.clone();
         change(&mut changed);
-        correct(&corrected, &changed).err()
+        correct(&kept, &changed).err()
     };
     let refused = |cause| Some(Error::Invalid(cause));
     assert_eq!(invalid(Vec::clear), refused(Invalid::NoQuestion));
@@ -619,8 +619,9 @@ fn only_the_checked_text_and_the_notion_titles_leave() {
 #[test]
 fn a_change_during_the_analysis_drops_the_answer() {
     type Step = fn(&Desk);
-    let changes: [(&str, Step); 3] = [
+    let changes: [(&str, Step); 4] = [
         ("text", |desk| desk.write(1, "Texte réécrit")),
+        ("same", |desk| desk.write(1, COPY)),
         ("detached", |desk| {
             marked_copies::detach(&desk.store, &desk.owner, &desk.document.id).unwrap();
         }),
@@ -641,16 +642,8 @@ fn a_change_during_the_analysis_drops_the_answer() {
             }
             change(&desk);
             let state = desk.advance(&fake, 3600);
-            // Même texte et mêmes notions : rien n'était parti, l'accord vaut encore.
-            if (name, sent) == ("again", false) {
-                assert_eq!(state, Some(State::Waiting));
-                assert_eq!(
-                    desk.advance(&fake, 7200),
-                    Some(State::Failed(Cause::Changed))
-                );
-            } else {
-                assert_eq!(state, Some(State::Failed(Cause::Changed)), "{name} {sent}");
-            }
+            assert_eq!(state, Some(State::Failed(Cause::Changed)), "{name} {sent}");
+            assert_eq!(fake.sent().len(), usize::from(sent), "{name} {sent}");
             assert_eq!(desk.count("copy_questions"), 0, "{name} {sent}");
             assert!(fake.kept().is_empty(), "{name} {sent}");
         }
@@ -762,4 +755,79 @@ fn removals_take_the_questions_with_them() {
     desk.attach();
     documents::delete(store, owner, id, desk.now).unwrap();
     assert_eq!(desk.count("copies"), 0);
+}
+
+/// Une analyse terminée depuis l'ouverture de l'écran n'est pas masquée sans être vue.
+#[test]
+fn an_unseen_analysis_is_not_overwritten() {
+    let desk = Desk::analysed("copy-unseen", 90);
+    let old = desk.open();
+    let mut answer = marks();
+    answer[0].fault = Some(Fault::Method);
+    assert_eq!(desk.assess(answer), Some(State::Done));
+    let (store, owner, id) = (&desk.store, &desk.owner, &desk.document.id);
+    let refused = marked_copies::correct(store, owner, id, &old.seen, old.current());
+    assert_eq!(refused, Err(Error::Conflict));
+    let new = desk.open();
+    assert_eq!(new.current()[0].fault, Some(Fault::Method));
+    marked_copies::correct(store, owner, id, &new.seen, new.current()).unwrap();
+}
+
+/// Des points que la copie ne porte pas ne sont certains qu'une fois confirmés.
+#[test]
+fn changed_points_stay_to_verify_until_confirmed() {
+    let desk = Desk::analysed("copy-unconfirmed", 90);
+    let copy = desk.open();
+    let (store, owner, id) = (&desk.store, &desk.owner, &desk.document.id);
+    let mut questions = copy.current().to_vec();
+    questions[0].points = Some(333);
+    let saved = marked_copies::correct(store, owner, id, &copy.seen, &questions).unwrap();
+    assert_eq!(saved.current()[0].mark(), None);
+    assert!(saved.current()[0].doubts().contains(&Doubt::Uncertain));
+    assert_eq!(saved.total(), Total::ToVerify);
+    questions[0].confirmed = true;
+    let saved = marked_copies::correct(store, owner, id, &saved.seen, &questions).unwrap();
+    assert!(matches!(saved.total(), Total::Certain { points: 1033, .. }));
+}
+
+/// Les chapitres de l'évaluation changent : les questions restent modifiables, sans écart.
+#[test]
+fn questions_stay_editable_when_the_exam_chapters_change() {
+    let desk = Desk::analysed("copy-chapters", 90);
+    let (store, owner, id) = (&desk.store, &desk.owner, &desk.document.id);
+    let details = ChapterDetails::new("Les limites");
+    let other = courses::create_chapter(store, owner, &desk.subject, details).unwrap();
+    let mut details = desk.exam.details.clone();
+    details.chapters = vec![other.id];
+    exams::update(store, owner, &desk.exam.id, desk.exam.version, details).unwrap();
+    let copy = desk.open();
+    assert_eq!(desk.suggestions(), []);
+    let mut questions = copy.current().to_vec();
+    questions[0].comment = Untrusted::new("Relu");
+    let saved = marked_copies::correct(store, owner, id, &copy.seen, &questions).unwrap();
+    assert_eq!(saved.current(), questions);
+    assert_eq!(desk.suggestions(), []);
+}
+
+/// Une réponse déjà donnée ne retient pas un cycle que la synchronisation supprime.
+#[test]
+fn a_decision_does_not_hold_back_the_removal_of_its_cycle() {
+    let desk = Desk::analysed("copy-cycle-removed", 90);
+    desk.refuse(&desk.suggestions()[0]).unwrap();
+    let db = Connection::open(desk.db.path()).unwrap();
+    db.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+    for table in [
+        "interval_adjustments",
+        "cycle_results",
+        "review_moves",
+        "reviews",
+    ] {
+        let sql = format!("DELETE FROM {table} WHERE cycle_id = ?");
+        db.execute(&sql, [desk.cycle.id.as_str()]).unwrap();
+    }
+    assert_eq!(desk.count("copy_decisions"), 1);
+    db.execute("DELETE FROM cycles WHERE id = ?", [desk.cycle.id.as_str()])
+        .unwrap();
+    assert_eq!(desk.count("copy_decisions"), 0);
+    assert_eq!(desk.suggestions(), []);
 }

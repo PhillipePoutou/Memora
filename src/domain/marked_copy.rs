@@ -67,7 +67,7 @@ pub struct Question {
     /// Notions des chapitres de l'évaluation.
     pub notions: Vec<NotionId>,
     pub fault: Option<Fault>,
-    /// Celle de la lecture. Elle reste après la relecture de l'élève.
+    /// Celle de la lecture. Une confirmation de l'élève ne l'efface pas.
     pub certainty: Certainty,
     /// Relue par l'élève.
     pub confirmed: bool,
@@ -219,6 +219,23 @@ pub(crate) fn questions(
     within_bounds(&questions).then_some(questions)
 }
 
+/// Des points ou un barème absents de la copie restent à vérifier tant que l'élève ne les
+/// a pas confirmés, même s'il les a changés lui-même.
+pub(crate) fn cautious(questions: &[Question], copy: &[Untrusted]) -> Vec<Question> {
+    let written = numbers(copy);
+    let mut questions = questions.to_vec();
+    for question in &mut questions {
+        let found = [question.points, question.scale.map(Scale::hundredths)]
+            .into_iter()
+            .flatten()
+            .all(|number| written.contains(&number));
+        if !question.confirmed && question.certainty == Certainty::Sure && !found {
+            question.certainty = Certainty::Uncertain;
+        }
+    }
+    questions
+}
+
 /// État de la copie tel que l'élève l'a vu, à joindre à sa correction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
@@ -226,6 +243,8 @@ pub struct Seen {
     pub(crate) key: String,
     /// Version des questions de l'élève, 0 sans elles.
     pub(crate) version: i64,
+    /// Version des questions de l'analyse, 0 sans elles.
+    pub(crate) analysis: i64,
     /// `content_version` du document.
     pub(crate) pages: i64,
     /// Version du texte de l'élève, s'il est à jour.

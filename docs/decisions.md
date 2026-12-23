@@ -877,7 +877,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Auto-évaluation comparée | **À confirmer.** La dernière avant le jour du contrôle, 30 jours au plus, J0 exclu |
 | Questions comparées | Justes, ou perdues par défaut de mémoire. Méthode, étourderie et cause inconnue sont laissées de côté. Une question à cheval sur un autre cours aussi |
 | Adaptation proposée | **À confirmer.** Avancer le prochain J au premier jour libre dès demain. Ni palier, ni seuil, ni notion difficile changés. Rien pour un J fini |
-| Réponse | Définitive pour cette copie, cette évaluation et ce cycle. Un J avancé s’annule comme un déplacement, sans être reproposé |
+| Réponse | **À confirmer.** Définitive pour un cycle, dès qu’elle vient de cette copie **ou** d’une autre copie de la même évaluation. Une réponse donnée sur une évaluation rattachée par erreur vaut donc aussi après correction. Un cycle supprimé emporte la réponse. Un J avancé s’annule comme un déplacement, sans être reproposé |
 | Limites | **À confirmer.** 60 questions, 200 Kio de texte |
 | Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses restent avec le document. Aucune purge automatique |
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part : rattachement, questions et réponses restent sur l’appareil. Le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |

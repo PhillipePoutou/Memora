@@ -14,7 +14,8 @@ use crate::{
         document::{Certainty, DocumentId, Untrusted},
         exam::{ExamId, ExamState, Scale},
         marked_copy::{
-            Author, Breakdown, Decision, Fault, MarkedCopy, Place, Question, Seen, Suggestion, gaps,
+            Author, Breakdown, Decision, Fault, MarkedCopy, Place, Question, Seen, Suggestion,
+            cautious, gaps,
         },
         profile::{Invalid, ProfileId},
         redistribution::Origin,
@@ -208,6 +209,7 @@ fn read_copy(
     let mut seen = Seen {
         key,
         version: 0,
+        analysis: 0,
         pages: found.content_version,
         text: text.as_ref().map(|text| text.version),
     };
@@ -225,8 +227,9 @@ fn read_copy(
         let Some((version, pages, text, content)) = row else {
             continue;
         };
-        if author == Author::Student {
-            seen.version = version;
+        match author {
+            Author::Student => seen.version = version,
+            Author::Analysis => seen.analysis = version,
         }
         lists.push(Breakdown {
             author,
@@ -443,11 +446,21 @@ impl MarkedCopies for Store {
                 return Ok(Write::Stale);
             }
             let known = notions(db, owner, &copy)?;
-            let is_known = |id: &NotionId| known.iter().any(|(notion, _)| notion.id == *id);
+            // Un lien déjà montré se garde si les chapitres de l'évaluation ont changé :
+            // aucun écart n'en est tiré.
+            let shown = copy.breakdown.iter().flat_map(|list| &list.questions);
+            let linked: Vec<&NotionId> = shown.flat_map(|q| &q.notions).collect();
+            let is_known = |id: &NotionId| {
+                linked.contains(&id) || known.iter().any(|(notion, _)| notion.id == *id)
+            };
             if !questions.iter().flat_map(|q| &q.notions).all(is_known) {
                 return Ok(Write::Refused(Invalid::QuestionNotion));
             }
-            replace_questions(db, owner, document, STUDENT, questions)?;
+            let text = read_text(db, owner, document, STUDENT)?.filter(|text| !text.outdated);
+            let passages = text.map(|text| text.passages).unwrap_or_default();
+            let texts: Vec<_> = passages.into_iter().map(|passage| passage.text).collect();
+            let questions = cautious(questions, &texts);
+            replace_questions(db, owner, document, STUDENT, &questions)?;
             Ok(read_copy(db, owner, document)?.map_or(Write::Missing, Write::Done))
         })
     }

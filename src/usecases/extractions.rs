@@ -359,6 +359,14 @@ fn exchange<S: Extractions>(
         let Some(ready) = ready else {
             return fail(&task, Cause::Changed);
         };
+        // La réponse serait jetée : autant ne rien envoyer.
+        if task.purpose == Purpose::Assess {
+            let origin = store.load_origin(owner, &task.key);
+            let origin = origin.map_err(Error::Storage)?;
+            if origin.is_none_or(|(stamp, _)| stamp != outgoing.stamp) {
+                return fail(&task, Cause::Changed);
+            }
+        }
         // Écrit avant d'envoyer : un arrêt pendant l'envoi laisse une trace. Le délai
         // laissé à l'envoi part d'ici, pas du début du calcul.
         let send = Step::Send(outgoing.stamp.clone());

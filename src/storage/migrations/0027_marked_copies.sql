@@ -31,7 +31,8 @@ CREATE TABLE copy_questions (
 
 -- Réponse de l'élève à une proposition. Elle survit au détachement de la copie : la même
 -- copie, ou la même évaluation, n'avance jamais deux fois le même cycle. `exam_id` est
--- une simple trace, sans clé étrangère : l'évaluation peut être supprimée.
+-- une simple trace, sans clé étrangère : l'évaluation peut être supprimée. Un cycle
+-- supprimé, par la synchronisation par exemple, emporte la réponse.
 CREATE TABLE copy_decisions (
     profile_id TEXT NOT NULL,
     document_id TEXT NOT NULL,
@@ -43,7 +44,7 @@ CREATE TABLE copy_decisions (
     CHECK((from_day IS NULL) = (to_day IS NULL)),
     PRIMARY KEY (profile_id, document_id, cycle_id),
     FOREIGN KEY (profile_id, document_id) REFERENCES documents(profile_id, id) ON DELETE CASCADE,
-    FOREIGN KEY (profile_id, cycle_id) REFERENCES cycles(profile_id, id)
+    FOREIGN KEY (profile_id, cycle_id) REFERENCES cycles(profile_id, id) ON DELETE CASCADE
 );
 CREATE INDEX copy_decisions_cycle ON copy_decisions(profile_id, cycle_id);
 
