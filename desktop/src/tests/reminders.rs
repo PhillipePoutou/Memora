@@ -9,7 +9,7 @@ fn setting(folder: &Folder, kind: Kind) -> (bool, String) {
 
 async fn rappels(folder: &Folder, cx: &mut TestAppContext) -> VisualTestContext {
     let (_, mut window) = launch(folder, cx).await;
-    choose(&mut window, "Rappels");
+    open_in(&mut window, "Réglages", "Rappels");
     window
 }
 
@@ -77,7 +77,7 @@ async fn an_unreadable_hour_saves_nothing_and_stays_typed(cx: &mut TestAppContex
     assert_eq!(setting(&folder, Kind::DueReviews), (false, "17:00".into()));
     // La saisie survit à l'activation et au changement d'écran.
     choose(w, "Rappel « J à faire » activé");
-    choose(w, "Matières");
-    choose(w, "Rappels");
+    open_in(w, "Mes cours", "Matières");
+    open_in(w, "Réglages", "Rappels");
     sees(w, &["Heure des J à faire (HH:MM) = 17:009"]);
 }

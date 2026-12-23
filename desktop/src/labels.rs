@@ -279,6 +279,35 @@ pub fn entry(entry: &Entry) -> String {
     format!("{step} · {}{course}{detail}", chapter(card))
 }
 
+/// La même entrée, sans l'étape ni le chapitre, affichés à part.
+pub fn entry_detail(entry: &Entry) -> String {
+    let detail = match entry.mark {
+        Mark::Done { score } => format!(" · terminé, {}\u{a0}%", score.percent()),
+        Mark::Planned { recovering } => again(recovering).into(),
+        Mark::Late {
+            due,
+            days: late,
+            recovering,
+        } => format!("{}{}", late_since(due, late), again(recovering)),
+    };
+    let course = course(entry.card.course_date);
+    format!("{}{course}{detail}", entry.card.subject_name)
+}
+
+/// Un groupe en deux temps, pour un bouton large : le chapitre, puis la matière et les J.
+pub fn group_lines(group: &Group) -> (String, String) {
+    let Some(first) = group.items.first() else {
+        return Default::default();
+    };
+    let each = group.items.iter().map(|item| {
+        let step = step_of(item.step, item.card.course_date);
+        format!("{step}{}", lateness(item))
+    });
+    let each = each.collect::<Vec<_>>().join(" ; ");
+    let title = first.card.chapter_title.clone();
+    (title, format!("{} · {each}", first.card.subject_name))
+}
+
 fn again(retry: bool) -> &'static str {
     if retry { " · reprise" } else { "" }
 }
@@ -568,6 +597,21 @@ pub fn preparation(found: &DayPreparation) -> String {
     )
 }
 
+/// La même, sans le chapitre ni « Préparation », affichés à part.
+pub fn preparation_detail(found: &DayPreparation) -> String {
+    let scheduled = &found.scheduled;
+    let done = match scheduled.preparation.done {
+        Some(_) => " · faite",
+        None => "",
+    };
+    format!(
+        "{} · contrôle du {}{done}.{}",
+        scheduled.subject_name,
+        short_date(scheduled.preparation.exam_date),
+        advancing(&found.advancing)
+    )
+}
+
 /// Ce qui décide du nombre de préparations d'un chapitre.
 pub fn need(plan: &ChapterPlan) -> String {
     let wanted = plan.need.wanted();
@@ -782,6 +826,15 @@ pub fn support(face: &Face) -> String {
         Face::Card { front } => format!("Carte : {}", excerpt(front)),
         Face::Cloze { pieces: parts } => format!("Texte à trous : {}", excerpt(&pieces(parts))),
         Face::Sheet { title, .. } => format!("Fiche : {}", excerpt(title)),
+    }
+}
+
+/// La même, en deux temps pour un bouton large : son texte, puis sa sorte.
+pub fn support_lines(face: &Face) -> (String, &'static str) {
+    match face {
+        Face::Card { front } => (excerpt(front), "Carte"),
+        Face::Cloze { pieces: parts } => (excerpt(&pieces(parts)), "Texte à trous"),
+        Face::Sheet { title, .. } => (excerpt(title), "Fiche"),
     }
 }
 

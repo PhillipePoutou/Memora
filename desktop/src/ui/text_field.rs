@@ -4,7 +4,7 @@
 //! Industries, Inc., licence Apache-2.0 (voir `desktop/licenses/GPUI-APACHE-2.0`).
 //! Modifié pour Memora : libellé, accessibilité, défilement horizontal, couleurs.
 use super::{
-    controls::{reveal_on_focus, ring},
+    controls::{caption, reveal_on_focus, ring},
     palette::{Palette, palette},
 };
 use gpui::{
@@ -12,7 +12,7 @@ use gpui::{
     Entity, EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ShapedLine,
     SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
-    point, prelude::*, px, relative, size,
+    point, prelude::*, px, relative, rems, size,
 };
 use memora::domain::preferences::Theme;
 use std::ops::Range;
@@ -684,13 +684,11 @@ impl Render for TextField {
         div()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(rems(0.375))
             .w_full()
-            .child(
-                div()
-                    .text_color(c.muted)
-                    .child(gpui::Text::new_inaccessible(self.label.clone())),
-            )
+            // Une ligne courte se remplit mieux dans un champ à sa mesure.
+            .when(!self.multiline, |el| el.max_w(rems(36.)))
+            .child(caption(self.label.clone(), c))
             .child(
                 div()
                     .id("champ")
@@ -712,10 +710,11 @@ impl Render for TextField {
                     .w_full()
                     .px_3()
                     .py_2()
-                    .rounded_lg()
-                    .border_2()
+                    .rounded(rems(0.625))
+                    .border_1()
                     .border_color(c.border)
                     .bg(c.background)
+                    .hover(|style| style.border_color(c.accent))
                     .focus(|style| style.border_color(c.focus).shadow(ring(c)))
                     .on_action(cx.listener(Self::backspace))
                     .on_action(cx.listener(Self::delete))

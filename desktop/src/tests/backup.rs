@@ -29,7 +29,7 @@ fn ready() -> (Folder, Folder) {
 
 async fn saving(folder: &Folder, cx: &mut TestAppContext) -> (Entity<AppState>, VisualTestContext) {
     let (state, mut window) = launch(folder, cx).await;
-    choose(&mut window, "Sauvegarde");
+    open_in(&mut window, "Réglages", "Sauvegarde");
     (state, window)
 }
 
@@ -256,7 +256,7 @@ async fn while_saving_nothing_is_written_nor_started_twice(cx: &mut TestAppConte
     w.run_until_parked();
     assert!(state.read_with(w, |s, _| s.desk().working().is_none()));
     sees(w, &["Sauvegarde enregistrée : "]);
-    choose(w, "Sauvegarde");
+    open_in(w, "Réglages", "Sauvegarde");
     sees(w, &["Sauvegarde enregistrée : ", "Profil « Alix »"]);
     assert!(fs::metadata(&file).unwrap().len() > 0);
     assert_eq!(names(&folder), ["Alix"]);
@@ -271,7 +271,7 @@ async fn every_menu_entry_stays_on_screen(cx: &mut TestAppContext) {
         window.simulate_resize(size(px(width), px(height)));
         let long = "un long message qui passe à la ligne ".repeat(4);
         window.update(|_, cx| state.update(cx, |s, cx| s.refuse(&long, cx)));
-        reach(&mut window, "Affichage");
+        reach(&mut window, "Réglages");
         window.run_until_parked();
         let entry = window.debug_bounds("focus").expect("menu visible");
         assert!(
@@ -304,7 +304,7 @@ async fn another_profile_sees_nothing_of_a_backup_left_behind(cx: &mut TestAppCo
         let desk = s.desk();
         !desk.busy() && desk.exported().is_none() && !desk.with_pictures()
     }));
-    choose(w, "Sauvegarde");
+    open_in(w, "Réglages", "Sauvegarde");
     misses(w, "Sauvegarde enregistrée");
 }
 

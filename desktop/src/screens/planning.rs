@@ -14,7 +14,8 @@ use crate::{
     state::{AppState, Loaded},
     ui::{
         controls::{
-            Button, back_to_top, focus_on, heading, options, panel, paragraph, reveal_on_focus,
+            Button, SMALL, back_to_top, focus_on, heading, options, panel, paragraph,
+            reveal_on_focus,
         },
         palette::Palette,
     },
@@ -207,7 +208,9 @@ impl Planning {
                 this.open_move(cycle.clone(), window, cx);
             }
         });
-        Button::new(key, "Déplacer", colors, open).spoken(name)
+        Button::new(key, "Déplacer", colors, open)
+            .quiet()
+            .spoken(name)
     }
 
     fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -323,11 +326,18 @@ impl Planning {
         Some(
             panel(colors)
                 .border_color(colors.danger)
-                .child(paragraph(
-                    "surcharge",
-                    "Aujourd’hui ou l’un des six jours suivants est trop chargé.",
-                ))
-                .child(row().child(Button::new("voir", label, colors, open).primary())),
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .child(
+                    paragraph(
+                        "surcharge",
+                        "Aujourd’hui ou l’un des six jours suivants est trop chargé.",
+                    )
+                    .min_w_0(),
+                )
+                .child(Button::new("voir", label, colors, open).primary()),
         )
     }
 
@@ -347,10 +357,17 @@ impl Planning {
         let back = cx.listener(|this, _: &ClickEvent, _, cx| this.turn(false, cx));
         let reset = cx.listener(|this, _: &ClickEvent, _, cx| this.display(this.view, None, cx));
         let forward = cx.listener(|this, _: &ClickEvent, _, cx| this.turn(true, cx));
-        panel(colors)
+        // Côte à côte tant que la place le permet.
+        div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap_3()
             .child(options("vues", "Afficher", colors, views))
             .child(
                 row()
+                    .min_w_0()
                     .child(Button::new("avant", before, colors, back))
                     .child(Button::new("maintenant", now, colors, reset))
                     .child(Button::new("apres", after, colors, forward)),
@@ -395,23 +412,32 @@ impl Planning {
             });
             row()
                 .justify_between()
-                .child(line(("j", rank), entry, text, colors).min_w_0())
+                .child(line(("j", rank), entry, None, text, colors))
                 .children(mover)
         });
         let entries: Vec<_> = entries.collect();
+        let over = planned.load.as_ref().is_some_and(|load| load.excess() > 0);
         let preparations = day_preparations(&planned.day);
         let preparations = preparations.iter().enumerate();
-        let preparations = preparations
-            .map(|(rank, found)| preparation_line(("preparation", rank), found, colors));
+        let preparations = preparations.map(|(rank, found)| {
+            row().child(preparation_line(("preparation", rank), found, colors))
+        });
         panel(colors)
+            // Un jour sans J tient sur une ligne.
+            .py_4()
             .id(("jour", date.num_days_from_ce() as usize))
             .role(Role::Group)
             .aria_label(title.clone())
-            .child(heading("titre-jour", 2, title))
-            .child(paragraph(
-                "charge",
-                labels::sentence(&labels::planned(planned)),
-            ))
+            .child(
+                row()
+                    .justify_between()
+                    .child(heading("titre-jour", 2, title))
+                    .child(
+                        paragraph("charge", labels::sentence(&labels::planned(planned)))
+                            .text_size(rems(SMALL))
+                            .text_color(if over { colors.danger } else { colors.muted }),
+                    ),
+            )
             .children(entries)
             .children(preparations)
             .when(self.chosen == Some(date), |el| {

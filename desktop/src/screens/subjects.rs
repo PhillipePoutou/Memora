@@ -243,6 +243,7 @@ impl Subjects {
                 })
             };
             let change = Button::new(("changer-icone", rank), "Changer l’icône", colors, change)
+                .quiet()
                 .spoken(format!("Changer l’icône de {}", details.name));
             let change = if self.last.as_ref() == Some(&subject.id) {
                 change.tracked(&self.opener)

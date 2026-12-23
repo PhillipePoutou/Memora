@@ -1,5 +1,5 @@
-//! Cartes et fiches : les deux bibliothèques filtrées par matière, chapitre, cours et
-//! paquet, la lecture, les liaisons avec les cours, et la saisie des cartes.
+//! Flashcards et Fiches mémo : deux bibliothèques, un écran chacune, filtrées par matière,
+//! chapitre, cours et paquet, avec la lecture, les liaisons avec les cours et la saisie.
 use super::{
     FORM, Section, Submit,
     card::{CardViewer, Left},
@@ -33,11 +33,24 @@ use memora::domain::{
 use memora::usecases::sheets;
 use std::{ops::Range, path::PathBuf};
 
-pub const SECTION: Section = Section {
-    id: "ecran-supports",
-    title: "Cartes et fiches",
+pub const CARDS: Section = Section {
+    id: "ecran-cartes",
+    title: "Flashcards",
     order: 700,
-    build: |state, window, cx| cx.new(|cx| Supports::new(state, window, cx)).into(),
+    build: |state, window, cx| {
+        cx.new(|cx| Supports::new(state, Kind::Card, window, cx))
+            .into()
+    },
+};
+
+pub const SHEETS: Section = Section {
+    id: "ecran-fiches",
+    title: "Fiches mémo",
+    order: 710,
+    build: |state, window, cx| {
+        cx.new(|cx| Supports::new(state, Kind::Sheet, window, cx))
+            .into()
+    },
 };
 
 enum Mode {
@@ -68,6 +81,7 @@ struct Form {
 struct Supports {
     state: Entity<AppState>,
     library: Loaded<Library>,
+    /// Cartes ou fiches, selon l'écran.
     kind: Kind,
     filter: Filter,
     mode: Mode,
@@ -150,7 +164,12 @@ pub(super) fn targets(library: &Library, subject: &SubjectId) -> Vec<(Target, St
 }
 
 impl Supports {
-    fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        kind: Kind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let changes = cx.observe_in(&state, window, |this, state, _, cx| {
             if this.revision != state.read(cx).revision() {
                 this.reload(cx);
@@ -159,7 +178,7 @@ impl Supports {
         });
         let mut view = Self {
             library: Err("".into()),
-            kind: Kind::Card,
+            kind,
             filter: Filter::default(),
             mode: Mode::List,
             front: cx.new(|cx| TextField::area("Recto", "", cx)),
@@ -178,6 +197,13 @@ impl Supports {
         view
     }
 
+    fn section(&self) -> &'static Section {
+        match self.kind {
+            Kind::Card => &CARDS,
+            Kind::Sheet => &SHEETS,
+        }
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         self.revision = state.revision();
@@ -189,15 +215,14 @@ impl Supports {
         // Un fichier en cours garde aussi l'écran.
         let typing = matches!(mode, Mode::Form(_) | Mode::Sheet(..)) || self.pending.is_some();
         self.state
-            .update(cx, |state, _| state.hold(SECTION.id, typing));
+            .update(cx, |state, _| state.hold(self.section().id, typing));
         self.mode = mode;
         back_to_top(cx);
         self.landing.focus(window, cx);
         cx.notify();
     }
 
-    fn refine(&mut self, kind: Kind, filter: Filter, cx: &mut Context<Self>) {
-        self.kind = kind;
+    fn refine(&mut self, filter: Filter, cx: &mut Context<Self>) {
         self.filter = filter;
         self.reload(cx);
     }
@@ -335,7 +360,7 @@ impl Supports {
     fn wait(&mut self, task: Task<()>, cx: &mut Context<Self>) {
         self.pending = Some(task);
         self.state
-            .update(cx, |state, _| state.hold(SECTION.id, true));
+            .update(cx, |state, _| state.hold(self.section().id, true));
         cx.notify();
     }
 
@@ -343,7 +368,7 @@ impl Supports {
         self.pending = None;
         let typing = matches!(self.mode, Mode::Form(_) | Mode::Sheet(..));
         self.state
-            .update(cx, |state, _| state.hold(SECTION.id, typing));
+            .update(cx, |state, _| state.hold(self.section().id, typing));
         cx.notify();
     }
 
@@ -425,7 +450,7 @@ impl Supports {
             self.announce("Fiche importée.".into(), cx);
             // Une saisie commencée entre-temps reste à l'écran, et un autre écran
             // garde son clavier.
-            let shown = self.state.read(cx).on_screen() == SECTION.id;
+            let shown = self.state.read(cx).on_screen() == self.section().id;
             if shown && matches!(self.mode, Mode::List) {
                 self.read(vec![created], 0, window, cx);
             }
@@ -716,7 +741,7 @@ impl Supports {
                 if is_first(event) {
                     let mut filter = this.filter.clone();
                     apply(&mut filter, value.clone());
-                    this.refine(this.kind, filter, cx);
+                    this.refine(filter, cx);
                 }
             });
             Button::new((key, rank), name, colors, choose).option(selected)
@@ -725,19 +750,6 @@ impl Supports {
     }
 
     fn filters(&self, library: &Library, colors: Palette, cx: &mut Context<Self>) -> Div {
-        let kinds = [(Kind::Card, "Cartes"), (Kind::Sheet, "Fiches")];
-        let kinds = kinds.into_iter().enumerate().map(|(rank, (kind, name))| {
-            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                // Les fiches n'ont pas de paquet.
-                let filter = Filter {
-                    deck: None,
-                    ..this.filter.clone()
-                };
-                this.refine(kind, filter, cx);
-            });
-            Button::new(("genre", rank), name, colors, choose).option(kind == self.kind)
-        });
-        let kinds: Vec<_> = kinds.collect();
         let subjects = library.catalog.iter();
         let subjects = subjects.map(|(s, _)| (s.id.clone(), s.details.name.clone()));
         let subjects = self.choices(
@@ -781,7 +793,6 @@ impl Supports {
             )
         });
         panel(colors)
-            .child(div().child(options("genres", "Bibliothèque", colors, kinds)))
             .child(div().child(options("filtre-matieres", "Matière", colors, subjects)))
             .children(within.filter(|choices| choices.len() > 1).map(|choices| {
                 div().child(options(
@@ -815,6 +826,8 @@ impl Supports {
                 colors,
                 open,
             );
+            let (title, detail) = labels::support_lines(&support.face);
+            let button = button.lines(title, detail);
             if self.opened.as_ref() == Some(&support.id) {
                 button.tracked(&self.opener)
             } else {
@@ -856,14 +869,7 @@ impl Supports {
             panel(colors)
                 .child(add)
                 .children(empty.map(|text| paragraph("vide", text)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .gap_2()
-                        .children(entries),
-                )
+                .child(div().flex().flex_col().gap_2().children(entries))
                 .into_any_element(),
         ]
     }
@@ -1123,7 +1129,7 @@ impl Render for Supports {
             .flex_col()
             .gap_5()
             .track_focus(&self.landing)
-            .child(heading("titre", 1, SECTION.title));
+            .child(heading("titre", 1, self.section().title));
         let library = match &self.library {
             Ok(library) => library,
             Err(cause) => return page.child(unreadable(cause.clone(), &self.state, colors)),

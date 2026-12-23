@@ -39,7 +39,7 @@ async fn an_icon_is_previewed_then_saved_and_keeps_the_color(cx: &mut TestAppCon
     let before = maths(&folder);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Matières");
+    open_in(w, "Mes cours", "Matières");
     drawn(w, "icone-generic");
     choose(w, "Changer l’icône de Maths");
     assert_eq!(focused(w).as_deref(), Some("Générique = True"));
@@ -90,7 +90,7 @@ async fn an_unknown_icon_is_replaced_without_losing_the_subject(cx: &mut TestApp
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
     drawn(w, "icone-generic");
-    choose(w, "Matières");
+    open_in(w, "Mes cours", "Matières");
     sees(w, &["Maths", "Pictogramme de matière"]);
     choose(w, "Changer l’icône de Maths");
     choose(w, "Enregistrer l’icône");

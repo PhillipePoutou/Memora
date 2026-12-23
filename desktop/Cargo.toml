@@ -30,3 +30,8 @@ windows = { version = "0.62.2", default-features = false, features = ["Win32_UI_
 gpui = { version = "0.3.0", features = ["test-support"] }
 rusqlite = "0.37"
 serde_json = "1"
+
+# Écrans rendus en images (tests/gallery.rs). Mêmes versions que GPUI, déjà compilées.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_platform = { version = "0.3.0", features = ["test-support"] }
+gpui_platform_apple = { version = "0.3.0", features = ["font-kit"] }

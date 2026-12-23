@@ -302,12 +302,13 @@ impl Render for MoveView {
         let preview = preview.map(|preview| self.outcome(&preview, colors, cx));
         page.child(
             panel(colors)
-                .child(line(
+                .child(row().child(line(
                     ("j", 0),
                     &review.entry,
+                    None,
                     labels::entry(&review.entry),
                     colors,
-                ))
+                )))
                 .child(paragraph("prevu", format!("Prévu le {due}."))),
         )
         .children(moved)
