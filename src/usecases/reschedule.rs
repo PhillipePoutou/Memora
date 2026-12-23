@@ -52,7 +52,8 @@ pub trait Reschedules {
         cycle: &CycleId,
         version: i64,
     ) -> Result<Write<Cycle>, Self::Error>;
-    /// `None` si le cycle n'existe pas, `Some(None)` s'il est à la date du moteur.
+    /// `None` si le cycle n'existe pas, `Some(None)` si sa révision attendue n'a
+    /// pas été déplacée.
     fn load_postponement(
         &self,
         owner: &ProfileId,
@@ -103,8 +104,8 @@ pub fn undo<S: Reschedules>(
     courses::written(store.undo_move(owner, cycle, version))
 }
 
-/// Le report en cours d'un J, pour montrer la date du moteur et proposer
-/// l'annulation.
+/// Les déplacements de la révision attendue, pour montrer la date du moteur et
+/// proposer l'annulation.
 pub fn current<S: Reschedules>(
     store: &S,
     owner: &ProfileId,

@@ -460,20 +460,39 @@ fn a_changed_situation_or_a_failure_writes_nothing() {
     // Le lendemain, l'aperçu de la veille ne vaut plus non plus.
     assert!(matches!(
         desk.confirm(&fresh, true, 1),
-        Ok(Outcome::Outdated(_)) | Err(Error::Invalid(_))
+        Ok(Outcome::Outdated(_))
     ));
     assert_eq!(desk.written(), untouched);
+    // Un plafond ou un contrôle ajouté le périme aussi.
+    desk.limits(&[9, 8]);
+    let limited = desk.preview(&id, 1, 0).unwrap();
+    assert_eq!(
+        desk.confirm(&fresh, true, 0),
+        Ok(Outcome::Outdated(limited.clone()))
+    );
+    let chapter = group::due(&desk.store, &desk.owner, on(0)).unwrap().groups[0]
+        .chapter
+        .clone();
+    desk.exam(&chapter, 1);
+    let examined = desk.preview(&id, 1, 0).unwrap();
+    assert_eq!(examined.conflicts, [Conflict::Exam(day(1))]);
+    assert_eq!(
+        desk.confirm(&limited, true, 0),
+        Ok(Outcome::Outdated(examined))
+    );
+    assert_eq!(desk.written(), untouched);
+    let fresh = desk.preview(&id, 1, 0).unwrap();
 
     desk.sql(
         "CREATE TRIGGER panne BEFORE UPDATE ON cycles BEGIN SELECT RAISE(ABORT, 'panne'); END",
     );
     assert!(matches!(
-        desk.confirm(&fresh, false, 0),
+        desk.confirm(&fresh, true, 0),
         Err(Error::Storage(_))
     ));
     assert_eq!(desk.written(), untouched);
     desk.sql("DROP TRIGGER panne");
-    assert_eq!(desk.confirm(&fresh, false, 0), Ok(Outcome::Moved));
+    assert_eq!(desk.confirm(&fresh, true, 0), Ok(Outcome::Moved));
     // Confirmer deux fois ne déplace rien de plus.
     let written = desk.written();
     assert_eq!(desk.confirm(&fresh, false, 0), Err(Error::Conflict));
@@ -510,4 +529,42 @@ fn profiles_do_not_see_each_other() {
         Err(Error::NotFound)
     );
     assert_eq!(desk.written(), untouched);
+}
+
+#[test]
+fn only_the_exams_the_planned_date_still_precedes_are_reported() {
+    let desk = Desk::new("reschedule-exams");
+    let chapter = desk.chapter("Deux contrôles");
+    let id = desk.course(&chapter, "Cours", 5, None);
+    desk.exam(&chapter, 2);
+    desk.exam(&chapter, 10);
+    assert_eq!(desk.preview(&id, 4, 0).unwrap().conflicts, []);
+    let later = desk.preview(&id, 12, 0).unwrap();
+    assert_eq!(later.conflicts, [Conflict::Exam(day(10))]);
+    // Le contrôle passé avant la date prévue ne prive pas d'un jour libre.
+    desk.limits(&[9, 9, 9, 9, 0]);
+    let full = desk.preview(&id, 4, 0).unwrap();
+    assert_eq!(full.conflicts, [Conflict::Unavailable]);
+    assert_eq!(full.first_free, Some(day(5)));
+}
+
+#[test]
+fn every_pending_move_can_be_seen_and_undone() {
+    let desk = Desk::new("reschedule-back");
+    let id = desk.plain("Retour", 0);
+    desk.limits(&[0]);
+    let proposal = redistribution::preview(&desk.store, &desk.owner, on(0)).unwrap();
+    redistribution::accept(&desk.store, &desk.owner, &proposal, on(0)).unwrap();
+    let accepted = desk.current(&id).unwrap();
+    assert_eq!(accepted.origin, Origin::Redistribution);
+    // Revenu à la date du moteur par choix : toujours protégé et annulable.
+    let back = desk.preview(&id, 0, 0).unwrap();
+    assert_eq!(desk.confirm(&back, true, 0), Ok(Outcome::Moved));
+    let chosen = desk.current(&id).unwrap();
+    assert_eq!((chosen.engine, chosen.date), (day(0), day(0)));
+    assert_eq!(chosen.origin, Origin::Manual);
+    assert_eq!(desk.undo(&id), Ok(accepted.date));
+    // Une proposition acceptée s'annule aussi.
+    assert_eq!(desk.undo(&id), Ok(day(0)));
+    assert_eq!(desk.current(&id), None);
 }
