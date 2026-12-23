@@ -302,6 +302,7 @@ pub async fn lock(tx: &mut PgConnection, id: Uuid) -> Result<Option<String>, sql
 /// preuve des accords, sans adresse. Sans effet sur un compte déjà effacé, hors marque.
 pub async fn erase(tx: &mut PgConnection, id: Uuid, now: i64) -> Result<(), sqlx::Error> {
     let email = lock(tx, id).await?;
+    sync::forget_marks(tx, id, None).await?;
     sqlx::query(
         "INSERT INTO deletions (kind, object_id, deleted_utc)
          SELECT 'profile', id, $2 FROM profiles WHERE account_id = $1

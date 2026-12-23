@@ -37,7 +37,8 @@ pub async fn run(app: &App) -> Result<(), Failure> {
             now - limits::LONGEST,
         ),
         (
-            "DELETE FROM deletions WHERE deleted_utc <= $1",
+            "DELETE FROM deletions WHERE ctid = ANY (ARRAY(
+                 SELECT ctid FROM deletions WHERE deleted_utc <= $1 FOR UPDATE SKIP LOCKED))",
             now - rules.deletion_marks,
         ),
         // Un accord retiré pendant la vie du compte reste prouvable jusqu'à sa fin.
@@ -132,7 +133,6 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
     sqlx::query("UPDATE accounts SET warned_utc = NULL")
         .execute(&mut *tx)
         .await?;
-    sync::restarted(&mut tx).await?;
     for line in marks.lines() {
         let mut parts = line.split(' ');
         let (Some(kind), Some(Ok(id)), Some(Ok(at)), None) = (
@@ -175,9 +175,11 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
                 .execute(&mut *tx)
                 .await?;
             }
+            _ if sync::withdraw_again(&mut tx, kind, id, at).await? => {}
             _ => return Err(Failure::Invalid("marks")),
         }
     }
+    sync::restarted(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }

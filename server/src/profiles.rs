@@ -177,6 +177,7 @@ pub async fn detach(
         .bind(session.account)
         .execute(&mut *tx)
         .await?;
+    sync::forget_marks(&mut tx, session.account, Some(id)).await?;
     let key: Option<Uuid> = sqlx::query_scalar(
         "DELETE FROM profiles WHERE account_id = $1 AND id = $2 RETURNING request_key",
     )
