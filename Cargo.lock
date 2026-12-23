@@ -3238,9 +3238,11 @@ dependencies = [
  "gpui_platform",
  "iana-time-zone",
  "memora",
+ "objc2-app-kit 0.3.2",
  "rusqlite",
  "serde_json",
  "unicode-segmentation",
+ "windows 0.62.2",
 ]
 
 [[package]]

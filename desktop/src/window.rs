@@ -1,5 +1,6 @@
 //! Fenêtre principale : menus, raccourcis, navigation et cadre des écrans.
 use crate::{
+    motion,
     screens::{self, Section},
     session::Clock,
     state::{AppState, Notice},
@@ -50,6 +51,7 @@ pub fn run(folder: Option<PathBuf>, clock: Clock) {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
             prepare(cx);
+            cx.set_reduce_motion(motion::reduced_by_system());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, START, cx))),
                 window_min_size: Some(SMALLEST),
@@ -210,7 +212,7 @@ impl Shell {
             return false;
         }
         self.shown = rank;
-        // Aujourd'hui rouvre sur ses listes, pas sur une séance quittée en chemin : son
+        // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse.
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {

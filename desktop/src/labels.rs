@@ -5,7 +5,7 @@ use crate::{
 };
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
-    capacity::DayLoad,
+    capacity::{DayLoad, TaskKind},
     engine::{NextReview, Reason, Step},
     group::Group,
     planning::{Card, Entry, Mark},
@@ -260,9 +260,46 @@ pub fn group(group: &Group) -> String {
     }
 }
 
-fn excess(count: usize) -> String {
+/// L'étape d'une bulle, en peu de place : « J3 · retard 2 j », ou « 2 J » pour un chapitre.
+pub fn short_step(group: &Group) -> String {
+    let step = match group.items.as_slice() {
+        [item] => format!("J{}", item.step.day()),
+        items => format!("{}\u{a0}J", items.len()),
+    };
+    let late = group.items.iter().map(|item| item.measures.days_late);
+    match late.max().filter(|late| *late > 0) {
+        Some(late) => format!("{step} · retard {late}\u{a0}j"),
+        None => step,
+    }
+}
+
+/// « 1 J terminé sur 6 »
+pub fn progress(done: usize, total: usize) -> String {
+    let s = if done > 1 { "s" } else { "" };
+    format!("{done}\u{a0}J terminé{s} sur {total}")
+}
+
+/// Nombre de préparations à faire dans cette charge.
+pub fn preparations(load: &DayLoad) -> usize {
+    let kinds = load.tasks.iter().map(|task| task.kind);
+    kinds.filter(|k| *k == TaskKind::Preparation).count()
+}
+
+/// « 2 J et 1 préparation ». `preparations` est compris dans `total`.
+pub fn amount(total: usize, preparations: usize) -> String {
+    let s = if preparations > 1 { "s" } else { "" };
+    match (total.saturating_sub(preparations), preparations) {
+        (reviews, 0) => format!("{reviews}\u{a0}J"),
+        (0, _) => format!("{preparations}\u{a0}préparation{s}"),
+        (reviews, _) => format!("{reviews}\u{a0}J et {preparations}\u{a0}préparation{s}"),
+    }
+}
+
+/// `mixed` : la charge ne compte pas que des J.
+fn excess(count: usize, mixed: bool) -> String {
     match count {
         0 => String::new(),
+        count if mixed => format!(", {count} de trop"),
         count => format!(", {count}\u{a0}J de trop"),
     }
 }
@@ -275,11 +312,12 @@ pub fn load(load: &DayLoad) -> String {
         Some(_) if load.is_unavailable() => "jour indisponible".into(),
         Some(limit) => format!("plafond de {}", limit.revisions()),
     };
+    let preparations = preparations(load);
     let todo = match load.tasks.len() {
         0 => "aucun J à faire".into(),
-        count => format!("{count}\u{a0}J à faire"),
+        count => format!("{} à faire", amount(count, preparations)),
     };
-    format!("{todo}, {limit}{}", excess(load.excess()))
+    format!("{todo}, {limit}{}", excess(load.excess(), preparations > 0))
 }
 
 /// Charge d'un jour du planning, en toutes lettres.
@@ -326,7 +364,10 @@ pub fn conflict(conflict: &Conflict) -> String {
         limit => format!("plafond de {limit}"),
     };
     let day = capitalized(&long_date(conflict.date));
-    format!("{day} : {limit}{}", excess(conflict.excess))
+    format!(
+        "{day} : {limit}{}",
+        excess(conflict.excess, conflict.preparations > 0)
+    )
 }
 
 /// Charge d'un jour avant et après la proposition.
@@ -342,8 +383,13 @@ pub fn day_plan(plan: &DayPlan) -> String {
         Some(1) => ", 1 place restante",
         Some(count) => &format!(", {count} places restantes"),
     };
-    let (day, before, after) = (capitalized(&long_date(plan.date)), plan.before, plan.after);
-    format!("{day} : {before}\u{a0}J avant, {after} après, {limit}{room}.")
+    let day = capitalized(&long_date(plan.date));
+    let before = amount(plan.before, plan.preparations);
+    let after = match plan.preparations {
+        0 => plan.after.to_string(),
+        preparations => amount(plan.after, preparations),
+    };
+    format!("{day} : {before} avant, {after} après, {limit}{room}.")
 }
 
 /// Pourquoi la suite est celle-là.

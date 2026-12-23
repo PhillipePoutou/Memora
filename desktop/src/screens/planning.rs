@@ -426,7 +426,14 @@ fn in_cell(planned: &PlannedDay) -> String {
         count => parts.push(format!("{count} faits")),
     }
     if todo > 0 {
-        parts.push(format!("{todo}\u{a0}J"));
+        match load.map_or(0, labels::preparations) {
+            0 => parts.push(format!("{todo}\u{a0}J")),
+            count if count == todo => parts.push(format!("{count}\u{a0}prép.")),
+            count => {
+                parts.push(format!("{}\u{a0}J", todo - count));
+                parts.push(format!("{count}\u{a0}prép."));
+            }
+        }
     }
     if excess > 0 {
         parts.push(format!("{excess} de trop"));
@@ -445,12 +452,14 @@ fn silent(text: String) -> Text {
     Text::new_inaccessible(text.into())
 }
 
-/// J d'un jour, du bas vers le haut de sa barre.
+/// J et préparations d'un jour, du bas vers le haut de sa barre.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Bar {
     within: usize,
     excess: usize,
     done: usize,
+    /// Préparations à faire, comprises dans `within` et `excess`.
+    preparations: usize,
     limit: Option<usize>,
 }
 
@@ -462,6 +471,7 @@ impl Bar {
             within: load.map_or(0, |load| load.tasks.len()) - excess,
             excess,
             done: labels::done(planned),
+            preparations: load.map_or(0, labels::preparations),
             limit: load.and_then(|load| load.capacity.map(|l| l.revisions() as usize)),
         }
     }
@@ -607,12 +617,12 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
     ];
     let sum = |count: fn(&Bar) -> usize| bars.iter().map(count).sum::<usize>();
     let spoken = format!(
-        "Graphique de charge. À faire : {}\u{a0}J, terminés : {}. Jour le plus chargé : {}, {}\u{a0}J. \
+        "Graphique de charge. À faire : {}, terminés : {}. Jour le plus chargé : {}, {}. \
          Chaque jour est détaillé plus bas.",
-        sum(|b| b.within + b.excess),
+        labels::amount(sum(|b| b.within + b.excess), sum(|b| b.preparations)),
         sum(|b| b.done),
         labels::long_date(busiest.day.date),
-        most.total(),
+        labels::amount(most.total(), most.preparations),
     );
     let drawing = div()
         .id("graphique")
@@ -628,7 +638,12 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
                 .children(columns),
         )
         .child(row().gap_4().children(legend.into_iter().flatten()));
-    let title = heading("titre-graphique", 2, "Nombre de J par jour");
+    let title = if shows(|b| b.preparations > 0) {
+        "J et préparations par jour"
+    } else {
+        "Nombre de J par jour"
+    };
+    let title = heading("titre-graphique", 2, title);
     Some(panel(colors).child(title).child(drawing))
 }
 
@@ -679,6 +694,7 @@ mod tests {
     #[test]
     fn a_far_limit_does_not_flatten_the_bars() {
         let bar = |within, limit| Bar {
+            preparations: 0,
             within,
             excess: 0,
             done: 0,
