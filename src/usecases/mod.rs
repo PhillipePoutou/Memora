@@ -8,6 +8,7 @@ pub mod capacity;
 pub mod courses;
 pub mod engine;
 pub mod exams;
+pub mod history;
 pub mod new_course;
 pub mod planning;
 pub mod profiles;
