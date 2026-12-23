@@ -1,14 +1,15 @@
 use super::{
     Result, Store, StoreError,
     courses::{day, lineage, read, require, step},
-    engine::record,
+    engine::{context, record},
+    planning::adjustment,
     subjects,
 };
 use crate::{
     domain::{
         course::NotionId,
         cycle::{Cycle, CycleId, CycleState, Target},
-        engine::{Attempt, LearnerProfile, NextReview, Reason, Score, next_step},
+        engine::{Attempt, NextReview, Reason, Score, next_step},
         new_course::RequestKey,
         profile::{Invalid, ProfileId},
         review::{Finished, Item, Review, ReviewId, Sheet, Status},
@@ -177,8 +178,9 @@ impl Reviews for Store {
             let Some(score) = review.score else {
                 return Ok(Write::Refused(Invalid::MissingRecallScore));
             };
-            let neutral = LearnerProfile::Neutral;
-            let transition = match next_step(&cycle, today, score, neutral, &[]) {
+            let context = context(db, owner, &cycle, today)?;
+            let transition = match next_step(&cycle, today, score, &context.profile, &context.load)
+            {
                 Ok(transition) => transition,
                 Err(cause) => return Ok(Write::Refused(cause)),
             };
@@ -340,27 +342,32 @@ fn finished(db: &Connection, owner: &ProfileId, id: &ReviewId) -> Result<Finishe
     let review = load(db, owner, id.as_str())?
         .ok_or(StoreError::Unreadable("séance"))?
         .review;
-    let (date, rules, day_of_step, score, reason, next_step, next_lost, next_due) = db.query_row(
-        "SELECT a.day, a.rule_version, a.step, a.score,
-             r.reason, r.next_step, r.next_lost, r.next_due
+    let (date, rules, day_of_step, score, reason, next_step, next_lost, next_due, adjustment) = db
+        .query_row(
+            "SELECT a.day, a.rule_version, a.step, a.score,
+             r.reason, r.next_step, r.next_lost, r.next_due,
+             i.observed, i.percent, i.window_days, i.days
          FROM reviews r
          JOIN cycle_results a ON a.profile_id = r.profile_id
              AND a.cycle_id = r.cycle_id AND a.cycle_version = r.cycle_version
+         LEFT JOIN interval_adjustments i ON i.profile_id = r.profile_id
+             AND i.cycle_id = r.cycle_id AND i.cycle_version = r.cycle_version
          WHERE r.profile_id = ? AND r.id = ?",
-        [owner.as_str(), id.as_str()],
-        |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, i64>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, Option<i64>>(5)?,
-                r.get::<_, Option<i64>>(6)?,
-                r.get::<_, Option<String>>(7)?,
-            ))
-        },
-    )?;
+            [owner.as_str(), id.as_str()],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, Option<i64>>(5)?,
+                    r.get::<_, Option<i64>>(6)?,
+                    r.get::<_, Option<String>>(7)?,
+                    adjustment(r, 8)?,
+                ))
+            },
+        )?;
     let next = match (next_step, next_due) {
         (Some(next), Some(due)) => Some(NextReview {
             step: step(rules, next)?,
@@ -381,6 +388,7 @@ fn finished(db: &Connection, owner: &ProfileId, id: &ReviewId) -> Result<Finishe
             .find(|r| reason_name(*r) == reason)
             .ok_or(StoreError::Unreadable("motif"))?,
         next,
+        adjustment,
     })
 }
 
