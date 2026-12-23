@@ -61,8 +61,8 @@ impl Content {
     pub fn normalized(self) -> Result<Self, Invalid> {
         Ok(match self {
             Self::Card { front, back } => Self::Card {
-                front: text(&front).ok_or(Invalid::EmptyCardFront)?,
-                back: text(&back).ok_or(Invalid::EmptyCardBack)?,
+                front: visible(&front).ok_or(Invalid::EmptyCardFront)?,
+                back: visible(&back).ok_or(Invalid::EmptyCardBack)?,
             },
             Self::Sheet { title, body } => {
                 let title = spaced(&title);
@@ -71,11 +71,16 @@ impl Content {
                 }
                 Self::Sheet {
                     title,
-                    body: text(&body).ok_or(Invalid::EmptySheetBody)?,
+                    body: visible(&body).ok_or(Invalid::EmptySheetBody)?,
                 }
             }
         })
     }
+}
+
+/// Texte sans espaces autour, ou rien s'il ne montre aucun caractère.
+fn visible(value: &str) -> Option<String> {
+    text(value).filter(|value| !spaced(value).is_empty())
 }
 
 /// Le verso reste hors des messages de mise au point.

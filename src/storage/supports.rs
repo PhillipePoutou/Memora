@@ -631,7 +631,7 @@ mod tests {
     /// Base du schéma précédent, avec une matière et un cours déjà saisis.
     fn upgraded() -> (Store, ProfileId, SupportId) {
         let mut db = Connection::open_in_memory().unwrap();
-        migrations::run_first(&mut db, 10).unwrap();
+        migrations::run_first(&mut db, 11).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
