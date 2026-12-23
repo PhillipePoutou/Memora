@@ -12,6 +12,7 @@ pub mod new_course;
 pub mod profiles;
 pub mod review;
 pub mod subjects;
+pub mod timetable;
 
 /// Échec d'un cas d'usage, `E` étant l'erreur propre au stockage.
 #[derive(Debug, PartialEq)]
