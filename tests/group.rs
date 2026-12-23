@@ -6,13 +6,16 @@ use memora::{
     domain::{
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
         cycle::{CycleId, Target},
-        engine::{Reason, Score},
-        group::GroupSession,
+        engine::{Reason, RuleVersion, Score},
+        group::{GroupSession, by_chapter},
+        history::Ratio,
+        planning::Card,
         preferences::Preferences,
+        priority::{Item, Measures},
         profile::{ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
         review::Session,
-        subject::{PALETTE, SubjectDetails, SubjectId},
+        subject::{IconId, PALETTE, SubjectDetails, SubjectId},
     },
     storage::Store,
     usecases::{Error, courses, engine, group, profiles, review, subjects},
@@ -203,6 +206,12 @@ fn a_partial_validation_leaves_the_others_open_and_two_j3_go_their_own_way() {
 
     // L'autre J n'a pas bougé, sa séance non plus.
     assert_eq!(courses::cycle(&store, &pair.owner, weak).unwrap(), waiting);
+    // Un second onglet note la section terminée : conflit.
+    let done = &section(&full, strong).review.id;
+    assert_eq!(
+        group::confirm_score(&store, &pair.owner, &pair.chapter, done, score(90), on(3)),
+        Err(Error::Conflict)
+    );
     let rest = pair.open(&store);
     assert_eq!(rest.cycles(), 1);
     assert!(rest.all_scored());
@@ -219,6 +228,13 @@ fn a_partial_validation_leaves_the_others_open_and_two_j3_go_their_own_way() {
         (next.step.day(), next.due),
         (3, "2026-12-25".parse().unwrap())
     );
+    // Deux historiques, chacun avec son score, et deux échéances.
+    let last = |id| {
+        let attempts = engine::attempts(&store, &pair.owner, id).unwrap();
+        (attempts.len(), attempts.last().unwrap().score)
+    };
+    assert_eq!(last(weak), (3, score(40)));
+    assert_eq!(last(strong), (3, score(90)));
     let strong = courses::cycle(&store, &pair.owner, strong).unwrap();
     assert_eq!(strong.due, Some("2026-12-28".parse().unwrap()));
 
@@ -261,7 +277,8 @@ fn a_homonym_chapter_of_another_subject_or_profile_stays_apart() {
         group::scores_complete(&store, &b, id, on(0)),
         Err(Error::NotFound)
     );
-    // Une séance d'une autre bulle n'est pas notée par celle-ci.
+    // Une séance d'une autre bulle n'est pas notée par celle-ci, et le refus
+    // n'ouvre aucune séance dans la bulle visée.
     let other = group::open(&store, &b, &theirs, on(0)).unwrap();
     let foreign = &other.sections[0].review.id;
     assert_eq!(
@@ -275,6 +292,12 @@ fn a_homonym_chapter_of_another_subject_or_profile_stays_apart() {
         Err(Error::NotFound)
     );
     assert_eq!(review::review(&store, &a, id).unwrap().score, None);
+    let rows: i64 = rusqlite::Connection::open(db.path())
+        .unwrap()
+        .query_row("SELECT count(*) FROM reviews", [], |r| r.get(0))
+        .unwrap();
+    // Celle de A en maths et celle de B : rien en histoire.
+    assert_eq!(rows, 2);
 }
 
 #[test]
@@ -324,4 +347,44 @@ fn late_chapter_and_notion_reviews_join_the_day_but_future_ones_do_not() {
         group::scores_complete(&store, &pair.owner, review, on(7)),
         Ok(false)
     );
+}
+
+#[test]
+fn a_bubble_takes_the_place_of_its_first_review_and_keeps_their_order() {
+    let item = |cycle: &str, chapter: &str| Item {
+        card: Card {
+            cycle_id: CycleId::new(cycle),
+            target: Target::Chapter(ChapterId::new(chapter)),
+            subject_name: "Maths".into(),
+            subject_icon: IconId::default(),
+            subject_color: PALETTE[0],
+            chapter_title: "Bases".into(),
+            course_date: None,
+        },
+        chapter: ChapterId::new(chapter),
+        step: RuleVersion::V1.first(),
+        due: "2026-12-21".parse().unwrap(),
+        retry: false,
+        measures: Measures {
+            exam_in: None,
+            difficult: Ratio::default(),
+            days_late: 0,
+            recalls: Ratio::default(),
+        },
+    };
+    let items = vec![
+        item("d", "y"),
+        item("c", "x"),
+        item("b", "y"),
+        item("a", "x"),
+    ];
+    let groups = by_chapter("2026-12-21".parse().unwrap(), items);
+    let order: Vec<_> = groups
+        .iter()
+        .map(|g| {
+            let cycles: Vec<_> = g.items.iter().map(|i| i.card.cycle_id.as_str()).collect();
+            (g.chapter.as_str(), cycles)
+        })
+        .collect();
+    assert_eq!(order, [("y", vec!["d", "b"]), ("x", vec!["c", "a"])]);
 }
