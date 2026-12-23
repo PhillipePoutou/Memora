@@ -215,6 +215,17 @@ fn a_requested_wait_is_respected() {
     assert_eq!(remote.pull(&profile(), &position()), pull);
     assert_eq!(client.log_out(), Ok(()));
 
+    // Une autre connexion, peut-être d'un autre compte, n'hérite pas de l'attente.
+    let script_b = Script::new(&[Some((201, &first)), PAGE]);
+    let mut client = open(&script_b, &vault);
+    assert!(
+        client
+            .remote()
+            .unwrap()
+            .pull(&profile(), &position())
+            .is_ok()
+    );
+
     // Une attente absurde est ramenée à une heure.
     let mut script = Script::new(&[Some((201, &first)), Some((503, ""))]);
     script.wait = Some(u32::MAX);

@@ -6,11 +6,12 @@ use crate::{
     http::{Body, Id},
     sessions::Session,
     sync,
+    turns::Work,
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 /// Au-delà, ce n'est plus l'usage d'une personne.
@@ -40,8 +41,7 @@ pub async fn attach(
     Body(body): Body<Attachment>,
 ) -> Result<(StatusCode, Json<Value>), Failure> {
     let name = accounts::label(&body.name).ok_or(Failure::Invalid("name"))?;
-    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::under(&app, &session, &app.turns.usual).await?;
     // Deux envois du même compte passent l'un après l'autre.
     let account: Option<Uuid> =
         sqlx::query_scalar("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
@@ -94,6 +94,7 @@ pub async fn attach(
 }
 
 pub async fn list(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
+    let _turn = app.turns.usual.enter(Some(session.account)).await?;
     let profiles = of(&app.db, session.account).await?;
     Ok(Json(json!({ "profiles": profiles })))
 }
@@ -109,7 +110,7 @@ pub async fn of(db: &PgPool, account: Uuid) -> Result<Vec<Value>, Failure> {
     Ok(rows.into_iter().map(shown).collect())
 }
 
-async fn find(db: &PgPool, account: Uuid, id: Uuid) -> Result<Row, Failure> {
+async fn find(db: &mut PgConnection, account: Uuid, id: Uuid) -> Result<Row, Failure> {
     let found = sqlx::query_as(
         "SELECT id, request_key, name, version, created_utc, updated_utc FROM profiles
          WHERE account_id = $1 AND id = $2",
@@ -126,7 +127,9 @@ pub async fn show(
     session: Session,
     Id(id): Id,
 ) -> Result<Json<Value>, Failure> {
-    Ok(Json(shown(find(&app.db, session.account, id).await?)))
+    let _turn = app.turns.usual.enter(Some(session.account)).await?;
+    let mut db = app.db.acquire().await?;
+    Ok(Json(shown(find(&mut db, session.account, id).await?)))
 }
 
 #[derive(Deserialize)]
@@ -144,7 +147,7 @@ pub async fn change(
     Body(body): Body<Change>,
 ) -> Result<Json<Value>, Failure> {
     let name = accounts::label(&body.name).ok_or(Failure::Invalid("name"))?;
-    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
+    let mut tx = Work::under(&app, &session, &app.turns.usual).await?;
     let changed: Option<Row> = sqlx::query_as(
         "UPDATE profiles SET name = $4, version = version + 1, updated_utc = $5
          WHERE account_id = $1 AND id = $2 AND version = $3
@@ -155,13 +158,16 @@ pub async fn change(
     .bind(body.version)
     .bind(name)
     .bind(app.now())
-    .fetch_optional(&app.db)
+    .fetch_optional(&mut *tx)
     .await?;
     match changed {
-        Some(changed) => Ok(Json(shown(changed))),
+        Some(changed) => {
+            tx.commit().await?;
+            Ok(Json(shown(changed)))
+        }
         // Absent ou à un autre : 404. À ce compte, mais modifié depuis : 409.
         None => {
-            find(&app.db, session.account, id).await?;
+            find(&mut tx, session.account, id).await?;
             Err(Failure::Conflict)
         }
     }
@@ -173,8 +179,7 @@ pub async fn detach(
     session: Session,
     Id(id): Id,
 ) -> Result<StatusCode, Failure> {
-    let _turn = app.turns.control.enter(Some(session.account)).await?;
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::under(&app, &session, &app.turns.withdrawal).await?;
     // Même ordre de verrous que la suppression du compte.
     sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
         .bind(session.account)

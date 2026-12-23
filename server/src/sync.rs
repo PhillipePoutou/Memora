@@ -9,7 +9,7 @@ use crate::{
     error::Failure,
     http::{Body, Id},
     sessions::Session,
-    turns::Exchange,
+    turns::Work,
 };
 use axum::{
     Json,
@@ -30,6 +30,8 @@ const MOST_OPERATIONS: usize = 200;
 /// Contenu gardé pour un profil, avec un forfait par objet, même supprimé.
 const LARGEST_PROFILE: i64 = 256 * 1024 * 1024;
 const OBJECT_COST: i64 = 1000;
+/// Dépassement permis aux marques de suppression.
+const MARKS: i64 = 16 * 1024 * 1024;
 /// Dernières clés gardées par profil. Plus ancienne, une opération répétée est en conflit.
 const MOST_KEYS: i64 = 20_000;
 
@@ -132,7 +134,7 @@ pub async fn show(
     session: Session,
     Id(profile): Id,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = Exchange::begin(&app, &session, Some(0)).await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     let settings = locked(&mut tx, session.account, profile).await?;
     Ok(Json(shown(settings.as_ref())))
 }
@@ -163,7 +165,7 @@ pub async fn agree(
     Id(profile): Id,
     Body(body): Body<Agreement>,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = Exchange::begin(&app, &session, Some(0)).await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     lock_account(&mut tx, session.account).await?;
     let before = locked(&mut tx, session.account, profile).await?;
     if body.consent_version != app.rules.consent_version {
@@ -239,7 +241,7 @@ pub async fn withdraw(
     Id(profile): Id,
     Body(body): Body<Withdrawal>,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = Exchange::begin(&app, &session, None).await?;
+    let mut tx = Work::under(&app, &session, &app.turns.withdrawal).await?;
     lock_account(&mut tx, session.account).await?;
     if locked(&mut tx, session.account, profile).await?.is_some() {
         // Arrêter les J suspend les copies sans changer leur réglage.
@@ -473,7 +475,7 @@ pub async fn push(
     }
     let contents = body.operations.iter().filter_map(|o| o.content.as_ref());
     let bytes = contents.map(String::len).sum();
-    let mut tx = Exchange::begin(&app, &session, Some(bytes)).await?;
+    let mut tx = Work::exchange(&app, &session, bytes).await?;
     // Deux profils du compte n'écrivent pas ensemble : le total resterait faux.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 44))")
         .bind(session.account)
@@ -592,6 +594,13 @@ async fn apply(
     let before = known.map_or(0, |_| size.unwrap_or(0) + OBJECT_COST);
     let growth = length.unwrap_or(0) + OBJECT_COST - before;
     settings.bytes += growth;
+    // La marque d'une suppression peut dépasser un peu : son refus bloquerait celles qui font
+    // de la place.
+    let most = if content.is_none() {
+        most + MARKS
+    } else {
+        most
+    };
     if growth > 0 && settings.bytes > most {
         return Err(Failure::Invalid("too_much_data"));
     }
@@ -657,7 +666,7 @@ pub async fn pull(
     cursor: Result<Query<Cursor>, axum::extract::rejection::QueryRejection>,
 ) -> Result<Json<Value>, Failure> {
     let Query(cursor) = cursor.map_err(|_| Failure::Invalid("cursor"))?;
-    let mut tx = Exchange::begin(&app, &session, Some(0)).await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     let settings = active(&mut tx, session.account, profile, cursor.epoch).await?;
     if !(0..=settings.head).contains(&cursor.after) {
         return Err(Failure::Invalid("cursor"));

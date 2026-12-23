@@ -719,7 +719,11 @@ async fn what_a_profile_keeps_is_bounded() {
         device.write("subject", "a", 1, Value::Null).await.0,
         "accepted"
     );
+    // Une suppression inconnue du service passe aussi, dans une marge bornée.
     let unknown = json!([operation("subject", "c", 0, Value::Null)]);
+    device.send(unknown).await.expect(200);
+    run(&s, "UPDATE sync_profiles SET bytes = 272 * 1024 * 1024").await;
+    let unknown = json!([operation("subject", "g", 0, Value::Null)]);
     device.send(unknown).await.fails(422, "too_much_data");
 
     // Une clé ne sert que pour son objet, et les plus anciennes partent.

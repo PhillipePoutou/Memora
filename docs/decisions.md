@@ -807,8 +807,8 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Chiffrement | Le service peut lire ce qu’il garde. Pas de chiffrement de bout en bout : à trancher avant une ouverture |
 | Clés des envois | Gardées 90 jours, sans contenu |
 | Tailles | 2 Mio par objet, 256 Mio par profil, 512 Mio par compte |
-| Débit par compte | 300 demandes de synchronisation en cinq minutes et 512 Mio envoyés par heure, tous appareils confondus. Retirer un accord n’est jamais retardé |
-| Demandes simultanées | Deux à la fois par compte, huit en attente, cinq secondes au plus. File à part pour la connexion, le retrait d’un accord et les effacements. La synchronisation prend au plus la moitié des connexions à la base |
+| Débit par compte | 300 demandes de synchronisation en cinq minutes et 512 Mio envoyés par heure, tous appareils confondus. Elles ne retardent pas le retrait d’un accord |
+| Demandes simultanées | Deux à la fois par compte, huit en attente, cinq secondes au plus. Une file d’une place chacun pour le renouvellement, les retraits et les gestes à mot de passe. La synchronisation prend au plus la moitié des connexions à la base |
 | Valeurs de ces limites | Provisoires et réglables par l’exploitant. À revoir avec des mesures réelles avant une ouverture |
 | Export du compte | Les objets se lisent page par page, hors du fichier d’export |
 
@@ -840,7 +840,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | J repris avant le choix | Le résultat choisi est gardé, l’ancien cycle reste fini, la date vient du cycle repris |
 | Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu. Un titre, une note ou une date de contrôle peut revenir à la valeur de cet appareil |
 | Service plein | L’échange s’arrête sur un refus, après avoir lu et envoyé les suppressions. L’application peut le distinguer des autres refus |
-| Limite d’usage atteinte | Aucune demande de synchronisation avant le délai donné par le service, une heure au plus. Le délai n’est pas gardé après la fermeture de l’application : le service le redonne |
+| Limite d’usage atteinte | Aucune demande de synchronisation avant le délai donné par le service, une heure au plus, hors veille de l’appareil. Une nouvelle connexion l’oublie. Le délai n’est pas gardé après la fermeture de l’application : le service le redonne |
 | Plus d’un an d’absence, et service vidé ou restauré entre-temps | Les objets disparus sont renvoyés sans question : rien ne dit plus qu’ils avaient été supprimés |
 | Plus d’un an d’absence | L’élève garde ou retire les objets disparus du service |
 | Copie restaurée à côté du profil synchronisé | Reste à part, sans compte. Un appareil qui a déjà une copie du profil venue d’une archive refuse de recevoir ce profil |

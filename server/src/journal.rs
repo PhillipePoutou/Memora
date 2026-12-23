@@ -56,7 +56,10 @@ async fn write(
     status: i16,
     account: Option<Uuid>,
 ) -> Result<(), sqlx::Error> {
-    let _turn = app.turns.journal.enter(account).await;
+    let Ok(_turn) = app.turns.journal.enter(account).await else {
+        crate::report("journal", "file pleine");
+        return Ok(());
+    };
     let mut tx = app.db.begin().await?;
     sqlx::query(
         "SELECT set_config('lock_timeout', '500ms', true),

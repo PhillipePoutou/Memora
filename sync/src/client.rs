@@ -94,6 +94,8 @@ impl<V: Vault, T: Transport> Client<V, T> {
         match answer.status {
             201 => {
                 let tokens = Tokens::read(&answer.body).ok_or(RemoteError::Refused)?;
+                // L'attente était celle de la session d'avant, peut-être d'un autre compte.
+                self.paused = None;
                 self.keep(tokens)
             }
             401 => Err(Error::Credentials),

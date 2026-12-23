@@ -6,6 +6,7 @@ use crate::{
     http::{Body, Client, Id},
     journal::Seen,
     limits,
+    turns::{Work, bound},
 };
 use axum::{
     Json,
@@ -81,9 +82,9 @@ pub async fn open(
     let same = app.passwords.verify(body.password, stored).await?;
     let refused = || Failure::Refused("invalid_credentials");
     let account = account.filter(|_| same).ok_or_else(refused)?;
-    let _turn = app.turns.control.enter(Some(account)).await?;
 
-    let mut tx = app.db.begin().await?;
+    let turn = app.turns.owner.enter(Some(account)).await?;
+    let mut tx = Work::begin(&app, turn).await?;
     // Le compte a pu être supprimé pendant la vérification.
     if !seen(&mut tx, account, app.now()).await? {
         return Err(refused());
@@ -173,8 +174,8 @@ pub async fn refresh(
     .fetch_optional(&app.db)
     .await?;
     let (id, account) = owner.ok_or_else(refused)?;
-    let _turn = app.turns.accounts.enter(Some(account)).await?;
-    let mut tx = app.db.begin().await?;
+    let turn = app.turns.renewal.enter(Some(account)).await?;
+    let mut tx = Work::begin(&app, turn).await?;
     sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
         .bind(account)
         .execute(&mut *tx)
@@ -232,6 +233,7 @@ async fn close(tx: &mut PgConnection, account: Uuid, id: Uuid) -> Result<bool, s
 }
 
 pub async fn list(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
+    let _turn = app.turns.usual.enter(Some(session.account)).await?;
     Ok(Json(json!({ "sessions": of(&app, &session).await? })))
 }
 
@@ -272,8 +274,11 @@ pub async fn revoke(
 }
 
 async fn close_one(app: &App, account: Uuid, id: Uuid) -> Result<StatusCode, Failure> {
-    let mut db = app.db.acquire().await?;
-    if close(&mut db, account, id).await? {
+    // Sans file : fermer une session trop active doit toujours être possible.
+    let mut tx = app.db.begin().await?;
+    bound(&mut tx).await?;
+    if close(&mut tx, account, id).await? {
+        tx.commit().await?;
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure::NotFound)

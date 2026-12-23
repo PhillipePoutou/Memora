@@ -1,5 +1,5 @@
 //! Réglages lus dans l'environnement. Une erreur nomme la variable, jamais sa valeur.
-use crate::crypto::Key;
+use crate::{crypto::Key, turns};
 use sqlx::postgres::{PgConnectOptions, PgSslMode};
 use std::{fmt, net::SocketAddr, ops::RangeInclusive, path::PathBuf, str::FromStr};
 
@@ -139,7 +139,7 @@ impl Config {
                 Some("yes") => true,
                 Some(_) => return Err(Unusable("MEMORA_TRUSTED_PROXY")),
             },
-            connections: within("MEMORA_DB_CONNECTIONS", 10, 4..=500)? as u32,
+            connections: within("MEMORA_DB_CONNECTIONS", 10, 6..=500)? as u32,
             account_requests: within("MEMORA_ACCOUNT_REQUESTS", 2, 1..=100)? as usize,
             sync_requests: within("MEMORA_SYNC_REQUESTS", 300, 30..=100_000)? as i32,
             // Un seul envoi peut peser 8 Mio.
@@ -153,8 +153,8 @@ impl Config {
         if rules.deletion_marks <= rules.backups {
             return Err(Unusable("MEMORA_DELETION_MARK_DAYS"));
         }
-        // Avec ses deux files, un compte seul n'occupe jamais toutes les connexions.
-        if rules.account_requests * 2 >= rules.connections as usize {
+        // Avec toutes ses files pleines, un compte seul laisse des connexions aux autres.
+        if rules.account_requests + turns::SINGLE >= rules.connections as usize {
             return Err(Unusable("MEMORA_ACCOUNT_REQUESTS"));
         }
         // Un compte ne doit pas être jugé inactif pendant que sa session vaut encore.
@@ -245,8 +245,8 @@ mod tests {
             ("MEMORA_DELETION_MARK_DAYS", "30"),
             ("MEMORA_INACTIVE_ACCOUNT_DAYS", "90"),
             ("MEMORA_TRUSTED_PROXY", "peut-être"),
-            ("MEMORA_DB_CONNECTIONS", "3"),
-            ("MEMORA_ACCOUNT_REQUESTS", "5"),
+            ("MEMORA_DB_CONNECTIONS", "5"),
+            ("MEMORA_ACCOUNT_REQUESTS", "6"),
             ("MEMORA_SYNC_REQUESTS", "0"),
             ("MEMORA_SYNC_MEBIBYTES", "8"),
             ("MEMORA_ACCOUNT_MEBIBYTES", "secret-factice"),
