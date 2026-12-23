@@ -179,8 +179,8 @@ pub async fn agree(
                  reviews = sync_profiles.reviews OR excluded.reviews,
                  documents = sync_profiles.documents OR excluded.documents,
                  -- Un appareil a pu lire au-delà des pièces cachées : il relit tout.
-                 epoch = CASE WHEN excluded.documents AND EXISTS (
-                         SELECT FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($4))
+                 epoch = CASE WHEN excluded.documents AND (sync_profiles.purged > 0 OR EXISTS (
+                         SELECT FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($4)))
                      THEN excluded.epoch ELSE sync_profiles.epoch END",
         )
         .bind(profile)
@@ -552,7 +552,9 @@ async fn apply(
         .bind(mark)
         .fetch_one(&mut *db)
         .await?;
-        if erased {
+        // Une image est désignée par son contenu : une autre fiche peut la montrer. Elle suit
+        // le sort de sa fiche, qui ne revient pas.
+        if erased && kind != "picture" {
             return Ok(("deleted", 0));
         }
     }
@@ -773,23 +775,25 @@ pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(
     Ok(())
 }
 
-/// Bien plus que les écritures perdues par une restauration.
-const REVISION_JUMP: i64 = 1_000_000_000;
+/// Révisions sautées par seconde écoulée : bien plus que ce qu'un profil peut en écrire.
+const REVISION_PACE: i64 = 1000;
 
 /// À la fin d'une restauration : quota recompté, et nouvelle époque. Les révisions données
 /// depuis la sauvegarde n'existent plus, chaque appareil relit tout et renvoie ce qui manque.
-/// Aucune n'est donnée deux fois : un appareil reconnaît ainsi un contenu plus ancien.
-pub async fn restarted(db: &mut PgConnection) -> Result<(), sqlx::Error> {
+/// Aucune n'est donnée deux fois, même si la même sauvegarde est restaurée de nouveau : un
+/// appareil reconnaît ainsi un contenu plus ancien.
+pub async fn restarted(db: &mut PgConnection, now: i64) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM sync_operations")
         .execute(&mut *db)
         .await?;
     sqlx::query(
-        "UPDATE sync_profiles s SET epoch = gen_random_uuid(), head = head + $2, bytes = (
+        "UPDATE sync_profiles s SET epoch = gen_random_uuid(),
+             head = greatest(head + 1, $2), bytes = (
              SELECT coalesce(sum(coalesce(octet_length(content), 0)::bigint + $1), 0)::bigint
              FROM sync_objects o WHERE o.profile_id = s.profile_id)",
     )
     .bind(OBJECT_COST)
-    .bind(REVISION_JUMP)
+    .bind(now * REVISION_PACE)
     .execute(db)
     .await?;
     Ok(())
