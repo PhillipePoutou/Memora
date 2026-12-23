@@ -7,3 +7,4 @@
 - [Décisions et arbitrages du brainstorming](decisions.md)
 - [Audit de la connexion Pronote](audit-pronote.md)
 - [Client ordinateur : lancement, écrans et limites par OS](client-ordinateur.md)
+- [Format d’une fiche mémo](format-fiche.md)
