@@ -287,7 +287,7 @@ Options prudentes et réversibles, à confirmer.
 | Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
 | Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
 | Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
-| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Préparations hors cycle | Enregistrées à part (#19) : aucune n'écrit dans les résultats de cycle |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
 
 ## Choix provisoires du tri des priorités (#15)
@@ -394,7 +394,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
-| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles et de préparations à faire (#19) du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
@@ -437,7 +437,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
 | Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
-| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
 | Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
 | Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
 | Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
@@ -478,6 +478,30 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
+
+## Choix provisoires des préparations ciblées (#19)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, les rappels de #33.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
+| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange. Tant qu'il reste des places, aucun échange n'est fait pour éviter un J du chapitre : ce chevauchement est seulement signalé |
+| J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
+| Sans place | Signalé par chapitre, sans rien écrire |
+| Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
+| Préparation déjà acceptée | Garde son jour tant qu'il convient. Elle est reproposée ailleurs si son jour dépasse son plafond ou si un J en surcharge a besoin de la place, et retirée si elle n'est plus utile |
+| Date du contrôle modifiée | Les préparations à faire de ce contrôle qui ne sont plus dans les sept jours qui le précèdent partent aussitôt, y compris une préparation manquée d'un contrôle reporté. De nouveaux jours sont proposés, les autres restent. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
+| Contrôle annulé ou retiré | Toutes ses préparations partent, même faites. Rétablir le contrôle demande une nouvelle proposition |
+| Résultat reçu, chapitre retiré | Les préparations restant à faire partent, celles déjà faites restent |
+| Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Si le contrôle passé est reporté de quelques jours, elle revient, tant qu'elle est dans les sept jours qui le précèdent. Elle ne peut plus être marquée faite le jour du contrôle |
+| Faite en avance | Autorisé : aucun intervalle n'en dépend. Le jour réel est gardé |
+| Même jour qu'un J du chapitre | Les deux restent et prennent chacun une place. Le J seul fait avancer son cycle, et il est nommé. Faire la préparation ne valide pas le J, ni l'inverse |
+| Charge | Une place par préparation à faire, dans la redistribution (#17), dans l'aperçu d'un déplacement (#18) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
+| Redistribution | Elle ne déplace que des J, jamais une préparation : un J ordinaire arrivé plus tard sur un jour plein est donc celui qu'elle propose de déplacer. Reproposer les préparations du contrôle est l'autre solution. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
+| Retrait d'une seule préparation | Non proposé |
 
 ## Choix provisoires du déplacement volontaire (#18)
 
