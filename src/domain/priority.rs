@@ -201,7 +201,7 @@ impl fmt::Display for Item {
             )?,
             None => writeln!(
                 f,
-                "non mesuré, moins de {MIN_RECALLS} restitutions enregistrées."
+                "non mesurée, moins de {MIN_RECALLS} restitutions enregistrées."
             )?,
         }
         if self.retry {
