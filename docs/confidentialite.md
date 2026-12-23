@@ -248,7 +248,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 - **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V11 dans le cœur (`tests/account.rs`), écran non fait. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
 - **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
-- **Synchronisation (#44)** : côté service, N1 à N4 et N7 ont leurs tests (`server/tests/sync.rs`), et V3, V6 et V8 couvrent les objets synchronisés.
+- **Synchronisation (#44)** : côté service, N1 à N4 et N7 ont leurs tests (`server/tests/sync.rs`), sur des pièces fictives pour N2 et N3. V3 couvre les objets synchronisés. V8 aussi, avec les accords retirés, sur une base remise dans un état antérieur. V6 est **partielle** : l’export donne les accords et le nombre d’objets, qui se lisent à part.
 - **À venir** : V2 avec #28 et V9 avec l’exploitant.
 
 ### #44 — Synchronisation

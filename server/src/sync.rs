@@ -26,9 +26,11 @@ const LARGEST_OBJECT: usize = 2 * 1024 * 1024;
 const PAGE_BYTES: i64 = 4 * 1024 * 1024;
 const PAGE: i64 = 200;
 const MOST_OPERATIONS: usize = 200;
-/// Contenu gardé pour un profil, avec un forfait par objet.
+/// Contenu gardé pour un profil, avec un forfait par objet, même supprimé.
 const LARGEST_PROFILE: i64 = 256 * 1024 * 1024;
-const OBJECT_COST: i64 = 200;
+const OBJECT_COST: i64 = 1000;
+/// Dernières clés gardées par profil. Plus ancienne, une opération répétée est en conflit.
+const MOST_KEYS: i64 = 20_000;
 
 /// Genres couverts par l'accord sur les J. Un genre inconnu est refusé.
 const REVIEW_KINDS: &[&str] = &[
@@ -233,18 +235,119 @@ pub async fn withdraw(
             Usage::Reviews => {}
             Usage::Documents => erase(&mut tx, profile, DOCUMENT_KINDS).await?,
         }
-        end_consent(
-            &mut tx,
-            session.account,
-            profile,
-            Some(body.usage),
-            app.now(),
-        )
-        .await?;
+        let now = app.now();
+        end_consent(&mut tx, session.account, profile, Some(body.usage), now).await?;
+        // Rejouées après une restauration, sans quoi l'accord retiré y reviendrait.
+        withdrawn(&mut tx, body.usage.purpose(), profile, now).await?;
+        if body.usage == Usage::Reviews && body.erase {
+            withdrawn(&mut tx, ERASED, profile, now).await?;
+        }
     }
     let after = locked(&mut tx, session.account, profile).await?;
     tx.commit().await?;
     Ok(Json(shown(after.as_ref())))
+}
+
+/// Nature de la marque qui rejoue l'effacement demandé avec l'arrêt des J.
+const ERASED: &str = "sync_erased";
+
+async fn withdrawn(
+    db: &mut PgConnection,
+    kind: &str,
+    profile: Uuid,
+    at: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO deletions AS d (kind, object_id, deleted_utc) VALUES ($1, $2, $3)
+         ON CONFLICT (kind, object_id)
+         DO UPDATE SET deleted_utc = greatest(d.deleted_utc, excluded.deleted_utc)",
+    )
+    .bind(kind)
+    .bind(profile)
+    .bind(at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Rejoue un retrait sur une base restaurée. Un accord redonné depuis reste. `false` si
+/// cette nature de marque n'est pas un retrait.
+pub async fn withdraw_again(
+    db: &mut PgConnection,
+    kind: &str,
+    profile: Uuid,
+    at: i64,
+) -> Result<bool, sqlx::Error> {
+    let kinds = match kind {
+        "sync_reviews" => Vec::new(),
+        "sync_documents" => DOCUMENT_KINDS.to_vec(),
+        ERASED => [REVIEW_KINDS, DOCUMENT_KINDS].concat(),
+        _ => return Ok(false),
+    };
+    if kind != ERASED {
+        sqlx::query(
+            "UPDATE consents SET withdrawn_utc = $3
+             WHERE profile_id = $1 AND purpose = $2 AND withdrawn_utc IS NULL
+                 AND given_utc <= $3",
+        )
+        .bind(profile)
+        .bind(kind)
+        .bind(at)
+        .execute(&mut *db)
+        .await?;
+        sqlx::query(
+            "UPDATE sync_profiles SET
+                 reviews = reviews AND ($2 <> 'sync_reviews' OR open.still),
+                 documents = documents AND ($2 <> 'sync_documents' OR open.still)
+             FROM (SELECT EXISTS (SELECT FROM consents WHERE profile_id = $1
+                 AND purpose = $2 AND withdrawn_utc IS NULL) AS still) open
+             WHERE profile_id = $1",
+        )
+        .bind(profile)
+        .bind(kind)
+        .execute(&mut *db)
+        .await?;
+    }
+    sqlx::query(
+        "DELETE FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($2)
+             AND content IS NOT NULL AND changed_utc <= $3",
+    )
+    .bind(profile)
+    .bind(kinds)
+    .bind(at)
+    .execute(&mut *db)
+    .await?;
+    withdrawn(db, kind, profile, at).await?;
+    Ok(true)
+}
+
+/// Oublie les marques d'un profil sur le point d'être effacé, ou de tous ceux du compte :
+/// la marque du profil suffit. Le compte est déjà verrouillé.
+pub async fn forget_marks(
+    db: &mut PgConnection,
+    account: Uuid,
+    profile: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    // Même ordre que l'envoi : le profil, puis ses objets.
+    let profiles: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT s.profile_id FROM sync_profiles s JOIN profiles p ON p.id = s.profile_id
+         WHERE p.account_id = $1 AND ($2::uuid IS NULL OR p.id = $2)
+         ORDER BY s.profile_id FOR UPDATE OF s",
+    )
+    .bind(account)
+    .bind(profile)
+    .fetch_all(&mut *db)
+    .await?;
+    sqlx::query(
+        "DELETE FROM deletions WHERE (kind = 'object' AND object_id IN (
+                 SELECT mark FROM sync_objects WHERE profile_id = ANY ($1)))
+             OR (kind IN ('sync_reviews', 'sync_documents', 'sync_erased')
+                 AND object_id = ANY ($1))",
+    )
+    .bind(profiles)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Note la fin des accords d'un profil, tous usages confondus sans `usage`.
@@ -269,14 +372,18 @@ pub async fn end_consent(
     Ok(())
 }
 
-/// Retire ces genres sans laisser de marque : les appareils gardent les leurs, une marque
-/// les leur ferait supprimer. L'époque change pour qu'un retour reparte d'une relecture.
+/// Retire le contenu de ces genres sans laisser de marque : les appareils gardent les
+/// leurs, une marque les leur ferait supprimer. Les suppressions déjà faites restent
+/// marquées. L'époque change pour qu'un retour reparte d'une relecture.
 async fn erase(db: &mut PgConnection, profile: Uuid, kinds: &[&str]) -> Result<(), sqlx::Error> {
-    let gone = sqlx::query("DELETE FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($2)")
-        .bind(profile)
-        .bind(kinds)
-        .execute(&mut *db)
-        .await?;
+    let gone = sqlx::query(
+        "DELETE FROM sync_objects
+         WHERE profile_id = $1 AND kind = ANY ($2) AND content IS NOT NULL",
+    )
+    .bind(profile)
+    .bind(kinds)
+    .execute(&mut *db)
+    .await?;
     if gone.rows_affected() == 0 {
         return Ok(());
     }
@@ -286,8 +393,8 @@ async fn erase(db: &mut PgConnection, profile: Uuid, kinds: &[&str]) -> Result<(
         .await?;
     sqlx::query(
         "UPDATE sync_profiles SET epoch = $2, bytes = (
-             SELECT coalesce(sum(octet_length(content)::bigint + $3), 0)::bigint
-             FROM sync_objects WHERE profile_id = $1 AND content IS NOT NULL)
+             SELECT coalesce(sum(coalesce(octet_length(content), 0)::bigint + $3), 0)::bigint
+             FROM sync_objects WHERE profile_id = $1)
          WHERE profile_id = $1",
     )
     .bind(profile)
@@ -371,6 +478,11 @@ pub async fn push(
         .bind(settings.bytes)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM sync_operations WHERE profile_id = $1 AND revision <= $2")
+        .bind(profile)
+        .bind(settings.head - MOST_KEYS)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(Json(json!({ "results": results })))
 }
@@ -389,14 +501,18 @@ async fn apply(
         base,
         content,
     } = operation;
-    let done: Option<i64> = sqlx::query_scalar(
-        "SELECT revision FROM sync_operations WHERE profile_id = $1 AND key = $2",
+    let mark = object_mark(profile, &kind, &id);
+    let done: Option<(i64, Uuid)> = sqlx::query_as(
+        "SELECT revision, mark FROM sync_operations WHERE profile_id = $1 AND key = $2",
     )
     .bind(profile)
     .bind(key)
     .fetch_optional(&mut *db)
     .await?;
-    if let Some(revision) = done {
+    if let Some((revision, written)) = done {
+        if written != mark {
+            return Err(Failure::Invalid("operations"));
+        }
         return Ok(("accepted", revision));
     }
     let known: Option<(i64, Option<i64>)> = sqlx::query_as(
@@ -408,10 +524,9 @@ async fn apply(
     .bind(&id)
     .fetch_optional(&mut *db)
     .await?;
-    let mark = object_mark(profile, &kind, &id);
     let (revision, size) = known.unwrap_or((0, None));
     if known.is_none() {
-        // Effacé, puis marque purgée de la suite ou base restaurée : il ne revient pas.
+        // Supprimé, puis base restaurée d'avant sa création : il ne revient pas.
         let erased: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM deletions WHERE kind = 'object' AND object_id = $1)",
         )
@@ -425,19 +540,18 @@ async fn apply(
     if revision != base {
         return Ok(("conflict", revision));
     }
-    // Supprimer ce que le service n'a jamais eu : rien à garder.
-    if known.is_none() && content.is_none() {
-        return Ok(("accepted", 0));
-    }
+    // Une suppression est gardée même si l'objet est inconnu : après un effacement ou une
+    // restauration, un autre appareil peut encore l'avoir et le renvoyer.
     let content = content.map(|value| value.to_string());
-    let cost = |size: Option<i64>| size.map_or(0, |size| size + OBJECT_COST);
     let length = content.as_ref().map(String::len);
     if length.is_some_and(|length| length > LARGEST_OBJECT) {
         return Err(Failure::Invalid("too_large"));
     }
     let length = length.and_then(|length| i64::try_from(length).ok());
-    settings.bytes += cost(length) - cost(size);
-    if length.is_some() && settings.bytes > LARGEST_PROFILE {
+    let before = known.map_or(0, |_| size.unwrap_or(0) + OBJECT_COST);
+    let growth = length.unwrap_or(0) + OBJECT_COST - before;
+    settings.bytes += growth;
+    if growth > 0 && settings.bytes > LARGEST_PROFILE {
         return Err(Failure::Invalid("too_much_data"));
     }
     settings.head += 1;
@@ -471,10 +585,12 @@ async fn apply(
         .execute(&mut *db)
         .await?;
     sqlx::query(
-        "INSERT INTO sync_operations (profile_id, key, revision, done_utc) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO sync_operations (profile_id, key, mark, revision, done_utc)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(profile)
     .bind(key)
+    .bind(mark)
     .bind(settings.head)
     .bind(now)
     .execute(db)
@@ -612,15 +728,20 @@ pub async fn purge(app: &App) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Rejoue une suppression sur une base restaurée.
+/// Rejoue une suppression sur une base restaurée. Un objet recréé depuis reste.
 pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE sync_objects SET content = NULL, changed_utc = $2 WHERE mark = $1")
-        .bind(mark)
-        .bind(at)
-        .execute(&mut *db)
-        .await?;
     sqlx::query(
-        "INSERT INTO deletions (kind, object_id, deleted_utc) VALUES ('object', $1, $2)
+        "UPDATE sync_objects SET content = NULL, changed_utc = $2
+         WHERE mark = $1 AND changed_utc <= $2",
+    )
+    .bind(mark)
+    .bind(at)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO deletions (kind, object_id, deleted_utc)
+         SELECT 'object', $1, $2 WHERE NOT EXISTS (
+             SELECT FROM sync_objects WHERE mark = $1 AND content IS NOT NULL)
          ON CONFLICT DO NOTHING",
     )
     .bind(mark)
@@ -630,16 +751,16 @@ pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(
     Ok(())
 }
 
-/// Après une restauration, les révisions données depuis la sauvegarde n'existent plus :
-/// chaque appareil relit tout et renvoie ce qui manque.
+/// À la fin d'une restauration : quota recompté, et nouvelle époque. Les révisions données
+/// depuis la sauvegarde n'existent plus, chaque appareil relit tout et renvoie ce qui manque.
 pub async fn restarted(db: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM sync_operations")
         .execute(&mut *db)
         .await?;
     sqlx::query(
         "UPDATE sync_profiles s SET epoch = gen_random_uuid(), bytes = (
-             SELECT coalesce(sum(octet_length(content)::bigint + $1), 0)::bigint
-             FROM sync_objects o WHERE o.profile_id = s.profile_id AND content IS NOT NULL)",
+             SELECT coalesce(sum(coalesce(octet_length(content), 0)::bigint + $1), 0)::bigint
+             FROM sync_objects o WHERE o.profile_id = s.profile_id)",
     )
     .bind(OBJECT_COST)
     .execute(db)

@@ -42,7 +42,7 @@ Crate `server` : comptes, sessions, profils rattachés et leur synchronisation, 
 | `DELETE /profiles/{id}` | — | 204, copie du service effacée, synchronisation comprise |
 | `GET /profiles/{id}/sync` | — | `reviews`, `documents` (accords actifs), `epoch`, `head` |
 | `POST /profiles/{id}/sync` | `usage` (`reviews` ou `documents`), `consent_version` | 200, même forme. Accord daté, un par usage |
-| `POST /profiles/{id}/sync/withdrawal` | `usage`, `erase` | 200, même forme. Accord retiré pour tous les appareils |
+| `POST /profiles/{id}/sync/withdrawal` | `usage`, `erase` | 200, même forme. Accord retiré pour tous les appareils. `erase` retire les contenus ; les suppressions déjà faites restent marquées |
 | `GET /profiles/{id}/objects?epoch=…&after=…` | révision déjà lue, 0 au départ. `whole=true` à chaque page d’une lecture commencée à 0 | `objects` (`kind`, `id`, `revision`, `content` ou `null` si supprimé), `next`, `more` |
 | `POST /profiles/{id}/operations` | `epoch`, `operations` : `key`, `kind`, `id`, `base`, `content` ou `null` | `results` : `key`, `status`, `revision` |
 
@@ -85,12 +85,12 @@ Le service garde le dernier état de chaque objet et le numérote. **Il ne lit p
 
 - **Accords.** Créer un compte ou rattacher un profil n’autorise aucun envoi. Les J (`reviews`) et les copies (`documents`) ont chacun leur accord. Une pièce ne part que si les deux sont actifs, sinon l’envoi entier est refusé. Arrêter les J suspend les copies sans changer leur réglage. Arrêter les copies les efface toujours du service.
 - **Écriture.** `base` est la révision connue de l’appareil, 0 pour un objet neuf. Si elle n’est plus la dernière, `status` vaut `conflict` et rien n’est écrit : relire, fusionner, renvoyer avec une nouvelle clé. Les autres opérations de l’envoi passent.
-- **Reprise.** Une `key` déjà aboutie rend la même révision pendant 90 jours, sans rien écrire. Sans réponse, renvoyer la même opération à l’identique.
+- **Reprise.** Une `key` déjà aboutie rend la même révision, sans rien écrire. Elle est gardée comme une session sans usage (`MEMORA_SESSION_DAYS`, 90 jours), dans la limite des 20 000 dernières du profil ; ensuite la répétition est un `conflict`. Une clé ne sert que pour un objet. Sans réponse, renvoyer la même opération à l’identique.
 - **Lecture.** Garder `next` comme curseur une fois la page enregistrée, et continuer tant que `more` est vrai.
-- **Suppression.** Le contenu part aussitôt, une marque sans contenu reste 12 mois. `deleted` : l’objet a été supprimé et sa marque purgée de la suite, ne pas le renvoyer. `cursor_expired` : l’appareil est absent depuis plus longtemps.
+- **Suppression.** Le contenu part aussitôt, une marque sans contenu reste 12 mois. Elle est gardée même pour un objet inconnu du service : un autre appareil peut encore l’avoir. `deleted` : l’objet a été supprimé, puis le service restauré d’avant sa création, ne pas le renvoyer. `cursor_expired` : l’appareil est absent depuis plus longtemps.
 - **Époque.** Elle change après un effacement ou une restauration. `epoch_changed` : relire depuis 0, puis renvoyer ce qui manque.
 
-Limites : 200 opérations par envoi, 2 Mio par objet, 256 Mio par profil. Un identifiant n’accepte que lettres, chiffres, point et tiret : jamais un nom de fichier.
+Limites : 200 opérations par envoi, 2 Mio par objet, 256 Mio par profil, objets supprimés compris pour 1 000 octets chacun. Un identifiant n’accepte que lettres, chiffres, point et tiret : jamais un nom de fichier.
 
 L’export du compte ne contient pas les objets : ils se lisent en entier par `GET /profiles/{id}/objects?after=0`. Après un arrêt sans effacement, il faut redonner l’accord pour les lire, ou les effacer.
 
@@ -123,7 +123,7 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 | `memora-server serve` | Migre la base, écoute, et purge toutes les heures |
 | `memora-server purge` | Purge une fois |
 | `memora-server deletions` | Écrit les marques de suppression, à garder **hors** des sauvegardes |
-| `memora-server replay-deletions` | Relit ces marques et efface de nouveau, en entier ou pas du tout. Ferme aussi toutes les sessions et retire les inscriptions en attente |
+| `memora-server replay-deletions` | Relit ces marques, efface de nouveau et retire de nouveau les accords de synchronisation, en entier ou pas du tout. Ferme aussi toutes les sessions et retire les inscriptions en attente |
 
 Après une restauration : `replay-deletions` avec les marques les plus récentes, **puis** `serve`. Même sans marque, cette étape est nécessaire : elle ferme les sessions, dont certaines ont pu être révoquées depuis la sauvegarde, et fait recommencer les préavis d’inactivité. Chacun se reconnecte, et une inscription non confirmée est à refaire. Une suppression faite après la dernière copie des marques reviendrait : les copier souvent.
 

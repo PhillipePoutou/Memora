@@ -178,8 +178,8 @@ async fn stopping_reviews_suspends_documents_and_keeps_their_setting() {
     assert_eq!(erased["documents"], true);
     assert_ne!(erased["epoch"], kept["epoch"]);
     assert_eq!(s.count("sync_objects").await, 0);
-    // Aucune marque : l'appareil garde les siens et peut les renvoyer.
-    assert_eq!(s.count("deletions").await, 0);
+    // Aucune marque d'objet : l'appareil garde les siens et peut les renvoyer.
+    assert!(!purge::deletions(&s.app).await.unwrap().contains("object "));
     s.end().await;
 }
 
@@ -511,5 +511,311 @@ async fn a_restored_backup_does_not_bring_a_deleted_object_back() {
         device.write("support", "a", 0, json!({})).await,
         done("deleted", 0)
     );
+    s.end().await;
+}
+
+impl Device<'_> {
+    /// Le même appareil, reconnecté.
+    async fn again(self) -> Self {
+        let tokens = self.service.log_in(A, common::PASSWORD).await.expect(201);
+        Self {
+            token: Tokens::read(&tokens).access,
+            ..self
+        }
+    }
+    async fn state(&self) -> Value {
+        self.call("GET", "sync", Value::Null).await.expect(200)
+    }
+}
+
+async fn run(s: &Service, sql: &'static str) {
+    sqlx::query(sql).execute(&s.db.pool).await.unwrap();
+}
+
+/// Un retrait fait après la sauvegarde vaut encore une fois celle-ci restaurée.
+#[tokio::test]
+async fn a_restored_backup_does_not_bring_an_agreement_back() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.agree("documents").await;
+    device
+        .write("subject", "a", 0, json!({ "n": "ZZMATIERE" }))
+        .await;
+    device
+        .write("document", "b", 0, json!({ "n": "ZZPIECE" }))
+        .await;
+    for table in ["sync_profiles", "sync_objects", "consents"] {
+        let sql = format!("CREATE TABLE saved_{table} AS SELECT * FROM {table}");
+        let sql = sqlx::AssertSqlSafe(sql);
+        sqlx::query(sql).execute(&s.db.pool).await.unwrap();
+    }
+    let restore = async || {
+        for table in ["sync_objects", "sync_profiles", "consents"] {
+            let sql = sqlx::AssertSqlSafe(format!("DELETE FROM {table}"));
+            sqlx::query(sql).execute(&s.db.pool).await.unwrap();
+        }
+        for table in ["sync_profiles", "sync_objects", "consents"] {
+            let sql = format!("INSERT INTO {table} SELECT * FROM saved_{table}");
+            let sql = sqlx::AssertSqlSafe(sql);
+            sqlx::query(sql).execute(&s.db.pool).await.unwrap();
+        }
+        run(&s, "DELETE FROM deletions").await;
+    };
+    s.advance(60);
+    device.withdraw("documents", false).await;
+    let marks = purge::deletions(&s.app).await.unwrap();
+    restore().await;
+    purge::replay(&s.app, &marks).await.unwrap();
+    let device = device.again().await;
+    let state = device.state().await;
+    assert_eq!(
+        (&state["reviews"], &state["documents"]),
+        (&json!(true), &json!(false))
+    );
+    let kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM sync_objects")
+        .fetch_all(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(kinds, ["subject"]);
+    // Les marques rejouées servent encore à la restauration suivante.
+    assert_eq!(purge::deletions(&s.app).await.unwrap(), marks);
+
+    device.withdraw("reviews", true).await;
+    let marks = purge::deletions(&s.app).await.unwrap();
+    restore().await;
+    purge::replay(&s.app, &marks).await.unwrap();
+    let device = device.again().await;
+    assert_eq!(device.state().await["reviews"], false);
+    assert_eq!(s.count("sync_objects").await, 0);
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM consents WHERE purpose <> 'account' AND withdrawn_utc IS NULL",
+    )
+    .fetch_one(&s.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(open, 0);
+
+    // Un accord redonné avant la sauvegarde suivante n'est pas retiré par l'ancienne marque.
+    s.advance(60);
+    device.agree("reviews").await;
+    device.write("subject", "c", 0, json!({})).await;
+    let marks = purge::deletions(&s.app).await.unwrap();
+    purge::replay(&s.app, &marks).await.unwrap();
+    let device = device.again().await;
+    assert_eq!(device.state().await["reviews"], true);
+    assert_eq!(s.count("sync_objects").await, 1);
+    s.end().await;
+}
+
+/// Un appareil supprime après un effacement du service ; l'autre a encore l'objet.
+#[tokio::test]
+async fn a_deletion_of_an_unknown_object_still_reaches_everyone() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.write("support", "x", 0, json!({ "v": 1 })).await;
+    device.write("support", "y", 0, json!({ "v": 1 })).await;
+    device.write("support", "y", 2, Value::Null).await;
+    device.withdraw("reviews", true).await;
+    device.agree("reviews").await;
+    // La suppression d'avant l'effacement est encore connue.
+    let page = device.read(0).await.expect(200);
+    assert_eq!(
+        (
+            &page["objects"][0]["id"],
+            page["objects"].as_array().unwrap().len()
+        ),
+        (&json!("y"), 1)
+    );
+    let (status, revision) = device.write("support", "x", 0, Value::Null).await;
+    assert_eq!(status, "accepted");
+    assert!(revision > 0);
+    let late = device.write("support", "x", 0, json!({ "v": 1 })).await;
+    assert_eq!(late, done("conflict", revision));
+    let page = device.read(revision - 1).await.expect(200);
+    assert_eq!(page["objects"][0]["content"], Value::Null);
+    s.end().await;
+}
+
+/// Même empreinte qu'une image supprimée, remise avant la sauvegarde restaurée.
+#[tokio::test]
+async fn an_object_made_again_survives_an_older_deletion_and_the_quota_is_exact() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.write("picture", "p", 0, json!({ "v": 1 })).await;
+    device
+        .write("picture", "q", 0, json!({ "v": "x".repeat(5000) }))
+        .await;
+    device.write("picture", "p", 1, Value::Null).await;
+    let marks = purge::deletions(&s.app).await.unwrap();
+    s.advance(60);
+    device.write("picture", "p", 3, json!({ "v": 1 })).await;
+    let mark: Uuid = sqlx::query_scalar("SELECT mark FROM sync_objects WHERE object_id = 'q'")
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    let marks = format!("{marks}object {mark} {}\n", s.app.now());
+    purge::replay(&s.app, &marks).await.unwrap();
+    let kept: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT object_id, content IS NOT NULL FROM sync_objects ORDER BY object_id",
+    )
+    .fetch_all(&s.db.pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, [("p".into(), true), ("q".into(), false)]);
+    let bytes: i64 = sqlx::query_scalar("SELECT bytes FROM sync_profiles")
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(bytes, 2 * 1000 + r#"{"v":1}"#.len() as i64);
+    s.end().await;
+}
+
+#[tokio::test]
+async fn what_a_profile_keeps_is_bounded() {
+    let s = Service::new().await;
+    let a = s.member(A).await;
+    let device = Device::new(&s, &a).await;
+    device.agree("reviews").await;
+    device.write("subject", "a", 0, json!({})).await;
+    run(
+        &s,
+        "UPDATE sync_profiles SET bytes = 256 * 1024 * 1024 - 10",
+    )
+    .await;
+    let new = json!([operation("subject", "b", 0, json!({}))]);
+    device.send(new).await.fails(422, "too_much_data");
+    // Supprimer ce que le service a déjà reste possible.
+    assert_eq!(
+        device.write("subject", "a", 1, Value::Null).await.0,
+        "accepted"
+    );
+    let unknown = json!([operation("subject", "c", 0, Value::Null)]);
+    device.send(unknown).await.fails(422, "too_much_data");
+
+    // Une clé ne sert que pour son objet, et les plus anciennes partent.
+    run(&s, "UPDATE sync_profiles SET bytes = 0").await;
+    let mut first = operation("subject", "d", 0, json!({}));
+    device.send(json!([first])).await.expect(200);
+    first["id"] = json!("e");
+    device.send(json!([first])).await.fails(422, "operations");
+    assert_eq!(s.count("sync_operations").await, 3);
+    run(&s, "UPDATE sync_profiles SET head = 30000").await;
+    device.write("subject", "f", 0, json!({})).await;
+    assert_eq!(s.count("sync_operations").await, 1);
+
+    // Un profil effacé ne laisse que sa marque et celle de son envoi.
+    let path = format!("/v1/profiles/{}", device.profile);
+    s.call("DELETE", &path, &a.access, Value::Null)
+        .await
+        .expect(204);
+    assert_eq!(s.count("deletions").await, 2);
+    s.end().await;
+}
+
+#[tokio::test]
+async fn keys_leave_after_ninety_days() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    device.write("subject", "a", 0, json!({})).await;
+    s.advance(89 * DAY);
+    purge::run(&s.app).await.unwrap();
+    assert_eq!(s.count("sync_operations").await, 1);
+    s.advance(2 * DAY);
+    purge::run(&s.app).await.unwrap();
+    assert_eq!(s.count("sync_operations").await, 0);
+    assert_eq!(s.count("sync_objects").await, 1);
+    s.end().await;
+}
+
+/// Un autre appareil écrit entre deux pages : rien n'est sauté.
+#[tokio::test]
+async fn writes_between_two_pages_are_all_read() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    let sent: Vec<_> = (0..200)
+        .map(|n| operation("notion", &format!("n{n}"), 0, json!({})))
+        .collect();
+    device.send(json!(sent)).await.expect(200);
+    device.write("notion", "last", 0, json!({})).await;
+    let first = device.read(0).await.expect(200);
+    assert_eq!(
+        (&first["more"], &first["next"]),
+        (&json!(true), &json!(200))
+    );
+    device.write("notion", "n0", 1, json!({ "v": 2 })).await;
+    device.write("notion", "new", 0, json!({})).await;
+    let second = device.read(200).await.expect(200);
+    let ids: Vec<_> = second["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].clone())
+        .collect();
+    assert_eq!(ids, ["last", "n0", "new"]);
+    assert_eq!(second["more"], false);
+    s.end().await;
+}
+
+/// Envois croisés avec un retrait, une purge, un détachement et la fin du compte : personne
+/// n'attend en rond, et rien ne reste après l'arrêt.
+#[tokio::test]
+async fn sends_never_cross_a_withdrawal_or_an_erasure() {
+    let s = Service::new().await;
+    for round in 0..6 {
+        let email = format!("eleve-{round}@exemple.test");
+        let a = s.member(&email).await;
+        let device = Device::new(&s, &a).await;
+        let other = Device::new(&s, &a).await;
+        for device in [&device, &other] {
+            device.agree("reviews").await;
+            device.agree("documents").await;
+        }
+        let epoch = device.epoch().await;
+        let send = async |to: &Device<'_>, epoch: &str, name: &str| {
+            let sent: Vec<_> = (0..50)
+                .map(|n| {
+                    operation(
+                        "document",
+                        &format!("{name}{n}"),
+                        0,
+                        json!({ "n": "ZZPIECE" }),
+                    )
+                })
+                .collect();
+            let body = json!({ "epoch": epoch, "operations": sent });
+            to.call("POST", "operations", body).await.status.as_u16()
+        };
+        let (x, _, y, purged) = tokio::join!(
+            send(&device, &epoch, "x"),
+            device.withdraw("documents", false),
+            send(&device, &epoch, "y"),
+            purge::run(&s.app),
+        );
+        purged.unwrap();
+        for status in [x, y] {
+            assert!([200, 403, 409].contains(&status), "{status}");
+        }
+        assert!(!s.dump().await.contains("ZZPIECE"));
+
+        let epoch = other.epoch().await;
+        let path = format!("/v1/profiles/{}", device.profile);
+        let body = json!({ "password": common::PASSWORD });
+        let (z, detached, gone) = tokio::join!(
+            send(&other, &epoch, "z"),
+            s.call("DELETE", &path, &a.access, Value::Null),
+            s.call("POST", "/v1/account/deletion", &a.access, body),
+        );
+        assert!([200, 401, 403, 404].contains(&z), "{z}");
+        assert!([204, 401, 404].contains(&detached.status.as_u16()));
+        gone.expect(204);
+        assert!(!s.dump().await.contains("ZZPIECE"));
+        s.advance(60 * 60);
+    }
+    assert_eq!(s.count("sync_objects").await, 0);
     s.end().await;
 }

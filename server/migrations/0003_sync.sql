@@ -35,11 +35,14 @@ CREATE INDEX sync_objects_deleted ON sync_objects (changed_utc) WHERE content IS
 CREATE TABLE sync_operations (
     profile_id UUID NOT NULL REFERENCES sync_profiles (profile_id) ON DELETE CASCADE,
     key UUID NOT NULL,
+    -- Objet écrit, sous la même empreinte : une clé ne sert que pour lui.
+    mark UUID NOT NULL,
     revision BIGINT NOT NULL,
     done_utc BIGINT NOT NULL,
     PRIMARY KEY (profile_id, key)
 );
 CREATE INDEX sync_operations_done ON sync_operations (done_utc);
+CREATE INDEX sync_operations_revision ON sync_operations (profile_id, revision);
 
 -- Un accord de synchronisation porte sur un profil.
 ALTER TABLE consents ADD COLUMN profile_id UUID;
