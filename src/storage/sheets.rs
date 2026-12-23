@@ -16,7 +16,59 @@ use crate::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
-use std::cell::RefCell;
+use std::{cell::RefCell, collections::HashSet};
+
+impl Store {
+    /// Relit les blocs de toutes les rédactions d'une fiche, pour la sauvegarde
+    /// (#42). Chaque image et chaque bloc gardé à part n'est vérifié qu'une fois :
+    /// une archive peut les citer des milliers de fois.
+    pub(super) fn check_sheet(&self, owner: &ProfileId, id: &SupportId) -> Result<()> {
+        let tx = self.reading()?;
+        let mut revisions = tx.prepare(
+            "SELECT blocks FROM support_versions
+             WHERE profile_id = ? AND support_id = ? AND blocks IS NOT NULL",
+        )?;
+        let mut part = tx.prepare(
+            "SELECT data FROM support_parts
+             WHERE profile_id = ? AND support_id = ? AND number = ?",
+        )?;
+        let mut read = |number: i64| -> Option<String> {
+            part.query_row(params![owner.as_str(), id.as_str(), number], |r| r.get(0))
+                .ok()
+        };
+        // Tient la place d'une image ou d'un bloc déjà vérifié.
+        let mut picture: Option<Picture> = None;
+        let mut pictures = HashSet::new();
+        let mut blocks = HashSet::new();
+        let read = RefCell::new(&mut read);
+        let mut rows = revisions.query([owner.as_str(), id.as_str()])?;
+        while let Some(row) = rows.next()? {
+            let document: String = row.get(0)?;
+            Sheet::decode_with(
+                &document,
+                &mut |value| {
+                    let number = value.as_i64()?;
+                    if !pictures.contains(&number) {
+                        let data = (read.borrow_mut())(number)?;
+                        picture = Some(Picture::new(&STANDARD.decode(data).ok()?)?);
+                        pictures.insert(number);
+                    }
+                    // La dernière image vérifiée suffit : son contenu n'est pas lu.
+                    picture.as_ref().map(Picture::stand_in)
+                },
+                &mut |number| {
+                    if blocks.insert(number) {
+                        (read.borrow_mut())(number)
+                    } else {
+                        Some(r#"{"type":"checked","v":1}"#.into())
+                    }
+                },
+            )
+            .map_err(|_| StoreError::Unreadable("fiche"))?;
+        }
+        Ok(())
+    }
+}
 
 impl Sheets for Store {
     type Error = StoreError;

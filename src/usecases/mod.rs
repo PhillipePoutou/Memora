@@ -5,6 +5,7 @@ use std::fmt;
 
 pub mod archives;
 pub mod averages;
+pub mod backup;
 pub mod batch;
 pub mod capacity;
 pub mod courses;

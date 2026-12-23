@@ -46,6 +46,14 @@ impl Picture {
         (bytes.len() <= MAX_IMAGE_BYTES).then_some(Self { bytes, png })
     }
 
+    /// Image sans contenu, à la place d'une image déjà vérifiée.
+    pub(crate) fn stand_in(&self) -> Self {
+        Self {
+            bytes: Vec::new(),
+            png: self.png,
+        }
+    }
+
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }

@@ -22,12 +22,14 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0016_sheets.sql"),
 ];
 
+/// Schéma que cette version écrit.
+pub(super) const LATEST: i64 = MIGRATIONS.len() as i64;
+
 pub(super) fn run(db: &mut Connection) -> Result<()> {
     run_all(db, MIGRATIONS)
 }
 
-/// Base telle que la laissait une version antérieure.
-#[cfg(test)]
+/// Base telle que la laissait la version qui s'arrêtait à ce schéma.
 pub(super) fn run_first(db: &mut Connection, count: usize) -> Result<()> {
     run_all(db, &MIGRATIONS[..count])
 }
