@@ -40,7 +40,7 @@ const RHYTHMS: [(Rhythm, &str); 3] = [
 
 pub(super) struct SlotForm {
     /// Le créneau corrigé, tel qu'il était à l'ouverture. Absent d'un nouveau.
-    slot: Option<Slot>,
+    pub(super) slot: Option<Slot>,
     subject: Option<SubjectId>,
     weekday: Weekday,
     rhythm: Rhythm,
@@ -194,6 +194,13 @@ impl Timetable {
         }
     }
 
+    fn ask_removal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match std::mem::replace(&mut self.mode, Mode::View) {
+            Mode::Slot(form) => self.show(Mode::Delete(form), window, cx),
+            other => self.mode = other,
+        }
+    }
+
     /// Enregistrer et revenir, sous les champs.
     fn actions(&self, label: &'static str, colors: Palette, cx: &mut Context<Self>) -> Div {
         let submit = cx.listener(|this, event: &ClickEvent, window, cx| {
@@ -282,10 +289,10 @@ impl Timetable {
             Some(_) => ("Modifier le créneau", "Enregistrer le créneau"),
             None => ("Nouveau cours à l’emploi du temps", "Ajouter ce créneau"),
         };
-        let remove = form.slot.clone().map(|slot| {
-            let remove = cx.listener(move |this, event: &ClickEvent, window, cx| {
+        let remove = form.slot.is_some().then(|| {
+            let remove = cx.listener(|this, event: &ClickEvent, window, cx| {
                 if is_first(event) {
-                    this.show(Mode::Delete(slot.clone()), window, cx);
+                    this.ask_removal(window, cx);
                 }
             });
             row().child(Button::new(

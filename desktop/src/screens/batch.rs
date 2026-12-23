@@ -32,6 +32,15 @@ use memora::{
 
 type Checked = Vec<Option<batch::Problem<crate::session::BatchCause>>>;
 
+/// Ce qui a été refusé, et la saisie d'alors : une correction l'efface.
+struct Told {
+    written: String,
+    /// Autre ligne visée par un doublon, et sa saisie : la corriger ou la retirer
+    /// efface aussi le message.
+    other: Option<(usize, String)>,
+    text: String,
+}
+
 struct Row {
     /// Numéro affiché, gardé quand une autre ligne est retirée.
     number: usize,
@@ -41,8 +50,10 @@ struct Row {
     date: Entity<TextField>,
     title: Entity<TextField>,
     notions: Entity<TextField>,
-    /// Ce qui a été refusé, et la saisie d'alors : une correction l'efface.
-    problem: Option<(String, String)>,
+    /// Date proposée à une ligne ajoutée vide : elle suit le jour courant tant qu'elle
+    /// n'est pas corrigée. Absente d'une suggestion, attachée au jour de son cours.
+    follows: Option<NaiveDate>,
+    problem: Option<Told>,
     /// Ce qu'une ligne créée montre à la place de ses champs.
     summary: Option<String>,
 }
@@ -82,6 +93,9 @@ impl Row {
         self.subject.is_none()
             && !self.line.confirmed
             && self.line.created.is_none()
+            && self
+                .follows
+                .is_some_and(|date| self.date.read(cx).text() == labels::short_date(date))
             && fields.iter().all(|field| field.read(cx).text().is_empty())
     }
 }
@@ -128,6 +142,24 @@ impl Batch {
                 })
                 .collect()
         });
+        self.follow_day(cx);
+    }
+
+    /// Passé minuit, une ligne encore à la date proposée prend celle du jour.
+    fn follow_day(&mut self, cx: &mut Context<Self>) {
+        let Ok(today) = self.state.read(cx).load_with(|session| session.today()) else {
+            return;
+        };
+        for row in &mut self.rows {
+            let (Some(proposed), None) = (row.follows, &row.line.created) else {
+                continue;
+            };
+            if proposed != today && row.date.read(cx).text() == labels::short_date(proposed) {
+                let text = labels::short_date(today);
+                row.date.update(cx, |field, cx| field.set_text(&text, cx));
+                row.follows = Some(today);
+            }
+        }
     }
 
     fn draft(&self, cx: &mut Context<Self>) -> Option<NewCourse> {
@@ -169,6 +201,7 @@ impl Batch {
                 course: CourseDetails::new(date),
                 notions: Vec::new(),
             }),
+            follows: subject.is_none().then_some(date),
             subject,
             problem: None,
             summary: None,
@@ -206,30 +239,62 @@ impl Batch {
         }
     }
 
-    /// Ce que le cœur a relevé, dit à côté de chaque ligne.
+    /// Ce que le cœur a relevé, dit à côté de chaque ligne examinée. Les autres gardent
+    /// leur message.
     fn explain(
         &mut self,
         checked: Checked,
         unread: Vec<Option<&'static str>>,
+        examined: &[bool],
         cx: &mut Context<Self>,
     ) {
-        let numbers: Vec<_> = self.rows.iter().map(|row| row.number).collect();
-        for ((row, found), unread) in self.rows.iter_mut().zip(checked).zip(unread) {
+        let written: Vec<_> = self
+            .rows
+            .iter()
+            .map(|row| (row.number, row.written(cx)))
+            .collect();
+        let found = checked.into_iter().zip(unread).zip(examined);
+        for (rank, (row, ((found, unread), examined))) in
+            self.rows.iter_mut().zip(found).enumerate()
+        {
+            if !examined {
+                continue;
+            }
+            let mut other = None;
             let text = match (unread, found) {
                 (Some(reason), _) => Some(labels::sentence(reason)),
                 (None, Some(batch::Problem::Refused(error))) => Some(message(&error).to_string()),
-                (None, Some(batch::Problem::SameCourse(first))) => Some(format!(
-                    "Même cours que la ligne {}.",
-                    numbers.get(first).copied().unwrap_or_default()
-                )),
+                (None, Some(batch::Problem::SameCourse(first))) => {
+                    other = written.get(first).cloned();
+                    let number = other.as_ref().map_or(0, |(number, _)| *number);
+                    Some(format!("Même cours que la ligne {number}."))
+                }
                 (None, Some(batch::Problem::SameKey(_))) => {
                     Some("Ligne en double : retire-la et ajoute-en une nouvelle.".into())
                 }
                 (None, None) => None,
             };
-            row.problem = text.map(|text| (row.written(cx), text));
+            row.problem = text.map(|text| Told {
+                written: written[rank].1.clone(),
+                other,
+                text,
+            });
         }
         cx.notify();
+    }
+
+    /// Le message d'une ligne, tant que ce qu'il vise n'a pas changé.
+    fn problem(&self, row: &Row, cx: &Context<Self>) -> Option<String> {
+        let told = row.problem.as_ref()?;
+        let stands = told.other.as_ref().is_none_or(|(number, written)| {
+            let mut rows = self.rows.iter();
+            rows.any(|other| {
+                other.number == *number
+                    && (other.line.created.is_some() || other.written(cx) == *written)
+            })
+        });
+        let current = stands && told.written == row.written(cx);
+        current.then(|| format!("Ligne {} : {}", row.number, told.text))
     }
 
     /// Les lignes à soumettre. Une ligne illisible n'est ni confirmée ni comparable.
@@ -252,12 +317,19 @@ impl Batch {
         let (lines, unread) = self.lines(cx);
         let state = self.state.read(cx);
         match state.load_with(|session| session.check_batch(&lines)) {
-            Ok(checked) => self.explain(checked, unread, cx),
+            Ok(checked) => {
+                let all = vec![true; lines.len()];
+                self.explain(checked, unread, &all, cx);
+            }
             Err(cause) => self.state.update(cx, |state, cx| state.refuse(&cause, cx)),
         }
     }
 
     fn create(&mut self, cx: &mut Context<Self>) {
+        // Un second appui après la dernière création garde son message.
+        if self.rows.iter().all(|row| row.line.created.is_some()) {
+            return;
+        }
         let asked: Vec<bool> = self
             .rows
             .iter()
@@ -306,7 +378,7 @@ impl Batch {
             .zip(&self.rows)
             .filter(|(asked, row)| **asked && row.line.created.is_none())
             .count();
-        self.explain(checked, unread, cx);
+        self.explain(checked, unread, &asked, cx);
         let done = match created {
             0 => "Aucun J créé.".into(),
             1 => "1 J créé.".into(),
@@ -389,12 +461,7 @@ impl Batch {
                 cx.notify();
             }
         });
-        let written = row.written(cx);
-        let problem = row
-            .problem
-            .as_ref()
-            .filter(|(seen, _)| *seen == written)
-            .map(|(_, text)| format!("Ligne {number} : {text}"));
+        let problem = self.problem(row, cx);
         card.child(heading("titre-ligne", 2, name))
             .child(div().child(options("matieres", "Matière", colors, choices)))
             .when(!chapters.is_empty(), |el| {
