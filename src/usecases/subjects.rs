@@ -2,7 +2,7 @@ use super::{Error, profiles::Profiles};
 use crate::domain::{
     color::Color,
     profile::{Invalid, ProfileId},
-    subject::{PALETTE, Subject, SubjectDetails, SubjectId, name_key, suggested_names},
+    subject::{IconId, PALETTE, Subject, SubjectDetails, SubjectId, name_key, suggested_names},
 };
 
 /// Résultat d'une écriture de matière.
@@ -112,6 +112,24 @@ pub fn recolor<S: Subjects>(
     let current = get(store, owner, id)?;
     let details = SubjectDetails {
         color,
+        ..current.details
+    };
+    update(store, owner, id, version, details)
+}
+
+/// Change le pictogramme sans toucher au reste. Un identifiant mal formé est
+/// refusé et le précédent reste enregistré.
+pub fn change_icon<S: Subjects>(
+    store: &S,
+    owner: &ProfileId,
+    id: &SubjectId,
+    version: i64,
+    icon: &str,
+) -> Result<Subject, Error<S::Error>> {
+    let icon: IconId = icon.parse().map_err(Error::Invalid)?;
+    let current = get(store, owner, id)?;
+    let details = SubjectDetails {
+        icon,
         ..current.details
     };
     update(store, owner, id, version, details)

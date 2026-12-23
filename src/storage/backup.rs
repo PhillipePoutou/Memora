@@ -23,6 +23,7 @@ use crate::{
         engine::Engine,
         exams::Exams,
         history::Histories,
+        preparations::Preparations,
         profiles::Profiles,
         redistribution::Redistributions,
         review::Reviews,
@@ -38,6 +39,7 @@ use std::collections::{HashMap, HashSet};
 /// ne plus s'exporter.
 const MAX_VERSION: i64 = 1_000_000_000;
 
+#[derive(Clone, Copy)]
 struct Spec {
     name: &'static str,
     /// Tout ce qui est exporté, hors propriétaire. Une colonne ajoutée par une
@@ -69,6 +71,8 @@ const fn keyed(name: &'static str, columns: &'static str) -> Spec {
 fn shape(schema: i64) -> Option<&'static [Spec]> {
     match schema {
         15 => Some(SCHEMA_15),
+        16 => Some(SCHEMA_16),
+        17 => Some(SCHEMA_17),
         _ => None,
     }
 }
@@ -154,6 +158,101 @@ const SCHEMA_15: &[Spec] = &[
     table("support_links", "support_id chapter_id course_id notion_id"),
 ];
 
+/// Fiches en blocs (#48).
+const SCHEMA_16: &[Spec] = &[
+    table(
+        "profiles",
+        "name version created_utc establishment time_zone",
+    ),
+    keyed(
+        "profile_programs",
+        "revision kind level track course since_utc",
+    ),
+    keyed("profile_program_items", "revision position label"),
+    keyed("profile_preferences", "key value"),
+    table(
+        "subjects",
+        "id version created_utc name color icon teacher coefficient difficulty",
+    ),
+    keyed("capacity_versions", "version"),
+    keyed("weekly_limits", "weekday revisions"),
+    keyed("leave_days", "day"),
+    table(
+        "chapters",
+        "id subject_id version created_utc title description",
+    ),
+    table(
+        "courses",
+        "id chapter_id version created_utc title description day deadline",
+    ),
+    table(
+        "notions",
+        "id course_id version created_utc position title difficult",
+    ),
+    table(
+        "cycles",
+        "id chapter_id course_id notion_id start_day state version created_utc rule_version \
+         step lost_step due_day",
+    ),
+    table("course_requests", "request_key course_id cycle_id"),
+    table(
+        "review_moves",
+        "cycle_id cycle_version created_utc origin from_day to_day",
+    ),
+    table(
+        "exams",
+        "id subject_id version created_utc source kind day state teacher out_of coefficient \
+         outcome score",
+    ),
+    table("exam_chapters", "exam_id chapter_id"),
+    table(
+        "cycle_results",
+        "id cycle_id cycle_version created_utc day rule_version step threshold score due_day",
+    ),
+    table(
+        "interval_adjustments",
+        "cycle_id cycle_version observed percent window_days days",
+    ),
+    table(
+        "reviews",
+        "id cycle_id cycle_version version created_utc score request_key reason next_step \
+         next_lost next_due",
+    ),
+    table("review_items", "review_id notion_id position title checked"),
+    table("week_references", "monday letter"),
+    table(
+        "timetable_slots",
+        "id subject_id version created_utc source weekday start_minute end_minute week \
+         first_day last_day place",
+    ),
+    table(
+        "timetable_exceptions",
+        "slot_id day kind moved_day start_minute end_minute place",
+    ),
+    table("decks", "id subject_id version created_utc name"),
+    table("supports", "id subject_id deck_id kind version created_utc"),
+    table(
+        "support_versions",
+        "support_id version created_utc front back gaps blocks",
+    ),
+    table("support_parts", "support_id number data"),
+    table("support_links", "support_id chapter_id course_id notion_id"),
+];
+
+/// Préparations des contrôles (#19), après tout le reste.
+const SCHEMA_17: &[Spec] = &{
+    let mut all = [table(
+        "preparations",
+        "id exam_id chapter_id created_utc day done_day",
+    ); SCHEMA_16.len() + 1];
+    let mut index = 0;
+    while index < SCHEMA_16.len() {
+        all[index] = SCHEMA_16[index];
+        index += 1;
+    }
+    all
+};
+
 /// Liens que les clés étrangères ne suffisent pas à garantir. Chaque requête ne
 /// rend une ligne que si la règle est rompue.
 const BROKEN_LINKS: &[&str] = &[
@@ -175,6 +274,13 @@ const BROKEN_LINKS: &[&str] = &[
     "SELECT 1 FROM supports s
      WHERE s.version IS NOT (SELECT max(v.version) FROM support_versions v
          WHERE v.profile_id = s.profile_id AND v.support_id = s.id)",
+    // Blocs et images n'appartiennent qu'aux fiches (#48).
+    "SELECT 1 FROM support_versions v
+     JOIN supports s ON s.profile_id = v.profile_id AND s.id = v.support_id
+     WHERE v.blocks IS NOT NULL AND s.kind <> 'sheet'",
+    "SELECT 1 FROM support_parts p
+     JOIN supports s ON s.profile_id = p.profile_id AND s.id = p.support_id
+     WHERE s.kind <> 'sheet'",
     // Une version de cycle déjà prise bloquerait la séance suivante.
     "SELECT 1 FROM cycle_results r
      JOIN cycles y ON y.profile_id = r.profile_id AND y.id = r.cycle_id
@@ -207,6 +313,14 @@ const BROKEN_LINKS: &[&str] = &[
      WHERE r.request_key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM cycle_results c
          WHERE c.profile_id = r.profile_id AND c.cycle_id = r.cycle_id
              AND c.cycle_version = r.cycle_version)",
+    // Un contrôle annulé n'a aucune préparation. Celles à faire précèdent leur
+    // contrôle, qui attend encore son résultat, et portent sur un de ses chapitres.
+    "SELECT 1 FROM preparations p
+     JOIN exams e ON e.profile_id = p.profile_id AND e.id = p.exam_id
+     WHERE e.state = 'cancelled' OR (p.done_day IS NULL AND (
+         e.outcome IS NOT NULL OR p.day >= e.day OR NOT EXISTS(
+             SELECT 1 FROM exam_chapters l WHERE l.profile_id = p.profile_id
+                 AND l.exam_id = p.exam_id AND l.chapter_id = p.chapter_id)))",
 ];
 
 /// Colonnes qui désignent un objet.
@@ -402,7 +516,7 @@ fn mistyped(db: &Connection) -> Result<bool> {
             }
             if matches!(
                 column,
-                "version" | "cycle_version" | "revision" | "position"
+                "version" | "cycle_version" | "revision" | "position" | "number"
             ) {
                 let query = format!(
                     "SELECT EXISTS(SELECT 1 FROM {} WHERE {column} > {MAX_VERSION})",
@@ -482,7 +596,9 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         store.load_review(owner, &ReviewId::new(id))?;
     }
     for id in ids("exams")? {
-        store.load_exam(owner, &ExamId::new(id))?;
+        let id = ExamId::new(id);
+        store.load_exam(owner, &id)?;
+        store.list_preparations(owner, &id)?;
     }
     for id in ids("timetable_slots")? {
         store.load_slot(owner, &SlotId::new(id))?;
@@ -491,6 +607,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         let id = SupportId::new(id);
         store.load_support(owner, &id)?;
         store.list_revisions(owner, &id)?;
+        store.check_sheet(owner, &id)?;
     }
     Ok(Some(profile.details.name))
 }

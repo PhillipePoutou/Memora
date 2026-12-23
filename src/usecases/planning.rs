@@ -6,16 +6,19 @@ use super::{
 use crate::domain::{
     cycle::{Cycle, CycleId},
     engine::{Adjustment, Attempt, Context, NextReview, Score},
-    planning::{Card, Curve, Day, Simulation, View, days, days_ahead, points, projection},
+    planning::{Card, Curve, Day, Simulation, View, days, days_ahead, place, points, projection},
+    preparation::Scheduled,
     profile::ProfileId,
 };
 use chrono::NaiveDate;
 
-/// Séances faites d'une période et cycles actifs d'un profil.
+/// Séances faites d'une période, cycles actifs et préparations d'un profil.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Records {
     pub done: Vec<(Card, Attempt)>,
     pub open: Vec<(Card, Cycle)>,
+    /// Faites dans la période, et toutes celles à faire.
+    pub preparations: Vec<Scheduled>,
 }
 
 /// Un cycle, ses résultats et ce dont dépend sa suite.
@@ -32,7 +35,8 @@ pub struct History {
 pub trait Planning {
     type Error;
 
-    /// Séances faites de `first` à `last` compris, et tous les cycles actifs.
+    /// Séances et préparations faites de `first` à `last` compris, tous les cycles
+    /// actifs et toutes les préparations à faire.
     fn load_records(
         &self,
         owner: &ProfileId,
@@ -65,11 +69,13 @@ where
     let records = store
         .load_records(owner, first, last)
         .map_err(Error::Storage)?;
-    Ok(days(first, last, today, records.done, records.open))
+    let mut days = days(first, last, today, records.done, records.open);
+    place(&mut days, today, records.preparations);
+    Ok(days)
 }
 
-/// Prochaine révision de chaque cycle prévue après le jour du profil, aussi loin
-/// qu'elle soit. Les jours sans J sont absents.
+/// Prochaine révision de chaque cycle et préparations prévues après le jour du
+/// profil, aussi loin qu'elles soient. Les jours sans J ni préparation sont absents.
 pub fn upcoming<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<Vec<Day>, Error<E>>
 where
     S: Planning<Error = E> + Profiles<Error = E>,
@@ -78,7 +84,7 @@ where
     let records = store
         .load_records(owner, today, today)
         .map_err(Error::Storage)?;
-    Ok(days_ahead(today, records.open))
+    Ok(days_ahead(today, records.open, records.preparations))
 }
 
 fn history<S: Planning>(

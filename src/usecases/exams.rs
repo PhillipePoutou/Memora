@@ -37,7 +37,7 @@ pub trait Exams {
         version: i64,
         details: &ExamDetails,
     ) -> Result<Write<Exam>, Self::Error>;
-    /// Retire l'évaluation, sa note et ses liaisons, rien d'autre.
+    /// Retire l'évaluation, sa note, ses liaisons et ses préparations, rien d'autre.
     fn delete_exam(
         &self,
         owner: &ProfileId,
@@ -78,7 +78,9 @@ pub fn agenda<S: Exams>(
         .ok_or(Error::NotFound)
 }
 
-/// Corrige l'évaluation, l'annule, ou enregistre ce qui a été reçu.
+/// Corrige l'évaluation, l'annule, ou enregistre ce qui a été reçu. Ses préparations
+/// devenues impossibles sont retirées ; `usecases::preparations::preview` propose les
+/// nouvelles. Celles des autres évaluations ne changent pas.
 pub fn update<S: Exams>(
     store: &S,
     owner: &ProfileId,

@@ -4,7 +4,7 @@ use crate::{
     session::Clock,
     state::{AppState, Notice},
     ui::{
-        controls::{Button, PageScroll, back_to_top, heading, paragraph},
+        controls::{Button, PageScroll, back_to_top, heading, paragraph, scroll_page},
         palette::Palette,
         slider, text_field,
     },
@@ -25,6 +25,8 @@ actions!(
         ZoomIn,
         ZoomOut,
         ZoomReset,
+        PageDown,
+        PageUp,
         Quit
     ]
 );
@@ -82,6 +84,8 @@ pub fn prepare(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("tab", NextControl, None),
         KeyBinding::new("shift-tab", PreviousControl, None),
+        KeyBinding::new("pagedown", PageDown, None),
+        KeyBinding::new("pageup", PageUp, None),
     ]);
     // Commande sur macOS, Contrôle ailleurs.
     macro_rules! bind {
@@ -207,10 +211,12 @@ impl Shell {
         }
         self.shown = rank;
         // Aujourd'hui rouvre sur ses listes, pas sur une séance quittée en chemin : son
-        // score confirmé et ses cases sont enregistrés.
-        let today = |section: &Section| section.id == screens::today::SECTION.id;
-        if let Some(today) = self.sections.iter().position(today) {
-            self.screens[today] = None;
+        // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
+        // semaine en cours, pas sur une proposition laissée sans réponse.
+        for (section, screen) in self.sections.iter().zip(&mut self.screens) {
+            if [screens::today::SECTION.id, screens::planning::SECTION.id].contains(&section.id) {
+                *screen = None;
+            }
         }
         self.content.focus(window, cx);
         back_to_top(cx);
@@ -344,6 +350,14 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &PreviousControl, window, cx| {
                 this.move_focus(false, window, cx);
+            }))
+            .on_action(cx.listener(|_, _: &PageDown, _, cx| {
+                scroll_page(1., cx);
+                cx.notify();
+            }))
+            .on_action(cx.listener(|_, _: &PageUp, _, cx| {
+                scroll_page(-1., cx);
+                cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| {
                 this.state.update(cx, AppState::zoom_in);

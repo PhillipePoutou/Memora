@@ -69,6 +69,8 @@ pub enum Invalid {
     Difficulty,
     /// Année hors de 1 à 9999, que la forme AAAA-MM-JJ ne sait pas écrire.
     Date,
+    /// Simulation à une date déjà passée.
+    PastDate,
     /// Échéance antérieure à la date du cours.
     Deadline,
     /// Une saisie rapide sans matière.
@@ -109,6 +111,8 @@ pub enum Invalid {
     NoRelearning,
     /// Séance terminée sans auto-évaluation.
     MissingRecallScore,
+    /// Préparation demandée le jour du contrôle ou après.
+    PastExam,
     /// Heure illisible ou hors de 00:00 à 23:59.
     Time,
     /// Fin qui ne suit pas le début.
@@ -140,6 +144,28 @@ pub enum Invalid {
     NotACard,
     /// Une carte ne devient pas une fiche, ni l'inverse.
     SupportKind,
+    /// Fiche en blocs : la réécrire comme un texte simple en perdrait la structure.
+    StructuredSheet,
+    /// Bloc vide ou mal rempli, ou illustration sans description.
+    SheetBlock,
+    /// Image d'un autre format, abîmée ou trop grande.
+    SheetImage,
+    SheetTooLarge,
+    /// Fichier qui n'est pas une fiche Memora, ou qui est abîmé.
+    SheetFormat,
+    /// Fiche écrite par une version plus récente de Memora.
+    NewerSheet,
+    /// Le J est déjà prévu à la date choisie.
+    SameDate,
+    /// Le cycle a déjà eu une séance à la date choisie, ou après.
+    ReviewedThatDay,
+    /// La séance attendue a un score confirmé : elle se termine avant tout
+    /// déplacement.
+    StartedReview,
+    /// Déplacement avec des conflits, sans l'accord de l'élève.
+    UnconfirmedConflicts,
+    /// La révision attendue n'a pas été déplacée.
+    NothingToUndo,
 }
 
 impl ProfileDetails {
@@ -167,6 +193,7 @@ impl fmt::Display for Invalid {
             Self::Coefficient => "le coefficient va de 0,01 à 100",
             Self::Difficulty => "la difficulté va de 1 à 5",
             Self::Date => "l'année va de 1 à 9999",
+            Self::PastDate => "la date choisie est déjà passée",
             Self::Deadline => "l'échéance précède la date du cours",
             Self::MissingSubject => "la matière n'est pas choisie",
             Self::EmptyChapterTitle => "le titre du chapitre est vide",
@@ -188,6 +215,7 @@ impl fmt::Display for Invalid {
             Self::ConfirmedScore => "le score est déjà confirmé",
             Self::MissingRecallScore => "le score n'est pas confirmé",
             Self::NoRelearning => "aucune reprise en apprentissage n'est proposée",
+            Self::PastExam => "le contrôle est déjà arrivé",
             Self::Time => "l'heure n'est pas valide",
             Self::Hours => "la fin doit suivre le début",
             Self::Period => "le dernier jour précède le premier",
@@ -206,6 +234,17 @@ impl fmt::Display for Invalid {
             Self::SupportSubject => "l'élément choisi appartient à une autre matière",
             Self::NotACard => "seule une carte se range dans un paquet",
             Self::SupportKind => "une carte et une fiche ne s'échangent pas",
+            Self::StructuredSheet => "cette fiche se modifie bloc par bloc",
+            Self::SheetBlock => "un bloc de la fiche est incomplet",
+            Self::SheetImage => "l'image n'est pas utilisable",
+            Self::SheetTooLarge => "la fiche est trop grande",
+            Self::SheetFormat => "ce fichier n'est pas une fiche lisible",
+            Self::NewerSheet => "cette fiche vient d'une version plus récente de Memora",
+            Self::SameDate => "la révision est déjà prévue à cette date",
+            Self::ReviewedThatDay => "une séance de ce J a déjà eu lieu à cette date ou après",
+            Self::StartedReview => "la séance est commencée : termine-la d'abord",
+            Self::UnconfirmedConflicts => "cette date a des conflits à confirmer",
+            Self::NothingToUndo => "aucun déplacement à annuler",
         })
     }
 }

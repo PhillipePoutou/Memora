@@ -64,7 +64,21 @@ Options prudentes et réversibles, à confirmer.
 | Fonds des thèmes | Clair #F7F5FF, sombre #120F1F, en attendant l’interface (#38). Les surfaces des cartes restent à vérifier |
 | Coefficient | De 0,01 à 100, au centième, 1 par défaut. Zéro refusé |
 | Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
-| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
+| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut. Le catalogue de #35 décide du dessin |
+
+## Choix provisoires des icônes de matières (#35)
+
+Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Catalogue | 18 [pictogrammes](../assets/matieres/README.md), `generic` compris. Identifiants en anglais, comme `generic`, jamais renommés ni réutilisés après livraison. Une seule icône pour toutes les langues vivantes |
+| Dessin | SVG au trait sur une grille de 24, en `currentColor`, sans image tierce. Les icônes de navigation restent à part (#51) |
+| Couleurs | Le catalogue n’en porte aucune : un pictogramme prend celle de sa matière |
+| Teinte | Celle de la règle de lisibilité : la couleur choisie, sinon sa nuance la plus proche à 4,5 sur le fond du thème. Les surfaces des cartes restent à vérifier |
+| Identifiant inconnu | `generic` à l’affichage, l’identifiant enregistré est gardé. Un identifiant bien formé mais hors catalogue est accepté à l’écriture |
+| Texte de remplacement | « Pictogramme de … », sans le nom de la matière, qui reste montré à côté |
+| Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -133,7 +147,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Sujet | Choix provisoire |
 |---|---|
 | Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
-| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
+| Séance en avance | Refusée avant la date prévue (que l'élève peut avancer, #18), pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
 | Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
 | J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
 | Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
@@ -212,13 +226,21 @@ Options réversibles, à confirmer.
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
-| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
+| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant l’affichage des pictogrammes du catalogue (#35) dans le client |
 | Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
 | Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
 | Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
 | Après la saisie d’un cours | Retour à Aujourd’hui avec la date du J0 |
 | Quitter une séance | À tout moment, sans confirmation, y compris en changeant d’écran : rien n’est validé, le score confirmé et les cases sont gardés. Un score non confirmé est perdu |
 | Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
+| Planning (#9) | S’ouvre sur la semaine en cours, et y revient à chaque passage. Vues semaine et mois. Dans le mois, choisir un jour ouvre sa semaine. La vue jour, la courbe et la simulation d’un J n’ont pas encore d’écran |
+| Graphique de charge | Une barre par jour : à faire, au-delà du plafond, terminés. Un trait marque le plafond, un fond grisé un jour indisponible. Un plafond de plus du double de la plus haute barre n’est pas tracé, mais reste écrit. Le texte de chaque jour en est l’équivalent |
+| Plafond d’un jour passé | Pas affiché : seul le réglage actuel est connu, pas celui d’alors |
+| Plafonds (#13) | Un champ par jour. Vide : « sans limite ». 0 : « indisponible ». Les congés datés sont pris en compte et conservés, mais ne se saisissent pas encore à l’écran |
+| Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message, et le clavier quitte le champ. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
+| Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
+| Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
+| J sans place | Tous affichés avec ce qui les retient et le premier jour libre. En attendant le déplacement volontaire (#18), l’élève peut les garder ainsi ou modifier ses plafonds |
 
 ## Choix provisoires du planning et de la courbe (#9)
 
@@ -246,7 +268,7 @@ Options prudentes et réversibles, à confirmer.
 | Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
 | Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
 | Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
-| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Préparations hors cycle | Enregistrées à part (#19) : aucune n'écrit dans les résultats de cycle |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
 
 ## Choix provisoires du tri des priorités (#15)
@@ -321,6 +343,27 @@ Options prudentes et réversibles, à confirmer. L'écran, l'animation, le clavi
 | Changer de forme | Corriger une carte peut la faire passer de recto/verso à texte à trous, et l'inverse. Les rédactions passées gardent leur forme |
 | Historique | Chaque rédaction passée se montre masquée selon ses propres trous et sa propre forme. Elle peut donc laisser lire un mot masqué depuis, ou un ancien recto : l’écran (#38) ne doit pas rendre l’historique, lecteur d’écran compris, avec la carte masquée |
 
+## Choix provisoires des fiches en blocs (#48)
+
+Options prudentes et réversibles, à confirmer. L’éditeur et la feuille d’impression relèvent de #38. Format : [format-fiche.md](format-fiche.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Blocs | Titre (3 niveaux), texte, définition (terme facultatif), exemple, illustration, schéma, pictogramme. Pas de liste ni de tableau |
+| Schéma | Une image importée, avec description et légende. Aucun outil de dessin |
+| Pictogramme | Un nom et un libellé obligatoire. Six dessins connus du cœur, les autres noms s’impriment sans dessin |
+| Mise en forme | Gras, une seule couleur de surlignage, trois polices génériques (sans, serif, chasse fixe), par passage. Ni italique ni couleur de texte |
+| Images | PNG ou JPEG, 700 Kio et 4 096 pixels de côté au plus, 12 par fiche : le client réduit les photos. Description obligatoire. Métadonnées retirées, orientation JPEG gardée |
+| Fiches déjà saisies | S’ouvrent en un seul bloc de texte et ne sont réécrites qu’à la première modification |
+| Anciennes fiches très longues | Au-delà des bornes des blocs (titre de 200 caractères, 200 Kio), elles restent lisibles et modifiables en texte simple, mais ne passent pas en blocs ni en fichier tant qu’elles n’ont pas été raccourcies |
+| Libellés | Description, légende et libellé de pictogramme : 300 caractères, pour tenir avec leur image sur une page |
+| Texte simple | La saisie de #25 reste possible pour une fiche sans blocs. Une fiche en blocs la refuse, pour ne pas perdre sa structure |
+| Enregistrement | La fiche entière à chaque fois, avec sa version ; chaque changement ajoute une rédaction. Pas de brouillon ni d’enregistrement automatique |
+| Images retirées | Gardées avec les anciennes rédactions, jusqu’à la suppression de la fiche |
+| Transfert | Un fichier par fiche. L’importer crée une nouvelle fiche, sans liaison, dans la matière choisie ; les doublons ne sont pas détectés |
+| Impression | Document HTML autonome en A4, sans script. Images jamais coupées, réduites à 220 mm de haut |
+| Sauvegarde (#42) | L’archive emporte les fiches, leurs rédactions, images et blocs inconnus, sous ses limites inchangées. Avec des images proches de 700 Kio, quelques dizaines, retirées comprises, dépassent 64 Mio : le profil ne s’exporte alors plus. À revoir avec l’écran |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
@@ -332,7 +375,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
-| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles et de préparations à faire (#19) du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
@@ -375,7 +418,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
 | Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
-| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
 | Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
 | Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
 | Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
@@ -417,6 +460,46 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
 
+## Choix provisoires des préparations ciblées (#19)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, les rappels de #33.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un chapitre, cours ou notion suivi est sous le seuil (un cycle plus récent l'emporte, #45). Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
+| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange. Tant qu'il reste des places, aucun échange n'est fait pour éviter un J du chapitre : ce chevauchement est seulement signalé |
+| J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
+| Sans place | Signalé par chapitre, sans rien écrire |
+| Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
+| Préparation déjà acceptée | Garde son jour tant qu'il convient. Elle est reproposée ailleurs si son jour dépasse son plafond ou si un J en surcharge a besoin de la place, et retirée si elle n'est plus utile |
+| Date du contrôle modifiée | Les préparations à faire de ce contrôle qui ne sont plus dans les sept jours qui le précèdent partent aussitôt, y compris une préparation manquée d'un contrôle reporté. De nouveaux jours sont proposés, les autres restent. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
+| Contrôle annulé ou retiré | Toutes ses préparations partent, même faites. Rétablir le contrôle demande une nouvelle proposition |
+| Résultat reçu, chapitre retiré | Les préparations restant à faire partent, celles déjà faites restent |
+| Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Si le contrôle passé est reporté de quelques jours, elle revient, tant qu'elle est dans les sept jours qui le précèdent. Elle ne peut plus être marquée faite le jour du contrôle |
+| Faite en avance | Autorisé : aucun intervalle n'en dépend. Le jour réel est gardé |
+| Même jour qu'un J du chapitre | Les deux restent et prennent chacun une place. Le J seul fait avancer son cycle, et il est nommé. Faire la préparation ne valide pas le J, ni l'inverse |
+| Charge | Une place par préparation à faire, dans la redistribution (#17), dans l'aperçu d'un déplacement (#18) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
+| Redistribution | Elle ne déplace que des J, jamais une préparation : un J ordinaire arrivé plus tard sur un jour plein est donc celui qu'elle propose de déplacer. Reproposer les préparations du contrôle est l'autre solution. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
+| Retrait d'une seule préparation | Non proposé |
+
+## Choix provisoires du déplacement volontaire (#18)
+
+Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Date choisie | Aujourd'hui ou plus tard, plus tôt ou plus tard que la date prévue. Passée ou inchangée : refusée. Un J ne s'avance pas au jour de sa dernière séance, pour ne pas enchaîner deux paliers (#7) |
+| Avancer un J | Permis : le J se fait alors à la date choisie, et la suite part de cette séance, avec l'intervalle habituel. Limite connue : en avançant chaque jour le J suivant, l'élève peut enchaîner les paliers sur des jours consécutifs |
+| Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6), à partir de la date prévue (d'aujourd'hui en retard), quand la date choisie tombe ce jour-là ou après. Les contrôles antérieurs à la date prévue sont ignorés. Seuls le premier contrôle et la première échéance sont cités. Un jour jamais réglé n'a pas de limite |
+| Accord | Un seul, pour tous les conflits de l'aperçu. La confirmation recalcule l'aperçu et l'exige identique, sinon rien n'est écrit |
+| Premier jour libre | Proposé quand la date choisie n'a pas de place : parmi les sept jours suivants, avant le contrôle et l'échéance |
+| Motif | L'origine du déplacement : choix de l'élève ou redistribution. Ni texte libre, ni trace des conflits acceptés |
+| Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
+| Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
+| Bulles | Comme la redistribution : chaque J se déplace seul. Parti du jour, il n'est plus attendu par les autres scores du chapitre. Limite connue : déplacer un J non noté, lire la liste des autres puis annuler permet de le noter après avoir vu le contenu commun |
+
 ## Choix provisoires de l’entretien (#45)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38.
@@ -425,7 +508,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Première révision | Le J1 d'entretien est à faire le jour même de la réactivation, sans J0 |
 | Adaptation | Coefficients, fenêtre et marge de la règle 2. Les essais d'entretien et d'apprentissage ne se mêlent pas dans le profil, leurs seuils différant |
-| Jour léger | Au plus un J restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour. Les J déjà terminés ne comptent pas, comme pour les plafonds (#13) |
+| Jour léger | Au plus un J ou une préparation (#19) restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour. Ce qui est déjà fait ne compte pas, comme pour les plafonds (#13) |
 | Vacances | Memora ne les connaît pas : l'élève les déclare à la demande, sans que ce soit enregistré. Les congés des plafonds restent des jours indisponibles, pas des vacances |
 | Années passées | Dernier palier validé avant le 1er janvier de l'année en cours (année civile, comme le filtre des J finis) |
 | Cours proposés | Un par cible, pour sa fin la plus récente, sans cycle en cours, du plus ancien au plus récent, sans limite de nombre |
