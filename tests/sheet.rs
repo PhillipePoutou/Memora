@@ -791,3 +791,31 @@ fn hostile_pictures_and_texts_are_refused_or_read_quickly() {
     };
     assert_eq!(typed.normalized(), Err(Invalid::SheetTooLarge));
 }
+
+/// Un bloc gardé tel quel ne compte aucun passage, ni à la lecture ni à l'écriture.
+#[test]
+fn a_kept_block_never_makes_a_saved_sheet_unreadable() {
+    let db = TempDb::new("sheet-budget");
+    let store = Store::open(db.path()).unwrap();
+    let (a, subject) = pupil(&store);
+    let kept = vec![r#"{"t":"x","i":true}"#; 100].join(",");
+    let file = format!(
+        r#"{{"format":"memora.fiche","version":1,"title":"T","blocks":[{{"type":"text","v":1,"text":[{kept}]}}]}}"#
+    );
+    let id = sheets::import(&store, &a, &subject, file.as_bytes())
+        .unwrap()
+        .id;
+    let mut sheet = sheets::open(&store, &a, &id).unwrap().sheet;
+    let spans: Vec<Span> = (0..500)
+        .map(|i| Span {
+            bold: i % 2 == 0,
+            ..Span::plain("x")
+        })
+        .collect();
+    sheet
+        .blocks
+        .extend(std::iter::repeat_n(Block::Text(spans), MAX_SPANS / 500));
+    sheets::save(&store, &a, &id, 1, sheet.clone()).unwrap();
+    assert_eq!(sheets::open(&store, &a, &id).unwrap().sheet, sheet);
+    assert!(sheets::export(&store, &a, &id).is_ok());
+}
