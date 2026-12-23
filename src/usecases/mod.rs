@@ -9,6 +9,7 @@ pub mod capacity;
 pub mod courses;
 pub mod engine;
 pub mod exams;
+pub mod group;
 pub mod help;
 pub mod history;
 pub mod new_course;
