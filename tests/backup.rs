@@ -1029,17 +1029,35 @@ fn a_profile_without_content_travels_too() {
     assert_eq!(content(&second, &restored.id), content(&first, &owner));
 }
 
+/// La saisie ne borne pas ces textes : une fois enregistrés, ils doivent partir.
 #[test]
-fn a_text_too_long_to_be_read_back_is_not_exported() {
-    let db = TempDb::new("long");
-    let store = Store::open(db.path()).unwrap();
+fn any_recorded_text_is_exported_however_long() {
+    let (from, to) = (TempDb::new("long"), TempDb::new("long-target"));
+    let store = Store::open(from.path()).unwrap();
+    // Guillemets et retours à la ligne doublent dans l'archive.
+    let long = "é\"\n".repeat(1 << 20);
     let owner = profiles::create(&store, details(&"x".repeat(2 << 20)))
         .unwrap()
         .id;
-    let file = fresh(&db);
-    let refused = backup::export(&store, &owner, J0, Pictures::Included, &file);
-    assert!(matches!(refused, Err(Error::Refused(Refusal::TooLarge))));
-    assert!(!file.exists());
+    let subject = SubjectDetails::new("Histoire", PALETTE[0]);
+    let subject = subjects::create(&store, &owner, subject).unwrap().id;
+    let card = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Card {
+            front: long.clone(),
+            back: long,
+        },
+        links: vec![],
+    };
+    supports::create(&store, &owner, card).unwrap();
+
+    let export = exported(&store, &owner);
+    let other = Store::open(to.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    assert_eq!(content(&to, &restored), content(&from, &owner));
 }
 
 /// Le refus vient ici de la relecture, une fois le fichier écrit.

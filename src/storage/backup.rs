@@ -577,7 +577,7 @@ fn write_archive(
         {
             data.clone_from(&absent);
         }
-        backup::record(&row)
+        backup::record(spec.name, &row)
     };
     let mut tallies = Vec::new();
     for spec in current()? {
