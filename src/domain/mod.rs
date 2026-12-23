@@ -23,6 +23,7 @@ pub mod reschedule;
 pub mod review;
 pub mod session;
 pub mod subject;
+pub mod subject_icon;
 pub mod suggestion;
 pub mod support;
 pub mod time_zone;

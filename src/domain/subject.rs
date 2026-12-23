@@ -20,8 +20,8 @@ impl SubjectId {
     }
 }
 
-/// Référence d'une icône, dont le dessin appartient au client. Un identifiant
-/// inconnu du client est conservé.
+/// Référence d'une icône du catalogue (`subject_icon`). Un identifiant hors
+/// catalogue est conservé.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IconId(String);
 
