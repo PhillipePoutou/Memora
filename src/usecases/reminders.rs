@@ -61,7 +61,8 @@ pub fn set<S: Reminders>(
 /// Ce que l'appareil doit annuler et programmer à l'instant `now_utc` (secondes Unix,
 /// données par le client), pour tous ses profils. `scheduled` : identifiants des
 /// rappels en attente, et de ceux partis depuis la veille, sans quoi une heure ou un
-/// fuseau changé après l'envoi rappelle une seconde fois le même jour. Sans
+/// fuseau changé après l'envoi rappelle une seconde fois le même jour. Le client garde
+/// ces identifiants même quand `cancel` les nomme, et les redonne. Sans
 /// autorisation, tout est à annuler et rien d'autre n'est touché. N'écrit rien.
 pub fn plan<S, E>(
     store: &S,
@@ -124,25 +125,33 @@ where
         // Déjà parti ce jour : rien de nouveau, mais ce qui est en attente reste.
         let mut remind = |day, instant| {
             let reminder = Reminder::new(kind, instant);
-            if !sent.contains(&(kind, day)) || scheduled.contains(&reminder.id) {
+            let kept = !sent.contains(&(kind, day)) || scheduled.contains(&reminder.id);
+            if kept {
                 queue.push(reminder);
             }
+            kept
         };
         match kind {
-            Kind::DueReviews => slots
-                .filter(|(day, _)| agenda.has_due(*day))
-                .for_each(|(day, instant)| remind(day, instant)),
+            Kind::DueReviews => {
+                slots
+                    .filter(|(day, _)| agenda.has_due(*day))
+                    .for_each(|(day, instant)| {
+                        remind(day, instant);
+                    })
+            }
             Kind::Exams => slots
                 .filter(|(day, _)| agenda.has_exam_work(*day))
-                .for_each(|(day, instant)| remind(day, instant)),
+                .for_each(|(day, instant)| {
+                    remind(day, instant);
+                }),
             // Un seul à venir : la proposition des jours suivants n'est pas connue.
             Kind::Reorganisation => {
                 for (day, instant) in slots {
                     let proposal = store.propose(owner, day).map_err(Error::Storage)?;
-                    if !proposal.moves.is_empty() {
-                        remind(day, instant);
-                    }
-                    if instant > now_utc {
+                    let proposed = !proposal.moves.is_empty();
+                    let kept = proposed && remind(day, instant);
+                    // Écarté parce qu'un rappel est déjà parti ce jour : voir demain.
+                    if instant > now_utc && (kept || !proposed) {
                         break;
                     }
                 }

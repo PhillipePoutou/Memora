@@ -507,6 +507,32 @@ fn a_sent_reminder_is_not_repeated_the_same_day() {
     assert_eq!(desk.plan(Permission::Granted, after).cancel, [sent]);
 }
 
+/// Le rappel écarté du jour même ne fait pas perdre celui du lendemain.
+#[test]
+fn a_reorganisation_sent_today_is_reminded_again_tomorrow() {
+    let mut desk = Desk::new("reminder-reorganisation-sent");
+    for n in 0..3 {
+        desk.course(&desk.chapter(&format!("Chapitre {n}")), 0);
+    }
+    let mut limits = Capacity::default();
+    limits.set_weekly(Weekday::Mon, Some(Limit::new(1)));
+    limits.set_weekly(Weekday::Tue, Some(Limit::new(1)));
+    let version = capacity::settings(&desk.store, &desk.owner)
+        .unwrap()
+        .version;
+    capacity::save(&desk.store, &desk.owner, version, &limits).unwrap();
+    desk.enable(Kind::Reorganisation);
+    desk.sync(on(0));
+    assert_eq!(desk.times(Kind::Reorganisation), [evening(0)]);
+
+    desk.set(Kind::Reorganisation, true, "18:00");
+    let sent = [desk.device[0].id.clone()];
+    let after = evening(0) + 1_800;
+    let changes = reminders::plan(&desk.store, Permission::Granted, &sent, after).unwrap();
+    let tomorrow = Reminder::new(Kind::Reorganisation, evening(1) + 3_600);
+    assert_eq!(changes.schedule, [tomorrow]);
+}
+
 /// Passages à l'heure d'été et d'hiver : un rappel par jour, à la même heure locale.
 #[test]
 fn a_time_change_loses_and_repeats_no_day() {
