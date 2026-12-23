@@ -285,7 +285,7 @@ pub(crate) fn digest(analyst: &str, purpose: Purpose, material: &Material) -> St
         for notion in &material.notions {
             add(notion.as_bytes());
         }
-        // Que des choix et des nombres : cette écriture les distingue tous.
+        // Cette écriture échappe les textes : elle distingue toutes les consignes.
         add(format!("{:?}", material.brief).as_bytes());
         for asked in &material.paper {
             add(&asked.points.hundredths().to_be_bytes());
@@ -316,16 +316,19 @@ pub enum Cause {
     Changed,
     /// Une page ou ses zones ne se relisent plus sur l'appareil.
     Unreadable,
+    /// Sujet blanc avec un caractère que le PDF ne sait pas imprimer.
+    Unprintable,
 }
 
 impl Cause {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Expired,
         Self::Interrupted,
         Self::Refused,
         Self::Incompatible,
         Self::Changed,
         Self::Unreadable,
+        Self::Unprintable,
     ];
 
     pub(crate) fn code(self) -> &'static str {
@@ -336,6 +339,7 @@ impl Cause {
             Self::Incompatible => "incompatible",
             Self::Changed => "changed",
             Self::Unreadable => "unreadable",
+            Self::Unprintable => "unprintable",
         }
     }
 }

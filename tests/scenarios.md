@@ -471,4 +471,11 @@ Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention
 | SB18 | Sujet, matière ou page supprimés | Corrections effacées, tâches annulées, effacement demandé au fournisseur |
 | SB19 | Sauvegarde avec les documents (`tests/backup.rs`) | Rien d’un sujet blanc dans l’archive |
 | SB20 | Base déjà passée par la 0027, avec des tâches (`storage::migrations`) | La 0028 garde les tâches et leur ordre. Rien n’est noté au journal de synchronisation |
+| SB22 | Réponse annoncée à la ligne, en gras, abrégée, ou bon choix lu dans l’énoncé (`domain::mock_exam`) | Sujet refusé en entier |
+| SB23 | Questions ou choix qui ne diffèrent que d’un signe, d’un accent ou d’une majuscule | Acceptés |
+| SB24 | Analyse qui cite « 3 » quand la copie porte « −3 » | À vérifier, aucun total |
+| SB25 | Sujet reçu avec un caractère qui ne s’imprime pas | Refusé, avec sa propre cause |
+| SB26 | Exemple retiré après la préparation ou l’accord | Il ne part pas |
+| SB27 | Copie corrigée de plus de 30 questions choisie comme exemple | Sujet ramené à 30 questions |
+| SB28 | Annulation de la lecture d’un exemple | Le sujet en cours continue |
 | SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |

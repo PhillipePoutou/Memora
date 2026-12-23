@@ -344,7 +344,8 @@ fn read_mock(db: &Connection, owner: &ProfileId, id: &MockExamId) -> Result<Opti
     .transpose()
 }
 
-/// Ce qui partirait pour composer un sujet : les exemples figés à la préparation, relus.
+/// Ce qui partirait pour composer un sujet : les exemples figés à la préparation, relus. Un
+/// exemple que l'élève a retiré depuis ne part plus.
 pub(super) fn composable(
     db: &Connection,
     owner: &ProfileId,
@@ -358,7 +359,13 @@ pub(super) fn composable(
     }
     let mut texts = Vec::new();
     for example in &mock.plan.format.examples {
-        if !exists(db, "documents", owner, example.as_str())? {
+        let kept: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM format_examples
+                 WHERE profile_id = ? AND document_id = ? AND subject_id = ?)",
+            [owner.as_str(), example.as_str(), mock.plan.subject.as_str()],
+            |r| r.get(0),
+        )?;
+        if !kept {
             return Ok(Write::Refused(Invalid::MissingExample));
         }
         let Some(text) = verified(db, owner, example)? else {
@@ -374,12 +381,18 @@ pub(super) fn composable(
             .optional()?;
         notions.extend(found.map(|title| (notion.clone(), title)));
     }
+    let mut title = db.prepare("SELECT title FROM chapters WHERE profile_id = ? AND id = ?")?;
+    let mut chapters = Vec::new();
+    for chapter in &mock.plan.chapters {
+        let found = title.query_row([owner.as_str(), chapter.as_str()], |r| r.get(0));
+        chapters.extend(found.optional()?);
+    }
     Ok(Write::Done(Outgoing {
         stamp: Stamp::Plan,
         pages: Some(Vec::new()),
         texts,
         notions,
-        brief: Some(mock.plan.brief()),
+        brief: Some(mock.plan.brief(mock.subject, chapters)),
         paper: Vec::new(),
     }))
 }

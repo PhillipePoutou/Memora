@@ -144,7 +144,7 @@ const SYMBOL: &[(char, u8, u16)] = &[
     ('∫', 0xF2, 274),
 ];
 /// Exposants puis indices, avec le caractère à décaler.
-const RAISED: (&str, &str) = ("⁰⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱˣ", "0456789+-=()nix");
+const RAISED: (&str, &str) = ("⁰⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱˣᵉʳᵈˢᵗᵐ", "0456789+-=()nixerdstm");
 const LOWERED: (&str, &str) = ("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙᵢₓ", "0123456789+-=()nix");
 
 /// Même signe, écrit autrement.
@@ -226,6 +226,11 @@ fn glyphs(text: &str, bold: bool) -> Result<Vec<Glyph>, Invalid> {
         .filter(|c| !is_invisible(*c))
         .map(|c| glyph(c, bold).ok_or(Invalid::Unprintable))
         .collect()
+}
+
+/// Tout le texte s'imprime.
+pub(crate) fn prints(text: &str) -> bool {
+    (text.split(['\n', '\r'])).all(|line| glyphs(line, false).is_ok())
 }
 
 fn width(glyphs: &[Glyph], size: f32) -> f32 {

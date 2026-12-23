@@ -935,14 +935,14 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Questions sur le professeur | Types, nombre de questions, total et durée. Aucun texte libre, pour qu’aucun nom n’y entre |
 | Exemples | **À confirmer.** 10 par matière. Un document sert à une seule matière |
 | Réglages | Difficulté (plus facile, pareille, plus difficile), et nombre de questions (1 à 30) ou densité (un quart de moins, pareil, un quart de plus) |
-| Ce qui part pour composer | **À confirmer.** Le texte relu des exemples choisis, en entier, les titres des notions et la consigne. Une copie corrigée choisie comme exemple part donc avec les réponses et notes qu’elle porte |
+| Ce qui part pour composer | **À confirmer.** Le texte relu des exemples choisis, en entier, les noms de la matière et des chapitres, les titres des notions et la consigne. La classe de l’élève ne part pas : sans exemple, le fournisseur ne la connaît donc pas. Une copie corrigée choisie comme exemple part donc avec les réponses et notes qu’elle porte |
 | Sujet qui ne passe pas les contrôles | **À confirmer.** Refusé en entier, sans correction automatique du barème. Recommencer demande un nouvel accord |
-| Originalité | **À confirmer.** Refus si la moitié des suites de 6 mots d’un énoncé vient d’un exemple. Un énoncé reformulé, ou de moins de 6 mots, passe |
-| Solution dans l’énoncé | Réponse ou explication de 4 mots ou plus, « Réponse : … », coche. Une fuite reformulée ou plus courte n’est pas vue : à garantir aussi par le fournisseur |
+| Originalité | **À confirmer.** Refus si la moitié des suites de 6 mots d’un énoncé vient d’un exemple. Un énoncé reformulé, ou de moins de 6 mots, passe. Deux questions identiques à la lettre sont refusées |
+| Solution dans l’énoncé | Réponse ou explication de 4 mots ou plus, « Réponse : … », « (correct) », coche, choix seul en gras. Une fuite reformulée, ou plus courte et sans annonce, n’est pas vue : à garantir aussi par le fournisseur |
 | Sujet composé | Ne se modifie pas. L’élève peut le supprimer et en préparer un autre |
-| PDF | Écrit par le cœur, sans nouvelle dépendance. Polices Helvetica et Symbol, non jointes : l’appareil ou l’imprimante fournit les siennes. **À confirmer** : un sujet de russe, de grec accentué ou d’arabe ne s’imprime pas |
+| PDF | Écrit par le cœur, sans nouvelle dépendance. Polices Helvetica et Symbol, non jointes : l’appareil ou l’imprimante fournit les siennes. **À confirmer** : un sujet avec du russe, du grec accentué, de l’arabe, « ∥ » ou une flèche de vecteur est refusé dès sa réception |
 | Espaces de réponse | **À confirmer.** Lignes de 8 mm, selon le type et les points. Essai sur papier à faire |
 | Note indicative | Aucun total tant qu’une question reste à vérifier. Jamais dans les évaluations, les moyennes ni les J |
-| Exemple supprimé | Le sujet déjà composé reste, avec la fréquence observée ce jour-là |
+| Exemple retiré ou supprimé | Il ne part plus, même d’un sujet préparé avant : en préparer un autre. Le sujet déjà composé reste, avec la fréquence observée ce jour-là |
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, comme pour les copies (#30) : ni dans l’archive (schéma 25, sans table de plus que le 23), ni vers le service (#44). Un sujet blanc se perd avec l’appareil. Raison : il cite ses exemples, qui n’ont pas de transfert non plus |
 | Information avant envoi | Version 3, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |

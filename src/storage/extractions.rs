@@ -81,10 +81,10 @@ fn ids(about: &About) -> (Option<&str>, Option<&str>) {
     }
 }
 
-/// Tâches d'une cible, ?2 ou ?6, ou de tout le profil ?1. Celles d'un document comprennent
-/// les sujets blancs à composer d'après lui.
+/// Tâches d'une cible, ?2 ou ?6, ou de tout le profil ?1. Avec ?7, celles d'un document
+/// comprennent les sujets blancs à composer d'après lui.
 const CONCERNED: &str = "((?2 IS NULL AND ?6 IS NULL) OR document_id = ?2 OR mock_id = ?6
-    OR mock_id IN (SELECT s.mock_id FROM mock_sources s
+    OR ?7 AND mock_id IN (SELECT s.mock_id FROM mock_sources s
         WHERE s.profile_id = ?1 AND s.document_id = ?2))";
 
 fn by_key(db: &Connection, owner: &ProfileId, key: &RequestKey) -> Result<Option<Task>> {
@@ -105,6 +105,7 @@ fn owe_erasure(
     db: &Connection,
     owner: &ProfileId,
     about: Option<&About>,
+    dependents: bool,
     key: Option<&RequestKey>,
     now_utc: i64,
 ) -> Result<()> {
@@ -126,20 +127,31 @@ fn owe_erasure(
             now_utc,
             key.map(RequestKey::as_str),
             LEASE_SECONDS,
-            mock
+            mock,
+            dependents
         ],
     )?;
     Ok(())
 }
 
-/// Annule les tâches en cours d'une cible, ou de tout le profil.
+/// Annule les tâches en cours d'une cible qui change ou disparaît, ou de tout le profil.
 pub(super) fn cancel(
     db: &Connection,
     owner: &ProfileId,
     about: Option<&About>,
     now_utc: i64,
 ) -> Result<bool> {
-    owe_erasure(db, owner, about, None, now_utc)?;
+    cancel_with(db, owner, about, true, now_utc)
+}
+
+fn cancel_with(
+    db: &Connection,
+    owner: &ProfileId,
+    about: Option<&About>,
+    dependents: bool,
+    now_utc: i64,
+) -> Result<bool> {
+    owe_erasure(db, owner, about, dependents, None, now_utc)?;
     let (document, mock) = about.map_or((None, None), ids);
     let cancelled = db.execute(
         &format!(
@@ -153,7 +165,8 @@ pub(super) fn cancel(
             None::<i64>,
             None::<i64>,
             None::<i64>,
-            mock
+            mock,
+            dependents
         ],
     )?;
     Ok(cancelled > 0)
@@ -172,7 +185,7 @@ fn expire_unknown(db: &Connection, owner: &ProfileId, now_utc: i64) -> Result<()
         .query_map(params![owner.as_str(), limit], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for key in keys {
-        owe_erasure(db, owner, None, Some(&RequestKey::new(key)), now_utc)?;
+        owe_erasure(db, owner, None, false, Some(&RequestKey::new(key)), now_utc)?;
     }
     db.execute(
         &format!("UPDATE extractions SET state = 'failed', cause = 'expired' WHERE {due}"),
@@ -524,7 +537,7 @@ impl Extractions for Store {
             params![reference, owner.as_str(), task.key.as_str()],
         )?;
         if !state.is_running() {
-            owe_erasure(&tx, owner, None, Some(&task.key), now_utc)?;
+            owe_erasure(&tx, owner, None, false, Some(&task.key), now_utc)?;
         }
         let cause = match state {
             State::Failed(cause) => Some(cause.code()),
@@ -549,7 +562,7 @@ impl Extractions for Store {
 
     fn cancel_extraction(&self, owner: &ProfileId, about: &About, now_utc: i64) -> Result<bool> {
         let tx = self.writing()?;
-        let cancelled = cancel(&tx, owner, Some(about), now_utc)?;
+        let cancelled = cancel_with(&tx, owner, Some(about), false, now_utc)?;
         tx.commit()?;
         Ok(cancelled)
     }

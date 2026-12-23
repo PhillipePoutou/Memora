@@ -236,7 +236,8 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
 /// abandonner l'aperçu. Le calcul est lourd. Pour [`Purpose::Assess`], le document est
 /// rattaché à une évaluation et son texte relu par l'élève : seuls partent ce texte et
 /// les titres des notions. Pour [`Purpose::Compose`], `about` est un sujet blanc préparé :
-/// partent les textes relus de ses exemples, les titres de ses notions et sa consigne.
+/// partent les textes relus de ses exemples, les titres de ses notions et sa consigne, avec
+/// les noms de la matière et des chapitres.
 /// Pour [`Purpose::Grade`], c'est la copie d'un sujet blanc : partent son texte relu, le
 /// sujet et ses réponses attendues.
 pub fn preview<S: Extractions>(
@@ -432,9 +433,18 @@ fn exchange<S: Extractions>(
                 }
                 (Purpose::Compose, Answer::Subject(raw)) => {
                     let notions: Vec<_> = outgoing.notions.iter().map(|(n, _)| n.clone()).collect();
-                    (outgoing.brief.as_ref())
-                        .and_then(|b| mock_exam::composed(raw, b, &notions, &outgoing.texts))
-                        .map(Step::Compose)
+                    // Notions et exemples doivent être ceux de l'envoi, pour y relier et y
+                    // comparer les questions.
+                    let same = redacted(&outgoing).is_some_and(|sent| {
+                        digest(&task.analyst, task.purpose, &sent) == task.digest
+                    });
+                    (outgoing.brief.as_ref()).map(|brief| {
+                        if !same {
+                            return Step::Fail(Cause::Changed);
+                        }
+                        mock_exam::composed(raw, brief, &notions, &outgoing.texts)
+                            .map_or_else(Step::Fail, Step::Compose)
+                    })
                 }
                 _ => None,
             };

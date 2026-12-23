@@ -6,9 +6,10 @@ use super::{
     course::{ChapterId, NotionId},
     document::{Certainty, DocumentId, MAX_TEXT_BYTES, Untrusted},
     exam::Scale,
-    exam_format::{DISCLAIMER, Format, GENERIC, MAX_ASKED, QuestionKind, plain, words},
+    exam_format::{DISCLAIMER, Format, MAX_ASKED, QuestionKind, plain, terms, words},
+    extraction::Cause,
     marked_copy::{Author, Fault, Seen},
-    pdf::{BODY, Pdf, SMALL, STRONG, Style, TITLE, printable},
+    pdf::{BODY, Pdf, SMALL, STRONG, Style, TITLE, printable, prints},
     profile::Invalid,
     subject::SubjectId,
 };
@@ -97,8 +98,9 @@ impl Plan {
         let usual = format.questions.first().ok_or(Invalid::MockSettings)?.value;
         let questions = match settings.length {
             Length::Questions(count) => count,
-            Length::Light => (usual * 3 / 4).max(1),
-            Length::Usual => usual,
+            // Une copie corrigée peut avoir plus de questions qu'un sujet n'en admet.
+            Length::Light => (usual * 3 / 4).clamp(1, MAX_ASKED),
+            Length::Usual => usual.min(MAX_ASKED),
             Length::Dense => (usual * 5).div_ceil(4).min(MAX_ASKED),
         };
         if !(1..=MAX_ASKED).contains(&questions) {
@@ -116,8 +118,11 @@ impl Plan {
         })
     }
 
-    pub(crate) fn brief(&self) -> Brief {
+    /// Avec les noms actuels de la matière et des chapitres.
+    pub(crate) fn brief(&self, subject: String, chapters: Vec<String>) -> Brief {
         Brief {
+            subject,
+            chapters,
             kinds: self.format.kinds.iter().map(|f| f.value).collect(),
             questions: self.questions,
             total: self.total,
@@ -127,9 +132,12 @@ impl Plan {
     }
 }
 
-/// Consigne envoyée pour produire un sujet. Aucun texte libre.
+/// Consigne envoyée pour produire un sujet. Seuls textes : les noms que l'élève a donnés à
+/// la matière et aux chapitres. Sans eux, un sujet sans exemple ne porterait sur rien.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
+    pub subject: String,
+    pub chapters: Vec<String>,
     /// Du plus fréquent au moins fréquent.
     pub kinds: Vec<QuestionKind>,
     pub questions: usize,
@@ -176,36 +184,65 @@ fn contains(text: &[String], run: &[String]) -> bool {
     !run.is_empty() && text.windows(run.len()).any(|window| window == run)
 }
 
-/// Un texte imprimé qui annonce la solution : « Réponse : 4 », une coche, « (correct) ».
-/// « Réponse : ____ » n'annonce rien.
+/// Mots qui introduisent une solution, sans accents.
+const LABELS: [&str; 10] = [
+    "reponse",
+    "reponses",
+    "rep.",
+    "rep",
+    "reponse attendue",
+    "reponse correcte",
+    "reponse exacte",
+    "solution",
+    "corrige",
+    "correction",
+];
+/// Entre parenthèses ou crochets à la fin d'une ligne, ces mots désignent le bon choix.
+const VERDICTS: [&str; 7] = [
+    "vrai",
+    "juste",
+    "exact",
+    "correct",
+    "correcte",
+    "bonne reponse",
+    "reponse",
+];
+/// Mise en forme qu'une analyse peut laisser dans un texte.
+const EMPHASIS: [char; 3] = ['*', '_', '`'];
+
+/// Un texte imprimé qui annonce la solution : « Réponse : 4 », y compris à la ligne ou en
+/// gras, « (correct) », une coche. « Réponse : ____ » n'annonce rien.
 fn announces(text: &str) -> bool {
     let text = plain(text);
     let label = |word: &str| {
         text.match_indices(word).any(|(at, _)| {
-            let after = text[at + word.len()..].trim_start();
-            let line = after.strip_prefix(':').and_then(|rest| rest.lines().next());
-            line.is_some_and(|line| line.contains(char::is_alphanumeric))
+            let inside = text[..at].ends_with(char::is_alphanumeric);
+            let after = text[at + word.len()..]
+                .trim_start_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
+            let given = (after.strip_prefix([':', '=']))
+                .and_then(|rest| rest.lines().find(|line| !line.trim().is_empty()));
+            !inside && given.is_some_and(|line| line.contains(char::is_alphanumeric))
         })
     };
-    let ends = [
-        "(vrai)",
-        "(juste)",
-        "(correct)",
-        "(correcte)",
-        "(bonne reponse)",
-    ];
+    let verdict = |line: &str| {
+        let line = line.trim_end_matches(|c: char| !c.is_alphanumeric());
+        VERDICTS.iter().any(|word| {
+            (line.strip_suffix(word))
+                .is_some_and(|before| before.trim_end_matches(EMPHASIS).ends_with(['(', '[']))
+        })
+    };
     text.contains(['✓', '✔', '☑', '✅'])
-        || ends.iter().any(|end| text.trim_end().ends_with(end))
-        || [
-            "reponse",
-            "reponses",
-            "reponse attendue",
-            "solution",
-            "corrige",
-            "correction",
-        ]
-        .into_iter()
-        .any(label)
+        || text.lines().any(verdict)
+        || LABELS.into_iter().any(label)
+}
+
+/// Un choix mis en forme quand les autres ne le sont pas désigne la réponse.
+fn stands_out(choices: &[Untrusted]) -> bool {
+    let marked = |choice: &Untrusted| {
+        let text = choice.as_untrusted().trim();
+        text.starts_with(EMPHASIS) || text.ends_with(EMPHASIS)
+    };
+    choices.iter().any(marked) && !choices.iter().all(marked)
 }
 
 /// Vrai si une réponse ou une explication se lit dans ce qui est imprimé pour l'élève.
@@ -214,19 +251,39 @@ fn leaks(questions: &[MockQuestion]) -> bool {
     let printed: Vec<Vec<Vec<String>>> = (questions.iter())
         .map(|q| q.printed().map(words).collect())
         .collect();
-    let shown = |own: usize, secret: &Untrusted, spare_own: bool| {
-        let secret = words(secret.as_untrusted());
+    let shown = |own: usize, secret: &str, choice: bool| {
+        let secret = words(secret);
         secret.len() >= TELLING_WORDS
             && (printed.iter().enumerate())
-                .filter(|(index, _)| !(spare_own && *index == own))
-                .flat_map(|(_, texts)| texts)
+                // Le bon choix est parmi les siens. Il n'a rien à faire dans l'énoncé.
+                .flat_map(|(at, texts)| &texts[..if choice && at == own { 1 } else { texts.len() }])
                 .any(|text| contains(text, &secret))
     };
     questions.iter().enumerate().any(|(index, q)| {
-        q.printed().any(announces)
-            || shown(index, &q.answer, q.kind == QuestionKind::Choice)
-            || shown(index, &q.explanation, false)
+        let answer = q.answer.as_untrusted();
+        let given = if q.kind == QuestionKind::Choice {
+            answer.lines().any(|line| shown(index, line, true))
+        } else {
+            shown(index, answer, false)
+        };
+        given
+            || q.printed().any(announces)
+            || stands_out(&q.choices)
+            || shown(index, q.explanation.as_untrusted(), false)
     })
+}
+
+/// Aux espaces près. Signes, accents et majuscules comptent : « 3 + 4 » n'est pas
+/// « 3 × 4 », ni « a » « à ».
+fn exact(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// La réponse désigne un seul des choix, à la lettre ou sinon aux majuscules et accents près.
+fn picks(choices: &[String], answer: &str) -> bool {
+    let answer = exact(answer);
+    let close = |choice: &&String| plain(choice) == plain(&answer);
+    choices.contains(&answer) || choices.iter().filter(close).count() == 1
 }
 
 /// Vrai si la moitié au moins de l'énoncé se retrouve mot pour mot dans un exemple.
@@ -239,8 +296,28 @@ fn copied(statement: &Untrusted, examples: &[Vec<String>]) -> bool {
 }
 
 /// Contrôle un sujet reçu, en entier ou pas du tout. Le total est recompté ici : la
-/// somme des points doit faire celui du barème demandé, au centième près.
+/// somme des points doit faire celui du barème demandé, au centième près. Un sujet accepté
+/// s'imprime toujours.
 pub(crate) fn composed(
+    raw: Vec<Drafted>,
+    brief: &Brief,
+    notions: &[NotionId],
+    examples: &[Untrusted],
+) -> Result<Vec<MockQuestion>, Cause> {
+    let questions = sound(raw, brief, notions, examples).ok_or(Cause::Incompatible)?;
+    let all = |q: &MockQuestion| {
+        q.printed().all(prints)
+            && prints(q.answer.as_untrusted())
+            && prints(q.explanation.as_untrusted())
+    };
+    if questions.iter().all(all) {
+        Ok(questions)
+    } else {
+        Err(Cause::Unprintable)
+    }
+}
+
+fn sound(
     raw: Vec<Drafted>,
     brief: &Brief,
     notions: &[NotionId],
@@ -252,14 +329,13 @@ pub(crate) fn composed(
     let mut questions: Vec<MockQuestion> = Vec::new();
     for item in raw {
         let choices: Vec<String> = (item.choices.iter())
-            .map(|choice| plain(choice.as_untrusted().trim()))
+            .map(|choice| exact(choice.as_untrusted()))
             .collect();
         let distinct = (choices.iter().enumerate())
             .all(|(at, choice)| !choice.is_empty() && !choices[..at].contains(choice));
         let offered = if item.kind == QuestionKind::Choice {
             (2..=MAX_CHOICES).contains(&choices.len())
-                && (item.answer.as_untrusted().lines())
-                    .all(|line| choices.contains(&plain(line.trim())))
+                && (item.answer.as_untrusted().lines()).all(|line| picks(&choices, line))
         } else {
             choices.is_empty()
         };
@@ -294,8 +370,8 @@ pub(crate) fn composed(
         })
         .sum();
     let examples: Vec<_> = examples.iter().map(|t| words(t.as_untrusted())).collect();
-    let statements: Vec<_> = (questions.iter())
-        .map(|q| words(q.statement.as_untrusted()))
+    let statements: Vec<Vec<String>> = (questions.iter())
+        .map(|q| q.printed().map(exact).collect())
         .collect();
     let repeated = (statements.iter().enumerate()).any(|(at, one)| statements[..at].contains(one));
     let sound = sum == brief.total.hundredths()
@@ -366,8 +442,8 @@ impl Paper<'_> {
             facts.push_str(&format!(" · Durée : {minutes} min"));
         }
         pdf.text(&facts, BODY)?;
-        if self.plan.format.is_generic() {
-            pdf.text(GENERIC, SMALL)?;
+        if let Some(notice) = self.plan.format.notice() {
+            pdf.text(notice, SMALL)?;
         }
         pdf.gap(5.0);
         Ok(())
@@ -526,12 +602,23 @@ impl Mark {
     }
 }
 
+/// La citation se lit dans la copie, signes compris. « 3 » n'y est pas si l'élève a écrit
+/// « −3 ».
+fn cites(copy: &[String], quoted: &[String]) -> bool {
+    let value =
+        |term: &String| term.starts_with(|c: char| c.is_numeric()) || term.chars().count() == 1;
+    let signed = quoted.first().is_some_and(value);
+    !quoted.is_empty()
+        && (copy.windows(quoted.len()).enumerate())
+            .any(|(at, window)| window == quoted && !(signed && at > 0 && copy[at - 1] == "-"))
+}
+
 /// Une correction par question du sujet, dans l'ordre. `None` si la réponse cite une
 /// question inconnue, la même deux fois, ou est démesurée. Restent à vérifier : une
 /// question oubliée, des points au-dessus du barème, une citation absente de la copie,
 /// et des points donnés à une réponse vide.
 pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> Option<Vec<Mark>> {
-    let copy: Vec<String> = copy.iter().flat_map(|t| words(t.as_untrusted())).collect();
+    let copy: Vec<String> = copy.iter().flat_map(|t| terms(t.as_untrusted())).collect();
     let mut marks: Vec<Option<Mark>> = vec![None; asked.len()];
     for item in raw {
         let place = marks.get_mut(item.question)?;
@@ -541,11 +628,11 @@ pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> O
         let limit = asked[item.question].points.hundredths();
         let legible = item.certainty != Certainty::Illegible;
         let points = item.points.filter(|points| legible && *points <= limit);
-        let quoted = words(item.answer.as_untrusted());
+        let quoted = terms(item.answer.as_untrusted());
         let proven = if item.answer.is_blank() {
             points.is_none_or(|points| points == 0)
         } else {
-            contains(&copy, &quoted)
+            cites(&copy, &quoted)
         };
         *place = Some(Mark {
             answer: item.answer,
@@ -673,6 +760,8 @@ mod tests {
 
     fn check(raw: Vec<Drafted>, examples: &[&str]) -> Option<Vec<MockQuestion>> {
         let brief = Brief {
+            subject: "Maths".into(),
+            chapters: vec!["Suites".into()],
             kinds: vec![QuestionKind::Recall, QuestionKind::Choice],
             questions: raw.len(),
             total: Scale::from_hundredths(1000).unwrap(),
@@ -680,7 +769,7 @@ mod tests {
             level: Level::Same,
         };
         let examples: Vec<_> = examples.iter().map(|text| Untrusted::new(text)).collect();
-        composed(raw, &brief, &[NotionId::new("n")], &examples)
+        composed(raw, &brief, &[NotionId::new("n")], &examples).ok()
     }
 
     fn pair(statement: &str, answer: &str) -> Vec<Drafted> {
@@ -714,6 +803,12 @@ mod tests {
             "Donner la raison. (correct)",
             "Donner la raison ✓",
             "Corrigé : multiplier",
+            "Donner la raison. Réponse :\n4",
+            "Donner la raison. **Réponse** : 4",
+            "Donner la raison. **Réponse :** 4",
+            "Donner la raison. Réponse = 4",
+            "Donner la raison. Rép. : 4",
+            "Donner la raison [correct].\nJustifier.",
         ] {
             assert_eq!(check(pair(statement, answer), &[]), None, "{statement}");
         }
@@ -734,9 +829,18 @@ mod tests {
         assert!(check(pair(statement, "1023"), &["Un autre sujet, sans rapport"]).is_some());
         let twice = vec![
             drafted("Citer un pays.", "a", 500),
-            drafted("Citer un PAYS", "b", 500),
+            drafted("Citer  un pays.", "b", 500),
         ];
         assert_eq!(check(twice, &[]), None);
+        // Un signe ou une majuscule change la question.
+        for (one, other) in [
+            ("Calculer 3 + 4.", "Calculer 3 × 4."),
+            ("Résoudre x + 3 = 0.", "Résoudre x − 3 = 0."),
+            ("Que vaut m ?", "Que vaut M ?"),
+        ] {
+            let both = vec![drafted(one, "a", 500), drafted(other, "b", 500)];
+            assert!(check(both, &[]).is_some(), "{one}");
+        }
     }
 
     #[test]
@@ -751,9 +855,51 @@ mod tests {
         assert!(ask(&["Trois", "Quatre", "4"], "Quatre\n4"));
         assert!(!ask(&["Trois", "Quatre"], "Cinq"));
         assert!(!ask(&["Quatre"], "Quatre"));
-        assert!(!ask(&["Quatre", "quatre"], "Quatre"));
+        assert!(!ask(&["Quatre", "Quatre "], "Quatre"));
+        assert!(ask(&["a", "à"], "à") && ask(&["m", "M"], "M"));
+        assert!(!ask(&["ou", "où"], "OU"));
+        for told in [
+            "Quatre (correct).",
+            "Quatre [correct]",
+            "**Quatre**",
+            "Quatre ✓",
+        ] {
+            assert!(!ask(&["Trois", told], told), "{told}");
+        }
+        assert!(ask(&["**Trois**", "**Quatre**"], "**Quatre**"));
         assert!(!ask(&["Trois", "Quatre (correct)"], "Quatre (correct)"));
         assert!(!ask(&[], "Quatre"));
+        // Le bon choix ne se lit pas non plus dans l'énoncé.
+        let mut raw = drafted(
+            "La raison vaut trois cinquièmes. Combien ?",
+            "la raison vaut trois cinquièmes",
+            1000,
+        );
+        raw.kind = QuestionKind::Choice;
+        raw.choices = ["un", "la raison vaut trois cinquièmes"]
+            .map(Untrusted::new)
+            .into();
+        assert_eq!(check(vec![raw.clone()], &[]), None);
+        raw.statement = Untrusted::new("Combien ?");
+        assert!(check(vec![raw], &[]).is_some());
+    }
+
+    #[test]
+    fn a_quote_keeps_its_signs() {
+        let copy = terms("x = −3 et y ≠ 5, soit 7 + 2");
+        for (quote, found) in [
+            ("x = −3", true),
+            ("x = -3", true),
+            ("x = 3", false),
+            ("3", false),
+            ("y = 5", false),
+            ("Y ≠ 5", true),
+            ("7 × 2", false),
+            ("soit 7", true),
+            ("", false),
+        ] {
+            assert_eq!(cites(&copy, &terms(quote)), found, "{quote}");
+        }
     }
 
     #[test]

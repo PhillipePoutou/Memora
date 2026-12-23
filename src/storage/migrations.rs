@@ -66,6 +66,7 @@ fn run_all(db: &mut Connection, migrations: &[&str]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::extraction::LEASE_SECONDS;
 
     /// Empreintes FNV-1a des migrations livrées. Ajouter une ligne par migration,
     /// ne jamais en changer une.
@@ -94,7 +95,7 @@ mod tests {
         11018860878207327711,
         0x4790_c9d6_23f6_aa51,
         11719155587848236407,
-        14168354721861556742,
+        11177282271075361331,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -356,13 +357,21 @@ mod tests {
              VALUES ('m', 'p', 's', 0, '{}');
              INSERT INTO format_examples VALUES ('p', 'd', 's');
              INSERT INTO format_hints VALUES ('p', 's', '{}');
-             DELETE FROM documents;",
+             INSERT INTO extractions(profile_id, request_key, mock_id, purpose, analyst, notice,
+                 digest, consented_utc, state, next_utc)
+             VALUES ('p', 'c', 'm', 'compose', 'f', 3, 'x', 1, 'sending', 9999999999);
+             DELETE FROM documents;
+             DELETE FROM mock_exams;",
         )
         .unwrap();
         // La tâche en attente laisse son effacement à demander.
         assert!(rows(&db, tasks).is_empty() && rows(&db, copies).is_empty());
-        let owed = rows(&db, "SELECT request_key FROM extraction_erasures");
-        assert_eq!(owed, [["a".to_owned().into()]]);
+        // Celui d'un envoi commencé attend la fin de son délai.
+        let owed = "SELECT request_key, max(next_utc - since_utc, 0) FROM extraction_erasures
+            ORDER BY request_key";
+        let expected = [("a", 0), ("c", LEASE_SECONDS)];
+        let expected = expected.map(|(key, wait)| vec![key.to_owned().into(), wait.into()]);
+        assert_eq!(rows(&db, owed), expected);
         assert_eq!(rows(&db, "SELECT * FROM sync_changes"), noted);
     }
 }

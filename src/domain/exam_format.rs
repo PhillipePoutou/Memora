@@ -19,6 +19,9 @@ pub const DISCLAIMER: &str = "Sujet d'entraînement : il ne prédit pas le vrai 
 /// À montrer quand aucun exemple n'a rien appris ([`Format::is_generic`]).
 pub const GENERIC: &str = "Format générique : aucun exemple ne le confirme.";
 
+/// À montrer quand les exemples laissent une part à supposer.
+const PARTIAL: &str = "Format en partie supposé : les exemples ne montrent pas tout.";
+
 /// Format supposé sans exemple ni indication.
 const USUAL_KINDS: [QuestionKind; 2] = [QuestionKind::Recall, QuestionKind::Exercise];
 const USUAL_QUESTIONS: usize = 6;
@@ -178,6 +181,17 @@ impl Format {
             || self.minutes.iter().any(|f| seen(&f.origin)))
     }
 
+    /// À montrer avec le format et sur le sujet. `None` si rien n'est supposé.
+    pub fn notice(&self) -> Option<&'static str> {
+        let guessed = |ask: &Ask| *ask != Ask::Minutes;
+        if self.is_generic() {
+            Some(GENERIC)
+        } else {
+            // Une durée inconnue n'est pas supposée : elle manque.
+            self.asks().iter().any(guessed).then_some(PARTIAL)
+        }
+    }
+
     /// Ce que ni un exemple ni l'élève ne disent encore.
     pub fn asks(&self) -> Vec<Ask> {
         let supposed = |origin: Option<&Origin>| origin.is_none_or(|o| *o == Origin::Supposed);
@@ -249,6 +263,35 @@ pub(crate) fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Mots, nombres et signes. Seule la ponctuation d'une phrase est ignorée.
+pub(crate) fn terms(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut joined = false;
+    for c in text.nfd() {
+        // La barre de « ≠ » se décompose comme un accent : elle change pourtant le sens.
+        if is_combining_mark(c) && c != '\u{338}' {
+            continue;
+        }
+        if c.is_alphanumeric() {
+            if !joined {
+                found.push(String::new());
+            }
+            found.last_mut().expect("terme").extend(c.to_lowercase());
+            joined = true;
+            continue;
+        }
+        joined = false;
+        let sign = match c {
+            '−' | '–' | '—' | '‐' | '‑' => '-',
+            '·' | '⋅' | '*' => '×',
+            c if c.is_whitespace() || ".,;:!?…'’‘\"“”«»_`".contains(c) => continue,
+            other => other,
+        };
+        found.push(sign.to_string());
+    }
+    found
+}
+
 #[derive(Debug, PartialEq)]
 enum Token {
     /// Au centième.
@@ -291,7 +334,8 @@ fn is_word(token: Option<&Token>, known: &[&str]) -> bool {
     matches!(token, Some(Token::Word(word)) if known.contains(&word.as_str()))
 }
 
-/// « 4 points », « …/5 » ou « sur 20 ». Une fraction ou une date n'en est pas une.
+/// « (4 points) », « …/5 » ou « note sur 20 ». Ni une fraction, ni une date, ni « placer
+/// 3 points ».
 fn marks(line: &[Token]) -> Vec<u32> {
     let mut found = Vec::new();
     for (at, token) in line.iter().enumerate() {
@@ -299,7 +343,12 @@ fn marks(line: &[Token]) -> Vec<u32> {
             continue;
         };
         let before = |back: usize| at.checked_sub(back).and_then(|at| line.get(at));
-        let units = is_word(line.get(at + 1), &["point", "points", "pt", "pts"]);
+        let units = is_word(line.get(at + 1), &["point", "points", "pt", "pts"])
+            && !matches!(line.get(at + 2), Some(Token::Word(_)))
+            && match before(1) {
+                None | Some(Token::Sign(_)) => true,
+                word => is_word(word, &["sur"]),
+            };
         let blank = |token: Option<&Token>| match token {
             None => true,
             Some(Token::Sign(sign)) => !matches!(sign, '/' | ')' | '?'),
@@ -427,7 +476,7 @@ impl Sample {
             } else if starts.is_empty() {
                 heads.extend(found);
             } else {
-                inside.extend(found.first().map(|mark| (begins, *mark)));
+                inside.extend(found.last().map(|mark| (begins, *mark)));
             }
         }
         // Les points d'un exercice comprennent ceux de ses questions.
@@ -502,6 +551,11 @@ mod tests {
             ("1. Combien font 3/4 ?\n2. Le 12/01/2026", None),
             ("1. Seule question (4 points)", None),
             ("1. Un (2,5 pts)\n2. Deux (2,5 pts)", scale(500)),
+            (
+                "1. Placer 3 points non alignés. (2 pts)\n2. Tracer. (4 pts)",
+                scale(600),
+            ),
+            ("1. Placer 3 points.\n2. Relier 2 points.", None),
             ("Rien de tout cela", None),
         ] {
             assert_eq!(read(text).total, total, "{text}");
@@ -537,9 +591,13 @@ mod tests {
         assert_eq!(found.questions[1].value, 4);
         assert_eq!(found.total[0].origin, Origin::Declared);
         assert_eq!(found.asks(), [Ask::Minutes]);
+        assert_eq!(found.notice(), None);
+        let partial = Format::new(&samples, Vec::new(), &Hints::default());
+        assert_eq!(partial.notice(), Some(PARTIAL));
 
         let generic = Format::new(&[], Vec::new(), &Hints::default());
         assert!(generic.is_generic());
+        assert_eq!(generic.notice(), Some(GENERIC));
         assert_eq!(generic.kinds[0].origin, Origin::Supposed);
         assert_eq!(generic.frequency(&generic.kinds[0]), None);
         let all = [Ask::Kinds, Ask::Questions, Ask::Total, Ask::Minutes];

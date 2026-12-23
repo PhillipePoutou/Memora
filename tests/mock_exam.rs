@@ -14,7 +14,7 @@ use memora::{
         exam::{ExamDetails, ExamKind, Outcome, Scale},
         exam_format::{Ask, DISCLAIMER, GENERIC, Hints, MAX_EXAMPLES, Origin, QuestionKind},
         extraction::{About, AgeBand, Cause, Consent, LIFETIME_SECONDS, State},
-        marked_copy::Fault,
+        marked_copy::{Fault, Question},
         mock_exam::{FilledCopy, Indicative, Length, Level, Mark, MockExam, MockExamId, Settings},
         preferences::Preferences,
         profile::{Invalid, ProfileDetails, ProfileId},
@@ -590,6 +590,13 @@ fn only_the_chosen_examples_leave() {
     assert!(fake.sent().is_empty());
     let brief = shown.brief().unwrap().clone();
     assert_eq!((brief.questions, brief.total), (3, scale(1000)));
+    let chapters = ["Les suites".to_owned()];
+    assert_eq!(
+        (&*brief.subject, &brief.chapters[..]),
+        ("Mathématiques", &chapters[..])
+    );
+    // Ni le professeur, ni l'établissement, ni l'élève.
+    assert!(!format!("{brief:?}").contains("ZZ"));
     let (texts, notions) = (shown.texts().to_vec(), shown.notions().to_vec());
     extractions::request(&desk.store, &desk.owner, &shown.accept(), NOW).unwrap();
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
@@ -943,8 +950,8 @@ fn deleting_a_subject_takes_its_corrections_and_running_tasks() {
     assert_eq!(gone, Err(Error::NotFound));
 }
 
-/// Une matière retirée par la synchronisation emporte ses tâches par cascade : ce qui a pu
-/// partir reste à effacer.
+/// Garde-fou de la base : l'application ne supprime aucune matière aujourd'hui. Si une
+/// cascade emportait une tâche, ce qui a pu partir resterait à effacer.
 #[test]
 fn a_task_lost_with_its_subject_is_still_erased() {
     let desk = Desk::new("mock-cascade");
@@ -1063,4 +1070,94 @@ fn a_page_removed_takes_the_corrections_and_examples_are_bounded() {
     let one_more = desk.document(None);
     let chosen = mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, &one_more);
     assert_eq!(chosen, Err(Error::Invalid(Invalid::TooManyExamples)));
+}
+
+/// Un sujet accepté s'imprime. Sinon il est refusé, avec sa propre cause.
+#[test]
+fn a_subject_that_cannot_be_printed_is_refused() {
+    let desk = Desk::new("mock-unprintable");
+    desk.example(PAPER);
+    let mock = desk.prepare(Settings::default());
+    for (statement, answer) in [("Montrer que (AB) ∥ (CD).", "a"), ("Traduire.", "мир")] {
+        let mut raw = subject();
+        raw[1].statement = Untrusted::new(statement);
+        raw[1].answer = Untrusted::new(answer);
+        let refused = Some(State::Failed(Cause::Unprintable));
+        assert_eq!(desk.compose(&mock.id, raw), refused);
+        assert!(desk.open(&mock.id).questions.is_empty());
+    }
+    let mut raw = subject();
+    raw[1].statement = Untrusted::new("Situer le XIXᵉ siècle.");
+    assert_eq!(desk.compose(&mock.id, raw), Some(State::Done));
+    assert!(desk.open(&mock.id).student_pdf().is_ok());
+}
+
+/// Un exemple retiré ne part plus, même d'un sujet préparé ou en attente avant.
+#[test]
+fn a_dropped_example_does_not_leave() {
+    let desk = Desk::new("mock-dropped");
+    let example = desk.example(PAPER);
+    let mock = desk.prepare(Settings::default());
+    let fake = FakeAnalyst::default();
+    desk.request(&fake, &mock.id, Purpose::Compose);
+    mock_exams::drop_example(&desk.store, &desk.owner, &example).unwrap();
+    let changed = Some(State::Failed(Cause::Changed));
+    assert_eq!(desk.advance(&fake, NOW), changed);
+    assert!(fake.sent().is_empty());
+    let again = desk.consent(&fake, &mock.id, Purpose::Compose);
+    assert_eq!(again.unwrap_err(), Error::Invalid(Invalid::MissingExample));
+}
+
+/// Annuler la lecture d'un exemple n'arrête pas le sujet composé d'après lui.
+#[test]
+fn cancelling_a_document_leaves_the_subject_running() {
+    let desk = Desk::new("mock-cancel");
+    let example = desk.example(PAPER);
+    let mock = desk.prepare(Settings::default());
+    let fake = FakeAnalyst::default();
+    desk.request(&fake, &mock.id, Purpose::Compose);
+    let cancel = |about: About| extractions::cancel(&desk.store, &desk.owner, about, NOW);
+    assert_eq!(cancel((&example).into()), Ok(false));
+    assert_eq!(cancel((&mock.id).into()), Ok(true));
+}
+
+/// Une copie corrigée admet plus de questions qu'un sujet blanc.
+#[test]
+fn a_long_example_is_brought_back_to_the_limit() {
+    let desk = Desk::new("mock-long");
+    let day = "2026-12-20".parse().unwrap();
+    let chapters = vec![desk.chapter.clone()];
+    let details = ExamDetails::new(desk.subject.clone(), chapters, ExamKind::Test, day);
+    let exam = exams::create(&desk.store, &desk.owner, details).unwrap();
+    let id = desk.example("1. Citer.");
+    marked_copies::attach(&desk.store, &desk.owner, &id, &exam.id).unwrap();
+    let copy = marked_copies::open(&desk.store, &desk.owner, &id)
+        .unwrap()
+        .unwrap();
+    let blank = || Untrusted::new("");
+    let question = Question {
+        label: Untrusted::new("1"),
+        answer: blank(),
+        comment: blank(),
+        explanation: blank(),
+        points: None,
+        scale: None,
+        notions: Vec::new(),
+        fault: None,
+        certainty: Certainty::Sure,
+        confirmed: true,
+    };
+    let questions: Vec<Question> = (1..=45)
+        .map(|label| Question {
+            label: Untrusted::new(&label.to_string()),
+            ..question.clone()
+        })
+        .collect();
+    marked_copies::correct(&desk.store, &desk.owner, &id, &copy.seen, &questions).unwrap();
+    let format = mock_exams::format(&desk.store, &desk.owner, &desk.subject).unwrap();
+    assert_eq!(format.questions[0].value, 45);
+    for length in [Length::Light, Length::Usual, Length::Dense] {
+        let level = Level::Same;
+        assert_eq!(desk.prepare(Settings { level, length }).plan.questions, 30);
+    }
 }

@@ -120,12 +120,14 @@ CREATE UNIQUE INDEX extractions_composing ON extractions(profile_id, mock_id, pu
     WHERE state IN ('queued', 'sending', 'waiting') AND mock_id IS NOT NULL;
 
 -- Une tâche emportée par cascade, avec sa matière par exemple, laisse à effacer ce que le
--- fournisseur a peut-être reçu.
+-- fournisseur a peut-être reçu. Un envoi commencé peut encore arriver : son effacement
+-- attend la fin de son délai, 5 minutes au plus.
 CREATE TRIGGER extraction_lost BEFORE DELETE ON extractions
 WHEN old.state IN ('sending', 'waiting')
 BEGIN
     INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
         next_utc)
-    VALUES (old.profile_id, old.request_key, old.analyst, old.reference, unixepoch(), 0)
+    VALUES (old.profile_id, old.request_key, old.analyst, old.reference, unixepoch(),
+        iif(old.state = 'sending', min(max(unixepoch(), old.next_utc), unixepoch() + 300), 0))
     ON CONFLICT DO NOTHING;
 END;
