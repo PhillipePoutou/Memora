@@ -28,7 +28,8 @@ pub trait Groups {
     type Error;
 
     /// Vrai si la séance et tous les J de son chapitre prévus au plus tard le jour
-    /// `today` ont un score confirmé. `None` si la séance est introuvable.
+    /// `today` ont un score confirmé. Pour une séance terminée, son propre J revenu
+    /// à échéance ne compte pas. `None` si la séance est introuvable.
     fn load_scores_complete(
         &self,
         owner: &ProfileId,

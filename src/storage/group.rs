@@ -33,6 +33,8 @@ impl Groups for Store {
                  SELECT v.score IS NOT NULL AND NOT EXISTS(
                      SELECT 1 FROM located m
                      WHERE m.chapter = o.chapter AND m.state = 'active' AND m.due_day <= ?3
+                         -- Une séance terminée n'attend pas le retour de son propre J.
+                         AND NOT (v.request_key IS NOT NULL AND m.id = o.id)
                          AND NOT EXISTS(
                              SELECT 1 FROM reviews r
                              WHERE r.profile_id = ?1 AND r.cycle_id = m.id

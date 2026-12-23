@@ -200,8 +200,22 @@ fn the_supports_of_the_chapter_wait_for_the_last_score() {
 
     pair.confirm(&store, section(&opened, first), 40);
     assert_eq!(offered(), Err(Error::Invalid(Invalid::MissingRecallScore)));
-    pair.confirm(&store, section(&opened, second), 90);
+    let full = pair.confirm(&store, section(&opened, second), 90);
     assert_eq!(offered(), Ok(vec![common.clone()]));
+
+    // Terminé sur un échec, le J revient le lendemain : la séance faite garde ses
+    // supports.
+    let done = section(&full, first);
+    let version = review::review(&store, &pair.owner, id).unwrap().version;
+    review::finish(&store, &pair.owner, id, version, &done.key, on(3)).unwrap();
+    let next_day = supports::for_review(&store, &pair.owner, id, on(4));
+    assert_eq!(next_day.map(|found| found.len()), Ok(1));
+    // Sa voisine, encore ouverte, attend le nouveau score.
+    let open = &section(&full, second).review.id;
+    assert_eq!(
+        group::scores_complete(&store, &pair.owner, open, on(4)),
+        Ok(false)
+    );
 }
 
 #[test]
