@@ -1,10 +1,60 @@
 //! Un fichier par écran. Pour en ajouter un : créer son fichier avec une constante
 //! `SECTION`, puis ajouter une ligne dans chacune des deux listes ci-dessous.
-use crate::state::AppState;
-use gpui::{AnyView, App, Entity, Window};
+use crate::{
+    state::AppState,
+    ui::{
+        controls::{Button, panel, paragraph},
+        palette::Palette,
+    },
+};
+use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
 
 mod display;
+pub mod new_course;
 pub mod profiles;
+mod review;
+pub mod subjects;
+pub mod today;
+
+actions!(formulaire, [Submit]);
+
+/// Contexte d'un formulaire : Entrée dans un de ses champs le valide.
+pub const FORM: &str = "Form";
+
+pub fn key_bindings() -> [KeyBinding; 1] {
+    [KeyBinding::new("enter", Submit, Some("Form > TextField"))]
+}
+
+/// À la place de données illisibles.
+fn unreadable(cause: SharedString, state: &Entity<AppState>, colors: Palette) -> Div {
+    let state = state.clone();
+    let retry = move |_: &_, _: &mut Window, cx: &mut App| state.update(cx, AppState::refresh);
+    panel(colors)
+        .child(paragraph("illisible", cause).text_color(colors.danger))
+        .child(row().child(Button::new("relire", "Réessayer", colors, retry)))
+}
+
+/// Contrôles côte à côte, qui passent à la ligne au besoin.
+fn row() -> Div {
+    div().flex().flex_wrap().items_center().gap_2()
+}
+
+/// Invite à passer par un autre écran avant d'aller plus loin.
+fn invite(
+    text: &'static str,
+    (id, label): (&'static str, &'static str),
+    section: &'static str,
+    state: &Entity<AppState>,
+    colors: Palette,
+) -> Div {
+    let state = state.clone();
+    let go = move |_: &_, _: &mut Window, cx: &mut App| {
+        state.update(cx, |state, cx| state.visit(section, cx));
+    };
+    panel(colors)
+        .child(paragraph("invitation", text))
+        .child(row().child(Button::new(id, label, colors, go).primary()))
+}
 
 /// Écran proposé dans le menu.
 pub struct Section {
@@ -20,8 +70,11 @@ pub struct Section {
 /// Écrans dans l'ordre du menu.
 pub fn sections() -> Vec<Section> {
     let mut all = vec![
-        display::SECTION, //
+        today::SECTION,
+        new_course::SECTION,
+        subjects::SECTION,
         profiles::SECTION,
+        display::SECTION,
     ];
     all.sort_by_key(|section| section.order);
     all

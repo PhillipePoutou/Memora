@@ -1,10 +1,11 @@
 //! Contrôles accessibles au clavier et aux lecteurs d'écran.
-use super::palette::Palette;
+use super::palette::{Palette, paint};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle, Global, Pixels, RenderOnce,
     Role, ScrollHandle, SharedString, Size, Stateful, Toggled, Window, canvas, div, point,
     prelude::*, px, rems,
 };
+use memora::domain::color::Color;
 
 /// Zone défilante de la page, pour que Tab n'emmène jamais hors de l'écran.
 #[derive(Default)]
@@ -48,7 +49,9 @@ fn reveal(control: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let shift = if control.top() < view.top() + margin {
         view.top() + margin - control.top()
     } else if control.bottom() > view.bottom() - margin {
-        view.bottom() - margin - control.bottom()
+        // Plus haut que la page, un contrôle montre son début plutôt que sa fin.
+        let start = view.top() + margin - control.top();
+        (view.bottom() - margin - control.bottom()).max(start)
     } else {
         return;
     };
@@ -60,6 +63,18 @@ fn reveal(control: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Donne le clavier à un contrôle et l'amène à l'écran.
+pub fn focus_on(control: &FocusHandle, window: &mut Window, cx: &mut App) {
+    window.focus(control, cx);
+    cx.default_global::<PageScroll>().follow_focus = true;
+}
+
+/// Revient en haut de la page, quand son contenu est remplacé.
+pub fn back_to_top(cx: &mut App) {
+    let page = cx.default_global::<PageScroll>();
+    page.handle.set_offset(Default::default());
+}
+
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 enum Kind {
@@ -67,6 +82,8 @@ enum Kind {
     Primary,
     /// Une option d'un groupe, choisie ou non.
     Option(bool),
+    /// Une case, cochée ou non.
+    Check(bool),
     /// Un écran du menu, affiché ou non.
     Link(bool),
 }
@@ -77,6 +94,9 @@ pub struct Button {
     label: SharedString,
     kind: Kind,
     in_page: bool,
+    spoken: Option<SharedString>,
+    swatch: Option<Color>,
+    focus: Option<FocusHandle>,
     colors: Palette,
     on_click: OnClick,
 }
@@ -93,6 +113,9 @@ impl Button {
             label: label.into(),
             kind: Kind::Plain,
             in_page: true,
+            spoken: None,
+            swatch: None,
+            focus: None,
             colors,
             on_click: Box::new(on_click),
         }
@@ -105,6 +128,29 @@ impl Button {
 
     pub fn option(mut self, chosen: bool) -> Self {
         self.kind = Kind::Option(chosen);
+        self
+    }
+
+    pub fn check(mut self, checked: bool) -> Self {
+        self.kind = Kind::Check(checked);
+        self
+    }
+
+    /// Nom lu par les lecteurs d'écran, quand le texte affiché ne suffit pas.
+    pub fn spoken(mut self, name: impl Into<SharedString>) -> Self {
+        self.spoken = Some(name.into());
+        self
+    }
+
+    /// Pastille de la couleur d'une matière. Elle ne remplace jamais son nom.
+    pub fn swatch(mut self, color: Color) -> Self {
+        self.swatch = Some(color);
+        self
+    }
+
+    /// Permet à l'écran de donner lui-même le clavier à ce bouton.
+    pub fn tracked(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -123,12 +169,10 @@ impl Button {
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let c = self.colors;
-        let focus = window
-            .use_keyed_state(self.id.clone(), cx, |_, cx| {
-                cx.focus_handle().tab_stop(true)
-            })
-            .read(cx)
-            .clone();
+        let own = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+            cx.focus_handle().tab_stop(true)
+        });
+        let focus = self.focus.unwrap_or_else(|| own.read(cx).clone());
         let filled = matches!(
             self.kind,
             Kind::Primary | Kind::Option(true) | Kind::Link(true)
@@ -142,6 +186,9 @@ impl RenderOnce for Button {
             .id(self.id)
             .track_focus(&focus)
             .relative()
+            .flex()
+            .items_center()
+            .gap_2()
             .max_w_full()
             .px_3()
             .py_2()
@@ -155,22 +202,61 @@ impl RenderOnce for Button {
                 } else {
                     Toggled::False
                 }),
+                Kind::Check(checked) => el.role(Role::CheckBox).aria_toggled(if checked {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                }),
                 Kind::Link(shown) => el
                     .role(Role::Tab)
                     .aria_selected(shown)
                     .when(!shown, |el| el.border_color(gpui::transparent_black())),
                 Kind::Plain | Kind::Primary => el.role(Role::Button),
             })
-            .aria_label(self.label.clone())
+            .aria_label(self.spoken.unwrap_or_else(|| self.label.clone()))
             .when(filled, |el| el.bg(c.accent).text_color(c.on_accent))
             .hover(|style| style.border_color(c.text))
             .focus(|style| style.border_color(c.focus).shadow(ring(c)))
             .on_click(self.on_click)
+            .when_some(self.swatch, |el, color| el.child(swatch(color, c)))
+            .when_some(
+                match self.kind {
+                    Kind::Check(checked) => Some(checked),
+                    _ => None,
+                },
+                |el, checked| el.child(tick(checked, c)),
+            )
             .child(div().min_w_0().child(gpui::Text::new_inaccessible(
                 format!("{mark}{}", self.label).into(),
             )))
             .when(self.in_page, |el| el.child(reveal_on_focus(focus, window)))
     }
+}
+
+/// Case dessinée, sans dépendre des caractères de la police.
+fn tick(checked: bool, colors: Palette) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(rems(1.1))
+        .rounded_sm()
+        .border_2()
+        .border_color(colors.text)
+        .when(checked, |el| {
+            el.child(div().size(rems(0.55)).bg(colors.accent))
+        })
+}
+
+pub fn swatch(color: Color, colors: Palette) -> Div {
+    div()
+        .flex_none()
+        .size(rems(1.))
+        .rounded_full()
+        .border_1()
+        .border_color(colors.text)
+        .bg(paint(color))
 }
 
 /// Second trait autour du contour, visible aussi sur un bouton plein.

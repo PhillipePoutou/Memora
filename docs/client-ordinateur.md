@@ -1,6 +1,15 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il ouvre ou crée un profil local, en change, et règle le thème, la taille des bulles et le zoom. Les matières, les cours et les J viendront avec leurs tickets.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il règle aussi le thème, la taille des bulles et le zoom.
+
+| Écran | Contenu |
+|---|---|
+| Aujourd’hui | J en retard, à faire, terminés, et dix prochaines échéances. Choisir un J ouvre sa séance : fiche, score, notions à cocher, suite |
+| Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le » |
+| Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
+| Profils, Affichage | Profil ouvert, création, changement, thème, taille, zoom |
+
+Pas encore là : bulles autour du cerveau et ordre de priorité, planning et courbe, emploi du temps, suggestions du jour, statistiques, J finis, évaluations, plafonds, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 
@@ -18,20 +27,23 @@ Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossi
 
 Sur macOS et Linux, le dossier est créé en 0700 et la base reste en 0600. Un dossier existant garde ses droits. Sous Windows, la protection est celle du dossier de l’utilisateur : un autre emplacement choisi avec `MEMORA_DATA_DIR` n’est pas protégé. La base n’est pas chiffrée, et les sauvegardes du système comme Time Machine la copient. L’élève n’en est pas encore informé dans l’application.
 
-Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran, `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
+Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran, `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
 
 ## Organisation
 
 | Fichier | Rôle |
 |---|---|
 | `paths.rs`, `session.rs` | Dossier de données et appels aux cas d’usage. Seuls à toucher le disque, sans dépendance à GPUI |
-| `state.rs` | État partagé par les écrans : session, dernier message, zoom |
+| `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
-| `screens/` | Un fichier par écran |
-| `ui/` | Couleurs et contrôles accessibles communs |
+| `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui |
+| `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte et le curseur |
+| `tests.rs` | Parcours au clavier sur une vraie base, l’écran étant lu par son arbre d’accessibilité |
 | `orbit.rs` | Emplacements des bulles. Leur nombre vient de `visible_capacity`, dans le cœur |
 
-Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu et le premier écran s’ouvre au lancement. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
+Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu. Le premier écran s’ouvre au lancement, ou Profils si aucun profil n’est ouvert. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
+
+Le jour courant est relu à chaque changement d’écran, à chaque action et au retour dans la fenêtre. Une fenêtre laissée active à minuit garde la liste de la veille jusque-là.
 
 Les accès à la base se font dans le fil de l’interface. Ils sont brefs, mais une base verrouillée par une autre instance peut figer la fenêtre jusqu’à cinq secondes.
 
@@ -57,4 +69,4 @@ Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et
 
 Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations n’est pas lu, car le client n’en a aucune. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
 
-La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer » après #7 et #8. Le sélecteur de fichiers et l’impression attendent les écrans qui en ont besoin.
+La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer ». Le sélecteur de fichiers et l’impression attendent les écrans qui en ont besoin.

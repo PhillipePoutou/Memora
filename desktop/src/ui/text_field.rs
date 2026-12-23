@@ -114,6 +114,15 @@ impl TextField {
         self.content.to_string()
     }
 
+    /// Remplace tout le texte, curseur à la fin.
+    pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.content = text.to_owned().into();
+        self.selected = text.len()..text.len();
+        self.reversed = false;
+        self.marked = None;
+        cx.notify();
+    }
+
     pub fn set_colors(&mut self, colors: Palette, cx: &mut Context<Self>) {
         if self.colors != colors {
             self.colors = colors;
