@@ -223,6 +223,33 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
 | Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
 
+## Choix provisoires de l'historique (#11)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| J0 | Compté à part : ni score moyen, ni réussite, ni retard |
+| Réussite initiale | Premier essai de chaque palier de chaque cycle, avec le seuil appliqué. Après un zéro, les paliers repassés ne sont plus des premiers essais |
+| Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
+| Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
+| Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
+| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
+
+## Choix provisoires des suggestions du jour (#23)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour | Le jour courant du profil seulement. La date d’un brouillon reste modifiable |
+| Cours retenus | Tous ceux qui ont lieu ce jour, y compris plus tard dans la journée et ceux déplacés vers ce jour. Ni les annulés, ni ceux reportés à un autre jour |
+| Regroupement | Un brouillon par matière, dans l’ordre de son premier cours |
+| Préremplissage | Matière et date seulement. Ni chapitre, ni titre, ni échéance, même si une évaluation est prévue |
+| Cours déjà saisi | La matière reste proposée, sans rien masquer : une autre partie peut avoir été vue. Revalider le même cours est refusé comme doublon |
+| Fermeture | Rien n’est enregistré, pas même le fait d’avoir fermé : les suggestions reviennent à la prochaine ouverture |
+
 ## Choix provisoires des J finis (#10)
 
 Options prudentes et réversibles, à confirmer.
