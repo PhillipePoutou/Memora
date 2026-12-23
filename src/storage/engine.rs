@@ -10,7 +10,56 @@ use crate::{
     },
     usecases::{courses::Write, engine::Engine},
 };
-use rusqlite::params;
+use rusqlite::{Connection, params};
+
+/// Écrit le résultat d'une séance et place le cycle sur la suite, sans valider la
+/// transaction. `cycle` vient d'être lu dans celle-ci.
+pub(super) fn record(
+    db: &Connection,
+    owner: &ProfileId,
+    cycle: &Cycle,
+    transition: &Transition,
+) -> Result<()> {
+    let attempt = &transition.attempt;
+    db.execute(
+        "INSERT INTO cycle_results(profile_id, cycle_id, cycle_version, day,
+             rule_version, step, threshold, score)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            owner.as_str(),
+            cycle.id.as_str(),
+            cycle.version,
+            attempt.date.to_string(),
+            attempt.step.rules().number(),
+            attempt.step.day(),
+            attempt.step.threshold().percent(),
+            attempt.score.percent()
+        ],
+    )?;
+    // Un cycle fini garde son dernier palier, sans échéance.
+    let (state, step, lost, due) = match &transition.next {
+        Some(next) => (CycleState::Active, next.step, next.lost, Some(next.due)),
+        None => (CycleState::Archived, attempt.step, None, None),
+    };
+    db.execute(
+        "UPDATE cycles SET state = ?, rule_version = ?, step = ?, lost_step = ?,
+             due_day = ?, version = version + 1
+         WHERE profile_id = ? AND id = ?",
+        params![
+            match state {
+                CycleState::Active => "active",
+                CycleState::Archived => "archived",
+            },
+            step.rules().number(),
+            step.day(),
+            lost.map(|s| s.day()),
+            due.map(|d| d.to_string()),
+            owner.as_str(),
+            cycle.id.as_str()
+        ],
+    )?;
+    Ok(())
+}
 
 impl Engine for Store {
     type Error = StoreError;
@@ -29,44 +78,7 @@ impl Engine for Store {
             if current.version != version {
                 return Ok(Write::Stale);
             }
-            let attempt = &transition.attempt;
-            db.execute(
-                "INSERT INTO cycle_results(profile_id, cycle_id, cycle_version, day,
-                     rule_version, step, threshold, score)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                params![
-                    owner.as_str(),
-                    id.as_str(),
-                    version,
-                    attempt.date.to_string(),
-                    attempt.step.rules().number(),
-                    attempt.step.day(),
-                    attempt.step.threshold().percent(),
-                    attempt.score.percent()
-                ],
-            )?;
-            // Un cycle fini garde son dernier palier, sans échéance.
-            let (state, step, lost, due) = match &transition.next {
-                Some(next) => (CycleState::Active, next.step, next.lost, Some(next.due)),
-                None => (CycleState::Archived, attempt.step, None, None),
-            };
-            db.execute(
-                "UPDATE cycles SET state = ?, rule_version = ?, step = ?, lost_step = ?,
-                     due_day = ?, version = version + 1
-                 WHERE profile_id = ? AND id = ?",
-                params![
-                    match state {
-                        CycleState::Active => "active",
-                        CycleState::Archived => "archived",
-                    },
-                    step.rules().number(),
-                    step.day(),
-                    lost.map(|s| s.day()),
-                    due.map(|d| d.to_string()),
-                    owner.as_str(),
-                    id.as_str()
-                ],
-            )?;
+            record(db, owner, &current, transition)?;
             require(db, owner, id.as_str()).map(Write::Done)
         })
     }
