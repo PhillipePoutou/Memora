@@ -3,19 +3,20 @@
 use chrono::NaiveDate;
 use memora::{
     domain::{
-        course::{Chapter, NotionId},
-        cycle::CycleId,
+        course::{Chapter, ChapterId, NotionId},
         engine::Score,
+        group::{Group, GroupSession},
+        help::Help,
         new_course::{CreatedCourse, NewCourse},
         planning::{Day, Entry, Mark, View},
         preferences::Preferences,
         profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
-        review::{self as reviewing, Finished, Review, ReviewId},
+        review::{self as reviewing, Finished, ReviewId},
         subject::{Subject, SubjectDetails, SubjectId},
     },
     storage::{Store, StoreError},
     usecases::{
-        self, courses, new_course, planning,
+        self, courses, group, help, new_course, planning,
         profiles::{self, Profiles},
         review, subjects,
     },
@@ -41,11 +42,25 @@ pub fn system_clock() -> i64 {
 /// Les J du profil, vus du jour courant.
 pub struct Agenda {
     pub today: NaiveDate,
-    pub late: Vec<Entry>,
-    pub due: Vec<Entry>,
+    /// J à faire, retards compris : une bulle par chapitre, la plus prioritaire en tête.
+    pub groups: Vec<Group>,
     pub done: Vec<Entry>,
     pub upcoming: Vec<Day>,
     pub has_subject: bool,
+}
+
+/// Séances des J d'un chapitre. Tant qu'un score manque, aucune n'a sa liste ni son aide.
+pub struct Bubble {
+    pub chapter: ChapterId,
+    pub sections: Vec<Section>,
+}
+
+/// La séance d'un J dans sa bulle.
+pub struct Section {
+    pub session: reviewing::Session,
+    pub course_date: Option<NaiveDate>,
+    /// Proposée au troisième échec de suite.
+    pub help: Option<Help>,
 }
 
 pub struct Session {
@@ -188,44 +203,76 @@ impl Session {
         let (owner, now, today) = (self.owner()?, self.now(), self.today()?);
         let mut agenda = Agenda {
             today,
-            late: Vec::new(),
-            due: Vec::new(),
+            groups: group::due(&self.store, owner, now)?.groups,
             done: Vec::new(),
             upcoming: planning::upcoming(&self.store, owner, now)?,
             has_subject: !self.subjects()?.is_empty(),
         };
         for day in planning::view(&self.store, owner, View::Day, today, now)? {
-            for entry in day.entries {
-                match entry.mark {
-                    Mark::Late { .. } => agenda.late.push(entry),
-                    Mark::Planned { .. } => agenda.due.push(entry),
-                    Mark::Done { .. } => agenda.done.push(entry),
-                }
-            }
+            let done = |entry: &Entry| matches!(entry.mark, Mark::Done { .. });
+            agenda.done.extend(day.entries.into_iter().filter(done));
         }
         Ok(agenda)
     }
 
-    /// Ouvre la séance d'un J, ou reprend celle qui est en cours.
-    pub fn open_review(&self, cycle: &CycleId) -> Result<reviewing::Session, Problem> {
-        review::open(&self.store, self.owner()?, cycle, self.now())
+    /// Ouvre ou reprend la séance de chaque J dû du chapitre.
+    pub fn open_bubble(&self, chapter: &ChapterId) -> Result<Bubble, Problem> {
+        let now = self.now();
+        let group = group::open(&self.store, self.owner()?, chapter, now)?;
+        self.bubble(group, now)
     }
 
-    pub fn confirm_score(&self, id: &ReviewId, score: Score) -> Result<Review, Problem> {
-        review::confirm_score(&self.store, self.owner()?, id, score)
+    /// Confirme le score d'un J et rend la bulle à jour.
+    pub fn confirm_score(
+        &self,
+        chapter: &ChapterId,
+        id: &ReviewId,
+        score: Score,
+    ) -> Result<Bubble, Problem> {
+        let now = self.now();
+        let group = group::confirm_score(&self.store, self.owner()?, chapter, id, score, now)?;
+        self.bubble(group, now)
     }
 
-    pub fn check(&self, id: &ReviewId, notion: &NotionId, on: bool) -> Result<Review, Problem> {
-        review::check(&self.store, self.owner()?, id, notion, on)
+    fn bubble(&self, group: GroupSession, now: i64) -> Result<Bubble, Problem> {
+        let owner = self.owner()?;
+        let due = group::due(&self.store, owner, now)?.groups;
+        let items = due.iter().flat_map(|group| &group.items);
+        let scored = group.all_scored();
+        let mut sections = Vec::new();
+        for session in group.sections {
+            let cycle = &session.review.cycle_id;
+            let item = items.clone().find(|item| item.card.cycle_id == *cycle);
+            let help = if scored {
+                help::for_review(&self.store, owner, &session.review.id, now)?
+            } else {
+                None
+            };
+            sections.push(Section {
+                course_date: item.and_then(|item| item.card.course_date),
+                session,
+                help,
+            });
+        }
+        Ok(Bubble {
+            chapter: group.chapter,
+            sections,
+        })
     }
 
+    /// Relire la bulle ensuite : un J du chapitre devenu dû entre-temps masque les listes.
+    pub fn check(&self, id: &ReviewId, notion: &NotionId, on: bool) -> Result<(), Problem> {
+        review::check(&self.store, self.owner()?, id, notion, on).map(drop)
+    }
+
+    /// Relire la bulle ensuite, comme après [`Self::check`].
     pub fn flag_difficult(
         &self,
         id: &ReviewId,
         notion: &NotionId,
         on: bool,
-    ) -> Result<Review, Problem> {
-        review::flag_difficult(&self.store, self.owner()?, id, notion, on)
+    ) -> Result<(), Problem> {
+        review::flag_difficult(&self.store, self.owner()?, id, notion, on).map(drop)
     }
 
     pub fn finish_review(&self, session: &reviewing::Session) -> Result<Finished, Problem> {

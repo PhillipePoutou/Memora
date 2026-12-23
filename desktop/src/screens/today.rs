@@ -14,7 +14,7 @@ use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Subscription, Window, div,
     prelude::*,
 };
-use memora::domain::{cycle::CycleId, planning::Entry};
+use memora::domain::{course::ChapterId, group::Group, planning::Entry};
 
 pub const SECTION: Section = Section {
     id: "ecran-aujourdhui",
@@ -75,12 +75,12 @@ impl Today {
         }
     }
 
-    fn open(&mut self, cycle: &CycleId, window: &mut Window, cx: &mut Context<Self>) {
+    fn open(&mut self, chapter: &ChapterId, window: &mut Window, cx: &mut Context<Self>) {
         let opened = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.open_review(cycle))
+            state.run(cx, |session| session.open_bubble(chapter))
         });
-        let Ok(session) = opened else { return };
-        let view = cx.new(|cx| ReviewView::new(self.state.clone(), session, cx));
+        let Ok(bubble) = opened else { return };
+        let view = cx.new(|cx| ReviewView::new(self.state.clone(), bubble, cx));
         let closed = cx.subscribe_in(&view, window, |this, _, _, window, cx| {
             this.review = None;
             back_to_top(cx);
@@ -93,22 +93,24 @@ impl Today {
         cx.notify();
     }
 
-    /// J à faire, chacun ouvrant sa séance.
+    /// J à faire, une bulle par chapitre, qui ouvre leurs séances.
     fn open_list(
         &self,
         (id, title): (&'static str, String),
-        entries: &[Entry],
+        groups: &[&Group],
         holds_first: bool,
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let buttons = entries.iter().enumerate().map(|(rank, entry)| {
-            let cycle = entry.card.cycle_id.clone();
+        let buttons = groups.iter().enumerate().map(|(rank, group)| {
+            let chapter = group.chapter.clone();
             let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.open(&cycle, window, cx);
+                this.open(&chapter, window, cx);
             });
-            let button = Button::new((id, rank), labels::entry(entry), colors, open)
-                .swatch(entry.card.subject_color);
+            let button = Button::new((id, rank), labels::group(group), colors, open)
+                .when_some(group.items.first(), |button, item| {
+                    button.swatch(item.card.subject_color)
+                });
             if holds_first && rank == 0 {
                 button.tracked(&self.first)
             } else {
@@ -116,9 +118,10 @@ impl Today {
             }
         });
         let buttons: Vec<_> = buttons.collect();
+        let cycles: usize = groups.iter().map(|group| group.cycles()).sum();
         (!buttons.is_empty()).then(|| {
             panel(colors)
-                .child(heading(id, 2, format!("{title} ({})", buttons.len())))
+                .child(heading(id, 2, format!("{title} ({cycles})")))
                 .children(buttons)
         })
     }
@@ -126,14 +129,13 @@ impl Today {
     fn list(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Div {
         let Agenda {
             today,
-            late,
-            due,
+            groups,
             done,
             upcoming,
             has_subject,
         } = agenda;
         let page = div().flex().flex_col().gap_5();
-        if late.is_empty() && due.is_empty() && done.is_empty() && upcoming.is_empty() {
+        if groups.is_empty() && done.is_empty() && upcoming.is_empty() {
             return page.child(if *has_subject {
                 invite(
                     "Aucun J pour l’instant. Saisis un cours : son J0 apparaîtra ici.",
@@ -152,17 +154,20 @@ impl Today {
                 )
             });
         }
+        // Une bulle qui contient un retard passe devant, avec tous ses J.
+        let is_late = |group: &&Group| group.items.iter().any(|i| i.measures.days_late > 0);
+        let (late, due): (Vec<_>, Vec<_>) = groups.iter().partition(is_late);
         // Un jour vide n'est pas une journée achevée.
-        let rest = match (late.is_empty() && due.is_empty(), done.is_empty()) {
+        let rest = match (groups.is_empty(), done.is_empty()) {
             (false, _) => None,
             (true, true) => Some("Rien à faire aujourd’hui."),
             (true, false) => Some("Tous les J du jour sont terminés."),
         };
         page.children(rest.map(|text| panel(colors).child(paragraph("repos", text))))
-            .children(self.open_list(("retard", "En retard".into()), late, true, colors, cx))
+            .children(self.open_list(("retard", "En retard".into()), &late, true, colors, cx))
             .children(self.open_list(
                 ("a-faire", "À faire aujourd’hui".into()),
-                due,
+                &due,
                 late.is_empty(),
                 colors,
                 cx,

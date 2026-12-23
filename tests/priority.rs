@@ -52,6 +52,7 @@ fn item(id: &str, measures: Measures, retry: bool, due: &str) -> Item {
             chapter_title: "Fractions".into(),
             course_date: None,
         },
+        chapter: ChapterId::new("c"),
         step: RuleVersion::V1.first(),
         due: due.parse().unwrap(),
         retry,
@@ -352,7 +353,7 @@ fn late_and_retried_reviews_are_told_apart_and_nothing_is_modified() {
     let (late, failed, forgotten) = (open("Retard"), open("Raté"), open("Oublié"));
     for id in [&late, &failed, &forgotten] {
         run(&store, &a, id, 0, 0);
-        run(&store, &a, id, 1, 80);
+        run(&store, &a, id, 1, 60);
     }
     // J3 prévu le 24 : un raté, un zéro, et un J laissé de côté.
     run(&store, &a, &failed, 3, 40);
@@ -411,7 +412,7 @@ fn each_subject_has_its_own_history_and_an_exam_of_today_counts() {
     };
     let (maths, fractions, strong) = open("Maths");
     let (_, _, weak) = open("Histoire");
-    run(&store, &a, &strong, 1, 80);
+    run(&store, &a, &strong, 1, 60);
     run(&store, &a, &weak, 1, 10);
     exam(&store, &a, &maths, &fractions, "2026-12-24", |_| {});
 

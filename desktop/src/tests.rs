@@ -2,7 +2,7 @@
 //! lu par son arbre d'accessibilité, comme le ferait un lecteur d'écran.
 use crate::{
     draft,
-    session::{FILE, Problem, Session},
+    session::{Bubble, FILE, Problem, Session},
     state::AppState,
     ui::controls::PageScroll,
     window::{self, Shell, page_size},
@@ -460,6 +460,25 @@ fn add_course(session: &Session, subject: &str, chapter: &str, date: &str, notio
     session.submit_course(form).unwrap();
 }
 
+/// La bulle la plus prioritaire, ouverte comme depuis une autre fenêtre.
+fn first_bubble(session: &Session) -> Bubble {
+    let chapter = session.agenda().unwrap().groups[0].chapter.clone();
+    session.open_bubble(&chapter).unwrap()
+}
+
+/// Note et termine tous les J de la première bulle.
+fn pass_bubble(session: &Session, percent: i64) {
+    let bubble = first_bubble(session);
+    let score = Score::new(percent).unwrap();
+    for section in &bubble.sections {
+        let id = &section.session.review.id;
+        session.confirm_score(&bubble.chapter, id, score).unwrap();
+    }
+    for section in first_bubble(session).sections {
+        session.finish_review(&section.session).unwrap();
+    }
+}
+
 /// Du premier lancement à la prochaine échéance, retrouvée après fermeture.
 #[gpui::test]
 async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &mut TestAppContext) {
@@ -506,7 +525,13 @@ async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &m
         focused(w).as_deref(),
         Some("Part du cours restituée de mémoire = Pas encore choisi")
     );
-    sees(w, &["J0 · prévu aujourd’hui", "Pages 12 à 14"]);
+    sees(
+        w,
+        &[
+            "J0 · cours du 23/12/2026 · prévu aujourd’hui",
+            "Pages 12 à 14",
+        ],
+    );
     misses(w, "Somme");
     w.simulate_keystrokes("shift-right shift-right shift-right shift-right shift-right left");
     choose(w, "Confirmer 49 %");
@@ -556,7 +581,10 @@ async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &m
     choose(w, "J terminé");
     sees(
         w,
-        &["Prochaine échéance : J3, dans 2 jours, samedi 26 décembre 2026."],
+        &[
+            "Prochaine échéance : J3, dans 3 jours, dimanche 27 décembre 2026.",
+            "un intervalle adapté à tes résultats",
+        ],
     );
 }
 
@@ -594,7 +622,7 @@ async fn late_reviews_are_told_apart_and_come_first(cx: &mut TestAppContext) {
     let late = "J0 · Latin · Déclinaisons · cours du 21/12/2026 · prévu le 21/12/2026, en retard de 2 jours";
     assert_eq!(focused(w).as_deref(), Some(late));
     press(w, "enter");
-    sees(w, &["J0 · en retard de 2 jours"]);
+    sees(w, &["J0 · cours du 21/12/2026 · en retard de 2 jours"]);
     w.simulate_keystrokes("home");
     choose(w, "Confirmer 0 %");
     sees(w, &["Ce cours n’a pas de notion à cocher."]);
@@ -675,7 +703,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     for _ in 0..10 {
         w.simulate_keystrokes("backspace");
     }
-    assert!(folder.session().agenda().unwrap().due.is_empty());
+    assert!(folder.session().agenda().unwrap().groups.is_empty());
     w.simulate_keystrokes("enter");
     sees(w, &["À faire aujourd’hui (1)"]);
 
@@ -687,7 +715,9 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     sees(w, &["Chapitre = Fractions"]);
     choose(w, "Créer le J0");
     sees(w, &["Un cours porte déjà ce titre à cette date."]);
-    let count = state.read_with(w, |s, _| s.session().unwrap().agenda().unwrap().due.len());
+    let count = state.read_with(w, |s, _| {
+        s.session().unwrap().agenda().unwrap().groups.len()
+    });
     assert_eq!(count, 1);
 }
 
@@ -702,9 +732,8 @@ async fn a_review_finished_elsewhere_is_not_counted_twice(cx: &mut TestAppContex
     choose(w, "Confirmer 100 %");
 
     let other = folder.session();
-    let cycle = other.agenda().unwrap().due[0].card.cycle_id.clone();
-    let same = other.open_review(&cycle).unwrap();
-    other.finish_review(&same).unwrap();
+    let same = first_bubble(&other);
+    other.finish_review(&same.sections[0].session).unwrap();
 
     choose(w, "J terminé");
     sees(
@@ -887,7 +916,13 @@ async fn an_unfinished_session_follows_the_day(cx: &mut TestAppContext) {
     choose(w, "J0 · Maths");
     w.simulate_keystrokes("end");
     come_back(w, 1);
-    sees(w, &["J0 · en retard de 1 jour", "Confirmer 100 %"]);
+    sees(
+        w,
+        &[
+            "J0 · cours du 23/12/2026 · en retard de 1 jour",
+            "Confirmer 100 %",
+        ],
+    );
 }
 
 #[gpui::test]
@@ -898,10 +933,10 @@ async fn a_score_confirmed_elsewhere_is_shown_instead_of_refused_forever(cx: &mu
     let w = &mut window;
     choose(w, "J0 · Maths");
     let other = folder.session();
-    let cycle = other.agenda().unwrap().due[0].card.cycle_id.clone();
-    let same = other.open_review(&cycle).unwrap();
+    let same = first_bubble(&other);
     let score = Score::new(60).unwrap();
-    other.confirm_score(&same.review.id, score).unwrap();
+    let id = &same.sections[0].session.review.id;
+    other.confirm_score(&same.chapter, id, score).unwrap();
 
     w.simulate_keystrokes("end");
     choose(w, "Confirmer 100 %");
@@ -921,16 +956,17 @@ async fn a_score_never_slips_to_the_next_review(cx: &mut TestAppContext) {
     choose(w, "J0 · Maths");
     w.simulate_keystrokes("end");
     let other = folder.session();
-    let cycle = other.agenda().unwrap().due[0].card.cycle_id.clone();
-    let mut same = other.open_review(&cycle).unwrap();
-    let score = Score::new(60).unwrap();
-    same.review = other.confirm_score(&same.review.id, score).unwrap();
-    other.finish_review(&same).unwrap();
+    pass_bubble(&other, 60);
     pass_days(1);
 
     choose(w, "Confirmer 100 %");
-    sees(w, &["Modifié entre-temps", "J1 · Maths"]);
-    assert_eq!(other.open_review(&cycle).unwrap().review.score, None);
+    sees(w, &["Modifié entre-temps", "J1 · cours du 23/12/2026"]);
+    sees(
+        w,
+        &["Part du cours restituée de mémoire = Pas encore choisi"],
+    );
+    let next = first_bubble(&other);
+    assert_eq!(next.sections[0].session.review.score, None);
 }
 
 #[gpui::test]
@@ -992,25 +1028,18 @@ async fn a_review_passed_elsewhere_leaves_the_screen_the_next_day(cx: &mut TestA
     let folder = Folder::new();
     with_course(&folder, "2026-12-23", "");
     let session = folder.session();
-    let cycle = session.agenda().unwrap().due[0].card.cycle_id.clone();
-    let pass = |session: &Session| {
-        let mut review = session.open_review(&cycle).unwrap();
-        let score = Score::new(100).unwrap();
-        review.review = session.confirm_score(&review.review.id, score).unwrap();
-        session.finish_review(&review).unwrap();
-    };
-    pass(&session);
+    pass_bubble(&session, 100);
     pass_days(1);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
     choose(w, "J1 · Maths");
-    pass(&session);
+    pass_bubble(&session, 100);
     come_back(w, 1);
     sees(
         w,
         &[
             "Rien à faire aujourd’hui.",
-            "Demain, samedi 26 décembre 2026 : J3",
+            "Dans 2 jours, dimanche 27 décembre 2026 : J3",
         ],
     );
 }
@@ -1047,4 +1076,113 @@ async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
         let added = folder.session().subjects().unwrap().len();
         assert_eq!(added, rank + 1, "{}", subject.name);
     }
+}
+
+/// T10 : deux J3 du même chapitre, 40 % et 90 %, une seule présentation, deux suites.
+#[gpui::test]
+async fn two_reviews_of_a_chapter_share_a_session_and_go_their_own_way(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-22", "Somme");
+    let session = folder.session();
+    add_course(&session, "Maths", "Fractions", "2026-12-23", "Produit");
+    // Juste au-dessus du seuil, l'intervalle reste nominal : les deux J3 tombent ensemble.
+    pass_bubble(&session, 55);
+    pass_days(1);
+    pass_bubble(&session, 55);
+    pass_days(2);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    sees(w, &["À faire aujourd’hui (2)"]);
+    choose(w, "Maths · Fractions · 2 J : J3 · cours du ");
+    sees(w, &["Score 1 sur 2", "J3 · cours du 22/12/2026"]);
+    w.simulate_keystrokes("shift-right shift-right shift-right shift-right");
+    choose(w, "Confirmer 40 %");
+    // Le premier score ne révèle rien, et ne passe pas au second J.
+    sees(w, &["Score 2 sur 2", "J3 · cours du 23/12/2026"]);
+    assert_eq!(
+        focused(w).as_deref(),
+        Some("Part du cours restituée de mémoire = Pas encore choisi")
+    );
+    misses(w, "Somme");
+    misses(w, "Produit");
+    w.simulate_keystrokes("end shift-left");
+    choose(w, "Confirmer 90 %");
+    sees(
+        w,
+        &["Somme = False", "Produit = False", "Score confirmé : 40 %."],
+    );
+    assert_eq!(focused(w).as_deref(), Some("Somme = False"));
+    choose(w, "Terminer J3 · cours du 22/12/2026");
+    sees(
+        w,
+        &["Score : 40 %.", "J3, demain, dimanche 27 décembre 2026"],
+    );
+    // L'autre J reste ouvert, avec son score et sa liste.
+    misses(w, "Somme");
+    sees(w, &["Score confirmé : 90 %."]);
+    assert_eq!(focused(w).as_deref(), Some("Produit = False"));
+    press(w, "space");
+    choose(w, "Terminer J3 · cours du 23/12/2026");
+    sees(
+        w,
+        &[
+            "Score : 40 %.",
+            "Score : 90 %.",
+            "J7, dans 5 jours, jeudi 31 décembre 2026",
+        ],
+    );
+    press(w, "enter");
+    sees(w, &["Terminés aujourd’hui (2)"]);
+}
+
+#[gpui::test]
+async fn a_course_added_to_the_chapter_hides_the_lists_until_its_score(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-22", "Somme; Reste");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    let other = folder.session();
+    add_course(&other, "Maths", "Fractions", "2026-12-23", "Produit");
+    press(w, "space");
+    sees(w, &["Score 2 sur 2", "J0 · cours du 23/12/2026"]);
+    misses(w, "Somme");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    // La case cochée juste avant est gardée.
+    sees(w, &["Somme = True", "Reste = False", "Produit = False"]);
+}
+
+#[gpui::test]
+async fn help_is_offered_at_the_third_failure_and_stays_closed(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let session = folder.session();
+    pass_bubble(&session, 100);
+    for _ in 0..2 {
+        pass_days(1);
+        pass_bubble(&session, 20);
+    }
+    pass_days(1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J1 · Maths");
+    misses(w, "quelques pistes");
+    w.simulate_keystrokes("shift-right");
+    choose(w, "Confirmer 10 %");
+    sees(
+        w,
+        &["Trois essais sous le seuil", "Se rappeler avant de relire"],
+    );
+    assert_eq!(focused(w).as_deref(), Some("Fermer l’aide"));
+    press(w, "enter");
+    misses(w, "quelques pistes");
+    assert_eq!(focused(w).as_deref(), Some("Somme = False"));
+    press(w, "space");
+    choose(w, "Quitter la séance");
+    choose(w, "J1 · Maths");
+    sees(w, &["Somme = True"]);
+    misses(w, "quelques pistes");
 }

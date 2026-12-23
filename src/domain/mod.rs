@@ -1,12 +1,15 @@
 //! Types et calculs purs. Un fichier par sujet.
 pub mod archive;
 pub mod average;
+pub mod batch;
 pub mod capacity;
 pub mod color;
 pub mod course;
 pub mod cycle;
 pub mod engine;
 pub mod exam;
+pub mod group;
+pub mod help;
 pub mod history;
 pub mod new_course;
 pub mod planning;
@@ -18,6 +21,7 @@ pub mod review;
 pub mod session;
 pub mod subject;
 pub mod suggestion;
+pub mod support;
 pub mod time_zone;
 pub mod timetable;
 pub mod today;

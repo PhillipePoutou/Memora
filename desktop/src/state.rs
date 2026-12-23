@@ -9,8 +9,9 @@ use gpui::{Context, SharedString};
 use memora::domain::{
     preferences::{Preferences, Theme},
     profile::{Profile, ProfileDetails, ProfileId},
+    review::ReviewId,
 };
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
@@ -47,6 +48,8 @@ pub struct AppState {
     /// Écran qu'un autre écran demande d'afficher.
     destination: Option<&'static str>,
     zoom: usize,
+    /// Séances dont l'aide a été fermée, oubliées avec l'application.
+    closed_help: HashSet<ReviewId>,
 }
 
 impl AppState {
@@ -59,6 +62,7 @@ impl AppState {
             revision: 0,
             destination: None,
             zoom: USUAL_ZOOM,
+            closed_help: HashSet::new(),
         };
         state.load();
         state
@@ -204,6 +208,15 @@ impl AppState {
         self.revision += 1;
         cx.notify();
         result
+    }
+
+    pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {
+        self.closed_help.insert(review);
+        cx.notify();
+    }
+
+    pub fn offers_help(&self, review: &ReviewId) -> bool {
+        !self.closed_help.contains(review)
     }
 
     pub fn zoom_percent(&self) -> u16 {
