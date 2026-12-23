@@ -314,6 +314,45 @@ mod images {
         ("mois", "ecran-planning", "tab tab enter"),
     ];
 
+    /// Où paraît la mascotte (#34), et les gestes pour y arriver.
+    const SCENES: [(&str, &str); 8] = [
+        ("bienvenue", ""),
+        ("jour-vide", ""),
+        ("fin", ""),
+        ("fin-masquee", ""),
+        ("fin-preparation", ""),
+        ("restitution", "tab tab enter"),
+        ("aide", "tab tab enter shift-right tab enter"),
+        ("souci", ""),
+    ];
+
+    fn staged(scene: &str) -> Folder {
+        NOW.set(NOON);
+        let folder = Folder::new();
+        match scene {
+            "bienvenue" => {
+                folder.session().create(details("Alix")).unwrap();
+            }
+            "jour-vide" => with_course(&folder, "2026-12-24", ""),
+            "aide" => mascot::failing(&folder, 2),
+            _ => with_course(&folder, "2026-12-23", ""),
+        }
+        if scene.starts_with("fin") {
+            let session = folder.session();
+            if scene == "fin-preparation" {
+                prepare_exam(&folder, &session, "2026-12-24");
+            }
+            pass_bubble(&session, 100);
+            session.show_mascot(scene != "fin-masquee").unwrap();
+        }
+        if scene == "souci" {
+            let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+            db.execute_batch("ALTER TABLE cycle_results RENAME TO ailleurs")
+                .unwrap();
+        }
+        folder
+    }
+
     /// Images dont le nom contient `MEMORA_ECRANS`, ou toutes. Une vue par fil : le rendu
     /// complet tient en une minute environ.
     #[test]
@@ -385,6 +424,38 @@ mod images {
                 });
             }
         });
+        for theme in [Theme::Dark, Theme::Light] {
+            for (scene, keys) in SCENES {
+                for (view, view_size, zoom) in [
+                    ("grand", size(px(1180.), px(760.)), 0),
+                    ("petit", size(px(420.), px(620.)), 0),
+                    ("etroit", size(px(420.), px(2400.)), 5),
+                    ("haut", size(px(420.), px(900.)), 0),
+                    ("moyen", size(px(900.), px(600.)), 0),
+                    ("large", size(px(1180.), px(730.)), 0),
+                ] {
+                    let name = format!("{view}-{theme:?}-mascotte-{scene}").to_lowercase();
+                    if !wanted(&name) {
+                        continue;
+                    }
+                    let folder = staged(scene);
+                    let mut studio = Studio::new(&folder, to.clone(), view_size);
+                    studio.state(|state, cx| {
+                        let mut preferences = state.preferences();
+                        preferences.theme = theme;
+                        state.set_preferences(preferences, cx);
+                        for _ in 0..zoom {
+                            state.zoom_in(cx);
+                        }
+                    });
+                    studio.visit("ecran-aujourdhui");
+                    if !keys.is_empty() {
+                        studio.keys(keys);
+                    }
+                    studio.shoot(&name);
+                }
+            }
+        }
         if wanted("accueil") {
             let size = size(px(1180.), px(760.));
             Studio::new(&Folder::new(), to, size).shoot("accueil");

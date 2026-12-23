@@ -29,7 +29,7 @@ use memora::{
         capacity::{self, CapacitySettings},
         courses, exams, group, help,
         maintenance::Relearning,
-        new_course, planning, preparations,
+        mascot, new_course, planning, preparations,
         profiles::{self, Profiles},
         redistribution::{self, Outcome},
         reminders, reschedule, review, sounds, subjects,
@@ -297,6 +297,15 @@ impl Session {
 
     pub fn set_sounds(&self, settings: SoundSettings) -> Result<(), Problem> {
         sounds::set(&self.store, self.owner()?, settings)
+    }
+
+    /// Vrai si la mascotte est montrée.
+    pub fn mascot_shown(&self) -> Result<bool, Problem> {
+        mascot::shown(&self.store, self.owner()?)
+    }
+
+    pub fn show_mascot(&self, shown: bool) -> Result<(), Problem> {
+        mascot::show(&self.store, self.owner()?, shown)
     }
 
     /// Vrai quand plus aucun J n'est à faire aujourd'hui, retards compris.

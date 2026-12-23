@@ -1,6 +1,6 @@
 //! Dessins en couleur : icônes Relief des rubriques et logo. Chacun est calculé à la taille
 //! exacte de l'écran, pour rester net à 16 px comme au zoom de 200 %. Les pictogrammes de
-//! matières, d'une seule teinte, sont dans `controls`.
+//! matières, d'une seule teinte, sont dans `controls`, et la mascotte dans `mascot`.
 use super::palette::Palette;
 use gpui::{
     App, DevicePixels, Div, Global, IntoElement, Rems, RenderImage, RenderOnce, SvgSize, Window,
@@ -68,7 +68,7 @@ pub struct Colored {
 }
 
 /// Le dessin, dans un carré de ce côté. Il accompagne toujours un texte : rien n'est dit aux
-/// lecteurs d'écran.
+/// lecteurs d'écran. La mascotte, elle, porte sa description.
 pub fn colored(drawing: Drawing, side: f32) -> Colored {
     Colored {
         drawing,
@@ -121,16 +121,25 @@ pub mod tests {
     use gpui::SvgRenderer;
     use memora::domain::{color::Color, preferences::Theme};
 
-    /// Pixels du dessin à cette taille, d'une opacité supérieure à `alpha`.
-    fn seen(drawing: &Drawing, side: i32, alpha: u8) -> Vec<Color> {
+    /// Pixels du dessin à cette taille, bleu, vert, rouge et opacité.
+    fn drawn(drawing: &Drawing, side: i32) -> Vec<[u8; 4]> {
         let renderer = SvgRenderer::new(Arc::new(()));
         let parsed = renderer.parse_svg(drawing.svg.as_bytes()).unwrap();
         let exact = SvgSize::ExactSize(size(side.into(), side.into()));
         let image = renderer.render_parsed(&parsed, exact).unwrap();
         let bytes = image.as_bytes(0).unwrap();
         assert_eq!(bytes.len(), (side * side * 4) as usize);
-        let pixels = bytes.as_chunks::<4>().0.iter().filter(|p| p[3] > alpha);
+        bytes.as_chunks::<4>().0.to_vec()
+    }
+
+    /// Couleurs des pixels d'une opacité supérieure à `alpha`.
+    pub fn seen(drawing: &Drawing, side: i32, alpha: u8) -> Vec<Color> {
+        let pixels = drawn(drawing, side).into_iter().filter(|p| p[3] > alpha);
         pixels.map(|p| Color::rgb(p[2], p[1], p[0])).collect()
+    }
+
+    pub fn alpha(drawing: &Drawing, side: i32) -> Vec<u8> {
+        drawn(drawing, side).iter().map(|p| p[3]).collect()
     }
 
     fn pixels(drawing: &Drawing, side: i32) -> Vec<Color> {
