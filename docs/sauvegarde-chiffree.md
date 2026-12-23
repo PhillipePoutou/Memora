@@ -33,10 +33,10 @@ Toutes arrivent dans `Error::Refused`. Rien n’est écrit dans la base.
 
 | Refus | Sens |
 |---|---|
-| `NotAnArchive` | Ni archive en clair, ni fichier `age` |
+| `NotAnArchive` | Ni archive en clair, ni fichier `age`. La variante texte de l’outil (`age --armor`) n’est pas reconnue |
 | `WrongPassphrase` | Phrase fausse. Le format ne la distingue pas d’une clé abîmée dans l’en-tête, et le message le dit |
 | `Corrupted` | Fichier tronqué ou modifié. Peut n’apparaître qu’à l’examen |
-| `UnsupportedEncryption` | Fichier `age` d’une autre version, ou chiffré par clé et non par phrase |
+| `UnsupportedEncryption` | Fichier `age` d’une autre version, ou chiffré par clé et non par phrase. Plus rarement, début de fichier abîmé à cet endroit |
 | `TooCostly` | Fichier dont la phrase demanderait trop de calcul : refusé sans essayer |
 | `Locked` | Archive chiffrée passée à `inspect` ou `restore` sans avoir été ouverte. Le client ordinateur actuel affiche ce message |
 

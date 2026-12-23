@@ -428,7 +428,7 @@ pub(crate) fn manifest(input: &mut impl BufRead) -> Result<Manifest, Broken> {
         .by_ref()
         .take(MAGIC.len() as u64)
         .read_to_end(&mut magic)?;
-    if !magic.is_empty() && envelope::MAGIC.as_bytes().starts_with(&magic) {
+    if magic.len() == MAGIC.len() && envelope::MAGIC.as_bytes().starts_with(&magic) {
         return Err(Refusal::Locked.into());
     }
     if magic != MAGIC.as_bytes() {

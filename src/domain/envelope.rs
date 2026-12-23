@@ -25,8 +25,9 @@ pub(crate) const MAGIC: &str = "age-encryption.org/";
 /// seconde et 256 Mio. Fixe, et non mesuré sur l'appareil : un ordinateur rapide
 /// écrirait sinon un fichier qu'un téléphone n'ouvre pas.
 const WORK: u8 = 18;
-/// Coût le plus élevé accepté à la lecture : 1 Gio, et quatre fois plus de temps.
-const MAX_WORK: u8 = 20;
+/// Coût le plus élevé accepté à la lecture : 512 Mio, et deux fois plus de temps. La
+/// bibliothèque réserve cette mémoire d'un bloc : en manquer arrêterait le programme.
+const MAX_WORK: u8 = 19;
 /// Début de fichier lu pour le reconnaître. Un en-tête à phrase secrète tient en
 /// moins de 200 octets ; `age` lirait sans borne celui d'un fichier piégé.
 pub(crate) const HEAD: u64 = 1024;
@@ -122,6 +123,10 @@ pub(crate) fn recognize(head: &[u8]) -> Result<Envelope, Refusal> {
     }
     match Decryptor::new(head) {
         Ok(found) if found.is_scrypt() => Ok(Envelope::Encrypted),
+        // `age` dit aussi « version inconnue » d'un en-tête v1 qu'il n'arrive pas à lire.
+        Err(DecryptError::UnknownFormat) if head[MAGIC.len()..].starts_with(b"v1\n") => {
+            Err(Refusal::Corrupted)
+        }
         Ok(_) | Err(DecryptError::UnknownFormat) => Err(Refusal::UnsupportedEncryption),
         // Trop long pour une phrase secrète : des clés, que Memora n'emploie pas.
         Err(DecryptError::Io(_)) if head.len() as u64 == HEAD => {
@@ -204,12 +209,34 @@ mod tests {
         let bytes = sealed(b"MEMORA-ARCHIVE 1\n", 2);
         assert_eq!(opened(&bytes).unwrap(), b"MEMORA-ARCHIVE 1\n");
         for length in 0..bytes.len() {
-            refused(&bytes[..length]);
+            let expected = if length < MAGIC.len() {
+                Refusal::NotAnArchive
+            } else {
+                Refusal::Corrupted
+            };
+            assert_eq!(refused(&bytes[..length]), expected, "{length}");
         }
+        // Signature, version, genre de clé, clé et son coût, puis tout le reste.
+        let find = |text: &[u8]| bytes.windows(text.len()).position(|w| w == text).unwrap();
+        let (version, kind, mac) = (MAGIC.len(), find(b"scrypt"), find(b"\n---"));
         for position in 0..bytes.len() {
-            let mut damaged = bytes.clone();
-            damaged[position] ^= 1;
-            refused(&damaged);
+            for bit in 0..8 {
+                let mut damaged = bytes.clone();
+                damaged[position] ^= 1 << bit;
+                let refusal = refused(&damaged);
+                let expected: &[Refusal] = if position < version {
+                    &[Refusal::NotAnArchive]
+                } else if position < version + 3 {
+                    &[Refusal::UnsupportedEncryption, Refusal::Corrupted]
+                } else if (kind..kind + 6).contains(&position) {
+                    &[Refusal::UnsupportedEncryption, Refusal::Corrupted]
+                } else if (kind + 6..mac).contains(&position) {
+                    &[Refusal::WrongPassphrase, Refusal::Corrupted]
+                } else {
+                    &[Refusal::Corrupted]
+                };
+                assert!(expected.contains(&refusal), "{position} {bit} {refusal:?}");
+            }
         }
         assert_eq!(refused(&[&bytes[..], b"\n"].concat()), Refusal::Corrupted);
     }
@@ -219,7 +246,7 @@ mod tests {
         let bytes = sealed(b"", 2);
         let header = String::from_utf8_lossy(&bytes[..60]).into_owned();
         let at = header.find(" 2\n").unwrap();
-        for work in ["21", "40", "63", "64", "255", "999"] {
+        for work in ["20", "21", "40", "63", "64", "255", "999"] {
             let costly = [&bytes[..at + 1], work.as_bytes(), &bytes[at + 2..]].concat();
             let start = std::time::Instant::now();
             let refusal = refused(&costly);

@@ -492,8 +492,8 @@ Options prudentes et réversibles, **à confirmer**. Emploi par un écran : [sau
 | Accents | Ramenés à leur forme composée (NFC), pour qu'une même phrase marche d'un système à l'autre. Une phrase créée hors de Memora avec des accents décomposés, cas rare, ne s'ouvrirait pas |
 | Oubli | Aucune récupération, et l'élève doit en être averti avant d'écrire |
 | Coût de la phrase | 2^18 à l'écriture, comme l'outil `age` : environ une seconde et 256 Mio. Fixe, pour qu'un ordinateur rapide n'écrive pas un fichier qu'un téléphone n'ouvrirait pas. À essayer sur de vrais téléphones |
-| Coût accepté | 2^20 au plus, soit 1 Gio et quatre fois plus de temps. Au-delà, refus immédiat |
-| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Tout autre dégât est annoncé comme un fichier abîmé |
+| Coût accepté | 2^19 au plus, soit 512 Mio et deux fois plus de temps. Au-delà, refus immédiat, y compris d'un fichier légitime écrit avec un coût plus élevé par un autre outil. La bibliothèque réserve cette mémoire d'un bloc, et en manquer arrêterait Memora : à essayer sur de vrais téléphones. Relever ce plafond plus tard ne casse rien |
+| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Les autres dégâts sont annoncés comme un fichier abîmé, sauf dans la signature du fichier (« pas une archive ») et dans sa version ou son genre de clé (« chiffré d'une façon que Memora ne sait pas lire ») |
 | Nom du fichier | `.memora`, chiffré ou non : Memora reconnaît le contenu, pas le nom |
 | Force de la phrase | Seule la longueur est jugée. Une phrase longue mais facile à deviner est acceptée |
 

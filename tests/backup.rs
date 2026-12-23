@@ -721,6 +721,7 @@ fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
     let cases = [
         (Vec::new(), Refusal::NotAnArchive),
         (b"{}".to_vec(), Refusal::NotAnArchive),
+        (b"a".to_vec(), Refusal::NotAnArchive),
         (flipped, Refusal::Corrupted),
         (bytes[..bytes.len() - 1].to_vec(), Refusal::Corrupted),
         (bytes[..bytes.len() / 2].to_vec(), Refusal::Corrupted),
