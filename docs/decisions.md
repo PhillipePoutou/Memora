@@ -493,7 +493,7 @@ Options prudentes et réversibles, **à confirmer**. Emploi par un écran : [sau
 | Oubli | Aucune récupération, et l'élève doit en être averti avant d'écrire |
 | Coût de la phrase | 2^18 à l'écriture, comme l'outil `age` : environ une seconde et 256 Mio. Fixe, pour qu'un ordinateur rapide n'écrive pas un fichier qu'un téléphone n'ouvrirait pas. À essayer sur de vrais téléphones |
 | Coût accepté | 2^19 au plus, soit 512 Mio et deux fois plus de temps. Au-delà, refus immédiat, y compris d'un fichier légitime écrit avec un coût plus élevé par un autre outil. La bibliothèque réserve cette mémoire d'un bloc, et en manquer arrêterait Memora : à essayer sur de vrais téléphones. Relever ce plafond plus tard ne casse rien |
-| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Les autres dégâts sont annoncés comme un fichier abîmé, sauf dans la signature du fichier (« pas une archive ») et dans sa version ou son genre de clé (« chiffré d'une façon que Memora ne sait pas lire ») |
+| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Les autres dégâts sont annoncés comme un fichier abîmé, sauf dans la signature du fichier (« pas une archive ») et dans sa version ou son genre de clé (« chiffré d'une façon que Memora ne sait pas lire »), ou s'il gonfle le coût inscrit (« demanderait trop de calcul ») |
 | Nom du fichier | `.memora`, chiffré ou non : Memora reconnaît le contenu, pas le nom |
 | Force de la phrase | Seule la longueur est jugée. Une phrase longue mais facile à deviner est acceptée |
 

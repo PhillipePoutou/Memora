@@ -113,7 +113,8 @@ pub(crate) enum Envelope {
 }
 
 /// Reconnaît un fichier à ses [`HEAD`] premiers octets, ou à tous s'il est plus
-/// court. L'en-tête chiffré est entièrement jugé ici, sauf sa clé.
+/// court. De l'en-tête chiffré, seule la forme est jugée ici :
+/// la clé et son coût le sont par [`unlock`].
 pub(crate) fn recognize(head: &[u8]) -> Result<Envelope, Refusal> {
     if head.starts_with(backup::MAGIC.as_bytes()) {
         return Ok(Envelope::Plain);
