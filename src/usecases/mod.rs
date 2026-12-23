@@ -3,6 +3,7 @@
 use crate::domain::profile::Invalid;
 use std::fmt;
 
+pub mod accounts;
 pub mod archives;
 pub mod averages;
 pub mod backup;

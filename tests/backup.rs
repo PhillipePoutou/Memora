@@ -400,12 +400,13 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
         .collect()
 }
 
-/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration.
+/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
+/// profil actif et le rattachement à un compte restent sur l'appareil (`tests/account.rs`).
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
-        .filter(|(table, _)| table != "active_profile")
+        .filter(|(table, _)| !["active_profile", "account_links"].contains(&table.as_str()))
         .map(|(table, rows)| {
             let rows = rows
                 .into_iter()
@@ -1185,7 +1186,7 @@ fn files_are_never_replaced_nor_followed() {
 }
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
-/// des préparations et par celui des rappels, que toute version suivante doit savoir
+/// des préparations, par celui des rappels et par celui du rattachement, que toute version suivante doit savoir
 /// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1193,6 +1194,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(16, include_bytes!("data/schema-16.memora"));
     still_restored(17, include_bytes!("data/schema-17.memora"));
     still_restored(18, include_bytes!("data/schema-18.memora"));
+    still_restored(19, include_bytes!("data/schema-19.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1225,7 +1227,7 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-18.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-19.memora.new");
     backup::export(&store, &owner, J0, Pictures::Included, &path).unwrap();
 }
 

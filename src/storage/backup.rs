@@ -84,13 +84,15 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         15 => Some(SCHEMA_15),
         16 => Some(SCHEMA_16),
         17 => Some(SCHEMA_17),
-        18 => Some(SCHEMA_18),
+        // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
+        18 | 19 => Some(SCHEMA_18),
         _ => None,
     }
 }
 
 /// Dans l'ordre où les clés étrangères permettent de les recréer. `active_profile`
-/// décrit l'appareil, pas l'élève.
+/// décrit l'appareil, pas l'élève. `account_links` non plus n'est pas exportée : une
+/// copie restaurée n'est rattachée à aucun compte.
 const SCHEMA_15: &[Spec] = &[
     table(
         "profiles",
@@ -1157,6 +1159,7 @@ mod tests {
                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
                 "active_profile",
             );
+            tables.retain(|table| table != "account_links");
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();
             listed.sort();

@@ -753,3 +753,5 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Rattachement d’un profil | N’envoie que son nom. Le reste attend la synchronisation (#44) et son propre accord. 20 profils par compte au plus |
 | Détacher un profil | Efface sa copie du service, l’appareil garde la sienne |
 | Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |
+| Accord de rattachement (cœur) | Un accord par profil et par compte. Profil modifié depuis l’aperçu : aperçu montré de nouveau. Un profil a un seul compte à la fois |
+| Rattachement et sauvegarde | Absent de l’archive (schéma 19) : une copie restaurée n’est rattachée à aucun compte |

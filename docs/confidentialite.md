@@ -76,6 +76,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Contact du parent (courriel), avant 15 ans | Recueillir l’accord, prévenir d’un changement | Équipe habilitée | — | Jusqu’aux 15 ans déclarés ou à la suppression du compte | Automatique, après l’avoir prévenu |
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
 | Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom. Une session (#43) révoquée est effacée aussitôt, sans rien garder | Automatique |
+| Rattachement d’un profil : identifiants aléatoires du compte et du profil distant, clé de la demande. Ni adresse, ni jeton. Absent de l’archive | Retrouver la copie distante, ne pas l’envoyer deux fois | Appareil | Jusqu’au détachement ou à la suppression du compte | Ces mêmes identifiants, vie du compte | Avec le profil, au détachement ou avec le compte |
 | Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
@@ -241,9 +242,9 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 État dans `server` au 23 décembre 2026 ([contrat](serveur.md)), sans mise en service :
 
-- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
+- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V11 dans le cœur (`tests/account.rs`), écran non fait. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
 - **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
-- **À venir** : V2 avec #28, V9 avec l’exploitant, V11 avec le rattachement dans le cœur.
+- **À venir** : V2 avec #28 et V9 avec l’exploitant.
 
 ### #44 — Synchronisation
 
