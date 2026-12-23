@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, clés de saisie et de validation, et évaluations. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, clés de saisie et de validation, évaluations et emploi du temps. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 
@@ -50,6 +50,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Chapitres (titre, description), cours (titre, description, date, échéance), notions (titre, ordre, signal difficile) | Organiser ce qui est à réviser. Texte libre : il peut citer un tiers ou révéler une difficulté | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
 | Évaluations : matière, chapitres, type, date, état, source, note ou mention (« absent », « non noté », sans motif), barème, coefficient | Préparer les contrôles, garder les notes | Appareil, puis compte. Équipe : aucun accès courant | Idem | Vie du compte, sans le nom d’enseignant | À l’unité ou avec le profil |
 | Nom d’enseignant d’une évaluation (facultatif, donnée d’un tiers) | Repère de l’élève | Appareil seulement | Idem | **Jamais envoyé** | En vidant le champ ou avec l’évaluation |
+| Emploi du temps : créneaux (matière, jour, heures, lieu facultatif en texte libre, période, source), annulations et déplacements, semaines A et B. Il dit où se trouve l’élève, souvent mineur, et quand | Voir sa journée et sa semaine | Appareil seulement **[Provisoire]** | Idem | **Jamais envoyé** tant que #44 n’a pas tranché **[Provisoire]** | Créneau avec ses exceptions, repère de semaine à l’unité, ou avec le profil |
 | Fiches, cartes (à venir) | Réviser | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
 | Clés de saisie : identifiant aléatoire lié au cours et au J0 créés, sans contenu | Ne pas créer deux fois un cours soumis deux fois | Appareil seulement | Tant que le cours existe | **Jamais envoyées** | Avec le cours ou le profil |
 | Cycles (palier visé, palier perdu après un zéro, date prévue) et résultats de chaque révision (date, palier, seuil, score). Ils peuvent révéler une difficulté scolaire | Calculer les J, statistiques | Appareil, puis compte. Équipe : aucun accès courant | Idem | Vie du compte | Avec le cours ou le profil |
@@ -142,7 +143,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
-**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée ou un résultat de révision ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations le peuvent (#14) ; comme pour les dates d’indisponibilité, l’espace libéré n’est pas réécrit (point 7 ci-dessus). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
+**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée ou un résultat de révision ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations (#14), les créneaux et les repères de semaine (#22) le peuvent ; comme pour les dates d’indisponibilité, l’espace libéré n’est pas réécrit (point 7 ci-dessus). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
 
 ## Sauvegardes
 
@@ -267,14 +268,14 @@ Rien n’est coché. « Local » : première version distribuée sans service. �
 
 ## Examen du code actuel
 
-Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
+Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8), l’emploi du temps (#22) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
 
 | Point | Constat |
 |---|---|
-| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`), les chapitres, cours, notions et cycles aussi (`tests/course.rs`), comme les clés de saisie (`tests/new_course.rs`), les évaluations (`tests/exam.rs`), les résultats de révision (`tests/engine.rs`) et les séances (`tests/review.rs`), le planning, la courbe et la simulation (`tests/planning.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
+| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`), les chapitres, cours, notions et cycles aussi (`tests/course.rs`), comme les clés de saisie (`tests/new_course.rs`), les évaluations (`tests/exam.rs`), l’emploi du temps (`tests/timetable.rs`), les résultats de révision (`tests/engine.rs`) et les séances (`tests/review.rs`), le planning, la courbe et la simulation (`tests/planning.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
 | Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie. Celles du port scolaire (`ReadError`) ne transportent aucun texte |
 | Journaux | Aucun. Clippy refuse désormais les écritures sur les sorties du programme dans le cœur |
-| `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, brouillons de saisie, jours de planning, courbes et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
+| `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, créneaux et jours de l’emploi du temps, brouillons de saisie, jours de planning, courbes et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
 | Réseau | Aucune dépendance réseau. `SessionStatus` ne conditionne aucun cas d’usage local |
 
@@ -282,7 +283,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les mati
 
 | Critère | État | Débloqué par |
 |---|---|---|
-| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds, la structure des cours, les évaluations, les séances et les résultats de révision. Documents non vérifiables | #28 (local), #43 (serveur) |
+| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds, la structure des cours, les évaluations, l’emploi du temps, les séances et les résultats de révision. Documents non vérifiables | #28 (local), #43 (serveur) |
 | Révocation sur un second appareil | Non vérifiable. Exigences V4 et N5 | #43 et #44 |
 | Refuser les services externes laisse le parcours manuel | Vérifié dans le cœur : aucun service n’existe ni n’est requis. Écrans non vérifiables | #38 (client), #27, #28, #43 |
 | Conservation des sauvegardes et contrôles avant mise en service | Documentés ici. Valeurs provisoires | Décision, puis #42 et #43 |

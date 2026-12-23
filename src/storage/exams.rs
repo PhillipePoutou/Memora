@@ -78,17 +78,7 @@ impl Exams for Store {
         if !known {
             return Ok(None);
         }
-        // Sans jointure sur les chapitres : une évaluation donne une seule ligne.
-        let mut statement = tx.prepare(
-            "SELECT id FROM exams WHERE profile_id = ? AND day BETWEEN ? AND ?
-             ORDER BY day, created_utc, rowid",
-        )?;
-        let mut rows = statement.query([owner.as_str(), &from.to_string(), &to.to_string()])?;
-        let mut exams = Vec::new();
-        while let Some(row) = rows.next()? {
-            exams.push(require_exam(&tx, owner, &row.get::<_, String>(0)?)?);
-        }
-        Ok(Some(exams))
+        Ok(Some(between(&tx, owner, from, to)?))
     }
 
     fn update_exam(
@@ -155,6 +145,25 @@ impl Exams for Store {
             Ok(Write::Done(()))
         })
     }
+}
+
+pub(super) fn between(
+    db: &Connection,
+    owner: &ProfileId,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Vec<Exam>> {
+    // Sans jointure sur les chapitres : une évaluation donne une seule ligne.
+    let mut statement = db.prepare(
+        "SELECT id FROM exams WHERE profile_id = ? AND day BETWEEN ? AND ?
+         ORDER BY day, created_utc, rowid",
+    )?;
+    let mut rows = statement.query([owner.as_str(), &from.to_string(), &to.to_string()])?;
+    let mut exams = Vec::new();
+    while let Some(row) = rows.next()? {
+        exams.push(require_exam(db, owner, &row.get::<_, String>(0)?)?);
+    }
+    Ok(exams)
 }
 
 /// Matière ou chapitre absent de ce profil, ou chapitre d'une autre matière.
