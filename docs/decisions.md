@@ -114,7 +114,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Sujet | Choix provisoire |
 |---|---|
 | Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
-| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8 |
+| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
 | Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
 | J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
 | Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
