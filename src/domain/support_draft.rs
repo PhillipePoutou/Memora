@@ -10,7 +10,7 @@ use super::{
     profile::Invalid,
     sheet::{Block, Sheet, Span},
     subject::{name_key, spaced},
-    support::{Content, Segment, SupportId, layout},
+    support::{Content, Segment, SupportId},
 };
 use serde_json::{Value, json};
 use std::{collections::HashSet, fmt};
@@ -24,6 +24,8 @@ const MAX_PROPOSED: usize = 500;
 /// Longueur d'une suggestion corrigée, encodée.
 const MAX_PROPOSAL_BYTES: usize = MAX_TEXT_BYTES;
 const MAX_LABEL_CHARS: usize = 80;
+/// Un extrait plus court ne situe rien, sauf s'il est le passage entier.
+const MIN_QUOTE_CHARS: usize = 12;
 
 macro_rules! identifier {
     ($($(#[$doc:meta])* $name:ident),*) => {$(
@@ -170,16 +172,14 @@ impl Key {
         Self(format, name_key(front))
     }
 
+    /// La place de chaque trou compte : « [x] et x » n'est pas « x et [x] ».
     pub(crate) fn cloze(segments: &[Segment]) -> Self {
-        let mut key = name_key(&layout(segments).0);
-        for segment in segments {
-            if let Segment::Hidden(hidden) = segment {
-                // Aucun texte comparé ne contient ce caractère.
-                key.push('\0');
-                key.push_str(&name_key(hidden));
-            }
-        }
-        Self(Format::Cloze, key)
+        let marked = segments.iter().map(|segment| match segment {
+            Segment::Text(text) => text.clone(),
+            // Deux caractères à usage privé, absents d'un texte ordinaire.
+            Segment::Hidden(text) => format!("\u{e000}{text}\u{e001}"),
+        });
+        Self(Format::Cloze, name_key(&marked.collect::<String>()))
     }
 }
 
@@ -436,7 +436,8 @@ pub struct SupportDraft {
     pub created_utc: i64,
     pub updated_utc: i64,
     pub selection: Selection,
-    /// Un passage n'est plus dans sa source, ou une notion choisie n'existe plus. Rien ne
+    /// Un passage n'est plus dans sa source, ou une notion choisie, ou reliée à une
+    /// suggestion en attente, n'existe plus. Rien ne
     /// part plus à l'analyse ; les suggestions déjà là restent, à revérifier.
     pub outdated: bool,
     pub suggestions: Vec<Suggestion>,
@@ -474,8 +475,10 @@ pub(crate) fn sort(
         let label = proposal.label();
         let quote = spaced(one.quote.as_untrusted());
         let sourced = !one.quote.is_blank()
-            && (selection.excerpts.get(one.excerpt))
-                .is_some_and(|from| spaced(from.text.as_untrusted()).contains(&quote));
+            && (selection.excerpts.get(one.excerpt)).is_some_and(|from| {
+                let from = spaced(from.text.as_untrusted());
+                from == quote || (quote.chars().count() >= MIN_QUOTE_CHARS && from.contains(&quote))
+            });
         let checked = if !selection.formats.contains(&proposal.format()) {
             Err(Reason::Format)
         } else if !sourced {
@@ -570,6 +573,9 @@ mod tests {
         let first = cloze(&[("La ", false), ("raison", true), (" r", false)]);
         let other = cloze(&[("La raison ", false), ("r", true)]);
         assert!(first.key() != other.key());
+        let before = cloze(&[("x", true), (" et x", false)]);
+        let after = cloze(&[("x et ", false), ("x", true)]);
+        assert!(before.key() != after.key());
         assert!(card("Titre").key() != Proposal::Sheet(Sheet::from_plain("Titre", "x")).key());
     }
 

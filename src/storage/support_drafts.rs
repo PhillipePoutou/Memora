@@ -168,33 +168,36 @@ fn excerpts_of(db: &Connection, owner: &ProfileId, id: &SupportDraftId) -> Resul
 }
 
 /// `notions` sont celles du cours : une autre, disparue depuis, laisse la suggestion au
-/// cours.
+/// cours. Vrai si une suggestion en attente a perdu la sienne.
 fn suggestions_of(
     db: &Connection,
     owner: &ProfileId,
     id: &SupportDraftId,
     notions: &HashSet<NotionId>,
-) -> Result<Vec<Suggestion>> {
+) -> Result<(Vec<Suggestion>, bool)> {
     let mut statement = db.prepare_cached(
         "SELECT id, excerpt, quote, notion_id, content, edited, support_id
          FROM support_draft_items WHERE profile_id = ? AND draft_id = ? ORDER BY position",
     )?;
     let mut rows = statement.query([owner.as_str(), id.as_str()])?;
-    let mut suggestions = Vec::new();
+    let (mut suggestions, mut lost) = (Vec::new(), false);
     while let Some(row) = rows.next()? {
-        let notion: Option<String> = row.get(3)?;
+        let notion = row.get::<_, Option<String>>(3)?.map(NotionId::new);
+        let support = row.get::<_, Option<String>>(6)?.map(SupportId::new);
+        let known = notion.as_ref().is_none_or(|id| notions.contains(id));
+        lost |= !known && support.is_none();
         suggestions.push(Suggestion {
             id: SuggestionId::new(row.get::<_, String>(0)?),
             excerpt: row.get::<_, u32>(1)? as usize,
             quote: Untrusted::new(&row.get::<_, String>(2)?),
-            notion: notion.map(NotionId::new).filter(|id| notions.contains(id)),
+            notion: notion.filter(|_| known),
             proposal: Proposal::decode(&row.get::<_, String>(4)?).ok_or(UNREADABLE)?,
             edited: row.get(5)?,
-            support: row.get::<_, Option<String>>(6)?.map(SupportId::new),
+            support,
             twin: None,
         });
     }
-    Ok(suggestions)
+    Ok((suggestions, lost))
 }
 
 fn read(
@@ -233,10 +236,11 @@ fn read(
             .collect::<Option<_>>()
             .ok_or(UNREADABLE)?,
     };
-    let outdated = !matches!(check(db, owner, &course, &selection)?, Write::Done(()));
+    let moved = !matches!(check(db, owner, &course, &selection)?, Write::Done(()));
     let inside = notions_of(db, owner, course.id.as_str())?;
     let inside = inside.into_iter().map(|notion| notion.id).collect();
-    let mut suggestions = suggestions_of(db, owner, id, &inside)?;
+    let (mut suggestions, lost) = suggestions_of(db, owner, id, &inside)?;
+    let outdated = moved || lost;
     let subject = subject_of(db, owner, &course.id)?;
     mark_twins(&mut suggestions, &known(db, owner, &subject)?);
     let draft = SupportDraft {

@@ -6,7 +6,10 @@ mod pictures;
 
 use common::TempDb;
 use memora::{
-    analysis::{Analyst, Answer, FakeAnalyst, Format, Proposal, Proposed, Purpose, Script},
+    analysis::{
+        Analyst, Answer, Failure, FakeAnalyst, Format, Known, Progress, Proposal, Proposed,
+        Purpose, Request, Script,
+    },
     domain::{
         course::{ChapterDetails, CourseDetails, CourseId, NotionDetails, NotionId},
         course_draft::LIFETIME_SECONDS,
@@ -460,6 +463,9 @@ fn what_is_set_aside_is_told_with_its_reason() {
     let mut invented = from_page(card("Inventée ?", "Oui"));
     invented.quote = Untrusted::new("ce passage n'existe pas");
     proposed.push(invented);
+    let mut vague = from_page(card("Vague ?", "Oui"));
+    vague.quote = Untrusted::new("e");
+    proposed.push(vague);
     proposed.extend((0..MAX_SUGGESTIONS).map(|n| from_summary(card(&format!("Q{n}"), "R"))));
     let draft = desk.receive(&started.id, proposed);
 
@@ -468,7 +474,7 @@ fn what_is_set_aside_is_told_with_its_reason() {
         .map(|one| (one.reason.clone(), one.label.as_untrusted()))
         .collect();
     assert_eq!(
-        told[..6],
+        told[..7],
         [
             (Reason::Existing(known), "Une suite ?"),
             (Reason::Format, "Les suites"),
@@ -476,11 +482,12 @@ fn what_is_set_aside_is_told_with_its_reason() {
             (Reason::Duplicate, "La … est une différence."),
             (Reason::Incomplete, "Sans verso ?"),
             (Reason::Unsourced, "Inventée ?"),
+            (Reason::Unsourced, "Vague ?"),
         ]
     );
     // Trois gardées avant les trente : trois de trop.
-    assert_eq!(told.len(), 9);
-    assert!(told[6..].iter().all(|(reason, _)| *reason == Reason::Limit));
+    assert_eq!(told.len(), 10);
+    assert!(told[7..].iter().all(|(reason, _)| *reason == Reason::Limit));
     // Relu à l'identique après un arrêt.
     let desk = desk.restarted();
     assert_eq!(desk.open(&draft.id), draft);
@@ -731,7 +738,7 @@ fn removing_a_source_removes_its_drafts_and_what_was_sent() {
             }
             1 => documents::delete(store, owner, &document.id, NOW).unwrap(),
             2 => assert_eq!(support_drafts::discard(store, owner, &id), Ok(true)),
-            // Comme la synchronisation, qui retire un cours supprimé ailleurs.
+            // Aucun écran ni échange ne supprime un cours aujourd'hui : la base est prête.
             _ => desk.sql(&format!(
                 "PRAGMA foreign_keys = ON;
                  DELETE FROM notions WHERE course_id = '{0}';
@@ -876,7 +883,73 @@ fn a_correction_keeps_the_rules_of_the_course_and_of_sheets() {
     let draft = edit(Some(chosen.clone()), card("a", "b")).unwrap();
     let created = desk.accept(&draft, &[0], false).unwrap();
     let support = supports::support(&desk.store, &desk.owner, &created[0].1).unwrap();
-    assert_eq!(support.links, [Target::Notion(chosen)]);
+    assert_eq!(support.links, [Target::Notion(chosen.clone())]);
+
+    // Une notion disparue depuis l'affichage est montrée avant de relier au cours.
+    let draft = desk.open(&draft.id);
+    let edit = Edit {
+        proposal: card("c", "d"),
+        notion: Some(chosen.clone()),
+    };
+    let one = &draft.suggestions[4].id;
+    let (store, owner) = (&desk.store, &desk.owner);
+    let draft = support_drafts::edit(store, owner, &draft.id, &draft.seen, one, edit, NOW).unwrap();
+    desk.sql(&format!(
+        "DELETE FROM support_links WHERE notion_id = '{0}';
+         DELETE FROM notions WHERE id = '{0}'",
+        chosen.as_str()
+    ));
+    assert_eq!(desk.accept(&draft, &[4], false), Err(Error::Conflict));
+    let draft = desk.open(&draft.id);
+    assert!(draft.outdated && draft.suggestions[4].notion.is_none());
+    assert_eq!(desk.accept(&draft, &[4], false).unwrap().len(), 1);
+}
+
+/// Fournisseur pendant l'envoi duquel l'élève abandonne son brouillon.
+struct Abandoned<'a> {
+    fake: FakeAnalyst,
+    desk: &'a Desk,
+    draft: SupportDraftId,
+}
+
+impl Analyst for Abandoned<'_> {
+    fn name(&self) -> &str {
+        self.fake.name()
+    }
+    fn submit(&self, request: &Request) -> Result<Progress, Failure> {
+        let other = Store::open(self.desk.db.path()).unwrap();
+        let gone = support_drafts::discard(&other, &self.desk.owner, &self.draft);
+        assert_eq!(gone, Ok(true));
+        self.fake.submit(request)
+    }
+    fn check(&self, key: &str, reference: Option<&str>) -> Result<Known, Failure> {
+        self.fake.check(key, reference)
+    }
+    fn erase(&self, key: &str, reference: Option<&str>) -> Result<(), Failure> {
+        self.fake.erase(key, reference)
+    }
+}
+
+#[test]
+fn a_draft_discarded_while_sending_keeps_nothing_anywhere() {
+    let desk = Desk::new("drafts-sending");
+    let draft = desk.start().id;
+    let fake = FakeAnalyst::new([Script::Answer(five().into())]);
+    desk.request(&fake, &draft);
+    let analyst = Abandoned {
+        fake,
+        desk: &desk,
+        draft,
+    };
+    let advance =
+        |now| extractions::advance(&desk.store, Some(&analyst), &desk.owner, &|| now).unwrap();
+    assert_eq!(advance(NOW), None);
+    assert_eq!(desk.count("support_draft_items"), 0);
+    // L'effacement attend la fin du délai laissé à l'envoi.
+    assert_eq!(analyst.fake.kept().len(), 1);
+    assert_eq!(advance(NOW + 300), None);
+    assert!(analyst.fake.kept().is_empty());
+    assert_eq!(desk.count("extraction_erasures"), 0);
 }
 
 /// Un masque posé après coup périme la source, comme pour les autres brouillons.
