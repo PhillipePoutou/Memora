@@ -607,10 +607,15 @@ fn current() -> Result<&'static [Spec]> {
 
 /// Une panne de l'appareil reste une erreur : seul le reste accuse l'archive.
 fn refused<T>(error: StoreError) -> Result<std::result::Result<T, Refusal>> {
-    use rusqlite::ErrorCode::{DiskFull, OutOfMemory, SystemIoFailure};
+    use rusqlite::ErrorCode::{
+        CannotOpen, DiskFull, OutOfMemory, PermissionDenied, ReadOnly, SystemIoFailure,
+    };
     match &error {
         StoreError::Sqlite(rusqlite::Error::SqliteFailure(cause, _))
-            if matches!(cause.code, DiskFull | OutOfMemory | SystemIoFailure) =>
+            if matches!(
+                cause.code,
+                CannotOpen | DiskFull | OutOfMemory | PermissionDenied | ReadOnly | SystemIoFailure
+            ) =>
         {
             Err(error)
         }
@@ -674,9 +679,13 @@ impl Staged {
         input.rewind()?;
         let mut input = BufReader::new(input);
         let filled = (|| -> std::result::Result<(), Stop> {
-            let again = backup::manifest(&mut input)?;
+            // Les noms vérifiés sont les seuls à entrer dans les requêtes : un
+            // fichier changé entre les deux lectures est refusé.
+            if backup::manifest(&mut input)? != manifest {
+                return Err(Refusal::Corrupted.into());
+            }
             let tx = db.unchecked_transaction()?;
-            for head in &again.tables {
+            for head in &manifest.tables {
                 load_table(&tx, &mut input, head, &owner)?;
             }
             tx.commit()?;

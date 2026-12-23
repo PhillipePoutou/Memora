@@ -283,6 +283,7 @@ impl From<io::Error> for Broken {
 }
 
 /// Table annoncée par le manifeste.
+#[derive(PartialEq, Eq)]
 pub(crate) struct Head {
     pub(crate) name: String,
     pub(crate) columns: Vec<String>,
@@ -291,6 +292,7 @@ pub(crate) struct Head {
     sha256: String,
 }
 
+#[derive(PartialEq, Eq)]
 pub(crate) struct Manifest {
     pub(crate) schema: i64,
     pub(crate) created_utc: i64,

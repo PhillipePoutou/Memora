@@ -1042,6 +1042,25 @@ fn a_text_too_long_to_be_read_back_is_not_exported() {
     assert!(!file.exists());
 }
 
+/// Le refus vient ici de la relecture, une fois le fichier écrit.
+#[test]
+fn a_file_refused_once_written_is_removed() {
+    let db = TempDb::new("unreadable");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    Connection::open(db.path())
+        .unwrap()
+        .execute("UPDATE profiles SET time_zone = 'Ailleurs'", [])
+        .unwrap();
+    let file = fresh(&db);
+    let refused = backup::export(&store, &owner, J0, Pictures::Included, &file);
+    assert!(matches!(
+        refused,
+        Err(Error::Refused(Refusal::Inconsistent))
+    ));
+    assert!(!file.exists());
+}
+
 #[test]
 fn files_are_never_replaced_nor_followed() {
     let db = TempDb::new("files");
