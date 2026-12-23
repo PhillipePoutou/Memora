@@ -248,6 +248,7 @@ fn conflicts_with_the_limit_and_the_exam_need_an_explicit_agreement() {
     assert_eq!((preview.planned, preview.limit), (1, Some(Limit::new(1))));
     let over = Conflict::OverLimit {
         planned: 2,
+        preparations: 0,
         limit: 1,
     };
     assert_eq!(

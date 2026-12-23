@@ -16,6 +16,7 @@ pub mod new_course;
 pub mod picture;
 pub mod planning;
 pub mod preferences;
+pub mod preparation;
 pub mod print;
 pub mod priority;
 pub mod profile;

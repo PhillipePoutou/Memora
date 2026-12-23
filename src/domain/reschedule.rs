@@ -1,11 +1,11 @@
 //! Déplacement volontaire d'un J (MJ-PLAN-001). Calcul pur : il signale les
 //! conflits de la date choisie, l'élève décide s'il passe outre.
 use super::{
-    capacity::{Capacity, DayLoad, Limit},
+    capacity::{Capacity, DayLoad, Limit, TaskKind},
     cycle::{Cycle, CycleId, CycleState},
     planning::french,
     profile::Invalid,
-    redistribution::{Origin, WINDOW_DAYS},
+    redistribution::{Origin, WINDOW_DAYS, counted},
 };
 use chrono::{Datelike, NaiveDate};
 use std::fmt;
@@ -21,7 +21,8 @@ pub struct Request {
     pub engine: NaiveDate,
     pub capacity: Capacity,
     pub capacity_version: i64,
-    /// Révisions prévues des autres cycles du profil, retards comptés aujourd'hui.
+    /// Révisions prévues des autres cycles du profil et préparations à faire, retards
+    /// comptés aujourd'hui.
     pub load: Vec<DayLoad>,
     /// Prochain contrôle prévu du chapitre à partir de la date prévue, ou
     /// d'aujourd'hui pour un J en retard. Un contrôle antérieur ne change rien.
@@ -39,8 +40,13 @@ pub struct Request {
 pub enum Conflict {
     /// Plafond à zéro ou date indisponible.
     Unavailable,
-    /// `planned` compte le J déplacé.
-    OverLimit { planned: usize, limit: usize },
+    /// `planned` compte le J déplacé et les préparations (#19).
+    OverLimit {
+        planned: usize,
+        /// Préparations comprises dans `planned`.
+        preparations: usize,
+        limit: usize,
+    },
     /// La révision n'aurait plus lieu avant ce contrôle.
     Exam(NaiveDate),
     /// La révision n'aurait plus lieu avant l'échéance du cours.
@@ -64,7 +70,7 @@ pub struct Preview {
     pub capacity_version: i64,
     /// Plafond de la date choisie. `None` : aucun.
     pub limit: Option<Limit>,
-    /// J déjà prévus à la date choisie, sans celui-ci.
+    /// J et préparations déjà prévus à la date choisie, sans ce J.
     pub planned: usize,
     pub conflicts: Vec<Conflict>,
     /// Si la date choisie n'a pas de place : le premier jour suivant qui en a,
@@ -122,6 +128,12 @@ pub fn preview(request: Request) -> Result<Preview, Invalid> {
             Some(Limit::UNAVAILABLE) | None => Conflict::Unavailable,
             Some(limit) => Conflict::OverLimit {
                 planned: others + 1,
+                preparations: load
+                    .iter()
+                    .filter(|l| l.date == to)
+                    .flat_map(|l| &l.tasks)
+                    .filter(|task| task.kind == TaskKind::Preparation)
+                    .count(),
                 limit: limit.revisions() as usize,
             },
         });
@@ -170,8 +182,13 @@ impl fmt::Display for Conflict {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unavailable => write!(f, "jour indisponible"),
-            Self::OverLimit { planned, limit } => {
-                write!(f, "{planned} J prévus pour un plafond de {limit}")
+            Self::OverLimit {
+                planned,
+                preparations,
+                limit,
+            } => {
+                let counted = counted(*planned, *preparations);
+                write!(f, "{counted} prévus pour un plafond de {limit}")
             }
             Self::Exam(date) => write!(f, "contrôle le {}", french(*date)),
             Self::Deadline(date) => write!(f, "cours à savoir pour le {}", french(*date)),
