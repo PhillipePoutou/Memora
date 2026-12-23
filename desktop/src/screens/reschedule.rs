@@ -62,6 +62,8 @@ impl MoveView {
                             state.refuse("ce J n’a plus de révision à déplacer", cx);
                         });
                         cx.emit(Closed(None));
+                    } else {
+                        this.follow(cx);
                     }
                 }
                 cx.notify();
@@ -98,6 +100,22 @@ impl MoveView {
         let state = self.state.read(cx);
         self.revision = state.revision();
         self.review = state.load_with(|session| session.planned_review(&self.cycle));
+    }
+
+    /// Un aperçu affiché ne reste pas à l'écran s'il ne vaut plus.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let Some(shown) = &self.preview else { return };
+        let state = self.state.read(cx);
+        match state.load_with(|session| session.preview_move(&self.cycle, shown.to)) {
+            Ok(latest) if latest != *shown => {
+                self.state
+                    .update(cx, |state, cx| state.refuse(OUTDATED, cx));
+                self.preview = Some(latest);
+                self.round += 1;
+            }
+            Ok(_) => {}
+            Err(_) => self.preview = None,
+        }
     }
 
     fn show(&mut self, preview: Preview, window: &mut Window, cx: &mut Context<Self>) {

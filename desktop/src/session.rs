@@ -83,7 +83,7 @@ pub fn day_preparations(day: &Day) -> Vec<DayPreparation> {
 pub struct ExamBoard {
     pub today: NaiveDate,
     pub subjects: Vec<(Subject, Vec<Chapter>)>,
-    /// D'aujourd'hui ou plus tard, annulés compris, avec leurs préparations.
+    /// Tous, annulés compris, par date, avec leurs préparations.
     pub exams: Vec<(Exam, Vec<Preparation>)>,
 }
 
@@ -345,9 +345,12 @@ impl Session {
             subjects,
             exams: Vec::new(),
         };
-        // Dernier jour que le cœur accepte.
-        let end = NaiveDate::from_ymd_opt(9999, 12, 31).ok_or(Problem::Invalid(Invalid::Date))?;
-        for exam in exams::agenda(&self.store, owner, today, end)? {
+        // Premier et dernier jours que le cœur accepte.
+        let bound = |year, month, day| {
+            NaiveDate::from_ymd_opt(year, month, day).ok_or(Problem::Invalid(Invalid::Date))
+        };
+        let (start, end) = (bound(1, 1, 1)?, bound(9999, 12, 31)?);
+        for exam in exams::agenda(&self.store, owner, start, end)? {
             let preparations = preparations::for_exam(&self.store, owner, &exam.id)?;
             board.exams.push((exam, preparations));
         }

@@ -2,7 +2,7 @@
 //! déjà faits et les prochains.
 use super::{
     Section, invite, new_course,
-    review::{ReviewView, is_first},
+    review::{ReviewView, is_deliberate, is_first},
     row,
     scene::{self, Bubble, Flight},
     subjects, unreadable,
@@ -400,7 +400,7 @@ impl Today {
             let complete = preparation.done.is_none().then(|| {
                 let id = preparation.id.clone();
                 let complete = cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    if is_first(event) {
+                    if is_deliberate(event) {
                         this.complete(&id, cx);
                     }
                 });

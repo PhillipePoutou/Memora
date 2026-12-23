@@ -50,9 +50,14 @@ pub fn contents(
         let listed = conflicts
             .iter()
             .any(|conflict| !conflict.choices.is_empty());
+        let left_by = |date| moves.iter().any(|change| change.from == date);
+        let moved_from = conflicts.iter().any(|conflict| left_by(conflict.date));
         let help = if listed {
             "Memora ne peut pas alléger assez ces jours. Les J listés ci-dessous y restent \
              prévus. Tu peux les garder ainsi, les déplacer, ou modifier tes plafonds."
+        } else if moved_from {
+            "Même avec les déplacements proposés, des préparations remplissent encore ces \
+             jours. Tu peux les garder ainsi, ou modifier tes plafonds."
         } else {
             "Memora ne peut pas alléger ces jours : aucun J n’y est à déplacer. Tu peux les \
              garder ainsi, ou modifier tes plafonds."
@@ -75,10 +80,12 @@ pub fn contents(
                     .child(displace(choice))
             });
             let only_preparations = conflict.choices.is_empty().then(|| {
-                paragraph(
-                    "sans-j",
-                    "Aucun J à déplacer ce jour : des préparations le remplissent.",
-                )
+                let text = if left_by(conflict.date) {
+                    "Une fois ses J déplacés, des préparations remplissent encore ce jour."
+                } else {
+                    "Aucun J à déplacer ce jour : des préparations le remplissent."
+                };
+                paragraph("sans-j", text)
             });
             div()
                 .id(("conflit", rank))

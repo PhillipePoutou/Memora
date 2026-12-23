@@ -201,7 +201,11 @@ async fn a_change_that_removes_preparations_waits_for_an_agreement(cx: &mut Test
     choose(w, "Modifier : ");
     replace(w, "Date du contrôle", "15/01/2027");
     w.simulate_keystrokes("enter");
-    choose(w, "Confirmer");
+    sees(
+        w,
+        &["Modification de : Contrôle · Maths : Fractions, lundi 28 décembre 2026."],
+    );
+    choose(w, "Enregistrer la modification");
     assert_eq!(exams_of(&session)[0].0.details.date, day("2027-01-15"));
     assert!(prepared(&session).is_empty());
     // De nouveaux jours sont proposés, sans rien ajouter.
@@ -218,9 +222,15 @@ async fn a_cancelled_exam_stays_listed_and_can_be_restored(cx: &mut TestAppConte
     let w = &mut window;
     command(w, "3");
     choose(w, "Annuler ce contrôle");
-    sees(w, &["1 préparation sera retirée."]);
+    sees(
+        w,
+        &[
+            "Annulation de : Contrôle · Maths : Fractions",
+            "1 préparation sera retirée.",
+        ],
+    );
     assert_eq!(exams_of(&session)[0].0.details.state, ExamState::Planned);
-    choose(w, "Confirmer");
+    choose(w, "Annuler le contrôle");
     sees(
         w,
         &["Contrôle annulé.", "Contrôle · Maths : Fractions · annulé"],
@@ -454,6 +464,117 @@ async fn a_review_without_room_can_be_moved_from_the_proposal(cx: &mut TestAppCo
     sees(w, &["Déplacer un J", "Nouvelle date"]);
     choose(w, "Revenir au planning");
     sees(w, &["Semaine en cours"]);
+}
+
+/// Une année mal saisie se corrige encore.
+#[gpui::test]
+async fn a_past_exam_stays_within_reach(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    add_exam(&folder, &session, "2026-01-05");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    sees(w, &["Aucun contrôle à venir.", "Contrôles passés"]);
+    misses(w, "Préparations proposées");
+    choose(w, "Modifier : ");
+    replace(w, "Date du contrôle", "05/01/2027");
+    w.simulate_keystrokes("enter");
+    assert_eq!(exams_of(&session)[0].0.details.date, day("2027-01-05"));
+}
+
+/// Des plafonds pleins : le manque de place se dit dès l'enregistrement.
+#[gpui::test]
+async fn an_exam_without_room_for_its_preparations_says_so(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2027-01-12", "");
+    let session = folder.session();
+    set_limits(&session, &WEEK.map(|d| (d, Some(0))));
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    choose(w, "Nouveau contrôle");
+    choose(w, "Maths");
+    choose(w, "Fractions");
+    write(w, "Date du contrôle", "28/12/2026");
+    w.simulate_keystrokes("enter");
+    sees(w, &["Sans place avant le contrôle : 1."]);
+    misses(w, "Accepter");
+}
+
+#[gpui::test]
+async fn preparations_changed_elsewhere_are_listed_again_before_writing(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    prepare_exam(&folder, &session, "2026-12-28");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    choose(w, "Annuler ce contrôle");
+    let id = exams_of(&session)[0].1[0].id.clone();
+    session.complete_preparation(&id).unwrap();
+    choose(w, "Annuler le contrôle");
+    sees(
+        w,
+        &[
+            "Voici la liste à jour.",
+            "Fractions : faite le mercredi 23 décembre 2026.",
+        ],
+    );
+    assert_eq!(exams_of(&session)[0].0.details.state, ExamState::Planned);
+}
+
+#[gpui::test]
+async fn a_move_preview_follows_what_changed_elsewhere(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let session = folder.session();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Déplacer : Maths, Fractions");
+    write(w, "Nouvelle date", "26/12/2026");
+    w.simulate_keystrokes("enter");
+    set_limits(&session, &[(Weekday::Sat, Some(0))]);
+    come_back(w, 0);
+    sees(w, &["Voici le nouvel aperçu.", "Ce jour est indisponible."]);
+}
+
+/// Le J part, mais les deux préparations dépassent encore le plafond.
+#[gpui::test]
+async fn a_day_whose_reviews_leave_is_not_said_without_any(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2027-01-12", "");
+    let session = folder.session();
+    add_course(&session, "Maths", "Aires", "2027-01-12", "");
+    add_course(&session, "Latin", "Verbes", "2026-12-23", "");
+    let subjects = session.subjects().unwrap();
+    let subject = subjects.iter().find(|s| s.details.name == "Maths").unwrap();
+    let chapters = session.chapters(&subject.id).unwrap();
+    let chapters = chapters.into_iter().map(|c| c.id).collect();
+    let tomorrow = day("2026-12-24");
+    let details = ExamDetails::new(subject.id.clone(), chapters, ExamKind::Test, tomorrow);
+    let exam = session.create_exam(details).unwrap();
+    let proposal = session.propose_preparations(&exam.id).unwrap();
+    session.accept_preparations(&proposal).unwrap();
+    assert_eq!(prepared(&session).len(), 2);
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    sees(
+        w,
+        &[
+            "Déplacements proposés (1)",
+            "Même avec les déplacements proposés",
+            "Une fois ses J déplacés, des préparations remplissent encore ce jour.",
+        ],
+    );
+    misses(w, "aucun J n’y est à déplacer");
+    misses(w, "Aucun J à déplacer");
 }
 
 #[gpui::test]
