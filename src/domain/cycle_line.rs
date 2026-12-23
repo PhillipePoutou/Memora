@@ -173,6 +173,16 @@ fn begins(longer: &str, mark: &str) -> bool {
     rest.is_some_and(|rest| rest.is_empty() || (!mark.is_empty() && rest.starts_with(", ")))
 }
 
+/// Nombre de premiers résultats communs à deux suites écrites par `Line::mark`.
+fn common(a: &str, b: &str) -> usize {
+    let results = |line: &str| -> Vec<String> {
+        let all = line.split(", ").filter(|result| !result.is_empty());
+        all.map(str::to_owned).collect()
+    };
+    let (a, b) = (results(a), results(b));
+    a.iter().zip(&b).take_while(|(a, b)| a == b).count()
+}
+
 /// Réunit deux états du même cycle. `remote` l'emporte à égalité : chaque appareil
 /// arrive ainsi au même état. Aucun résultat ne disparaît, sauf ceux qu'un choix de
 /// l'élève a déjà écartés.
@@ -191,18 +201,41 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     };
     let marks = local.settled.union(&remote.settled).filter(kept_mark);
     let mut settled: BTreeSet<String> = marks.cloned().collect();
-    let (here, there) = (local.line.mark(), remote.line.mark());
-    let related = |line: &str, mark: &str| begins(line, mark) || begins(mark, line);
-    // Une marque connue des deux n'oppose personne.
-    let rejected = |line: &str, by: &Shared, other: &Shared| {
-        let mut own = by.settled.difference(&other.settled);
-        own.any(|mark| related(line, mark))
+    // Une marque connue des deux, ou retirée depuis, n'oppose personne.
+    let fresh = |by: &Shared, other: &Shared| -> Vec<String> {
+        let own = by.settled.difference(&other.settled);
+        own.filter(|mark| settled.contains(*mark))
+            .cloned()
+            .collect()
     };
-    // Deux choix opposés faits hors ligne, même suivis ou précédés d'autres séances : la
-    // question est posée de nouveau.
-    if rejected(&here, remote, local) && rejected(&there, local, remote) {
-        settled.retain(|mark| !related(&here, mark) && !related(&there, mark));
+    let (ours, theirs) = (fresh(local, remote), fresh(remote, local));
+    // Deux choix opposés faits sans se connaître : chacun écarte une suite que l'autre
+    // montre encore. La question est posée de nouveau. Deux suites se séparent après leurs
+    // résultats communs : au-delà, une marque écarte la branche de l'une ou de l'autre, même
+    // si chacune a eu d'autres séances.
+    let mut reopened: BTreeSet<String> = BTreeSet::new();
+    for here in local.lines().map(Line::mark) {
+        for there in remote.lines().map(Line::mark) {
+            let fork = common(&here, &there);
+            let against =
+                |line: &str, marks: &[String]| marks.iter().any(|m| common(line, m) > fork);
+            if against(&here, &theirs) && against(&there, &ours) {
+                let both = settled
+                    .iter()
+                    .filter(|mark| common(&here, mark) > fork || common(&there, mark) > fork);
+                reopened.extend(both.cloned());
+            }
+        }
     }
+    // Le service a perdu une marque de l'état commun : la question y a été posée de nouveau
+    // depuis. Un choix fait ici sans le savoir ne la referme pas.
+    let mut common_marks = base
+        .iter()
+        .flat_map(|b| b.settled.intersection(&local.settled));
+    if common_marks.any(|mark| !remote.settled.contains(mark)) {
+        reopened.extend(ours);
+    }
+    settled.retain(|mark| !reopened.contains(mark));
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
     let keep_local = moved || local.line.evaluated();
     let mut kept: Vec<&Line> = Vec::new();
@@ -409,6 +442,169 @@ mod tests {
                 assert_eq!(found, ["l", tail]);
                 assert!(merged.settled.is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn opposite_choices_with_a_review_on_each_side_ask_again() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("low", 70)]),
+            &cycle(&[("a", 80), ("high", 90)]),
+        );
+        assert_eq!(tails(&dispute), ["high", "low"]);
+        let add = |cycle: &Shared, id: &str, score: i64| {
+            let mut cycle = cycle.clone();
+            let next = outcome(id, cycle.line.version, "2026-12-27", 3, score);
+            cycle.line.outcomes.push(next);
+            cycle.line.version += 1;
+            cycle
+        };
+        // Une séance sur la suite en vigueur, puis le choix de l'autre.
+        let here = settle(&add(&dispute, "m", 40), "low");
+        // Le choix de la suite en vigueur, puis une autre séance.
+        let there = add(&settle(&dispute, "high"), "n", 55);
+        for (l, r) in [(&here, &there), (&there, &here)] {
+            let merged = merge(Some(&dispute), l, r);
+            let mut found = tails(&merged);
+            found.sort_unstable();
+            assert_eq!(found, ["low", "n"]);
+            assert!(merged.settled.is_empty());
+        }
+    }
+
+    /// Un choix joué au hasard : ce que l'élève a gardé, écarté, et les choix déjà connus.
+    struct Choice {
+        kept: String,
+        gone: Vec<String>,
+        known: BTreeSet<usize>,
+    }
+
+    /// Copie d'un appareil ou du service, avec les choix qu'elle contient.
+    #[derive(Clone)]
+    struct Copy {
+        cycle: Shared,
+        known: BTreeSet<usize>,
+    }
+
+    /// Des milliers d'histoires au hasard, à deux ou trois appareils. Tous finissent
+    /// pareils et aucun résultat ne disparaît sans avoir été écarté par un choix. À deux
+    /// appareils, deux choix opposés faits sans se connaître ne se règlent jamais sans
+    /// question. À trois, un troisième choix fait hors ligne peut y répondre.
+    #[test]
+    fn random_histories_converge_and_lose_no_choice() {
+        let mut seed: u64 = 44;
+        let mut pick = |below: usize| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            usize::try_from(seed >> 33).unwrap() % below
+        };
+        let mut opposed = 0;
+        for story in 0..20_000 {
+            let start = Copy {
+                cycle: cycle(&[("a", 80)]),
+                known: BTreeSet::new(),
+            };
+            let mut service = start.clone();
+            // Dernier état commun, puis état de l'appareil.
+            let mut devices = vec![(start.clone(), start); 2 + story % 2];
+            let mut done: Vec<String> = Vec::new();
+            let mut choices: Vec<Choice> = Vec::new();
+            let sync = |device: &mut (Copy, Copy), service: &mut Copy| {
+                let (base, local) = &*device;
+                let merged = Copy {
+                    cycle: merge(Some(&base.cycle), &local.cycle, &service.cycle),
+                    known: local.known.union(&service.known).copied().collect(),
+                };
+                *service = merged.clone();
+                *device = (merged.clone(), merged);
+            };
+            for step in 0..14 {
+                let at = pick(devices.len());
+                let local = &mut devices[at].1;
+                match pick(3) {
+                    0 => {
+                        let line = &mut local.cycle.line;
+                        let day = format!("2027-01-{:02}", line.outcomes.len());
+                        let score = [40, 90][pick(2)];
+                        let id = format!("{story}-{step}");
+                        let next = outcome(&id, line.version, &day, 1, score);
+                        line.outcomes.push(next);
+                        line.version += 1;
+                        done.push(line.mark());
+                    }
+                    1 if !local.cycle.others.is_empty() => {
+                        let lines: Vec<Line> = local.cycle.lines().cloned().collect();
+                        let kept = pick(lines.len());
+                        let mut gone: Vec<String> = lines.iter().map(Line::mark).collect();
+                        let mark = gone.remove(kept);
+                        choices.push(Choice {
+                            kept: mark,
+                            gone,
+                            known: local.known.clone(),
+                        });
+                        local.known.insert(choices.len() - 1);
+                        local.cycle = settle(&local.cycle, lines[kept].tail().unwrap());
+                    }
+                    _ => sync(&mut devices[at], &mut service),
+                }
+            }
+            for _ in 0..3 {
+                for device in &mut devices {
+                    sync(device, &mut service);
+                }
+            }
+            for device in &devices {
+                assert_eq!(device.1.cycle, service.cycle, "{story}");
+            }
+            let left: Vec<String> = service.cycle.lines().map(Line::mark).collect();
+            for mark in &done {
+                let rejected = choices.iter().flat_map(|c| &c.gone);
+                let kept = left.iter().any(|line| begins(line, mark));
+                assert!(
+                    kept || rejected.clone().any(|gone| begins(gone, mark)),
+                    "{story}"
+                );
+            }
+            if devices.len() > 2 {
+                continue;
+            }
+            for (i, one) in choices.iter().enumerate() {
+                for (j, two) in choices.iter().enumerate().skip(i + 1) {
+                    let fork = common(&one.kept, &two.kept);
+                    // Une suite écartée par les deux n'oppose personne.
+                    let against = |by: &Choice, other: &Choice| {
+                        let mut own = by.gone.iter().filter(|gone| !other.gone.contains(gone));
+                        own.any(|gone| common(gone, &other.kept) > fork)
+                    };
+                    if two.known.contains(&i) || !against(one, two) || !against(two, one) {
+                        continue;
+                    }
+                    opposed += 1;
+                    // L'élève est revenu sur l'un des deux : son nouveau choix est comparé à part.
+                    let settled = |c: &Choice| c.known.contains(&i) || c.known.contains(&j);
+                    let asked = left.len() > 1;
+                    assert!(asked || choices.iter().any(settled), "{story}: {i} et {j}");
+                }
+            }
+        }
+        assert!(opposed > 50, "{opposed}");
+    }
+
+    #[test]
+    fn a_confirmed_choice_is_not_opposed_by_an_older_one() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("r", 90)]),
+            &cycle(&[("a", 80), ("l", 40)]),
+        );
+        let shared = settle(&dispute, "l");
+        let asked = merge(Some(&dispute), &settle(&dispute, "r"), &shared);
+        let confirmed = settle(&asked, "r");
+        // Sans avoir relu, le premier appareil a seulement ouvert une séance.
+        let mut late = shared.clone();
+        late.line.created_for_test();
+        for (l, r) in [(&late, &confirmed), (&confirmed, &late)] {
+            assert_eq!(tails(&merge(Some(&shared), l, r)), ["r"]);
         }
     }
 

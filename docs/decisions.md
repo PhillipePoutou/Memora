@@ -824,7 +824,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Résultats différents | Le premier reçu par le service reste en vigueur jusqu’au choix. Les révisions continuent |
 | Suites différentes | Choisir un résultat écarte aussi les séances faites après l’autre, dont le nombre est montré |
 | Résultats identiques | Même jour, même palier et même score. Le même score un autre jour est un autre résultat |
-| Choix opposés sur deux appareils | La question est posée de nouveau |
+| Choix opposés sur deux appareils | La question est posée de nouveau, même si chacun a fait d’autres séances. Un choix fait hors ligne sur un troisième appareil peut y répondre. À deux appareils, un cas rarissime reste possible après au moins quatre choix croisés sans échange : le dernier l’emporte sans question |
 | Date après le choix | Recalculée avec les révisions connues au moment du choix, sauf déplacement fait ensuite par l’élève |
 | Question reposée sans nécessité | Un appareil très en retard peut faire reposer une question déjà tranchée. Aucun résultat n’est perdu |
 | Même préparation acceptée hors ligne sur deux appareils | Gardée deux fois : l’élève en retire une |
