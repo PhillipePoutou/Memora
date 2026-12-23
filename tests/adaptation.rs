@@ -265,7 +265,7 @@ mod recorded {
     use memora::{
         domain::{
             course::ChapterDetails,
-            cycle::{Cycle, CycleId, Target},
+            cycle::{Cycle, CycleId, CycleState, Target},
             preferences::Preferences,
             profile::{ProfileDetails, ProfileId},
             program::{CollegeGrade, Program},
@@ -462,6 +462,34 @@ mod recorded {
         assert_eq!(done.adjustment.unwrap().percent, 80);
         let missing = engine::Engine::load_context(&store, &b, &id, day(13));
         assert_eq!(missing, Ok(None));
+    }
+
+    /// Les échecs à J100 viennent surtout de J finis : l'archivage ne les efface pas
+    /// du profil.
+    #[test]
+    fn a_finished_cycle_still_shapes_the_interval_to_j100() {
+        let db = TempDb::new("adaptation-archived");
+        let store = Store::open(db.path()).unwrap();
+        let a = profile(&store, "A");
+        let maths = subject(&store, &a, "Maths");
+        let up_to_j30 = [(0, 0), (1, 50), (3, 60), (7, 70), (15, 80), (30, 90)];
+        let old = opened(&store, &a, &maths, 0);
+        let end = [(60, 95), (100, 85), (101, 96), (102, 97)];
+        for (days, percent) in up_to_j30.into_iter().chain(end) {
+            finish(&store, &a, &old, days, percent);
+        }
+        assert_eq!(cycle(&store, &a, &old).state, CycleState::Archived);
+
+        let start = 103;
+        let id = opened(&store, &a, &maths, start);
+        for (days, percent) in up_to_j30 {
+            finish(&store, &a, &id, start + days, percent);
+        }
+        let done = finish(&store, &a, &id, start + 60, 95);
+        // Un essai à J60 et deux échecs à J100.
+        let adjustment = done.adjustment.unwrap();
+        assert_eq!((adjustment.observed, adjustment.percent), (3, 80));
+        assert_eq!(done.next.unwrap().due, day(start + 60 + 32));
     }
 
     #[test]
