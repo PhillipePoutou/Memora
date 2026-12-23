@@ -21,7 +21,7 @@ use memora::domain::{
     engine::Score,
     help::{Help, Tip},
     profile::Invalid,
-    review::{Finished, Item, ReviewId, Sheet, Status},
+    review::{Finished, Item, Review, ReviewId, Sheet, Status},
     support::Face,
 };
 
@@ -44,6 +44,8 @@ pub struct ReviewView {
     scoring: Option<ReviewId>,
     /// Premier contrôle à atteindre, une fois tous les scores confirmés.
     main: FocusHandle,
+    /// J qui porte `main`, au lieu du premier.
+    main_in: Option<ReviewId>,
     _slider: Subscription,
 }
 
@@ -65,6 +67,7 @@ impl ReviewView {
             slider,
             scoring: None,
             main: cx.focus_handle().tab_stop(true),
+            main_in: None,
             _slider: changes,
         };
         view.show(bubble, cx);
@@ -92,7 +95,8 @@ impl ReviewView {
     }
 
     /// Place le clavier sur ce qu'il y a à faire.
-    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.main_in = None;
         let control = match self.unscored() {
             Some(_) => self.slider.read(cx).focus_handle(cx),
             None => self.main.clone(),
@@ -185,16 +189,23 @@ impl ReviewView {
     /// Coche ou signale, puis relit la bulle : un J du chapitre a pu devenir dû.
     fn mark(
         &mut self,
-        action: impl FnOnce(&Session) -> Result<(), Problem>,
+        action: impl FnOnce(&Session) -> Result<Review, Problem>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let state = &self.state;
+        match state.update(cx, |state, cx| state.run(cx, |session| action(session))) {
+            // Gardé même si la relecture échoue : la case affichée est celle enregistrée.
+            Ok(review) => {
+                let mut sections = self.sections.iter_mut();
+                if let Some(section) = sections.find(|s| s.session.review.id == review.id) {
+                    section.session.review = review;
+                }
+            }
+            Err(problem) => return self.recover(&problem, window, cx),
+        }
         let chapter = self.chapter.clone();
-        let marked = |session: &Session| {
-            action(session)?;
-            session.open_bubble(&chapter)
-        };
-        if self.change(marked, window, cx) && self.unscored().is_some() {
+        if self.change(|s| s.open_bubble(&chapter), window, cx) && self.unscored().is_some() {
             self.focus(window, cx);
         }
     }
@@ -239,7 +250,11 @@ impl ReviewView {
             Some(percent) => format!("Confirmer {percent}\u{a0}%"),
             None => "Confirmer mon score".into(),
         };
-        let confirm = cx.listener(|this, _: &ClickEvent, window, cx| this.confirm(window, cx));
+        let confirm = cx.listener(|this, event: &ClickEvent, window, cx| {
+            if is_first(event) {
+                this.confirm(window, cx);
+            }
+        });
         let total = self.sections.len();
         let missing = self.sections.iter();
         let missing = missing.filter(|s| s.session.review.score.is_none()).count();
@@ -276,8 +291,10 @@ impl ReviewView {
     ) -> Div {
         let toggle = |on: bool, action: fn(&Session, &ReviewId, &NotionId, bool) -> _| {
             let (review, notion) = (review.clone(), item.notion_id.clone());
-            cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
-                this.mark(|s| action(s, &review, &notion, on), window, cx);
+            cx.listener(move |this: &mut Self, event: &ClickEvent, window, cx| {
+                if is_first(event) {
+                    this.mark(|s| action(s, &review, &notion, on), window, cx);
+                }
             })
         };
         let title = &item.title;
@@ -311,8 +328,7 @@ impl ReviewView {
         let help = help.filter(|_| self.state.read(cx).offers_help(&review.id));
         let id = review.id.clone();
         let finish = cx.listener(move |this, event: &ClickEvent, window, cx| {
-            // Un double-clic ne termine pas aussi le J venu sous le pointeur.
-            if event.click_count() < 2 {
+            if is_first(event) {
                 this.finish(&id, window, cx);
             }
         });
@@ -379,10 +395,16 @@ impl ReviewView {
         cx: &mut Context<Self>,
     ) -> Div {
         let id = review.clone();
-        let close = cx.listener(move |this, _: &ClickEvent, window, cx| {
-            let id = id.clone();
-            this.state.update(cx, |state, cx| state.close_help(id, cx));
-            this.focus(window, cx);
+        let close = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if !is_first(event) {
+                return;
+            }
+            let closed = id.clone();
+            this.state
+                .update(cx, |state, cx| state.close_help(closed, cx));
+            // Le clavier reste dans ce J, sur sa liste.
+            this.main_in = Some(id.clone());
+            focus_on(&this.main, window, cx);
         });
         let close = Button::new("fermer-aide", "Fermer l’aide", colors, close);
         let tips = help.tips().into_iter().enumerate().map(|(rank, tip)| {
@@ -429,6 +451,12 @@ impl ReviewView {
                 close
             }))
     }
+}
+
+/// Faux pour le second clic d'un double-clic, qui viserait ce qui vient d'arriver sous le
+/// pointeur.
+fn is_first(event: &ClickEvent) -> bool {
+    event.click_count() < 2
 }
 
 /// Ajoute à la fiche ce qui distingue ce J de ceux du même chapitre.
@@ -497,8 +525,14 @@ impl Render for ReviewView {
             Some(section) => page.child(self.evaluation(section, colors, cx)),
             None => {
                 let mut sections = Vec::new();
+                let main = self.main_in.as_ref();
+                let main = main.and_then(|id| {
+                    let mut sections = self.sections.iter();
+                    sections.position(|s| s.session.review.id == *id)
+                });
                 for (rank, section) in self.sections.iter().enumerate() {
-                    sections.push(self.section(section, rank == 0, colors, cx));
+                    let first = rank == main.unwrap_or(0);
+                    sections.push(self.section(section, first, colors, cx));
                 }
                 page.children(sections)
             }

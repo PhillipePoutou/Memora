@@ -899,6 +899,26 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
     misses(w, "J0 terminé");
 }
 
+/// Double-clic au milieu du contrôle actif.
+fn double_click(cx: &mut VisualTestContext) {
+    let target = cx.debug_bounds("focus").unwrap().center();
+    for click_count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: target,
+            button: gpui::MouseButton::Left,
+            modifiers: Default::default(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: target,
+            button: gpui::MouseButton::Left,
+            modifiers: Default::default(),
+            click_count,
+        });
+    }
+}
+
 /// Quitte la fenêtre et y revient quelques jours plus tard.
 fn come_back(cx: &mut VisualTestContext, days: i64) {
     cx.deactivate_window();
@@ -1057,22 +1077,7 @@ async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
     command(w, "3");
     for (rank, subject) in suggested.iter().enumerate() {
         reach(w, &format!("Ajouter {}", subject.name));
-        let target = w.debug_bounds("focus").unwrap().center();
-        for click_count in [1, 2] {
-            w.simulate_event(gpui::MouseDownEvent {
-                position: target,
-                button: gpui::MouseButton::Left,
-                modifiers: Default::default(),
-                click_count,
-                first_mouse: false,
-            });
-            w.simulate_event(gpui::MouseUpEvent {
-                position: target,
-                button: gpui::MouseButton::Left,
-                modifiers: Default::default(),
-                click_count,
-            });
-        }
+        double_click(w);
         let added = folder.session().subjects().unwrap().len();
         assert_eq!(added, rank + 1, "{}", subject.name);
     }
@@ -1165,6 +1170,12 @@ async fn a_course_added_to_the_chapter_hides_the_lists_until_its_score(cx: &mut 
     choose(w, "Confirmer 100 %");
     // La case cochée juste avant est gardée.
     sees(w, &["Somme = True", "Reste = False", "Produit = False"]);
+
+    // De même au retour dans la fenêtre, sans autre action.
+    add_course(&other, "Maths", "Fractions", "2026-12-21", "Quotient");
+    come_back(w, 0);
+    sees(w, &["Score 3 sur 3"]);
+    misses(w, "Somme");
 }
 
 #[gpui::test]
@@ -1197,4 +1208,95 @@ async fn help_is_offered_at_the_third_failure_and_stays_closed(cx: &mut TestAppC
     choose(w, "J1 · Maths");
     sees(w, &["Somme = True"]);
     misses(w, "quelques pistes");
+}
+
+#[gpui::test]
+async fn a_double_click_acts_on_a_single_review(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-22", "");
+    let session = folder.session();
+    add_course(&session, "Maths", "Fractions", "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Maths · Fractions");
+    w.simulate_keystrokes("end");
+    reach(w, "Confirmer 100 %");
+    double_click(w);
+    sees(w, &["Score 2 sur 2"]);
+    misses(w, "Choisis d’abord");
+    reach(w, "Part du cours");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    reach(w, "Terminer J0");
+    double_click(w);
+    assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
+}
+
+#[gpui::test]
+async fn a_box_saved_before_a_failure_is_shown_checked(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    // La case s'enregistre, mais la relecture de la bulle échoue.
+    let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+    db.execute_batch("ALTER TABLE cycle_results RENAME TO ailleurs")
+        .unwrap();
+    press(w, "space");
+    sees(w, &["Memora n’a pas pu", "Somme = True"]);
+    db.execute_batch("ALTER TABLE ailleurs RENAME TO cycle_results")
+        .unwrap();
+    choose(w, "J terminé");
+    sees(w, &["J0 terminé"]);
+}
+
+/// Deux J du chapitre à leur troisième échec, dans une petite fenêtre très zoomée.
+#[gpui::test]
+async fn the_help_of_each_review_waits_and_keeps_the_keyboard_near(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-22", "Somme");
+    let session = folder.session();
+    add_course(&session, "Maths", "Fractions", "2026-12-23", "Produit");
+    pass_bubble(&session, 100);
+    for _ in 0..2 {
+        pass_days(1);
+        pass_bubble(&session, 20);
+    }
+    pass_days(1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    w.simulate_resize(size(px(420.), px(420.)));
+    for _ in 0..8 {
+        command(w, "=");
+    }
+    choose(w, "Maths · Fractions");
+    for rank in 0..2 {
+        misses(w, "quelques pistes");
+        on_screen(w);
+        w.simulate_keystrokes("shift-right");
+        choose(w, "Confirmer 10 %");
+        assert_eq!(
+            rank == 1,
+            shown(w).iter().any(|t| t.contains("quelques pistes"))
+        );
+    }
+    for _ in 0..16 {
+        tabs(w, 1);
+        on_screen(w);
+    }
+    // L'aide du second J : la première est passée, puis on ferme la suivante.
+    reach(w, "Fermer l’aide");
+    tabs(w, 1);
+    reach(w, "Fermer l’aide");
+    press(w, "enter");
+    // Le clavier va à la liste de ce J, et non à l'aide encore ouverte de l'autre.
+    let kept = focused(w).unwrap();
+    assert!(
+        ["Somme = False", "Produit = False"].contains(&&*kept),
+        "{kept}"
+    );
+    sees(w, &["quelques pistes"]);
 }

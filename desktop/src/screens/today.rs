@@ -30,6 +30,7 @@ struct Today {
     state: Entity<AppState>,
     agenda: Loaded<Agenda>,
     revision: u64,
+    returns: u64,
     /// Séance affichée à la place de la liste.
     review: Option<(Entity<ReviewView>, Subscription)>,
     /// Premier J à faire, où le clavier revient après une séance.
@@ -50,8 +51,10 @@ impl Today {
                 let before = this.agenda.as_ref().ok().map(|agenda| agenda.today);
                 this.agenda = read(state);
                 let today = this.agenda.as_ref().ok().map(|agenda| agenda.today);
-                if let Some(today) = today.filter(|_| today != before) {
-                    this.start_day(today, cx);
+                let back = this.returns != state.returns();
+                this.returns = state.returns();
+                if let Some(today) = today.filter(|_| back || today != before) {
+                    this.follow(today, cx);
                 }
             }
             cx.notify();
@@ -59,6 +62,7 @@ impl Today {
         Self {
             agenda: read(state.read(cx)),
             revision: state.read(cx).revision(),
+            returns: state.read(cx).returns(),
             review: None,
             first: cx.focus_handle().tab_stop(true),
             _changes: changes,
@@ -66,8 +70,9 @@ impl Today {
         }
     }
 
-    /// Une séance affichée depuis la veille se met à jour, ou laisse place aux listes.
-    fn start_day(&mut self, today: NaiveDate, cx: &mut Context<Self>) {
+    /// Au retour dans la fenêtre ou un autre jour, la séance affichée se met à jour, ou
+    /// laisse place aux listes.
+    fn follow(&mut self, today: NaiveDate, cx: &mut Context<Self>) {
         if let Some((view, _)) = &self.review
             && !view.update(cx, |view, cx| view.follow(today, cx))
         {
