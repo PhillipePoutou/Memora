@@ -38,6 +38,16 @@ Le paquet « 0.0.9 » contient le même exécutable que le nouveau : aucune vers
 
 Versions minimales : macOS 11 annoncé, non vérifié (GPUI n’en établit pas) ; Windows 10 avec Direct3D 11 ; glibc d’Ubuntu 22.04 au moins, avec un pilote Vulkan ou OpenGL.
 
+## Nom des notifications
+
+| Système | Nom affiché avec le paquet |
+|---|---|
+| Windows | « Memora » : l’installateur pose sur le raccourci l’identifiant que l’application utilise. L’essai vérifie le raccourci, **aucune notification n’a été vue** |
+| Linux | « Memora », avec l’icône, selon le bureau. Non vérifié à l’écran |
+| macOS | **Toujours « Éditeur de script »** |
+
+Reste à faire pour macOS : remplacer `osascript` par l’interface de notification d’Apple (`UserNotifications`), qui exige l’application empaquetée, demande une autorisation à l’élève et se vérifie sur une vraie machine, de préférence avec une application signée.
+
 ## Signature
 
 Elle est préparée et **désactivée** : sans secrets, les paquets sortent non signés (sur macOS, signature « ad hoc », sans identité). Les secrets ne sont transmis qu’à un lancement à la demande depuis `main`. Aucun compte n’a été ouvert et aucun secret créé.

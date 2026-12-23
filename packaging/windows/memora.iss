@@ -33,7 +33,8 @@ Source: "{#Source}\Memora.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENCES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Memora"; Filename: "{app}\Memora.exe"
+; L'identifiant est celui des notifications (desktop/src/reminders/system.rs).
+Name: "{userprograms}\Memora"; Filename: "{app}\Memora.exe"; AppUserModelID: "io.github.phillipepoutou.memora"
 
 [Run]
 Filename: "{app}\Memora.exe"; Description: "Ouvrir Memora"; Flags: nowait postinstall skipifsilent

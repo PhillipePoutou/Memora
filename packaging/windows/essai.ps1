@@ -23,6 +23,10 @@ foreach ($file in $exe, "$folder\LICENCES.txt",
         "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Memora.lnk") {
     if (-not (Test-Path $file)) { throw "Absent : $file" }
 }
+$programs = (New-Object -ComObject Shell.Application).Namespace(
+    "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
+$id = $programs.ParseName('Memora.lnk').ExtendedProperty('System.AppUserModel.ID')
+if ($id -ne 'io.github.phillipepoutou.memora') { throw "Identifiant du raccourci : « $id »" }
 # L'exécutable est une application graphique : sa sortie se lit par un tube.
 $said = (& $exe --version | Out-String).Trim()
 if ($said -ne "Memora $Version") { throw "--version rend « $said »" }

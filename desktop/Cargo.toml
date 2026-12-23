@@ -28,7 +28,12 @@ unicode-segmentation = "1"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAccessibility", "NSWorkspace"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", default-features = false, features = ["Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", default-features = false, features = ["Win32_UI_WindowsAndMessaging", "UI_Notifications", "Win32_UI_Shell"] }
+# Rappels (#33). MIT ou Apache-2.0. Pas sous macOS : voir `src/reminders/system.rs`.
+notify-rust = "4.19"
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+notify-rust = "4.19"
 
 # Icône et version de l'exécutable Windows (build.rs). MIT, déjà compilée pour GPUI.
 [build-dependencies]
