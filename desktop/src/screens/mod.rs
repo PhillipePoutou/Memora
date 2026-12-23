@@ -10,6 +10,7 @@ use crate::{
 use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
 
 pub mod archives;
+mod batch;
 mod display;
 pub mod exams;
 mod history;
@@ -24,6 +25,8 @@ mod review;
 mod scene;
 pub mod statistics;
 pub mod subjects;
+pub mod timetable;
+mod timetable_forms;
 pub mod today;
 
 #[cfg(test)]
@@ -86,6 +89,7 @@ pub fn sections() -> Vec<Section> {
         today::SECTION,
         planning::SECTION,
         exams::SECTION,
+        timetable::SECTION,
         new_course::SECTION,
         subjects::SECTION,
         limits::SECTION,

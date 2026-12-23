@@ -20,6 +20,7 @@ use memora::domain::{
     reschedule::{self, Postponement},
     review::Finished,
     subject::PALETTE,
+    timetable::{self as lesson, Hours, WeekLetter, Weekday},
 };
 use std::collections::HashMap;
 
@@ -162,6 +163,52 @@ pub fn month(date: NaiveDate) -> String {
 pub fn short_weekday(date: NaiveDate) -> String {
     let name = DAYS[date.weekday().num_days_from_monday() as usize];
     format!("{}.", name.chars().take(3).collect::<String>())
+}
+
+/// « lundi »
+pub fn weekday(day: Weekday) -> &'static str {
+    DAYS[day.num_days_from_monday() as usize]
+}
+
+pub fn week_letter(letter: WeekLetter) -> &'static str {
+    match letter {
+        WeekLetter::A => "Semaine A",
+        WeekLetter::B => "Semaine B",
+    }
+}
+
+fn span(hours: Hours) -> String {
+    format!("{}–{}", hours.start(), hours.end())
+}
+
+/// « 08:00–09:00 · Maths · salle 12 », précédé de ce qui n'est pas habituel, en toutes
+/// lettres : un cours annulé ou reporté ne se reconnaît pas qu'à la couleur.
+pub fn lesson(entry: &lesson::Entry, date: NaiveDate) -> String {
+    let place = entry
+        .place
+        .as_ref()
+        .map_or(String::new(), |place| format!(" · {place}"));
+    let usual = format!("{} · {}{place}", span(entry.hours), entry.subject_name);
+    match entry.status {
+        lesson::Status::Planned => usual,
+        lesson::Status::Cancelled => format!("Annulé · {usual}"),
+        lesson::Status::MovedAway { to, hours } => {
+            let when = if to == date {
+                String::new()
+            } else {
+                format!("le {} ", long_date(to))
+            };
+            format!("Reporté · {usual} : a lieu {when}à {}", span(hours))
+        }
+        lesson::Status::Moved { from, hours } => {
+            let when = if from == date {
+                String::new()
+            } else {
+                format!("le {} ", long_date(from))
+            };
+            format!("Déplacé · {usual} : prévu {when}à {}", span(hours))
+        }
+    }
 }
 
 pub fn long_date(date: NaiveDate) -> String {
