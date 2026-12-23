@@ -7,11 +7,12 @@ use super::{
     marked_copy::Fault,
     new_course::RequestKey,
     picture::Picture,
+    support_draft::{Format, Proposed, SupportDraftId},
 };
 use sha2::{Digest, Sha256};
 
 /// Version du texte d'information montré avec l'aperçu. L'augmenter quand il change.
-pub const NOTICE: i64 = 2;
+pub const NOTICE: i64 = 3;
 /// Au-delà, une demande sans réponse est abandonnée.
 pub const LIFETIME_SECONDS: i64 = 24 * 3600;
 /// Un effacement demandé en vain est abandonné : le fournisseur ne garde rien plus
@@ -24,7 +25,27 @@ pub(crate) const LONGEST_WAIT: i64 = 3600;
 /// Référence du fournisseur, gardée telle quelle.
 pub(crate) const MAX_REFERENCE_BYTES: usize = 1024;
 
-/// Ce qui est demandé. #31 et #32 ajouteront leurs demandes ici.
+/// Ce sur quoi porte une analyse.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum About {
+    Document(DocumentId),
+    /// Brouillon de supports (#32) : ses passages choisis.
+    Supports(SupportDraftId),
+}
+
+impl From<&DocumentId> for About {
+    fn from(id: &DocumentId) -> Self {
+        Self::Document(id.clone())
+    }
+}
+
+impl From<&SupportDraftId> for About {
+    fn from(id: &SupportDraftId) -> Self {
+        Self::Supports(id.clone())
+    }
+}
+
+/// Ce qui est demandé. #31 ajoutera ses demandes ici.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     /// Lire le texte des pages, sans le résumer ni le noter.
@@ -32,15 +53,18 @@ pub enum Purpose {
     /// Associer réponses, annotations, points et notions d'une copie corrigée (#30), à
     /// partir du texte relu par l'élève.
     Assess,
+    /// Proposer des cartes et des fiches tirées des passages choisis (#32).
+    Propose,
 }
 
 impl Purpose {
-    pub(crate) const ALL: [Self; 2] = [Self::Transcribe, Self::Assess];
+    pub(crate) const ALL: [Self; 3] = [Self::Transcribe, Self::Assess, Self::Propose];
 
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Transcribe => "transcribe",
             Self::Assess => "assess",
+            Self::Propose => "propose",
         }
     }
 }
@@ -52,12 +76,15 @@ pub struct Request {
     pub key: String,
     pub purpose: Purpose,
     /// Images masquées et recadrées, sans métadonnées, dans l'ordre du document. Vide
-    /// pour [`Purpose::Assess`].
+    /// sauf pour [`Purpose::Transcribe`].
     pub pages: Vec<Picture>,
-    /// Pour [`Purpose::Assess`] seulement : le texte relu par l'élève, dans l'ordre.
+    /// Le texte relu de la copie pour [`Purpose::Assess`], les passages choisis pour
+    /// [`Purpose::Propose`], dans l'ordre.
     pub texts: Vec<Untrusted>,
-    /// Pour [`Purpose::Assess`] seulement : titres des notions de l'évaluation.
+    /// Titres des notions de l'évaluation, ou de celles choisies avec les passages.
     pub notions: Vec<String>,
+    /// Pour [`Purpose::Propose`] seulement : ce qui peut être proposé.
+    pub formats: Vec<Format>,
 }
 
 /// Contenu d'une demande, montré puis envoyé tel quel.
@@ -66,6 +93,7 @@ pub(crate) struct Material {
     pub pages: Vec<Picture>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<String>,
+    pub formats: Vec<Format>,
 }
 
 /// Passage lu. Jamais cru sur parole : l'appelant le contrôle.
@@ -98,6 +126,7 @@ pub struct Assessed {
 pub enum Answer {
     Text(Vec<Read>),
     Questions(Vec<Assessed>),
+    Supports(Vec<Proposed>),
 }
 
 impl From<Vec<Read>> for Answer {
@@ -109,6 +138,12 @@ impl From<Vec<Read>> for Answer {
 impl From<Vec<Assessed>> for Answer {
     fn from(questions: Vec<Assessed>) -> Self {
         Self::Questions(questions)
+    }
+}
+
+impl From<Vec<Proposed>> for Answer {
+    fn from(supports: Vec<Proposed>) -> Self {
+        Self::Supports(supports)
     }
 }
 
@@ -124,7 +159,7 @@ pub enum AgeBand {
 pub struct Preview {
     key: RequestKey,
     grant: String,
-    document: DocumentId,
+    about: About,
     analyst: String,
     purpose: Purpose,
     material: Material,
@@ -137,7 +172,7 @@ pub struct Consent {
     pub(crate) key: RequestKey,
     /// Activation sous laquelle l'aperçu a été montré.
     pub(crate) grant: String,
-    pub(crate) document: DocumentId,
+    pub(crate) about: About,
     pub(crate) analyst: String,
     pub(crate) purpose: Purpose,
     pub(crate) digest: String,
@@ -147,7 +182,7 @@ impl Preview {
     pub(crate) fn new(
         key: RequestKey,
         grant: String,
-        document: DocumentId,
+        about: About,
         analyst: String,
         purpose: Purpose,
         material: Material,
@@ -155,7 +190,7 @@ impl Preview {
         Self {
             key,
             grant,
-            document,
+            about,
             analyst,
             purpose,
             material,
@@ -185,13 +220,18 @@ impl Preview {
         &self.material.notions
     }
 
+    /// Les formats qui seraient demandés.
+    pub fn formats(&self) -> &[Format] {
+        &self.material.formats
+    }
+
     /// À n'appeler que sur un geste explicite de l'élève, l'aperçu sous les yeux.
     pub fn accept(self) -> Consent {
         Consent {
             digest: digest(&self.analyst, self.purpose, &self.material),
             key: self.key,
             grant: self.grant,
-            document: self.document,
+            about: self.about,
             analyst: self.analyst,
             purpose: self.purpose,
         }
@@ -213,13 +253,19 @@ pub(crate) fn digest(analyst: &str, purpose: Purpose, material: &Material) -> St
         add(page.bytes());
     }
     // Un document a toujours une page : rien de tel ne suit une demande d'images.
-    if purpose == Purpose::Assess {
+    if purpose != Purpose::Transcribe {
         add(&(material.texts.len() as u64).to_be_bytes());
         for text in &material.texts {
             add(text.as_untrusted().as_bytes());
         }
         for notion in &material.notions {
             add(notion.as_bytes());
+        }
+    }
+    if purpose == Purpose::Propose {
+        add(&(material.formats.len() as u64).to_be_bytes());
+        for format in &material.formats {
+            add(format.code().as_bytes());
         }
     }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -236,7 +282,8 @@ pub enum Cause {
     Refused,
     /// Réponse incomprise ou démesurée : rien n'en est gardé.
     Incompatible,
-    /// Ce qui partirait n'est plus ce que l'élève a accepté.
+    /// Ce qui partirait, ou ce dont la réponse est tirée, n'est plus ce que l'élève a
+    /// accepté.
     Changed,
     /// Une page ou ses zones ne se relisent plus sur l'appareil.
     Unreadable,
@@ -299,7 +346,7 @@ impl State {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub key: RequestKey,
-    pub document: DocumentId,
+    pub about: About,
     pub purpose: Purpose,
     pub analyst: String,
     pub consented_utc: i64,
@@ -324,6 +371,7 @@ impl Task {
             pages: material.pages,
             texts: material.texts,
             notions: material.notions,
+            formats: material.formats,
         }
     }
 }

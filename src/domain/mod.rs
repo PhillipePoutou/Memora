@@ -42,6 +42,7 @@ pub mod subject;
 pub mod subject_icon;
 pub mod suggestion;
 pub mod support;
+pub mod support_draft;
 pub mod sync;
 pub mod sync_merge;
 pub mod time_zone;

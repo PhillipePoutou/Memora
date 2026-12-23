@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0024_sync.sql"),
     // Livrée après la 0024.
     include_str!("migrations/0027_marked_copies.sql"),
+    include_str!("migrations/0029_support_drafts.sql"),
 ];
 
 /// Schéma que cette version écrit.
@@ -93,6 +94,7 @@ mod tests {
         11018860878207327711,
         0x4790_c9d6_23f6_aa51,
         11719155587848236407,
+        10179870442113008085,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -266,7 +268,7 @@ mod tests {
             .position(|sql| sql.contains("CREATE TABLE sync_profiles"))
             .unwrap();
         run_first(&mut db, sync + 1).unwrap();
-        assert_eq!((version(&db), LATEST), (23, 24));
+        assert_eq!(version(&db), 23);
         assert!(!db.table_exists(None, "copies").unwrap());
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
@@ -301,5 +303,78 @@ mod tests {
         .unwrap();
         assert_eq!(count(&db, "copy_questions"), 0);
         assert_eq!(count(&db, "sync_changes"), noted);
+    }
+
+    /// La 0029 refait la table des analyses : tâches, ordre et copies restent.
+    #[test]
+    fn a_base_already_at_0027_keeps_its_analyses() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        let copies = (MIGRATIONS.iter())
+            .position(|sql| sql.contains("CREATE TABLE copies"))
+            .unwrap();
+        run_first(&mut db, copies + 1).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+             INSERT INTO extractions(rowid, profile_id, request_key, document_id, purpose,
+                 analyst, notice, digest, consented_utc, state, cause, reference, attempts,
+                 next_utc)
+             VALUES (7, 'p', 'b', 'd', 'assess', 'x', 2, 'e', 3, 'waiting', NULL, 'r', 1, 4),
+                 (9, 'p', 'a', 'd', 'transcribe', 'x', 2, 'e', 5, 'failed', 'refused', NULL, 2, 6);
+             INSERT INTO extraction_copies VALUES ('p', 'b', 'k', 1, 2, '[]');",
+        )
+        .unwrap();
+        // Une autre table rattachée aux analyses perdrait ses lignes : la 0029 devrait la
+        // refaire aussi.
+        let mut statement = db
+            .prepare(
+                "SELECT DISTINCT m.name FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
+                 WHERE m.type = 'table' AND f.\"table\" = 'extractions'",
+            )
+            .unwrap();
+        let children: Vec<String> = (statement.query_map([], |r| r.get(0)).unwrap())
+            .map(|name| name.unwrap())
+            .collect();
+        assert_eq!(children, ["extraction_copies"]);
+        drop(statement);
+        let rows = |db: &Connection| -> Vec<Vec<rusqlite::types::Value>> {
+            let columns = "rowid, request_key, document_id, purpose, analyst, notice, digest,
+                consented_utc, state, cause, reference, attempts, next_utc";
+            [
+                format!("SELECT {columns} FROM extractions ORDER BY rowid"),
+                "SELECT * FROM extraction_copies".into(),
+            ]
+            .iter()
+            .flat_map(|sql| {
+                let mut all = db.prepare(sql).unwrap();
+                let width = all.column_count();
+                let rows = all.query_map([], |r| (0..width).map(|i| r.get(i)).collect());
+                rows.unwrap().map(|row| row.unwrap()).collect::<Vec<_>>()
+            })
+            .collect()
+        };
+        let before = rows(&db);
+        assert_eq!(before.len(), 3);
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        assert_eq!(rows(&db), before);
+        let broken: i64 = db
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(broken, 0);
+        // Les liens suivent la nouvelle table, et un envoi perdu reste à effacer.
+        db.execute_batch("DELETE FROM documents").unwrap();
+        for (table, left) in [
+            ("extractions", 0),
+            ("extraction_copies", 0),
+            ("extraction_erasures", 1),
+        ] {
+            let sql = format!("SELECT count(*) FROM {table}");
+            let count: i64 = db.query_row(&sql, [], |r| r.get(0)).unwrap();
+            assert_eq!(count, left, "{table}");
+        }
     }
 }

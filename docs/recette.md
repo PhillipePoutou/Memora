@@ -55,6 +55,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T16 | Isolation entre profils de l'appareil | #3 | stockage | automatisé | `tests/privacy.rs::a_forged_identifier_reaches_no_profile`, `tests/support.rs::another_profile_reaches_nothing`, `tests/sheet.rs::another_profile_reaches_no_sheet` |
 | T16 | Document d'un autre profil de l'appareil, et sa suppression | #28 | stockage | automatisé | `tests/document.rs::t16_another_profile_reaches_no_document_and_the_owner_can_delete_it`, `tests/extraction.rs::t16_another_profile_reaches_no_extraction`, `tests/document.rs::a_deleted_document_leaves_nothing_in_the_file` |
 | T16 | Copie corrigée d'un autre profil de l'appareil | #30 | stockage | automatisé | `tests/marked_copy.rs::t16_another_profile_reaches_no_copy` |
+| T16 | Brouillon de supports d'un autre profil de l'appareil | #32 | stockage | automatisé | `tests/support_draft.rs::t16_another_profile_reaches_no_draft` |
 | T16 | Document d'un autre compte | #43, #44 | intégration | en attente | Aucun document n’est envoyé au service. L’isolation des comptes et des profils est vérifiée par le job « serveur » |
 | T17 | Note très basse après une auto-évaluation élevée, avec un fournisseur fictif | #30 | stockage | automatisé | `tests/marked_copy.rs::t17_a_low_copy_after_a_high_self_assessment_is_explained_and_can_be_refused` |
 | T17 | Même situation, avec un vrai fournisseur et un écran | #30 | IA | en attente | Aucun fournisseur choisi, aucun écran |

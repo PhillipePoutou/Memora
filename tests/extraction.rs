@@ -221,13 +221,14 @@ fn what_leaves_is_exactly_what_was_shown() {
             pages,
             texts,
             notions,
+            formats,
         },
     ] = &fake.sent()[..]
     else {
         panic!("un seul envoi attendu");
     };
     assert_eq!((pages, *purpose), (&shown, Purpose::Transcribe));
-    assert!(texts.is_empty() && notions.is_empty());
+    assert!(texts.is_empty() && notions.is_empty() && formats.is_empty());
     assert_eq!(key.len(), 32);
     for known in [desk.owner.as_str(), desk.document.id.as_str()] {
         assert_ne!(key, known);

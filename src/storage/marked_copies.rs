@@ -169,6 +169,7 @@ pub(super) fn assessable(
         notions: (notions(db, owner, &copy)?.into_iter())
             .map(|(notion, _)| (notion.id, notion.details.title))
             .collect(),
+        formats: Vec::new(),
     }))
 }
 

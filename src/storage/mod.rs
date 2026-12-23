@@ -48,6 +48,7 @@ mod school_import;
 mod sheets;
 mod sounds;
 mod subjects;
+mod support_drafts;
 mod supports;
 mod sync;
 mod timetable;

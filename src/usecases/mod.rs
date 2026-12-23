@@ -36,6 +36,7 @@ pub mod sheets;
 pub mod sounds;
 pub mod subjects;
 pub mod suggestions;
+pub mod support_drafts;
 pub mod supports;
 pub mod sync;
 pub mod timetable;

@@ -15,16 +15,17 @@ use crate::{
     analysis::{Analyst, Failure, Known, Progress},
     domain::{
         course::NotionId,
-        document::{DocumentId, PageEdit, PageId, Passage, Untrusted},
+        document::{PageEdit, PageId, Passage, Untrusted},
         extraction::{
-            AgeBand, Answer, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT, MAX_REFERENCE_BYTES,
-            Material, Preview, Purpose, State, Task, digest, passages, wait,
+            About, AgeBand, Answer, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT,
+            MAX_REFERENCE_BYTES, Material, Preview, Purpose, State, Task, digest, passages, wait,
         },
         marked_copy::{self, Question},
         new_course::RequestKey,
         picture::Picture,
         profile::{Invalid, ProfileId},
         redaction,
+        support_draft::{self, Format, Proposed},
     },
 };
 
@@ -35,15 +36,19 @@ pub enum Stamp {
     Pages(i64),
     /// Rattachement de la copie, `content_version`, et version du texte de l'élève.
     Copy { key: String, pages: i64, text: i64 },
+    /// Brouillon de supports. Sa sélection est fixe : il n'est valable que si elle est
+    /// encore entièrement dans ses sources.
+    Excerpts,
 }
 
-/// Document prêt à être masqué, ou copie prête à être analysée, lu d'un seul tenant.
+/// Document prêt à être masqué, copie ou passages prêts à partir, lus d'un seul tenant.
 pub struct Outgoing {
     pub stamp: Stamp,
-    /// `None` si l'image ou les zones d'une page ne se relisent plus. Vide pour une copie.
+    /// `None` si l'image ou les zones d'une page ne se relisent plus. Vide sans image.
     pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<(NotionId, String)>,
+    pub formats: Vec<Format>,
 }
 
 /// Suite d'une tâche, à écrire si elle est encore là où elle a été lue.
@@ -60,6 +65,8 @@ pub enum Step {
     Finish(Vec<Passage>),
     /// Questions d'une copie. Si elle a changé, la tâche échoue et rien n'est gardé.
     Assess(Stamp, Vec<Question>),
+    /// Suggestions plausibles, à trier en les enregistrant. Même règle.
+    Propose(Vec<Proposed>),
     Fail(Cause),
 }
 
@@ -85,7 +92,7 @@ pub trait Extractions {
     fn load_outgoing(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
         purpose: Purpose,
     ) -> Result<Write<Outgoing>, Self::Error>;
     /// Origine de la réponse attendue d'une analyse de copie, et ses notions dans
@@ -104,11 +111,11 @@ pub trait Extractions {
         outgoing: &Outgoing,
         now_utc: i64,
     ) -> Result<Write<Task>, Self::Error>;
-    /// Dernière tâche du document. `Ok(None)` si le document n'existe pas.
+    /// Dernière tâche de ce document ou brouillon. `Ok(None)` s'il n'existe pas.
     fn last_extraction(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
     ) -> Result<Option<Option<Task>>, Self::Error>;
     /// Ferme d'abord les demandes expirées d'un type que cette version ne connaît pas.
     /// Plus ancienne tâche en cours dont l'heure est venue, pour ce fournisseur, ou
@@ -132,7 +139,7 @@ pub trait Extractions {
     fn cancel_extraction(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
         now_utc: i64,
     ) -> Result<bool, Self::Error>;
     /// Heure du prochain pas possible avec ce fournisseur, tâche ou effacement, abandon
@@ -218,22 +225,25 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
         pages,
         texts: outgoing.texts.clone(),
         notions: titles.collect(),
+        formats: outgoing.formats.clone(),
     })
 }
 
 /// Montre exactement ce qui partirait. N'écrit et n'envoie rien : refuser, c'est
 /// abandonner l'aperçu. Le calcul est lourd. Pour [`Purpose::Assess`], le document est
 /// rattaché à une évaluation et son texte relu par l'élève : seuls partent ce texte et
-/// les titres des notions.
+/// les titres des notions. Pour [`Purpose::Propose`], `about` est un brouillon de supports :
+/// seuls partent ses passages, les titres des notions choisies et les formats.
 pub fn preview<S: Extractions>(
     store: &S,
     analyst: Option<&dyn Analyst>,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
     purpose: Purpose,
 ) -> Result<Preview, Error<S::Error>> {
+    let about = about.into();
     // Le document d'un autre est introuvable avant toute autre réponse.
-    let outgoing = written(store.load_outgoing(owner, document, purpose))?;
+    let outgoing = written(store.load_outgoing(owner, &about, purpose))?;
     let analyst = analyst.ok_or(Error::Invalid(Invalid::NoAnalyst))?;
     let grant = grant(store, owner)?.ok_or(Error::Invalid(Invalid::ExtractionOff))?;
     let material = redacted(&outgoing).ok_or(Error::Invalid(Invalid::DocumentPicture))?;
@@ -241,7 +251,7 @@ pub fn preview<S: Extractions>(
     Ok(Preview::new(
         key,
         grant,
-        document.clone(),
+        about,
         analyst.name().to_owned(),
         purpose,
         material,
@@ -256,7 +266,7 @@ pub fn request<S: Extractions>(
     consent: &Consent,
     now_utc: i64,
 ) -> Result<Task, Error<S::Error>> {
-    let outgoing = written(store.load_outgoing(owner, &consent.document, consent.purpose))?;
+    let outgoing = written(store.load_outgoing(owner, &consent.about, consent.purpose))?;
     let same = redacted(&outgoing)
         .is_some_and(|shown| digest(&consent.analyst, consent.purpose, &shown) == consent.digest);
     if !same {
@@ -265,14 +275,14 @@ pub fn request<S: Extractions>(
     written(store.insert_extraction(owner, consent, &outgoing, now_utc))
 }
 
-/// Dernière tâche du document, s'il y en a eu une.
+/// Dernière tâche du document ou du brouillon, s'il y en a eu une.
 pub fn status<S: Extractions>(
     store: &S,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
 ) -> Result<Option<Task>, Error<S::Error>> {
     (store
-        .last_extraction(owner, document)
+        .last_extraction(owner, &about.into())
         .map_err(Error::Storage)?)
     .ok_or(Error::NotFound)
 }
@@ -282,11 +292,12 @@ pub fn status<S: Extractions>(
 pub fn cancel<S: Extractions>(
     store: &S,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
     now_utc: i64,
 ) -> Result<bool, Error<S::Error>> {
-    status(store, owner, document)?;
-    (store.cancel_extraction(owner, document, now_utc)).map_err(Error::Storage)
+    let about = about.into();
+    status(store, owner, about.clone())?;
+    (store.cancel_extraction(owner, &about, now_utc)).map_err(Error::Storage)
 }
 
 /// Quand rappeler [`advance`] : il reste une tâche, ou un effacement à obtenir du
@@ -340,10 +351,10 @@ fn exchange<S: Extractions>(
     let Some(analyst) = analyst.filter(|analyst| analyst.name() == task.analyst) else {
         return Ok(None);
     };
-    let outgoing = store.load_outgoing(owner, &task.document, task.purpose);
+    let outgoing = store.load_outgoing(owner, &task.about, task.purpose);
     let outgoing = match outgoing.map_err(Error::Storage)? {
         Write::Done(outgoing) => outgoing,
-        // Copie détachée, ou texte à relire.
+        // Copie détachée, texte à relire, ou passage disparu.
         Write::Refused(_) => return fail(&task, Cause::Changed),
         Write::Missing | Write::Stale => return Ok(None),
     };
@@ -403,6 +414,10 @@ fn exchange<S: Extractions>(
                         }
                         _ => Some(Step::Fail(Cause::Changed)),
                     }
+                }
+                (Purpose::Propose, Answer::Supports(raw)) => {
+                    let (texts, notions) = (outgoing.texts.len(), outgoing.notions.len());
+                    support_draft::plausible(&raw, texts, notions).then_some(Step::Propose(raw))
                 }
                 _ => None,
             };

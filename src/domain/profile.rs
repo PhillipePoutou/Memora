@@ -196,7 +196,7 @@ pub enum Invalid {
     OutdatedDraft,
     /// Le document n'est rattaché à aucune évaluation.
     NoMarkedCopy,
-    /// Le texte de la copie n'est pas relu par l'élève, ou les pages ont changé depuis.
+    /// Le texte du document n'est pas relu par l'élève, ou les pages ont changé depuis.
     UnverifiedTranscript,
     /// Une copie ne se rattache pas à une évaluation annulée.
     CancelledExam,
@@ -209,6 +209,20 @@ pub enum Invalid {
     SuggestionDecided,
     /// L'écart n'est accompagné d'aucune date à avancer.
     NothingToAdapt,
+    /// Supports assistés sans aucun passage choisi.
+    NoExcerpt,
+    /// Trop de passages choisis, ou trop longs.
+    TooManyExcerpts,
+    /// Supports assistés sans aucun format choisi.
+    NoFormat,
+    /// Validation sans aucune suggestion choisie.
+    NoSuggestion,
+    /// Notion d'un autre cours que celui du brouillon.
+    SuggestionNotion,
+    /// Le support de cette suggestion est créé : elle ne change plus.
+    SuggestionAccepted,
+    /// Un support semblable existe, ou est choisi deux fois : à confirmer.
+    DuplicateSupport,
 }
 
 impl ProfileDetails {
@@ -305,13 +319,20 @@ impl fmt::Display for Invalid {
             Self::PossibleDuplicate => "un cours porte déjà ce titre",
             Self::OutdatedDraft => "le document a changé : relis le brouillon",
             Self::NoMarkedCopy => "le document n'est rattaché à aucune évaluation",
-            Self::UnverifiedTranscript => "le texte de la copie est à relire",
+            Self::UnverifiedTranscript => "le texte du document est à relire",
             Self::CancelledExam => "l'évaluation est annulée",
             Self::NoQuestion => "aucune question n'est renseignée",
             Self::TooManyQuestions => "la copie a trop de questions ou de texte",
             Self::QuestionNotion => "une notion n'est pas au programme de l'évaluation",
             Self::SuggestionDecided => "tu as déjà répondu à cette proposition",
             Self::NothingToAdapt => "aucune révision n'est à avancer",
+            Self::NoExcerpt => "aucun passage n'est choisi",
+            Self::TooManyExcerpts => "les passages choisis sont trop longs ou trop nombreux",
+            Self::NoFormat => "aucun format n'est choisi",
+            Self::NoSuggestion => "aucune suggestion n'est choisie",
+            Self::SuggestionNotion => "la notion n'est pas dans ce cours",
+            Self::SuggestionAccepted => "ce support est déjà créé",
+            Self::DuplicateSupport => "un support semblable existe déjà",
         })
     }
 }

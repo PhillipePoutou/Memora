@@ -444,3 +444,28 @@ Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écr
 | CC23 | Deux cycles réunis par la synchronisation, avec une réponse sur chaque appareil (`tests/sync.rs`) | La réponse vaut pour le cycle qui reste, la proposition ne revient pas |
 | CC24 | Copie relue, analysée, corrigée et tranchée, puis synchronisation, copies activées ou non (`tests/sync.rs`) | Rien n’en part. Seul le J avancé arrive sur l’autre appareil |
 | CC25 | Base déjà passée par la 0024, synchronisation active (`storage::migrations`) | La 0027 s’ajoute, rien n’est perdu ni noté au journal |
+
+## Supports assistés (#32)
+
+Automatisés dans `tests/support_draft.rs`, avec un fournisseur fictif. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| SA1 | Cinq suggestions, deux corrigées puis acceptées, validation répétée, relance de Memora | Exactement deux supports, avec le contenu corrigé et reliés à leur notion. Trois suggestions en attente |
+| SA2 | Support créé puis supprimé par l’élève, validation répétée | Il ne revient pas |
+| SA3 | Aperçu accepté, avec un autre cours et un autre document dans le profil | Un seul envoi : les passages, les notions choisies et les formats, comme montrés. Rien d’autre du cours, ni nom, ni identifiant |
+| SA4 | Réponse avec doublons, support déjà présent, format non demandé, extrait inventé, verso vide, plus de 30 suggestions | Chacune est écartée avec sa raison |
+| SA5 | Correction qui crée un doublon | Signalé, créé seulement après confirmation |
+| SA6 | Panne au milieu de la validation, ou une suggestion incomplète | Aucun support créé, brouillon intact |
+| SA7 | Écran resté sur l’état précédent | Correction et validation refusées |
+| SA8 | Réponse perdue, puis relance | Brouillon retrouvé, réponse reçue sans second envoi. Corrections gardées après une nouvelle analyse |
+| SA9 | Réponse vide, démesurée, d’un autre type, ou citant un passage ou une notion non envoyés | Refusée en entier |
+| SA10 | Consigne écrite dans une source | Elle reste du texte, sans aucun effet |
+| SA11 | Passage absent de sa source, notion d’un autre cours, transcription à relire | Sélection refusée |
+| SA12 | Source réécrite ou masquée avant l’envoi, pendant l’analyse, puis avant la validation | Rien ne part ; réponse jetée et effacée ; changement à voir avant de valider |
+| SA13 | Page retirée, document ou cours supprimé, abandon, en pleine analyse | Ni brouillon, ni passage, ni tâche. Effacement obtenu du fournisseur |
+| SA14 | Analyse annulée ou coupée | Brouillon gardé, réponse jetée |
+| SA15 | 30 jours sans changement | Brouillon effacé |
+| SA16 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
+| SA17 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
+| SA18 | Base déjà passée par la 0027, avec des analyses | Tâches, ordre et copies gardés (`storage::migrations`) |

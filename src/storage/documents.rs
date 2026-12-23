@@ -1,5 +1,6 @@
 use super::{
     Result, Store, StoreError, course_drafts, courses::exists, extractions, marked_copies,
+    support_drafts,
 };
 use crate::{
     domain::{
@@ -166,6 +167,7 @@ fn apply(
             )?;
             course_drafts::forget_text(db, owner, &document.id)?;
             marked_copies::forget_text(db, owner, &document.id)?;
+            support_drafts::forget_text(db, owner, &document.id)?;
         }
         Change::Order(order) => {
             let known: HashSet<&PageId> = document.pages.iter().map(|page| &page.id).collect();
@@ -457,7 +459,7 @@ impl Documents for Store {
                 params![owner.as_str(), id.as_str(), content],
             )?;
             if content {
-                extractions::cancel(db, owner, Some(id), now_utc)?;
+                extractions::cancel(db, owner, Some(&id.into()), now_utc)?;
             }
             Ok(read_document(db, owner, id)?.map_or(Write::Missing, Write::Done))
         })
@@ -469,7 +471,7 @@ impl Documents for Store {
             return Ok(false);
         }
         // Note d'abord ce qui reste à effacer chez le fournisseur.
-        extractions::cancel(&tx, owner, Some(id), now_utc)?;
+        extractions::cancel(&tx, owner, Some(&id.into()), now_utc)?;
         tx.execute(
             "DELETE FROM documents WHERE profile_id = ? AND id = ?",
             [owner.as_str(), id.as_str()],

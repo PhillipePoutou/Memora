@@ -10,6 +10,7 @@
 //! - rendre la main avant [`SUBMIT_SECONDS`], réseau coupé compris ;
 //! - ne jamais annoncer [`Failure::NotSent`] s'il a un doute.
 pub use crate::domain::extraction::{Answer, Assessed, Purpose, Read, Request};
+pub use crate::domain::support_draft::{Format, Proposal, Proposed};
 
 mod fake;
 pub use fake::{FakeAnalyst, Script};

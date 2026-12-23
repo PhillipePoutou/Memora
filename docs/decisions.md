@@ -818,7 +818,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 
 | Sujet | Choix provisoire |
 |---|---|
-| Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps, rappels, documents de #28, brouillons de cours de #29, connexion à Pronote et correspondances de l’import |
+| Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps, rappels, documents de #28, brouillons de cours de #29 et de supports de #32, connexion à Pronote et correspondances de l’import |
 | Matières et notes importées de Pronote | Elles partent comme celles que l’élève saisit, avec l’accord sur les J |
 | Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour, même résultat et même coefficient. Changée depuis, à sept jours près dans la même matière : question. Plus loin, elle est ajoutée. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
 | Matière créée par l’import sur deux appareils avant tout échange | Gardée deux fois, sous le même nom. Une note lue ensuite n’est comptée qu’une fois |
@@ -921,3 +921,23 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Conservation | Jusqu’au détachement, ou à la suppression du document ou de l’évaluation. Les réponses partent avec le document : la même photo importée de nouveau peut donc refaire une proposition déjà tranchée. Les garder laisserait une trace d’un document supprimé. Aucune purge automatique |
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, ni dans l’archive (schéma 24, sans table de plus que le 23) ni vers le service, même si l’élève active les copies : rattachement, texte relu, analyse, questions et réponses restent sur l’appareil. Seul un J avancé se synchronise, comme tout déplacement. Deux appareils peuvent donc proposer chacun une avance pour la même évaluation. Dans l’archive, le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
 | Information avant envoi | Version 2, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
+
+## Choix provisoires des supports assistés (#32)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#supports-assistés-32). Aucun écran ni fournisseur n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Sources | **À confirmer.** Un brouillon porte sur un seul cours : son résumé, et les documents que l’élève désigne. Un document n’est pas relié à un cours, donc rien ne vérifie qu’il en parle |
+| Texte d’un document | Relu par l’élève, comme pour une copie. Une transcription à vérifier est refusée |
+| Ce qui part à l’analyse | **À confirmer.** Les passages choisis, les titres des notions choisies et les formats. Ni matière, ni chapitre, ni titre du cours |
+| Information avant envoi | Version 3, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
+| Extrait | **À confirmer.** Chaque suggestion cite son passage mot pour mot, aux espaces près. Sinon elle est écartée. Rien ne vérifie que la réponse d’une carte est juste : l’élève relit |
+| Doublon | **À confirmer.** Dans la même matière : même recto, même texte avec les mêmes trous, ou même titre de fiche, sans tenir compte de la casse ni des espaces. Deux cartes au même recto et au verso différent sont donc des doublons. Une carte et un texte à trous ne se comparent pas |
+| Limites | **À confirmer.** 50 passages et 200 Kio par sélection, 30 suggestions par brouillon. Le surplus est écarté et signalé |
+| Suggestions écartées | Gardées avec leur raison et un titre court, jusqu’à la réponse suivante. Leur contenu ne l’est pas |
+| Images | Aucune dans une suggestion de fiche. L’élève en ajoute une fois la fiche créée |
+| Source réécrite | **À confirmer.** Les suggestions déjà reçues restent valables, une fois le changement montré à l’élève |
+| Lien avec l’extrait | **À confirmer.** Il vit dans le brouillon. Le support créé est relié à sa notion, ou au cours, mais ne garde pas l’extrait |
+| Conservation | 30 jours après le dernier changement, validé ou non. Les supports créés restent |
+| Sauvegarde et synchronisation | **À confirmer.** Les brouillons restent sur l’appareil : ni dans l’archive (schéma 25, sans table de plus que le 23), ni vers le service (#44). Les supports validés partent, comme ceux saisis à la main. Un brouillon commencé sur un appareil ne se retrouve donc pas sur un autre |
