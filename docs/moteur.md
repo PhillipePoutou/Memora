@@ -62,4 +62,6 @@ Les poids sont calculés au centième et restent inactifs jusqu’à arbitrage :
 
 Sept plafonds indépendants en nombre de J, modifiables dans Réglages, zéro pour un jour indisponible. Sur surcharge, protéger d’abord les plus prioritaires. Pour chaque excédent, chercher une place compatible avec le prochain contrôle, la disponibilité, les choix manuels et la capacité restante. Présenter avant/après, explications et conflits. Aucune redistribution avant accord. Sans place, laisser visible et proposer un arbitrage. Ne jamais abandonner une tâche silencieusement.
 
+Les J à faire un même jour dans un même chapitre partagent une bulle (#16, `src/domain/group.rs`, [choix provisoires](decisions.md#choix-provisoires-du-groupement-par-chapitre-16)). Chacun garde sa séance, son seuil et sa suite, et compte pour une révision dans la charge.
+
 Le glisser-déposer exprime un choix explicite. Autoriser les dates en conflit avec avertissement et confirmation. Conserver date initiale et nouvelle date, recalculer la priorité. Attendre la réalisation effective pour recalculer la suite. Distinguer report choisi et oubli. Si « demain » est indisponible, signaler le conflit et proposer la première date libre sans l’imposer.

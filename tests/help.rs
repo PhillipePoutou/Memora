@@ -106,7 +106,7 @@ fn scored(store: &Store, l: &Lesson, percent: i64) -> Session {
 }
 
 fn asked(store: &Store, l: &Lesson, id: &ReviewId) -> Option<Help> {
-    help::for_review(store, &l.owner, id).unwrap()
+    help::for_review(store, &l.owner, id, J0).unwrap()
 }
 
 /// Termine la séance et rend l'aide proposée avant de la valider.
@@ -309,14 +309,20 @@ fn help_needs_a_current_scored_session_of_the_same_profile() {
     let session = review::open(&store, &l.owner, &l.cycle, J0).unwrap();
     let id = &session.review.id;
     assert_eq!(
-        help::for_review(&store, &l.owner, id),
+        help::for_review(&store, &l.owner, id, J0),
         Err(Error::Invalid(Invalid::MissingRecallScore))
     );
     review::confirm_score(&store, &l.owner, id, score(0)).unwrap();
     let other = profile(&store, "Autre élève fictif");
-    assert_eq!(help::for_review(&store, &other, id), Err(Error::NotFound));
+    assert_eq!(
+        help::for_review(&store, &other, id, J0),
+        Err(Error::NotFound)
+    );
     // Le cycle avance sans la séance restée ouverte.
     let cycle = courses::cycle(&store, &l.owner, &l.cycle).unwrap();
     engine::complete_step(&store, &l.owner, &l.cycle, cycle.version, J0, score(0)).unwrap();
-    assert_eq!(help::for_review(&store, &l.owner, id), Err(Error::Conflict));
+    assert_eq!(
+        help::for_review(&store, &l.owner, id, J0),
+        Err(Error::Conflict)
+    );
 }
