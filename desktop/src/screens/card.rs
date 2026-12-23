@@ -71,6 +71,11 @@ impl CardViewer {
         }
     }
 
+    /// Ce qui se lit, et le rang de ce qui est affiché.
+    pub fn position(&self) -> (Vec<Support>, usize) {
+        (self.supports.clone(), self.rank)
+    }
+
     pub fn support(&self) -> Option<&Support> {
         self.supports.get(self.rank)
     }
@@ -82,7 +87,7 @@ impl CardViewer {
     }
 
     /// Modifiée ailleurs, la carte revient masquée.
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(shown) = self.support() else { return };
         let state = self.state.read(cx);
         let Ok(latest) = state.load_with(|s| s.support(&shown.id)) else {

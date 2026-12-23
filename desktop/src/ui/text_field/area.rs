@@ -22,7 +22,17 @@ impl Rows {
         let mut top = px(0.);
         for (start, line) in &self.lines {
             if (*start..=start + line.len()).contains(&offset) {
-                let at = line.position_for_index(offset - start, self.height)?;
+                let within = offset - start;
+                // Là où la ligne se replie, le curseur est au début de la suite, pas au
+                // bout de ce qui précède.
+                let folded = line.wrap_boundaries.iter().position(|fold| {
+                    let run = &line.unwrapped_layout.runs[fold.run_ix];
+                    run.glyphs[fold.glyph_ix].index == within
+                });
+                let at = match folded {
+                    Some(row) => point(px(0.), self.height * (row + 1) as f32),
+                    None => line.position_for_index(within, self.height)?,
+                };
                 return Some(point(at.x, top + at.y));
             }
             top += line.size(self.height).height;
@@ -35,7 +45,9 @@ impl Rows {
         for (rank, (start, line)) in self.lines.iter().enumerate() {
             let height = line.size(self.height).height;
             if position.y < top + height || rank + 1 == self.lines.len() {
-                let within = point(position.x, (position.y - top).max(px(0.)));
+                // Sous le texte, un clic vise sa dernière ligne.
+                let y = (position.y - top).min(height - px(1.)).max(px(0.));
+                let within = point(position.x, y);
                 let found = line.closest_index_for_position(within, self.height);
                 return start + found.unwrap_or_else(|closest| closest);
             }

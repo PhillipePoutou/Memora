@@ -195,6 +195,14 @@ impl TextField {
         true
     }
 
+    /// Rend le clavier au champ en ne montrant que son curseur : un long texte ne
+    /// revient pas à son début.
+    pub fn focus_caret(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow_caret = true;
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
     pub fn unmask(&mut self, rank: usize, cx: &mut Context<Self>) {
         if rank < self.gaps.len() {
             self.gaps.remove(rank);
@@ -951,6 +959,28 @@ mod tests {
             field.end(&End, window, cx);
             field.insert(None, "\r\n!", window, cx);
             assert_eq!(field.text(), "un deux\ntrois quatre\n!");
+
+            // Un clic sous le texte vise sa dernière ligne, pas son début.
+            field.set_text("abc", cx);
+        });
+        cx.run_until_parked();
+        field.update_in(cx, |field, window, cx| {
+            let bounds = field.bounds.unwrap();
+            let below = point(bounds.right() - px(1.), bounds.bottom() - px(1.));
+            assert_eq!(field.offset_at(below), 3);
+
+            field.set_text(&"mot ".repeat(400), cx);
+            field.move_to(0, window, cx);
+        });
+        cx.run_until_parked();
+        field.update_in(cx, |field, window, cx| {
+            // Au repli, le curseur descend ligne par ligne.
+            field.down(&Down, window, cx);
+            let first = field.cursor();
+            field.down(&Down, window, cx);
+            assert!(first > 0 && field.cursor() == first * 2, "{first}");
+            field.up(&Up, window, cx);
+            assert_eq!(field.cursor(), first);
         });
     }
 }

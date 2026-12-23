@@ -316,6 +316,10 @@ impl ReviewView {
                 let date = finished.attempt.date;
                 state.update(cx, |state, _| state.count_finished(date));
                 let section = self.sections.remove(rank);
+                // Avec sa section : une relecture en échec ne les décale pas.
+                if rank < self.supports.len() {
+                    self.supports.remove(rank);
+                }
                 self.results.push(Outcome {
                     course_date: section.course_date,
                     finished,
