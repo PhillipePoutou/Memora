@@ -319,7 +319,7 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 
 ## Synchronisation entre appareils (#44)
 
-Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. Deux appareils partagent un profil.
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. S44-30 est dans `server/tests/restart.rs`. Deux appareils partagent un profil.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -352,6 +352,7 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-27 | Limite d’usage atteinte pendant un échange | L’appareil n’insiste pas avant le délai donné. L’élève continue, rien n’est perdu, la suite part ensuite. Un retrait d’accord et une déconnexion passent sans attendre |
 | S44-28 | Compte plein, tous profils confondus | Envoi refusé en entier, rien ne change sur l’appareil. Supprimer passe et rend la place aux autres profils |
 | S44-29 | Beaucoup de demandes d’un même compte à la fois | Les autres comptes sont servis sans attendre. Les demandes en trop reçoivent un délai |
+| S44-30 | Service tué pendant une écriture, avant puis pendant sa validation par la base | Toute écriture confirmée reste. L’écriture interrompue est absente si la validation n’était pas partie, entière sinon |
 
 ## Import de Pronote (#27)
 
