@@ -1514,6 +1514,30 @@ fn a_lesson_one_school_maintains_is_never_shown_cancelled() {
     assert_eq!((report.cancelled, report.uncertain), (0, 1));
     assert_eq!(status(&pupil), Status::Planned);
 
+    // L'élève rétablit le cours, le second le maintient, puis l'élève l'annule.
+    let (mut pupil, slot) = two("contradiction-twice");
+    let change = |pupil: &Pupil, change: Option<Change>| {
+        let (store, owner) = (&pupil.store, &pupil.owner);
+        let version = timetable::slot(store, owner, &slot.id).unwrap().version;
+        match change {
+            Some(change) => timetable::change(store, owner, &slot.id, version, day, change),
+            None => timetable::restore(store, owner, &slot.id, version, day),
+        }
+        .unwrap();
+    };
+    pupil.done(&state(true));
+    change(&pupil, None);
+    let first = other(&mut pupil);
+    pupil.done(&state(false));
+    change(&pupil, Some(Change::Cancelled));
+    assert_eq!(pupil.done(&state(false)), Report::default());
+    assert_eq!(status(&pupil), Status::Cancelled);
+    // Sans ce choix de l'élève, le premier signale bien la contradiction.
+    change(&pupil, None);
+    back(&mut pupil, first);
+    assert_eq!(pupil.done(&state(true)).uncertain, 1);
+    assert_eq!(status(&pupil), Status::Planned);
+
     // L'annulation de l'élève reste la sienne.
     let (mut pupil, slot) = two("contradiction-own");
     let (store, owner) = (&pupil.store, &pupil.owner);

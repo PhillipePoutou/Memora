@@ -857,8 +857,9 @@ impl Run<'_> {
         } else if cancelled || imposed.is_some() {
             self.report().kept += 1;
         }
-        if lifted {
-            // Plus personne n'a d'annulation à lever ce jour-là.
+        if !cancelled {
+            // Le cours est maintenu : plus aucun établissement n'a d'annulation à lever ce
+            // jour-là, même si l'élève l'a déjà retirée. La prochaine sera la sienne.
             self.db.execute(
                 "UPDATE school_lessons SET imposed = NULL
                  WHERE profile_id = ? AND slot_id = ? AND day = ?",
@@ -868,7 +869,7 @@ impl Run<'_> {
             self.db.execute(
                 "UPDATE school_lessons SET imposed = ?5
                  WHERE profile_id = ?1 AND school_id = ?2 AND slot_id = ?3 AND day = ?4",
-                params![key[0], key[1], key[2], key[3], cancelled.then_some(posed)],
+                params![key[0], key[1], key[2], key[3], posed],
             )?;
         }
         Ok(())
