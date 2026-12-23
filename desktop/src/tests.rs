@@ -36,6 +36,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
+mod backup;
 mod cards;
 mod exams_and_moves;
 mod records;

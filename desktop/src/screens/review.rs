@@ -195,6 +195,10 @@ impl ReviewView {
 
     /// Repart de ce qui est enregistré. Illisible pour l'instant, la bulle affichée reste.
     fn reload(&mut self, cx: &mut Context<Self>) {
+        // Ouvrir une bulle peut écrire : pendant une sauvegarde, celle affichée reste.
+        if self.state.read(cx).desk().blocks_writes() {
+            return;
+        }
         let Ok(session) = self.state.read(cx).session() else {
             return;
         };

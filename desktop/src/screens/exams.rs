@@ -359,7 +359,7 @@ impl Exams {
 
     fn propose(&mut self, exam: &ExamId, window: &mut Window, cx: &mut Context<Self>) {
         let proposal = self.state.update(cx, |state, cx| {
-            state.run(cx, |session| session.propose_preparations(exam))
+            state.consult(cx, |session| session.propose_preparations(exam))
         });
         if let Ok(proposal) = proposal {
             self.show(Mode::Proposal(proposal), window, cx);

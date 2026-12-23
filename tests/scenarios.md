@@ -70,7 +70,7 @@ Profil fictif avec deux matières.
 | R38-19 | Avec un cours annulé aujourd’hui, ouvrir les suggestions, les fermer, les revoir, les préparer | Cours annulé absent. Planning inchangé. Lignes non confirmées, rien de créé |
 | R38-20 | Trois lignes dont une avec une date illisible, en confirmer deux, créer, corriger, recréer | La ligne créée est verrouillée, les autres gardent leur saisie, un seul J de plus au second essai |
 | R38-21 | Commencer un contrôle, un créneau, un cours et une saisie groupée, changer d’écran et revenir | Saisies retrouvées, rien d’écrit |
-| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à douze entrées utilisable, focus visible, rien hors de l’écran |
+| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à treize entrées utilisable, focus visible, rien hors de l’écran |
 
 ## Recette à l’écran, client ordinateur : cartes et fiches
 
@@ -92,3 +92,18 @@ Profil fictif avec une matière, deux chapitres et un J0 à faire.
 | R38-34 | Ouvrir une longue fiche et une longue carte au verso long, puis retourner la carte | La lecture commence au début |
 | R38-35 | Avec un lecteur d’écran, lire une fiche et l’éditer | Titres annoncés comme tels, images décrites, blocs numérotés, état de « Gras » annoncé |
 | R38-36 | Refaire R38-30 à R38-32 au clavier seul, petite fenêtre, zoom 200 %, dans les deux thèmes | Focus visible, rien hors de l’écran |
+
+## Recette à l’écran, client ordinateur : sauvegarde (#42)
+
+Profil fictif avec une matière, un J et une fiche illustrée.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-37 | Enregistrer le profil sans les images, puis avec, dans deux fichiers | Avertissement de fichier lisible avant le choix. Poids des images annoncé, case décochée au départ. Le second fichier est plus gros |
+| R38-38 | Choisir le nom d’un fichier existant, puis annuler le dialogue | Refus, fichier inchangé. Rien à l’annulation |
+| R38-39 | Sur un autre ordinateur sans réseau ni profil, ouvrir « Restaurer une sauvegarde », choisir le fichier, restaurer, ouvrir le profil | Contenu montré avant écriture. Dates, scores, fiches et liaisons identiques |
+| R38-40 | Restaurer un fichier sur l’appareil qui l’a écrit, abandonner à la confirmation, recommencer et garder les deux | Doublon nommé. Rien avant la confirmation, puis deux profils |
+| R38-41 | Choisir un fichier tronqué, une image, un dossier | Message clair, aucun profil ajouté ni modifié |
+| R38-42 | Avec un profil volumineux, lancer l’export vers une clé, changer d’écran, tenter un enregistrement, revenir | Fenêtre fluide, « en cours » affiché, enregistrement refusé avec la saisie gardée, résultat présent au retour |
+| R38-43 | Exporter puis restaurer sur un volume plein | Message de place insuffisante, aucun fichier entamé, base intacte |
+| R38-44 | Refaire R38-37 à R38-41 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, état « en cours » et résultat annoncés |

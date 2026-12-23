@@ -56,6 +56,14 @@ pub enum StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+impl StoreError {
+    /// Plus de place pour la base ou pour sa copie de vérification.
+    pub fn is_disk_full(&self) -> bool {
+        matches!(self, Self::Sqlite(cause)
+            if cause.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull))
+    }
+}
+
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::prepare(Connection::open(path).map_err(without_path)?)
@@ -109,3 +117,19 @@ impl fmt::Display for StoreError {
 }
 
 impl std::error::Error for StoreError {}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_full_disk_is_reported_as_such() {
+        let failed = |code| {
+            let cause = rusqlite::ffi::Error::new(code);
+            StoreError::Sqlite(rusqlite::Error::SqliteFailure(cause, None))
+        };
+        assert!(failed(rusqlite::ffi::SQLITE_FULL).is_disk_full());
+        assert!(!failed(rusqlite::ffi::SQLITE_BUSY).is_disk_full());
+        assert!(!StoreError::Unreadable("x").is_disk_full());
+    }
+}

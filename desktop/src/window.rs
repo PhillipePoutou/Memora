@@ -200,7 +200,10 @@ impl Shell {
             // Rien de ce qu'affichait un profil ne passe au suivant.
             self.owner = owner;
             self.screens.fill(None);
-            state.update(cx, |state, _| state.release_all());
+            state.update(cx, |state, _| {
+                state.release_all();
+                state.clear_desk();
+            });
             self.show(home(&self.sections, self.owner.is_some()), window, cx);
         }
         let destination = state.update(cx, |state, _| state.take_destination());
@@ -222,8 +225,12 @@ impl Shell {
     }
 
     fn show(&mut self, rank: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let closed = self.owner.is_none() && rank != home(&self.sections, false);
-        if rank >= self.sections.len() || closed {
+        let Some(wanted) = self.sections.get(rank) else {
+            return false;
+        };
+        // Sans profil ouvert, seuls les profils et la restauration.
+        let open = rank == home(&self.sections, false) || wanted.id == screens::backup::SECTION.id;
+        if self.owner.is_none() && !open {
             return false;
         }
         self.shown = rank;
@@ -285,8 +292,8 @@ impl Shell {
             .aria_label("Écrans")
             .flex()
             .flex_none()
-            .gap_2()
-            .p_3()
+            .gap_1()
+            .p_2()
             .bg(colors.panel)
             .border_color(colors.border)
             .map(|el| {
