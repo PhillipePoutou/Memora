@@ -444,3 +444,31 @@ Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écr
 | CC23 | Deux cycles réunis par la synchronisation, avec une réponse sur chaque appareil (`tests/sync.rs`) | La réponse vaut pour le cycle qui reste, la proposition ne revient pas |
 | CC24 | Copie relue, analysée, corrigée et tranchée, puis synchronisation, copies activées ou non (`tests/sync.rs`) | Rien n’en part. Seul le J avancé arrive sur l’autre appareil |
 | CC25 | Base déjà passée par la 0024, synchronisation active (`storage::migrations`) | La 0027 s’ajoute, rien n’est perdu ni noté au journal |
+
+## Sujets blancs (#31)
+
+Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| SB1 | PDF élève relu en entier, textes et métadonnées, avec des réponses marquées | Aucune réponse, explication ni nom. Changer les réponses ne change pas un octet du fichier |
+| SB2 | Sujet et corrigé | Deux fichiers A4 séparés, imprimés sans mise à l’échelle. Lignes et cases dans le sujet seulement |
+| SB3 | Caractère absent des polices | Export refusé, rien n’est retiré de la question |
+| SB4 | Exemples relus, non relus, masqués puis supprimés | Fréquences justes, reliées à leurs documents. Un exemple non relu ne compte pas |
+| SB5 | Aucun exemple | Questions sur le professeur, format générique signalé, y compris sur le sujet imprimé |
+| SB6 | Difficulté, nombre de questions ou densité. Nombre hors bornes, chapitre d’une autre matière | Commande conforme, ou refus |
+| SB7 | Somme des points fausse d’un centième, question en moins, type non demandé, notion inconnue | Sujet refusé en entier |
+| SB8 | Énoncé recopié d’un exemple, ou qui donne la réponse | Sujet refusé en entier |
+| SB9 | Aperçu accepté | Seuls partent les exemples figés, les titres des notions et la consigne, comme montrés |
+| SB10 | Exemple masqué ou supprimé pendant la composition, ou réécrit avant l’envoi | Tâche arrêtée, réponse effacée chez le fournisseur |
+| SB11 | Réponse perdue, puis arrêt | Retrouvée sans second envoi |
+| SB12 | Sujet rempli, relu puis corrigé | Correction par question, total refait par le code. Évaluations, moyennes et J inchangés |
+| SB13 | Question oubliée, citation absente de la copie, points changés par l’élève (T20) | Aucun total avant confirmation. Ancien écran refusé |
+| SB14 | Aucune analyse | L’élève se corrige à la main |
+| SB15 | Copie détachée puis rattachée pendant la correction | Réponse jetée |
+| SB16 | Vraie copie, exemple et copie de sujet blanc | Un document n’est jamais deux de ces choses, sauf une vraie copie choisie comme exemple |
+| SB17 | Autre profil, sur chaque opération (T16, I11) | Introuvable. Ses exemples ne servent jamais ailleurs |
+| SB18 | Sujet, matière ou page supprimés | Corrections effacées, tâches annulées, effacement demandé au fournisseur |
+| SB19 | Sauvegarde avec les documents (`tests/backup.rs`) | Rien d’un sujet blanc dans l’archive |
+| SB20 | Base déjà passée par la 0027, avec des tâches (`storage::migrations`) | La 0028 garde les tâches et leur ordre. Rien n’est noté au journal de synchronisation |
+| SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |

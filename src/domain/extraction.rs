@@ -5,13 +5,14 @@ use super::{
         within_bounds,
     },
     marked_copy::Fault,
+    mock_exam::{Asked, Brief, Drafted, Graded, MockExamId},
     new_course::RequestKey,
     picture::Picture,
 };
 use sha2::{Digest, Sha256};
 
 /// Version du texte d'information montré avec l'aperçu. L'augmenter quand il change.
-pub const NOTICE: i64 = 2;
+pub const NOTICE: i64 = 3;
 /// Au-delà, une demande sans réponse est abandonnée.
 pub const LIFETIME_SECONDS: i64 = 24 * 3600;
 /// Un effacement demandé en vain est abandonné : le fournisseur ne garde rien plus
@@ -24,7 +25,33 @@ pub(crate) const LONGEST_WAIT: i64 = 3600;
 /// Référence du fournisseur, gardée telle quelle.
 pub(crate) const MAX_REFERENCE_BYTES: usize = 1024;
 
-/// Ce qui est demandé. #31 et #32 ajouteront leurs demandes ici.
+/// Ce dont une demande traite, et ce qu'elle remplira.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum About {
+    Document(DocumentId),
+    /// Sujet blanc à composer (#31).
+    Mock(MockExamId),
+}
+
+impl From<&DocumentId> for About {
+    fn from(id: &DocumentId) -> Self {
+        Self::Document(id.clone())
+    }
+}
+
+impl From<&MockExamId> for About {
+    fn from(id: &MockExamId) -> Self {
+        Self::Mock(id.clone())
+    }
+}
+
+impl From<&About> for About {
+    fn from(about: &About) -> Self {
+        about.clone()
+    }
+}
+
+/// Ce qui est demandé. #32 ajoutera ses demandes ici.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     /// Lire le texte des pages, sans le résumer ni le noter.
@@ -32,15 +59,21 @@ pub enum Purpose {
     /// Associer réponses, annotations, points et notions d'une copie corrigée (#30), à
     /// partir du texte relu par l'élève.
     Assess,
+    /// Composer un sujet blanc original (#31), à partir des exemples choisis.
+    Compose,
+    /// Corriger un sujet blanc rempli (#31), à partir du texte relu par l'élève.
+    Grade,
 }
 
 impl Purpose {
-    pub(crate) const ALL: [Self; 2] = [Self::Transcribe, Self::Assess];
+    pub(crate) const ALL: [Self; 4] = [Self::Transcribe, Self::Assess, Self::Compose, Self::Grade];
 
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Transcribe => "transcribe",
             Self::Assess => "assess",
+            Self::Compose => "compose",
+            Self::Grade => "grade",
         }
     }
 }
@@ -51,13 +84,18 @@ pub struct Request {
     /// Aléatoire et propre à cet envoi : la même clé ne doit être traitée qu'une fois.
     pub key: String,
     pub purpose: Purpose,
-    /// Images masquées et recadrées, sans métadonnées, dans l'ordre du document. Vide
-    /// pour [`Purpose::Assess`].
+    /// Images masquées et recadrées, sans métadonnées, dans l'ordre du document. Pour
+    /// [`Purpose::Transcribe`] seulement.
     pub pages: Vec<Picture>,
-    /// Pour [`Purpose::Assess`] seulement : le texte relu par l'élève, dans l'ordre.
+    /// Textes relus par l'élève, dans l'ordre : sa copie, ou les exemples choisis pour
+    /// [`Purpose::Compose`]. Vide pour [`Purpose::Transcribe`].
     pub texts: Vec<Untrusted>,
-    /// Pour [`Purpose::Assess`] seulement : titres des notions de l'évaluation.
+    /// Titres des notions de l'évaluation, ou des chapitres du sujet blanc.
     pub notions: Vec<String>,
+    /// Pour [`Purpose::Compose`] seulement.
+    pub brief: Option<Brief>,
+    /// Pour [`Purpose::Grade`] seulement : le sujet blanc et ses réponses attendues.
+    pub paper: Vec<Asked>,
 }
 
 /// Contenu d'une demande, montré puis envoyé tel quel.
@@ -66,6 +104,8 @@ pub(crate) struct Material {
     pub pages: Vec<Picture>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<String>,
+    pub brief: Option<Brief>,
+    pub paper: Vec<Asked>,
 }
 
 /// Passage lu. Jamais cru sur parole : l'appelant le contrôle.
@@ -98,6 +138,20 @@ pub struct Assessed {
 pub enum Answer {
     Text(Vec<Read>),
     Questions(Vec<Assessed>),
+    Subject(Vec<Drafted>),
+    Grades(Vec<Graded>),
+}
+
+impl From<Vec<Drafted>> for Answer {
+    fn from(questions: Vec<Drafted>) -> Self {
+        Self::Subject(questions)
+    }
+}
+
+impl From<Vec<Graded>> for Answer {
+    fn from(grades: Vec<Graded>) -> Self {
+        Self::Grades(grades)
+    }
 }
 
 impl From<Vec<Read>> for Answer {
@@ -124,7 +178,7 @@ pub enum AgeBand {
 pub struct Preview {
     key: RequestKey,
     grant: String,
-    document: DocumentId,
+    about: About,
     analyst: String,
     purpose: Purpose,
     material: Material,
@@ -137,7 +191,7 @@ pub struct Consent {
     pub(crate) key: RequestKey,
     /// Activation sous laquelle l'aperçu a été montré.
     pub(crate) grant: String,
-    pub(crate) document: DocumentId,
+    pub(crate) about: About,
     pub(crate) analyst: String,
     pub(crate) purpose: Purpose,
     pub(crate) digest: String,
@@ -147,7 +201,7 @@ impl Preview {
     pub(crate) fn new(
         key: RequestKey,
         grant: String,
-        document: DocumentId,
+        about: About,
         analyst: String,
         purpose: Purpose,
         material: Material,
@@ -155,7 +209,7 @@ impl Preview {
         Self {
             key,
             grant,
-            document,
+            about,
             analyst,
             purpose,
             material,
@@ -185,13 +239,23 @@ impl Preview {
         &self.material.notions
     }
 
+    /// La consigne d'un sujet blanc.
+    pub fn brief(&self) -> Option<&Brief> {
+        self.material.brief.as_ref()
+    }
+
+    /// Le sujet blanc et son corrigé, joints à une copie à corriger.
+    pub fn paper(&self) -> &[Asked] {
+        &self.material.paper
+    }
+
     /// À n'appeler que sur un geste explicite de l'élève, l'aperçu sous les yeux.
     pub fn accept(self) -> Consent {
         Consent {
             digest: digest(&self.analyst, self.purpose, &self.material),
             key: self.key,
             grant: self.grant,
-            document: self.document,
+            about: self.about,
             analyst: self.analyst,
             purpose: self.purpose,
         }
@@ -213,13 +277,25 @@ pub(crate) fn digest(analyst: &str, purpose: Purpose, material: &Material) -> St
         add(page.bytes());
     }
     // Un document a toujours une page : rien de tel ne suit une demande d'images.
-    if purpose == Purpose::Assess {
+    if purpose != Purpose::Transcribe {
         add(&(material.texts.len() as u64).to_be_bytes());
         for text in &material.texts {
             add(text.as_untrusted().as_bytes());
         }
         for notion in &material.notions {
             add(notion.as_bytes());
+        }
+        // Que des choix et des nombres : cette écriture les distingue tous.
+        add(format!("{:?}", material.brief).as_bytes());
+        for asked in &material.paper {
+            add(&asked.points.hundredths().to_be_bytes());
+            add(&(asked.choices.len() as u64).to_be_bytes());
+            for text in [&asked.statement, &asked.answer]
+                .into_iter()
+                .chain(&asked.choices)
+            {
+                add(text.as_untrusted().as_bytes());
+            }
         }
     }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -299,7 +375,7 @@ impl State {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub key: RequestKey,
-    pub document: DocumentId,
+    pub about: About,
     pub purpose: Purpose,
     pub analyst: String,
     pub consented_utc: i64,
@@ -324,6 +400,8 @@ impl Task {
             pages: material.pages,
             texts: material.texts,
             notions: material.notions,
+            brief: material.brief,
+            paper: material.paper,
         }
     }
 }

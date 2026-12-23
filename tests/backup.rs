@@ -529,8 +529,8 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
 /// profil actif, le rattachement à un compte, la synchronisation (`tests/account.rs`,
-/// `tests/sync.rs`), l'analyse des documents, les brouillons de cours et les copies
-/// corrigées restent sur l'appareil.
+/// `tests/sync.rs`), l'analyse des documents, les brouillons de cours, les copies
+/// corrigées et les sujets blancs restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
@@ -546,6 +546,8 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
                 && !table.starts_with("sync_")
                 && !table.starts_with("extraction")
                 && !table.starts_with("cop")
+                && !table.starts_with("mock_")
+                && !table.starts_with("format_")
         })
         .map(|(table, rows)| {
             let rows = rows
@@ -1477,8 +1479,8 @@ fn results_awaiting_a_choice_travel_with_the_profile() {
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
 /// des préparations, par ceux des rappels, du rattachement, des documents, de l'import
-/// scolaire, de la synchronisation et des copies corrigées, que toute version suivante doit savoir
-/// restaurer. Données fictives.
+/// scolaire, de la synchronisation, des copies corrigées et des sujets blancs, que toute version
+/// suivante doit savoir restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(15, include_bytes!("data/schema-15.memora"));
@@ -1491,6 +1493,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(22, include_bytes!("data/schema-22.memora"));
     still_restored(23, include_bytes!("data/schema-23.memora"));
     still_restored(24, include_bytes!("data/schema-24.memora"));
+    still_restored(25, include_bytes!("data/schema-25.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1526,7 +1529,7 @@ fn write_reference_archive() {
     disputed(&db, &owner);
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-24.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-25.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
@@ -2156,7 +2159,15 @@ fn documents_leave_only_when_asked() {
              INSERT INTO copies VALUES ('{0}', '{1}', '{2}', 'ZZRATTACHEMENT');
              INSERT INTO copy_questions(profile_id, document_id, origin, version,
                  document_version, content)
-             VALUES ('{0}', '{1}', 'student', 1, 1, '[\"ZZQUESTION\"]')",
+             VALUES ('{0}', '{1}', 'student', 1, 1, '[\"ZZQUESTION\"]');
+             INSERT INTO format_examples VALUES ('{0}', '{1}', '{2}');
+             INSERT INTO format_hints VALUES ('{0}', '{2}', '\"ZZINDICE\"');
+             INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan, questions)
+             VALUES ('{2}', '{0}', '{2}', 0, '\"ZZCOMMANDE\"', '\"ZZSUJET\"');
+             INSERT INTO mock_copies VALUES ('{0}', '{1}', '{2}', 'ZZBLANC');
+             INSERT INTO mock_gradings(profile_id, document_id, origin, version,
+                 document_version, content)
+             VALUES ('{0}', '{1}', 'student', 1, 1, '\"ZZPOINTS\"')",
             owner.as_str(),
             id.as_str(),
             "f".repeat(32)
@@ -2166,7 +2177,18 @@ fn documents_leave_only_when_asked() {
     assert_eq!(export.summary.documents, weight);
     let written = String::from_utf8(export.bytes.clone()).unwrap();
     assert!(!written.contains("ZZCLE") && !written.contains("ZZSERVICE"));
-    for absent in ["ZZBROUILLON", "ZZRATTACHEMENT", "ZZQUESTION"] {
+    for absent in [
+        "ZZBROUILLON",
+        "ZZRATTACHEMENT",
+        "ZZQUESTION",
+        "ZZINDICE",
+        "ZZCOMMANDE",
+        "ZZSUJET",
+        "ZZBLANC",
+        "ZZPOINTS",
+        "mock_",
+        "format_",
+    ] {
         assert!(!written.contains(absent), "{absent}");
     }
 

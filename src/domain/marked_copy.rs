@@ -147,7 +147,7 @@ fn within_bounds(questions: &[Question]) -> bool {
 }
 
 /// Un nombre écrit à la main, au centième.
-fn hundredths(raw: &str) -> Option<u32> {
+pub(crate) fn hundredths(raw: &str) -> Option<u32> {
     let (whole, part) = raw.split_once([',', '.']).unwrap_or((raw, ""));
     if part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
         return None;

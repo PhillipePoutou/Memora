@@ -1,0 +1,548 @@
+//! Format habituel d'un contrôle : ce que montrent les exemples choisis par l'élève, ce
+//! qu'il en dit, et ce que Memora suppose faute de mieux.
+//!
+//! La lecture se fait sur l'appareil, par des règles fixes. Chaque observation garde les
+//! documents d'où elle vient. Rien ici ne dit ce que sera le prochain contrôle.
+use super::{
+    document::{DocumentId, Untrusted},
+    exam::Scale,
+    profile::Invalid,
+};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+/// Bornes provisoires (docs/decisions.md).
+pub const MAX_EXAMPLES: usize = 10;
+pub const MAX_ASKED: usize = 30;
+pub const MAX_MINUTES: u32 = 300;
+/// À montrer avec tout format et tout sujet.
+pub const DISCLAIMER: &str = "Sujet d'entraînement : il ne prédit pas le vrai contrôle.";
+/// À montrer quand aucun exemple n'a rien appris ([`Format::is_generic`]).
+pub const GENERIC: &str = "Format générique : aucun exemple ne le confirme.";
+
+/// Format supposé sans exemple ni indication.
+const USUAL_KINDS: [QuestionKind; 2] = [QuestionKind::Recall, QuestionKind::Exercise];
+const USUAL_QUESTIONS: usize = 6;
+const USUAL_TOTAL: u32 = 2000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuestionKind {
+    /// Choix multiple.
+    Choice,
+    TrueFalse,
+    /// Question de cours.
+    Recall,
+    /// Calcul, démonstration ou application.
+    Exercise,
+    /// Réponse rédigée.
+    Essay,
+}
+
+impl QuestionKind {
+    pub const ALL: [Self; 5] = [
+        Self::Choice,
+        Self::TrueFalse,
+        Self::Recall,
+        Self::Exercise,
+        Self::Essay,
+    ];
+
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Choice => "choice",
+            Self::TrueFalse => "true-false",
+            Self::Recall => "recall",
+            Self::Exercise => "exercise",
+            Self::Essay => "essay",
+        }
+    }
+}
+
+/// Ce que l'élève sait des contrôles de son professeur. Des choix et des nombres
+/// seulement : aucun nom ne peut s'y glisser.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Hints {
+    pub kinds: Vec<QuestionKind>,
+    pub questions: Option<usize>,
+    pub total: Option<Scale>,
+    pub minutes: Option<u32>,
+}
+
+impl Hints {
+    pub fn normalized(mut self) -> Result<Self, Invalid> {
+        self.kinds = (QuestionKind::ALL.into_iter())
+            .filter(|kind| self.kinds.contains(kind))
+            .collect();
+        let asked = self.questions.is_none_or(|n| (1..=MAX_ASKED).contains(&n));
+        let lasts = self.minutes.is_none_or(|m| (1..=MAX_MINUTES).contains(&m));
+        if asked && lasts {
+            Ok(self)
+        } else {
+            Err(Invalid::MockSettings)
+        }
+    }
+}
+
+/// Ce qu'un exemple montre. Rien n'y est supposé.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sample {
+    pub document: DocumentId,
+    pub kinds: Vec<QuestionKind>,
+    pub questions: Option<usize>,
+    pub total: Option<Scale>,
+    pub minutes: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// Vu dans ces exemples. Un document supprimé depuis peut encore y être cité.
+    Observed(Vec<DocumentId>),
+    /// Dit par l'élève.
+    Declared,
+    /// Ni vu ni dit : une hypothèse, à montrer comme telle.
+    Supposed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Feature<T> {
+    pub value: T,
+    pub origin: Origin,
+}
+
+/// À demander à l'élève, faute d'exemple qui le montre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    Kinds,
+    Questions,
+    Total,
+    Minutes,
+}
+
+/// Valeurs de la plus fréquente à la moins fréquente. La première est retenue ; pour les
+/// types de questions, toutes le sont.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Format {
+    /// Exemples lus. Une fréquence se compte sur leur nombre.
+    pub examples: Vec<DocumentId>,
+    /// Exemples dont le texte n'est pas relu, ou plus à jour : ils ne comptent pas.
+    pub unread: Vec<DocumentId>,
+    pub kinds: Vec<Feature<QuestionKind>>,
+    pub questions: Vec<Feature<usize>>,
+    pub total: Vec<Feature<Scale>>,
+    /// Vide si la durée est inconnue : elle n'est pas supposée.
+    pub minutes: Vec<Feature<u32>>,
+}
+
+impl Format {
+    /// Une observation l'emporte sur ce que dit l'élève, qui l'emporte sur l'hypothèse.
+    pub(crate) fn new(samples: &[Sample], unread: Vec<DocumentId>, hints: &Hints) -> Self {
+        let usual = |known: &[QuestionKind]| match known {
+            [] => (USUAL_KINDS.to_vec(), Origin::Supposed),
+            known => (known.to_vec(), Origin::Declared),
+        };
+        let one = |hint: Option<_>, usual| match hint {
+            Some(value) => (vec![value], Origin::Declared),
+            None => (vec![usual], Origin::Supposed),
+        };
+        let total = Scale::from_hundredths(USUAL_TOTAL).expect("barème valide");
+        Self {
+            examples: samples.iter().map(|s| s.document.clone()).collect(),
+            unread,
+            kinds: features(samples, |s| s.kinds.clone(), usual(&hints.kinds)),
+            questions: features(
+                samples,
+                |s| s.questions.into_iter().collect(),
+                one(hints.questions, USUAL_QUESTIONS),
+            ),
+            total: features(
+                samples,
+                |s| s.total.into_iter().collect(),
+                match hints.total {
+                    Some(total) => (vec![total], Origin::Declared),
+                    None => (vec![total], Origin::Supposed),
+                },
+            ),
+            minutes: features(
+                samples,
+                |s| s.minutes.into_iter().collect(),
+                (hints.minutes.into_iter().collect(), Origin::Declared),
+            ),
+        }
+    }
+
+    /// Aucun exemple n'a rien montré.
+    pub fn is_generic(&self) -> bool {
+        let seen = |origin: &Origin| matches!(origin, Origin::Observed(_));
+        !(self.kinds.iter().any(|f| seen(&f.origin))
+            || self.questions.iter().any(|f| seen(&f.origin))
+            || self.total.iter().any(|f| seen(&f.origin))
+            || self.minutes.iter().any(|f| seen(&f.origin)))
+    }
+
+    /// Ce que ni un exemple ni l'élève ne disent encore.
+    pub fn asks(&self) -> Vec<Ask> {
+        let supposed = |origin: Option<&Origin>| origin.is_none_or(|o| *o == Origin::Supposed);
+        [
+            (self.kinds.first().map(|f| &f.origin), Ask::Kinds),
+            (self.questions.first().map(|f| &f.origin), Ask::Questions),
+            (self.total.first().map(|f| &f.origin), Ask::Total),
+            (self.minutes.first().map(|f| &f.origin), Ask::Minutes),
+        ]
+        .into_iter()
+        .filter_map(|(origin, ask)| supposed(origin).then_some(ask))
+        .collect()
+    }
+
+    /// « Vu dans 3 exemples sur 4 ». `None` si ce n'est pas une observation.
+    pub fn frequency<T>(&self, feature: &Feature<T>) -> Option<(usize, usize)> {
+        match &feature.origin {
+            Origin::Observed(sources) => Some((sources.len(), self.examples.len())),
+            _ => None,
+        }
+    }
+}
+
+fn features<T: PartialEq>(
+    samples: &[Sample],
+    read: impl Fn(&Sample) -> Vec<T>,
+    otherwise: (Vec<T>, Origin),
+) -> Vec<Feature<T>> {
+    let mut found: Vec<(T, Vec<DocumentId>)> = Vec::new();
+    for sample in samples {
+        for value in read(sample) {
+            let source = sample.document.clone();
+            match found.iter_mut().find(|(known, _)| *known == value) {
+                Some((_, sources)) => sources.push(source),
+                None => found.push((value, vec![source])),
+            }
+        }
+    }
+    if found.is_empty() {
+        let (values, origin) = otherwise;
+        return (values.into_iter())
+            .map(|value| Feature {
+                value,
+                origin: origin.clone(),
+            })
+            .collect();
+    }
+    // Tri stable : à égalité, l'exemple ajouté en dernier passe devant.
+    found.sort_by_key(|(_, sources)| std::cmp::Reverse(sources.len()));
+    (found.into_iter())
+        .map(|(value, sources)| Feature {
+            value,
+            origin: Origin::Observed(sources),
+        })
+        .collect()
+}
+
+/// Minuscules sans accents.
+pub(crate) fn plain(text: &str) -> String {
+    let bare: String = text.nfd().filter(|c| !is_combining_mark(*c)).collect();
+    bare.to_lowercase()
+}
+
+/// Suite de mots et de nombres, sans rien d'autre.
+pub(crate) fn words(text: &str) -> Vec<String> {
+    (plain(text).split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[derive(Debug, PartialEq)]
+enum Token {
+    /// Au centième.
+    Number(u32),
+    Word(String),
+    Sign(char),
+}
+
+fn tokens(line: &str) -> Vec<Token> {
+    let chars: Vec<char> = line.chars().collect();
+    let digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let start = at;
+        if digit(at) {
+            while digit(at) || (matches!(chars.get(at), Some(',' | '.')) && digit(at + 1)) {
+                at += 1;
+            }
+            let raw: String = chars[start..at].iter().collect();
+            let raw = raw.replace(',', ".");
+            let number = super::marked_copy::hundredths(&raw);
+            found.push(number.map_or(Token::Sign('?'), Token::Number));
+        } else if chars[at].is_alphabetic() {
+            while chars.get(at).is_some_and(|c| c.is_alphabetic()) {
+                at += 1;
+            }
+            found.push(Token::Word(chars[start..at].iter().collect()));
+        } else {
+            if !chars[at].is_whitespace() {
+                found.push(Token::Sign(chars[at]));
+            }
+            at += 1;
+        }
+    }
+    found
+}
+
+fn is_word(token: Option<&Token>, known: &[&str]) -> bool {
+    matches!(token, Some(Token::Word(word)) if known.contains(&word.as_str()))
+}
+
+/// « 4 points », « …/5 » ou « sur 20 ». Une fraction ou une date n'en est pas une.
+fn marks(line: &[Token]) -> Vec<u32> {
+    let mut found = Vec::new();
+    for (at, token) in line.iter().enumerate() {
+        let Token::Number(number) = token else {
+            continue;
+        };
+        let before = |back: usize| at.checked_sub(back).and_then(|at| line.get(at));
+        let units = is_word(line.get(at + 1), &["point", "points", "pt", "pts"]);
+        let blank = |token: Option<&Token>| match token {
+            None => true,
+            Some(Token::Sign(sign)) => !matches!(sign, '/' | ')' | '?'),
+            Some(Token::Word(word)) => ["note", "total", "bareme"].contains(&word.as_str()),
+            Some(Token::Number(_)) => false,
+        };
+        let slash = before(1) == Some(&Token::Sign('/'))
+            && blank(before(2))
+            && line.get(at + 1) != Some(&Token::Sign('/'));
+        let on = is_word(before(1), &["sur"])
+            && is_word(before(2), &["note", "notee", "total", "bareme"]);
+        if units || slash || on {
+            found.push(*number);
+        }
+    }
+    found
+}
+
+/// Durée en minutes : « 1 h 30 », « 2 heures », « 55 min ».
+fn minutes(line: &[Token]) -> Option<u32> {
+    line.iter().enumerate().find_map(|(at, token)| {
+        let Token::Number(number) = token else {
+            return None;
+        };
+        let after = |ahead: usize| line.get(at + ahead);
+        let found = if is_word(after(1), &["h", "heure", "heures"]) {
+            let rest = match after(2) {
+                Some(Token::Number(rest)) if rest % 100 == 0 && *rest < 6000 => rest / 100,
+                _ => 0,
+            };
+            number.checked_mul(60)? / 100 + rest
+        } else if is_word(after(1), &["min", "mn", "minute", "minutes"]) {
+            number / 100
+        } else {
+            return None;
+        };
+        (5..=MAX_MINUTES).contains(&found).then_some(found)
+    })
+}
+
+/// Début d'une question ou d'un exercice numéroté.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    Exercise,
+    Question,
+    Number,
+}
+
+fn start(line: &[Token]) -> Option<Start> {
+    let numbered =
+        |token: Option<&Token>| matches!(token, Some(Token::Number(n)) if n % 100 == 0 && *n > 0);
+    if is_word(line.first(), &["exercice", "ex", "partie"]) && line.len() > 1 {
+        return Some(Start::Exercise);
+    }
+    if is_word(line.first(), &["question", "q"]) && numbered(line.get(1)) {
+        return Some(Start::Question);
+    }
+    let closed = matches!(line.get(1), Some(Token::Sign('.' | ')' | '°' | '-')));
+    (numbered(line.first()) && closed).then_some(Start::Number)
+}
+
+const HABITS: [(QuestionKind, &[&str]); 5] = [
+    (
+        QuestionKind::Choice,
+        &[
+            "qcm",
+            "choix multiple",
+            "coche",
+            "bonne reponse",
+            "bonnes reponses",
+        ],
+    ),
+    (QuestionKind::TrueFalse, &["vrai ou faux", "vrai faux"]),
+    (
+        QuestionKind::Recall,
+        &["defini", "cite", "citer", "rappel", "enonce", "nomme"],
+    ),
+    (
+        QuestionKind::Exercise,
+        &[
+            "calcul", "resou", "determin", "demontr", "montre", "simplifi", "factoris", "construi",
+            "trace",
+        ],
+    ),
+    (
+        QuestionKind::Essay,
+        &[
+            "redige",
+            "dissertation",
+            "developpement construit",
+            "argument",
+            "commente",
+        ],
+    ),
+];
+
+impl Sample {
+    /// Lit un exemple relu par l'élève. Un nombre ou un type qui ne se reconnaît pas
+    /// manque, plutôt que d'être deviné.
+    pub(crate) fn read(document: DocumentId, texts: &[Untrusted]) -> Self {
+        let mut starts = Vec::new();
+        let (mut heads, mut inside) = (Vec::new(), Vec::new());
+        let mut labelled = None;
+        let mut lasts = None;
+        let mut prose = String::from(" ");
+        for line in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
+            let line = plain(line);
+            for word in words(&line) {
+                // « Calculatrice autorisée » n'est pas une question.
+                if !word.starts_with("calculatrice") {
+                    prose.push_str(&word);
+                    prose.push(' ');
+                }
+            }
+            let line = tokens(&line);
+            let has = |known: &[&str]| line.iter().any(|token| is_word(Some(token), known));
+            if lasts.is_none() && has(&["duree", "temps"]) {
+                lasts = minutes(&line);
+            }
+            let begins = start(&line);
+            starts.extend(begins);
+            let found = marks(&line);
+            if has(&["total", "bareme", "note", "notee"]) && begins.is_none() {
+                labelled = labelled.or(found.last().copied());
+            } else if starts.is_empty() {
+                heads.extend(found);
+            } else {
+                inside.extend(found.first().map(|mark| (begins, *mark)));
+            }
+        }
+        // Les points d'un exercice comprennent ceux de ses questions.
+        let whole = |entry: &&(Option<Start>, u32)| entry.0 == Some(Start::Exercise);
+        let parts: Vec<u32> = match inside.iter().filter(whole).count() {
+            0 => inside.iter().map(|(_, mark)| *mark).collect(),
+            _ => inside.iter().filter(whole).map(|(_, mark)| *mark).collect(),
+        };
+        let sum = (parts.len() > 1)
+            .then(|| {
+                parts
+                    .iter()
+                    .try_fold(0_u32, |sum, mark| sum.checked_add(*mark))
+            })
+            .flatten();
+        let count = |kind| starts.iter().filter(|start| **start == kind).count();
+        let questions = [Start::Question, Start::Number, Start::Exercise]
+            .into_iter()
+            .map(count)
+            .find(|count| *count > 0);
+        let shows = |habits: &[&str]| habits.iter().any(|h| prose.contains(&format!(" {h}")));
+        Self {
+            document,
+            kinds: (HABITS.into_iter())
+                .filter_map(|(kind, habits)| shows(habits).then_some(kind))
+                .collect(),
+            questions: questions.filter(|count| *count <= MAX_ASKED),
+            total: (labelled.or(heads.first().copied()).or(sum))
+                .and_then(|total| Scale::from_hundredths(total).ok()),
+            minutes: lasts,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Sample {
+        Sample::read(DocumentId::new("d"), &[Untrusted::new(text)])
+    }
+
+    fn scale(hundredths: u32) -> Option<Scale> {
+        Scale::from_hundredths(hundredths).ok()
+    }
+
+    #[test]
+    fn a_paper_shows_its_structure() {
+        let found = read(
+            "Contrôle no 3\nDurée : 1 h 30. Calculatrice interdite.\n\
+             Exercice 1 (8 points)\n1. Définir une suite. (3 pts)\n2. Calculer u3. (5 pts)\n\
+             Exercice 2 (12 points)\n1) Rédiger la conclusion.",
+        );
+        assert_eq!(found.questions, Some(3));
+        assert_eq!((found.total, found.minutes), (scale(2000), Some(90)));
+        let kinds = [
+            QuestionKind::Recall,
+            QuestionKind::Exercise,
+            QuestionKind::Essay,
+        ];
+        assert_eq!(found.kinds, kinds);
+    }
+
+    #[test]
+    fn a_total_is_read_not_guessed() {
+        for (text, total) in [
+            ("Note : …/20\n1. Citer 3/4 des pays", scale(2000)),
+            (
+                "Interrogation /10\n1. (4 points)\n2. (6 points)",
+                scale(1000),
+            ),
+            ("1. Combien font 3/4 ?\n2. Le 12/01/2026", None),
+            ("1. Seule question (4 points)", None),
+            ("1. Un (2,5 pts)\n2. Deux (2,5 pts)", scale(500)),
+            ("Rien de tout cela", None),
+        ] {
+            assert_eq!(read(text).total, total, "{text}");
+        }
+        let none = read("Calculatrice autorisée");
+        assert_eq!(
+            (none.kinds, none.questions, none.minutes),
+            (vec![], None, None)
+        );
+    }
+
+    #[test]
+    fn what_is_seen_said_and_supposed_stay_apart() {
+        let sample = |id: &str, questions| Sample {
+            document: DocumentId::new(id),
+            kinds: vec![QuestionKind::Choice],
+            questions: Some(questions),
+            total: None,
+            minutes: None,
+        };
+        let hints = Hints {
+            total: scale(1000),
+            questions: Some(9),
+            ..Hints::default()
+        };
+        let samples = [sample("a", 4), sample("b", 5), sample("c", 5)];
+        let found = Format::new(&samples, Vec::new(), &hints);
+        assert!(!found.is_generic());
+        assert_eq!(found.questions[0].value, 5);
+        assert_eq!(found.frequency(&found.questions[0]), Some((2, 3)));
+        let sources = [DocumentId::new("b"), DocumentId::new("c")];
+        assert_eq!(found.questions[0].origin, Origin::Observed(sources.into()));
+        assert_eq!(found.questions[1].value, 4);
+        assert_eq!(found.total[0].origin, Origin::Declared);
+        assert_eq!(found.asks(), [Ask::Minutes]);
+
+        let generic = Format::new(&[], Vec::new(), &Hints::default());
+        assert!(generic.is_generic());
+        assert_eq!(generic.kinds[0].origin, Origin::Supposed);
+        assert_eq!(generic.frequency(&generic.kinds[0]), None);
+        let all = [Ask::Kinds, Ask::Questions, Ask::Total, Ask::Minutes];
+        assert_eq!(generic.asks(), all);
+    }
+}
