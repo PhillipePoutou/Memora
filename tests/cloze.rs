@@ -286,7 +286,7 @@ fn nothing_hidden_is_given_before_the_reveal_which_writes_nothing() {
     let listed = |filter| supports::library(&store, &owner, Kind::Card, &filter).unwrap();
     let cards: Vec<Support> = [listed(in_deck), listed(in_course)]
         .into_iter()
-        .chain([supports::for_review(&store, &owner, &session).unwrap()])
+        .chain([supports::for_review(&store, &owner, &session, J0).unwrap()])
         .flatten()
         .collect();
     assert_eq!(cards.len(), 6);

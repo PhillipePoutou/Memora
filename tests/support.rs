@@ -266,7 +266,7 @@ fn the_back_is_only_given_on_reveal() {
         written,
         supports::support(&store, &a.owner, &written.id).unwrap(),
         supports::library(&store, &a.owner, Kind::Card, &Filter::default()).unwrap(),
-        supports::for_review(&store, &a.owner, &session.review.id).unwrap(),
+        supports::for_review(&store, &a.owner, &session.review.id, J0).unwrap(),
         supports::history(&store, &a.owner, &written.id).unwrap(),
     );
     assert!(!shown.contains(SECRET), "{shown}");
@@ -486,7 +486,7 @@ fn a_review_shows_its_supports_after_the_score_and_keeps_its_checklist() {
     let cycle = a.cycle(&store, course);
     let session = review::open(&store, &a.owner, &cycle, J0).unwrap();
     let id = session.review.id.clone();
-    let before_score = supports::for_review(&store, &a.owner, &id);
+    let before_score = supports::for_review(&store, &a.owner, &id, J0);
     assert_eq!(
         before_score,
         Err(Error::Invalid(Invalid::MissingRecallScore))
@@ -495,7 +495,7 @@ fn a_review_shows_its_supports_after_the_score_and_keeps_its_checklist() {
     let checked = review::check(&store, &a.owner, &id, &a.notion, true).unwrap();
 
     let untouched = progress(&db);
-    let offered: Vec<_> = supports::for_review(&store, &a.owner, &id)
+    let offered: Vec<_> = supports::for_review(&store, &a.owner, &id, J0)
         .unwrap()
         .into_iter()
         .map(|s| s.id)
@@ -529,7 +529,7 @@ fn a_chapter_or_notion_review_reaches_what_it_covers() {
             .review
             .id;
         review::confirm_score(&store, &a.owner, &id, Score::new(90).unwrap()).unwrap();
-        supports::for_review(&store, &a.owner, &id)
+        supports::for_review(&store, &a.owner, &id, J0)
             .unwrap()
             .into_iter()
             .map(|s| s.id)
@@ -615,7 +615,10 @@ fn another_profile_reaches_nothing() {
     assert_eq!(supports::place(&store, owner, id, None).err(), missing);
     assert_eq!(supports::attach(&store, owner, id, &course).err(), missing);
     assert_eq!(supports::detach(&store, owner, id, &course).err(), missing);
-    assert_eq!(supports::for_review(&store, owner, &session).err(), missing);
+    assert_eq!(
+        supports::for_review(&store, owner, &session, J0).err(),
+        missing
+    );
     assert_eq!(
         supports::delete_deck(&store, owner, &deck.id, 1).err(),
         missing

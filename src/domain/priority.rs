@@ -7,7 +7,7 @@
 //! nulle. E vaut 0 sans contrôle connu.
 //!
 //! Les poids sont calculables mais inactifs : voir `Ranking::ACTIVE`.
-use super::{engine::Step, history::Ratio, planning::Card};
+use super::{course::ChapterId, engine::Step, history::Ratio, planning::Card};
 use chrono::{Datelike, NaiveDate};
 use std::{cmp::Reverse, fmt};
 
@@ -112,6 +112,8 @@ impl Priority {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub card: Card,
+    /// Chapitre de ce que suit le cycle, qui sert au groupement.
+    pub chapter: ChapterId,
     pub step: Step,
     /// Date à laquelle la révision était prévue.
     pub due: NaiveDate,
