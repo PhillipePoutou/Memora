@@ -4,6 +4,7 @@
 //! - `files` et `pictures` : fichiers choisis, impression et réduction des images.
 //! - `state` : état partagé par les écrans.
 //! - `audio` : sons facultatifs, calculés puis joués hors du fil d'affichage.
+//! - `reminders` : envoi des rappels tant que Memora est ouverte.
 //! - `motion` : réglage système de réduction des animations.
 //! - `window` : fenêtre, menus, raccourcis et navigation.
 //! - `screens` : un fichier par écran.
@@ -19,6 +20,7 @@ mod motion;
 mod orbit;
 mod paths;
 mod pictures;
+mod reminders;
 mod screens;
 mod session;
 mod state;

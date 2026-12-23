@@ -1,8 +1,9 @@
-//! Rappels facultatifs (#33) : pour chaque type, activé ou non et à quelle heure. Rien
-//! n'est encore envoyé, et l'écran le dit.
+//! Rappels facultatifs (#33) : pour chaque type, activé ou non et à quelle heure, et où
+//! en sont les envois.
 use super::{FORM, Section, Submit, row, unreadable};
 use crate::{
     draft,
+    reminders::Status,
     state::{AppState, Loaded},
     ui::{
         controls::{Button, heading, panel, paragraph},
@@ -159,7 +160,7 @@ impl Reminders {
                 paragraph(
                     ("texte", rank),
                     format!(
-                        "Texte prévu sur l’écran verrouillé : « {} »",
+                        "Texte visible sur l’écran verrouillé : « {} »",
                         kind.message()
                     ),
                 )
@@ -176,19 +177,46 @@ impl Render for Reminders {
         let state = self.state.read(cx);
         let colors = state.colors();
         let zone = state.profile().map(|p| p.details.time_zone.name());
+        let delivery = state.delivery().cloned();
         for field in &self.times {
             field.update(cx, |field, cx| field.set_colors(colors, cx));
         }
+        let delivery = delivery.map(|status| match status {
+            Status::Off => (
+                "Aucun rappel activé : Memora ne demande rien à ton système.".to_owned(),
+                colors.muted,
+            ),
+            Status::Ready(about) => (about.to_owned(), colors.muted),
+            Status::Refused => (
+                "Ton système a coupé les notifications : aucun rappel ne part. Réactive-les \
+                 dans ses réglages. Le reste de Memora fonctionne."
+                    .to_owned(),
+                colors.danger,
+            ),
+            Status::Unreadable => (
+                "Memora n’a pas pu relire tes données pour les rappels : aucun ne part tant que \
+                 cela dure. Il réessaie chaque minute."
+                    .to_owned(),
+                colors.danger,
+            ),
+            Status::Failed(cause) => (
+                format!(
+                    "Un rappel n’est pas parti. Le reste de Memora fonctionne. Détail \
+                     technique : {cause}"
+                ),
+                colors.danger,
+            ),
+        });
         let page = div()
             .flex()
             .flex_col()
             .gap_5()
             .child(heading("titre", 1, SECTION.title))
             .child(paragraph(
-                "pas-encore",
-                "Les rappels ne sont pas encore envoyés : aucune notification ne partira de cet \
-                 ordinateur. Tes réglages sont gardés pour le jour où Memora saura le faire.",
-            ));
+                "quand-ouverte",
+                "Les rappels partent quand Memora est ouverte. Fermée, rien ne part.",
+            ))
+            .children(delivery.map(|(text, color)| paragraph("envois", text).text_color(color)));
         let settings = match &self.settings {
             Ok(settings) => *settings,
             Err(cause) => return page.child(unreadable(cause.clone(), &self.state, colors)),
