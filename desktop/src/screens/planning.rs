@@ -30,7 +30,7 @@ pub const SECTION: Section = Section {
     id: "ecran-planning",
     title: "Planning",
     order: 150,
-    build: |state, _, cx| cx.new(|cx| Planning::new(state, cx)).into(),
+    build: |state, window, cx| cx.new(|cx| Planning::new(state, window, cx)).into(),
 };
 
 /// Largeur de page, en pixels logiques, à partir de laquelle un mois tient en sept colonnes.
@@ -40,8 +40,16 @@ const CHART: f32 = 9.;
 /// Part de cette hauteur prise par la barre la plus haute. Son nombre tient au-dessus.
 const TALLEST: f32 = 0.8;
 
-const OUTDATED: &str = "ta charge, tes plafonds ou le jour ont changé : aucun J n’a été \
-                        déplacé. Voici la nouvelle proposition";
+/// Pourquoi une proposition en remplace une autre.
+fn outdated(latest: &Proposal) -> &'static str {
+    if latest.is_empty() {
+        "ta charge, tes plafonds ou le jour ont changé : aucun J n’a été déplacé, et plus \
+         aucun jour proche n’est trop chargé"
+    } else {
+        "ta charge, tes plafonds ou le jour ont changé : aucun J n’a été déplacé. Voici la \
+         nouvelle proposition"
+    }
+}
 
 struct Planning {
     state: Entity<AppState>,
@@ -51,6 +59,8 @@ struct Planning {
     calendar: Loaded<Calendar>,
     /// Proposition affichée à la place du planning.
     deciding: Option<Proposal>,
+    /// Change avec la proposition : un appui commencé sur l'une n'accepte pas l'autre.
+    round: usize,
     /// Ce qui vient de s'afficher : Tab repart de là.
     landing: FocusHandle,
     /// Jour choisi dans le mois, qui porte `landing` au lieu de la période.
@@ -60,11 +70,11 @@ struct Planning {
 }
 
 impl Planning {
-    fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let changes = cx.observe(&state, |this, state, cx| {
+    fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let changes = cx.observe_in(&state, window, |this, state, window, cx| {
             if this.revision != state.read(cx).revision() {
                 this.reload(cx);
-                this.follow(cx);
+                this.follow(window, cx);
             }
             cx.notify();
         });
@@ -73,6 +83,7 @@ impl Planning {
             date: None,
             calendar: Err("".into()),
             deciding: None,
+            round: 0,
             landing: cx.focus_handle(),
             chosen: None,
             revision: 0,
@@ -91,14 +102,15 @@ impl Planning {
     }
 
     /// Une proposition affichée ne reste pas à l'écran si elle ne vaut plus.
-    fn follow(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(shown), Ok(calendar)) = (&self.deciding, &self.calendar) else {
             return;
         };
         if *shown != calendar.overload {
-            self.deciding = Some(calendar.overload.clone());
+            let latest = calendar.overload.clone();
             self.state
-                .update(cx, |state, cx| state.refuse(OUTDATED, cx));
+                .update(cx, |state, cx| state.refuse(outdated(&latest), cx));
+            self.decide(Some(latest), window, cx);
         }
     }
 
@@ -129,8 +141,11 @@ impl Planning {
         focus_on(&self.landing, window, cx);
     }
 
+    /// Le clavier quitte le bouton d'accord : une proposition ne s'accepte pas sans avoir
+    /// été lue.
     fn decide(&mut self, proposal: Option<Proposal>, window: &mut Window, cx: &mut Context<Self>) {
         (self.deciding, self.chosen) = (proposal, None);
+        self.round += 1;
         back_to_top(cx);
         self.landing.focus(window, cx);
         cx.notify();
@@ -150,14 +165,13 @@ impl Planning {
                     };
                     state.announce(text, None, cx);
                 }
-                Ok(Outcome::Outdated(_)) => state.refuse(OUTDATED, cx),
+                Ok(Outcome::Outdated(latest)) => state.refuse(outdated(latest), cx),
                 Err(_) => {}
             }
             outcome
         });
         match outcome {
             Ok(Outcome::Applied) => self.decide(None, window, cx),
-            // Le clavier quitte le bouton : un second appui n'accepte pas sans avoir lu.
             Ok(Outcome::Outdated(latest)) => self.decide(Some(latest), window, cx),
             // La proposition reste affichée sous le message.
             Err(_) => {}
@@ -189,7 +203,8 @@ impl Planning {
             Some(_) => "Refuser, ne rien déplacer",
             None => "Revenir au planning",
         };
-        let accept = label.map(|label| Button::new("accepter", label, colors, accept).primary());
+        let accept = label
+            .map(|label| Button::new(("accepter", self.round), label, colors, accept).primary());
         div()
             .id("proposition")
             .role(Role::Group)
@@ -198,7 +213,7 @@ impl Planning {
             .flex()
             .flex_col()
             .gap_5()
-            .child(heading("titre", 1, "Jours trop chargés"))
+            .child(heading("titre", 1, "Répartition des J"))
             .children(accept.is_some().then(|| {
                 paragraph(
                     "accord",
@@ -239,7 +254,7 @@ impl Planning {
                 .border_color(colors.danger)
                 .child(paragraph(
                     "surcharge",
-                    "Au moins un des sept prochains jours est trop chargé.",
+                    "Aujourd’hui ou l’un des six jours suivants est trop chargé.",
                 ))
                 .child(row().child(Button::new("voir", label, colors, open).primary())),
         )
@@ -460,6 +475,16 @@ fn scale(bars: &[Bar]) -> usize {
         .max(most)
 }
 
+/// Hauteur, en J, où écrire le nombre d'une barre : juste au-dessus d'elle, ou du trait du
+/// plafond s'il le barrerait.
+fn above(total: usize, limit: Option<usize>, scale: f32) -> usize {
+    let hidden = |limit: &usize| {
+        let gap = limit.saturating_sub(total) as f32 / scale * TALLEST * CHART;
+        *limit >= total && gap < 1.8
+    };
+    limit.filter(hidden).unwrap_or(total)
+}
+
 /// Charge par jour. Les jours détaillés plus bas en sont l'équivalent textuel.
 fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
     let bars: Vec<_> = calendar.days.iter().map(Bar::new).collect();
@@ -501,12 +526,24 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
                     .h(rems(CHART))
                     .border_b_1()
                     .border_color(colors.border)
-                    .when(bar.limit == Some(0), |el| el.bg(colors.border.opacity(0.3)))
+                    .when(bar.limit == Some(0), |el| {
+                        el.bg(colors.border.opacity(0.3)).border_1()
+                    })
                     .flex()
                     .flex_col()
                     .justify_end()
                     .items_center()
-                    .children(total.map(|total| silent(total.to_string())))
+                    .children(total.map(|total| {
+                        div()
+                            .absolute()
+                            .left_0()
+                            .w_full()
+                            .bottom(height(above(total, limit, scale)))
+                            .mb(px(2.))
+                            .flex()
+                            .justify_center()
+                            .child(silent(total.to_string()))
+                    }))
                     .child(
                         div()
                             .w_full()
@@ -539,7 +576,10 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
             )
     });
     let shows = |test: fn(&Bar) -> bool| bars.iter().any(test);
-    let key = |mark: Div, text: &str| row().child(mark).child(silent(text.into()));
+    let key = |mark: Div, text: &str| {
+        let text = div().min_w_0().child(silent(text.into()));
+        row().flex_nowrap().child(mark).child(text)
+    };
     let square = |color: Hsla| div().flex_none().size(rems(0.8)).rounded_sm().bg(color);
     let line = div().flex_none().w(rems(0.8)).h(px(2.)).bg(colors.text);
     let drawn = |limit: usize| limit > 0 && limit as f32 <= scale;
@@ -550,8 +590,13 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
         bars.iter()
             .any(|b| b.limit.is_some_and(drawn))
             .then(|| key(line, "Plafond")),
-        shows(|b| b.limit == Some(0))
-            .then(|| key(square(colors.border.opacity(0.3)), "Jour indisponible")),
+        shows(|b| b.limit == Some(0)).then(|| {
+            let mark = square(colors.border.opacity(0.3));
+            key(
+                mark.border_1().border_color(colors.border),
+                "Jour indisponible",
+            )
+        }),
     ];
     let sum = |count: fn(&Bar) -> usize| bars.iter().map(count).sum::<usize>();
     let spoken = format!(
@@ -635,5 +680,14 @@ mod tests {
         assert_eq!(scale(&[bar(3, None), bar(1, Some(5))]), 5);
         assert_eq!(scale(&[bar(3, Some(4_000_000_000)), bar(1, Some(0))]), 3);
         assert_eq!(scale(&[bar(0, None)]), 1);
+    }
+
+    #[test]
+    fn a_limit_never_strikes_a_number_out() {
+        assert_eq!(above(8, Some(9), 9.), 9);
+        assert_eq!(above(3, Some(3), 3.), 3);
+        assert_eq!(above(2, Some(9), 9.), 2);
+        assert_eq!(above(8, Some(2), 8.), 8);
+        assert_eq!(above(8, None, 8.), 8);
     }
 }

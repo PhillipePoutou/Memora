@@ -1475,7 +1475,7 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-async fn limits_changed_elsewhere_are_shown_instead_of_overwritten(cx: &mut TestAppContext) {
+async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAppContext) {
     let folder = Folder::new();
     let session = with_busy_day(&folder);
     let (_, mut window) = launch(&folder, cx).await;
@@ -1488,11 +1488,35 @@ async fn limits_changed_elsewhere_are_shown_instead_of_overwritten(cx: &mut Test
     sees_exactly(w, "Lundi = 4");
     sees_exactly(w, "Mardi = 2");
     set_limits(&session, &[(Weekday::Mon, Some(1))]);
+    let compared = [
+        "Tes plafonds ont changé dans une autre fenêtre.",
+        "Lundi : 4 J au plus. Enregistré : 1 J au plus.",
+    ];
     choose(w, "Enregistrer les plafonds");
-    sees(w, &["Modifié entre-temps"]);
-    sees_exactly(w, "Lundi = 1");
-    let capacity = session.limits().unwrap().settings.capacity;
-    assert_eq!(capacity.weekly(Weekday::Mon), Some(Limit::new(1)));
+    sees(w, &compared);
+    let monday = || {
+        session
+            .limits()
+            .unwrap()
+            .settings
+            .capacity
+            .weekly(Weekday::Mon)
+    };
+    assert_eq!(monday(), Some(Limit::new(1)));
+    // De même au retour, pour un jour modifié des deux côtés.
+    set_limits(&session, &[(Weekday::Mon, None)]);
+    come_back(w, 0);
+    sees(
+        w,
+        &[
+            compared[0],
+            "Lundi : 4 J au plus. Enregistré : sans limite.",
+        ],
+    );
+    choose(w, "Enregistrer les plafonds");
+    sees(w, &["Plafonds enregistrés."]);
+    sees_exactly(w, "Lundi : 4 J au plus.");
+    assert_eq!(monday(), Some(Limit::new(4)));
 }
 
 #[gpui::test]
@@ -1544,10 +1568,20 @@ async fn an_outdated_proposal_writes_nothing_and_shows_the_new_one(cx: &mut Test
     press(w, "enter");
     assert_eq!(due_count(&session), 3);
 
-    // De même au retour dans la fenêtre, jusqu'à ne plus rien proposer.
+    // De même au retour dans la fenêtre, clavier laissé sur l'accord.
+    reach(w, "Accepter ce déplacement");
+    set_limits(&session, &[(Weekday::Wed, Some(1))]);
+    come_back(w, 0);
+    press(w, "enter");
+    sees(w, &[changed, "Déplacements proposés (2)"]);
+    assert_eq!(focused(w).as_deref(), Some("Proposition de répartition"));
+    assert_eq!(due_count(&session), 3);
+
+    // Jusqu'à ne plus rien proposer.
     set_limits(&session, &[(Weekday::Wed, None)]);
     come_back(w, 0);
-    sees(w, &[changed, "il n’y a rien à déplacer"]);
+    sees(w, &["plus aucun jour proche", "il n’y a rien à déplacer"]);
+    misses(w, "nouvelle proposition");
     choose(w, "Revenir au planning");
     sees(w, &["Du lundi 21 décembre 2026"]);
 }
@@ -1610,6 +1644,44 @@ async fn without_room_every_review_is_left_to_the_student(cx: &mut TestAppContex
     choose(w, "Modifier les plafonds");
     sees(w, &["Mercredi : indisponible"]);
     assert_eq!(due_count(&session), 3);
+}
+
+/// Quatre J, une place ce jour et deux ensuite : le reste est visible, à trancher.
+#[gpui::test]
+async fn a_partial_spread_shows_moves_and_what_is_left(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_busy_day(&folder);
+    add_course(&session, "Latin", "Verbes", "2026-12-23", "");
+    let limits = [
+        (Weekday::Mon, 0),
+        (Weekday::Tue, 0),
+        (Weekday::Wed, 1),
+        (Weekday::Thu, 1),
+        (Weekday::Fri, 0),
+        (Weekday::Sat, 0),
+        (Weekday::Sun, 0),
+    ];
+    set_limits(&session, &limits.map(|(day, limit)| (day, Some(limit))));
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    choose(w, "Voir la répartition proposée");
+    sees(
+        w,
+        &[
+            "Déplacements proposés (2)",
+            "au jeudi 24 décembre 2026",
+            "plafond de 1, 1 J de trop",
+            "Les J ci-dessous y restent prévus.",
+        ],
+    );
+    let left = shown(w);
+    let left = left.iter().filter(|t| t.contains("aucune place dans"));
+    assert_eq!(left.count(), 2);
+    reach(w, "Accepter les 2 déplacements");
+    double_click(w);
+    sees(w, &["2 J déplacés.", "trop chargé"]);
+    assert_eq!(due_count(&session), 2);
 }
 
 /// Une séance ouverte ici, dont le J est déplacé ailleurs, ne reçoit plus de score.
