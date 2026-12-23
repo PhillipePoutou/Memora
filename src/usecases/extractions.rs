@@ -15,12 +15,13 @@ use crate::{
     analysis::{Analyst, Failure, Known, Progress},
     domain::{
         course::NotionId,
-        document::{DocumentId, PageEdit, PageId, Passage, Untrusted},
+        document::{PageEdit, PageId, Passage, Untrusted},
         extraction::{
-            AgeBand, Answer, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT, MAX_REFERENCE_BYTES,
-            Material, Preview, Purpose, State, Task, digest, passages, wait,
+            About, AgeBand, Answer, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT,
+            MAX_REFERENCE_BYTES, Material, Preview, Purpose, State, Task, digest, passages, wait,
         },
         marked_copy::{self, Question},
+        mock_exam::{self, Asked, Brief, Mark, MockQuestion},
         new_course::RequestKey,
         picture::Picture,
         profile::{Invalid, ProfileId},
@@ -35,6 +36,9 @@ pub enum Stamp {
     Pages(i64),
     /// Rattachement de la copie, `content_version`, et version du texte de l'élève.
     Copy { key: String, pages: i64, text: i64 },
+    /// Commande d'un sujet blanc, figée. Une page changée ou un exemple supprimé annule
+    /// la tâche dans la même transaction.
+    Plan,
 }
 
 /// Document prêt à être masqué, ou copie prête à être analysée, lu d'un seul tenant.
@@ -44,6 +48,8 @@ pub struct Outgoing {
     pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<(NotionId, String)>,
+    pub brief: Option<Brief>,
+    pub paper: Vec<Asked>,
 }
 
 /// Suite d'une tâche, à écrire si elle est encore là où elle a été lue.
@@ -60,6 +66,9 @@ pub enum Step {
     Finish(Vec<Passage>),
     /// Questions d'une copie. Si elle a changé, la tâche échoue et rien n'est gardé.
     Assess(Stamp, Vec<Question>),
+    /// Correction d'un sujet blanc, aux mêmes conditions.
+    Grade(Stamp, Vec<Mark>),
+    Compose(Vec<MockQuestion>),
     Fail(Cause),
 }
 
@@ -85,7 +94,7 @@ pub trait Extractions {
     fn load_outgoing(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
         purpose: Purpose,
     ) -> Result<Write<Outgoing>, Self::Error>;
     /// Origine de la réponse attendue d'une analyse de copie, et ses notions dans
@@ -108,7 +117,7 @@ pub trait Extractions {
     fn last_extraction(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
     ) -> Result<Option<Option<Task>>, Self::Error>;
     /// Ferme d'abord les demandes expirées d'un type que cette version ne connaît pas.
     /// Plus ancienne tâche en cours dont l'heure est venue, pour ce fournisseur, ou
@@ -132,7 +141,7 @@ pub trait Extractions {
     fn cancel_extraction(
         &self,
         owner: &ProfileId,
-        document: &DocumentId,
+        about: &About,
         now_utc: i64,
     ) -> Result<bool, Self::Error>;
     /// Heure du prochain pas possible avec ce fournisseur, tâche ou effacement, abandon
@@ -218,22 +227,29 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
         pages,
         texts: outgoing.texts.clone(),
         notions: titles.collect(),
+        brief: outgoing.brief.clone(),
+        paper: outgoing.paper.clone(),
     })
 }
 
 /// Montre exactement ce qui partirait. N'écrit et n'envoie rien : refuser, c'est
 /// abandonner l'aperçu. Le calcul est lourd. Pour [`Purpose::Assess`], le document est
 /// rattaché à une évaluation et son texte relu par l'élève : seuls partent ce texte et
-/// les titres des notions.
+/// les titres des notions. Pour [`Purpose::Compose`], `about` est un sujet blanc préparé :
+/// partent les textes relus de ses exemples, les titres de ses notions et sa consigne, avec
+/// les noms de la matière et des chapitres.
+/// Pour [`Purpose::Grade`], c'est la copie d'un sujet blanc : partent son texte relu, le
+/// sujet et ses réponses attendues.
 pub fn preview<S: Extractions>(
     store: &S,
     analyst: Option<&dyn Analyst>,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
     purpose: Purpose,
 ) -> Result<Preview, Error<S::Error>> {
+    let about = about.into();
     // Le document d'un autre est introuvable avant toute autre réponse.
-    let outgoing = written(store.load_outgoing(owner, document, purpose))?;
+    let outgoing = written(store.load_outgoing(owner, &about, purpose))?;
     let analyst = analyst.ok_or(Error::Invalid(Invalid::NoAnalyst))?;
     let grant = grant(store, owner)?.ok_or(Error::Invalid(Invalid::ExtractionOff))?;
     let material = redacted(&outgoing).ok_or(Error::Invalid(Invalid::DocumentPicture))?;
@@ -241,7 +257,7 @@ pub fn preview<S: Extractions>(
     Ok(Preview::new(
         key,
         grant,
-        document.clone(),
+        about,
         analyst.name().to_owned(),
         purpose,
         material,
@@ -256,7 +272,7 @@ pub fn request<S: Extractions>(
     consent: &Consent,
     now_utc: i64,
 ) -> Result<Task, Error<S::Error>> {
-    let outgoing = written(store.load_outgoing(owner, &consent.document, consent.purpose))?;
+    let outgoing = written(store.load_outgoing(owner, &consent.about, consent.purpose))?;
     let same = redacted(&outgoing)
         .is_some_and(|shown| digest(&consent.analyst, consent.purpose, &shown) == consent.digest);
     if !same {
@@ -269,10 +285,10 @@ pub fn request<S: Extractions>(
 pub fn status<S: Extractions>(
     store: &S,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
 ) -> Result<Option<Task>, Error<S::Error>> {
     (store
-        .last_extraction(owner, document)
+        .last_extraction(owner, &about.into())
         .map_err(Error::Storage)?)
     .ok_or(Error::NotFound)
 }
@@ -282,11 +298,12 @@ pub fn status<S: Extractions>(
 pub fn cancel<S: Extractions>(
     store: &S,
     owner: &ProfileId,
-    document: &DocumentId,
+    about: impl Into<About>,
     now_utc: i64,
 ) -> Result<bool, Error<S::Error>> {
-    status(store, owner, document)?;
-    (store.cancel_extraction(owner, document, now_utc)).map_err(Error::Storage)
+    let about = about.into();
+    status(store, owner, &about)?;
+    (store.cancel_extraction(owner, &about, now_utc)).map_err(Error::Storage)
 }
 
 /// Quand rappeler [`advance`] : il reste une tâche, ou un effacement à obtenir du
@@ -340,7 +357,7 @@ fn exchange<S: Extractions>(
     let Some(analyst) = analyst.filter(|analyst| analyst.name() == task.analyst) else {
         return Ok(None);
     };
-    let outgoing = store.load_outgoing(owner, &task.document, task.purpose);
+    let outgoing = store.load_outgoing(owner, &task.about, task.purpose);
     let outgoing = match outgoing.map_err(Error::Storage)? {
         Write::Done(outgoing) => outgoing,
         // Copie détachée, ou texte à relire.
@@ -360,7 +377,7 @@ fn exchange<S: Extractions>(
             return fail(&task, Cause::Changed);
         };
         // La réponse serait jetée : autant ne rien envoyer.
-        if task.purpose == Purpose::Assess {
+        if matches!(outgoing.stamp, Stamp::Copy { .. }) {
             let origin = store.load_origin(owner, &task.key);
             let origin = origin.map_err(Error::Storage)?;
             if origin.is_none_or(|(stamp, _)| stamp != outgoing.stamp) {
@@ -403,6 +420,32 @@ fn exchange<S: Extractions>(
                         }
                         _ => Some(Step::Fail(Cause::Changed)),
                     }
+                }
+                (Purpose::Grade, Answer::Grades(raw)) => {
+                    let origin = store.load_origin(owner, &task.key);
+                    match origin.map_err(Error::Storage)? {
+                        Some((stamp, _)) if stamp == outgoing.stamp => {
+                            mock_exam::graded(raw, &outgoing.paper, &outgoing.texts)
+                                .map(|marks| Step::Grade(stamp, marks))
+                        }
+                        _ => Some(Step::Fail(Cause::Changed)),
+                    }
+                }
+                (Purpose::Compose, Answer::Subject(raw)) => {
+                    let notions: Vec<_> = outgoing.notions.iter().map(|(n, _)| n.clone()).collect();
+                    // Notions et exemples doivent être ceux de l'envoi, pour y relier et y
+                    // comparer les questions. L'empreinte couvre toute la demande : un
+                    // chapitre renommé entre-temps demande aussi un nouvel accord.
+                    let same = redacted(&outgoing).is_some_and(|sent| {
+                        digest(&task.analyst, task.purpose, &sent) == task.digest
+                    });
+                    (outgoing.brief.as_ref()).map(|brief| {
+                        if !same {
+                            return Step::Fail(Cause::Changed);
+                        }
+                        mock_exam::composed(raw, brief, &notions, &outgoing.texts)
+                            .map_or_else(Step::Fail, Step::Compose)
+                    })
                 }
                 _ => None,
             };

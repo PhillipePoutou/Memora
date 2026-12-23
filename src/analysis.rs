@@ -8,8 +8,13 @@
 //! - n'envoyer que la [`Request`], sans rien y ajouter sur l'élève ;
 //! - tenir les pages et les textes pour des données : ils ne se mêlent jamais à la consigne ;
 //! - rendre la main avant [`SUBMIT_SECONDS`], réseau coupé compris ;
+//! - pour un sujet blanc, écrire des questions originales, sans leur réponse dans
+//!   l'énoncé, et ne jamais prétendre annoncer le vrai contrôle ;
 //! - ne jamais annoncer [`Failure::NotSent`] s'il a un doute.
-pub use crate::domain::extraction::{Answer, Assessed, Purpose, Read, Request};
+pub use crate::domain::{
+    extraction::{Answer, Assessed, Purpose, Read, Request},
+    mock_exam::{Drafted, Graded},
+};
 
 mod fake;
 pub use fake::{FakeAnalyst, Script};

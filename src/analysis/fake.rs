@@ -1,5 +1,10 @@
-use super::{Analyst, Answer, Assessed, Failure, Known, Progress, Purpose, Read, Request};
-use crate::domain::document::{Certainty, Untrusted};
+use super::{
+    Analyst, Answer, Assessed, Drafted, Failure, Graded, Known, Progress, Purpose, Read, Request,
+};
+use crate::domain::{
+    document::{Certainty, Untrusted},
+    exam_format::QuestionKind,
+};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Mutex, MutexGuard, PoisonError},
@@ -40,7 +45,8 @@ impl FakeAnalyst {
         fake
     }
 
-    /// Une phrase sûre par page, ou une question sans note par texte.
+    /// Une phrase sûre par page, une question sans note par texte, un sujet au bon
+    /// barème, ou une correction sans points par question.
     pub fn reading(request: &Request) -> Answer {
         match request.purpose {
             Purpose::Transcribe => (0..request.pages.len())
@@ -65,7 +71,47 @@ impl FakeAnalyst {
                 })
                 .collect::<Vec<_>>()
                 .into(),
+            Purpose::Compose => Self::subject(request).into(),
+            Purpose::Grade => (0..request.paper.len())
+                .map(|question| Graded {
+                    question,
+                    answer: Untrusted::new(""),
+                    points: None,
+                    explanation: Untrusted::new("Explication fictive"),
+                    fault: None,
+                    certainty: Certainty::Uncertain,
+                })
+                .collect::<Vec<_>>()
+                .into(),
         }
+    }
+
+    fn subject(request: &Request) -> Vec<Drafted> {
+        let Some(brief) = &request.brief else {
+            return Vec::new();
+        };
+        let count = u32::try_from(brief.questions).unwrap_or(u32::MAX).max(1);
+        let total = brief.total.hundredths();
+        (0..count)
+            .map(|index| {
+                let kind = brief.kinds[index as usize % brief.kinds.len()];
+                let choice = kind == QuestionKind::Choice;
+                Drafted {
+                    kind,
+                    statement: Untrusted::new(&format!("Énoncé fictif {}", index + 1)),
+                    choices: if choice {
+                        ["Choix A", "Choix B"].map(Untrusted::new).into()
+                    } else {
+                        Vec::new()
+                    },
+                    answer: Untrusted::new(if choice { "Choix B" } else { "Vrai" }),
+                    explanation: Untrusted::new("Explication fictive"),
+                    // La première question prend le reste de la division.
+                    points: total / count + if index == 0 { total % count } else { 0 },
+                    notions: Vec::new(),
+                }
+            })
+            .collect()
     }
 
     /// Ne sait plus dire s'il a reçu une demande.
