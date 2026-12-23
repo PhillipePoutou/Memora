@@ -91,6 +91,7 @@ Chaque paquet contient `LICENCES.txt` : dans `Memora.app/Contents/Resources`, da
 [`licences.py`](../packaging/licences.py) le génère depuis `Cargo.lock` pour la plateforme, avec cargo-about. La fabrication s’arrête sur une licence hors de la [liste admise](../packaging/licences/about.toml), ou si un composant compilé dans l’exécutable manque au fichier. Aucune licence incompatible trouvée le 23 décembre 2026. `self_cell`, proposé sous Apache-2.0 ou GPL-2.0, est pris sous Apache-2.0.
 
 - **MPL-2.0** : `option-ext` (macOS et Linux), sans modification, avec l’adresse de ses sources.
+- **FreeType**, sous Linux : compilé dans l’exécutable, sous sa licence FTL (et non la GPL, son autre choix), avec la mention et les textes qu’elle demande. Ubuntu 22.04 en fournit une version trop ancienne.
 - **libasound** (LGPL-2.1 ou ultérieure), sous Linux : bibliothèque du système, non livrée, citée avec sa source.
 - Quelques composants ne joignent pas leur texte de licence à leur archive (24 sous Linux) : le fichier donne alors le texte type, sans ligne de droits d’auteur.
 - **Memora n’a pas de licence.** Ce n’est pas une incompatibilité, mais à trancher avant toute diffusion.

@@ -24,8 +24,9 @@ for file in /usr/share/applications/memora.desktop \
   test -s "$file" || { echo "Absent du paquet : $file"; exit 1; }
 done
 grep -q 'option-ext' /usr/share/doc/memora/LICENCES.txt
+grep -q 'The FreeType Project' /usr/share/doc/memora/LICENCES.txt
 # Chargées depuis le système, donc non livrées (avis des licences).
-for library in libasound libfreetype libfontconfig; do
+for library in libasound libfontconfig; do
   ldd /usr/bin/memora-desktop | grep -q "$library" || { echo "Non liée : $library"; exit 1; }
 done
 python3 packaging/base.py intacte

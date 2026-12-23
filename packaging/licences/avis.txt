@@ -26,7 +26,7 @@ FreeType, sous Linux
 Sous Linux, bibliothèques du système
     Memora les charge à l'exécution et ne les livre pas. libasound (ALSA, pour le son)
     est sous LGPL-2.1 ou ultérieure, sources : https://www.alsa-project.org . Sont
-    aussi utilisées : fontconfig, FreeType, libxcb, libxkbcommon, Wayland et le
+    aussi utilisées : fontconfig, libxcb, libxkbcommon, Wayland et le
     chargeur Vulkan, chacune sous la licence fournie par la distribution.
 
 Sous Windows
