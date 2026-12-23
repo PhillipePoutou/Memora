@@ -13,7 +13,7 @@ use crate::{
     },
     usecases::history::Histories,
 };
-use rusqlite::{Row, params};
+use rusqlite::{Connection, Row, params};
 
 /// Part de la matière et descend par les index jusqu'aux résultats : `CROSS JOIN`
 /// impose cet ordre à SQLite. Seule une séance terminée donne sa checklist : le
@@ -70,18 +70,28 @@ impl Histories for Store {
                 return Ok(None);
             }
         }
-        let mut statement = tx.prepare(QUERY)?;
-        let mut rows = statement.query(params![
-            owner.as_str(),
-            subject.as_str(),
-            chapter.map(ChapterId::as_str)
-        ])?;
-        let mut entries = Vec::new();
-        while let Some(row) = rows.next()? {
-            entries.push(entry(subject, row)?);
-        }
-        Ok(Some(entries))
+        entries(&tx, owner, subject, chapter).map(Some)
     }
+}
+
+/// Séances validées, par date. Vide si la matière n'est pas dans ce profil.
+pub(super) fn entries(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    chapter: Option<&ChapterId>,
+) -> Result<Vec<Entry>> {
+    let mut statement = db.prepare(QUERY)?;
+    let mut rows = statement.query(params![
+        owner.as_str(),
+        subject.as_str(),
+        chapter.map(ChapterId::as_str)
+    ])?;
+    let mut entries = Vec::new();
+    while let Some(row) = rows.next()? {
+        entries.push(entry(subject, row)?);
+    }
+    Ok(entries)
 }
 
 fn entry(subject: &SubjectId, row: &Row<'_>) -> Result<Entry> {

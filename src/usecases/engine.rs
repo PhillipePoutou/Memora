@@ -4,9 +4,11 @@ use super::{
     courses::{self, Courses, Write},
     profiles::{self, Profiles},
 };
+use chrono::NaiveDate;
+
 use crate::domain::{
     cycle::{Cycle, CycleId},
-    engine::{Attempt, LearnerProfile, Reason, Score, Transition, next_step},
+    engine::{Adjustment, Attempt, Context, Reason, Score, Transition, next_step},
     profile::ProfileId,
 };
 
@@ -27,6 +29,14 @@ pub trait Engine {
         owner: &ProfileId,
         id: &CycleId,
     ) -> Result<Option<Vec<Attempt>>, Self::Error>;
+    /// Essais de la matière du cycle et charge des autres cycles au jour `today`,
+    /// `None` si le cycle n'existe pas.
+    fn load_context(
+        &self,
+        owner: &ProfileId,
+        id: &CycleId,
+        today: NaiveDate,
+    ) -> Result<Option<Context>, Self::Error>;
 }
 
 /// Le cycle après une séance, et pourquoi il en est là.
@@ -34,6 +44,8 @@ pub trait Engine {
 pub struct Advanced {
     pub cycle: Cycle,
     pub reason: Reason,
+    /// Pourquoi l'intervalle a cette longueur, pour un palier validé.
+    pub adjustment: Option<Adjustment>,
 }
 
 /// Valide la révision attendue d'un cycle. La séance est datée du jour du profil
@@ -55,8 +67,10 @@ where
     if cycle.version != version {
         return Err(Error::Conflict);
     }
+    let context = store.load_context(owner, id, today);
+    let context = context.map_err(Error::Storage)?.ok_or(Error::NotFound)?;
     let transition =
-        next_step(&cycle, today, score, LearnerProfile::Neutral, &[]).map_err(Error::Invalid)?;
+        next_step(&cycle, today, score, &context.profile, &context.load).map_err(Error::Invalid)?;
     if let Some(next) = &transition.next {
         courses::storable(next.due)?;
     }
@@ -64,6 +78,7 @@ where
     Ok(Advanced {
         cycle,
         reason: transition.reason,
+        adjustment: transition.adjustment,
     })
 }
 
