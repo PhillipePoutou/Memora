@@ -27,6 +27,7 @@ mod new_course;
 mod profiles;
 mod review;
 mod subjects;
+mod timetable;
 
 pub struct Store(Connection);
 

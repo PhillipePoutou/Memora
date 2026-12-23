@@ -50,15 +50,7 @@ impl Subjects for Store {
         if !owner_exists(&tx, owner)? {
             return Ok(None);
         }
-        let mut statement = tx.prepare(&format!(
-            "SELECT {COLUMNS} FROM subjects WHERE profile_id = ? ORDER BY created_utc, rowid"
-        ))?;
-        let mut rows = statement.query([owner.as_str()])?;
-        let mut subjects = Vec::new();
-        while let Some(row) = rows.next()? {
-            subjects.push(decode(row)?);
-        }
-        Ok(Some(subjects))
+        Ok(Some(all(&tx, owner)?))
     }
 
     fn update_subject(
@@ -100,6 +92,18 @@ impl Subjects for Store {
         tx.commit()?;
         Ok(Write::Done(subject))
     }
+}
+
+pub(super) fn all(db: &Connection, owner: &ProfileId) -> Result<Vec<Subject>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {COLUMNS} FROM subjects WHERE profile_id = ? ORDER BY created_utc, rowid"
+    ))?;
+    let mut rows = statement.query([owner.as_str()])?;
+    let mut subjects = Vec::new();
+    while let Some(row) = rows.next()? {
+        subjects.push(decode(row)?);
+    }
+    Ok(subjects)
 }
 
 fn owner_exists(db: &Connection, owner: &ProfileId) -> Result<bool> {
