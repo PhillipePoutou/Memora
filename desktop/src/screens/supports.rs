@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     labels,
-    session::{Catalog, Library},
+    session::Library,
     state::{AppState, Loaded},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, options, panel, paragraph},
@@ -51,6 +51,8 @@ struct Form {
     deck: Option<DeckId>,
     /// Cours liés à la création. Ensuite, ils se changent sur la carte.
     links: Vec<Target>,
+    /// Lecture d'où vient la modification, et où elle ramène.
+    origin: Option<(Vec<Support>, usize)>,
 }
 
 struct Supports {
@@ -65,6 +67,9 @@ struct Supports {
     deck_name: Entity<TextField>,
     /// Ce qui vient de s'afficher : Tab repart de là.
     landing: FocusHandle,
+    /// Support ouvert en dernier depuis la liste : le clavier revient sur son bouton.
+    opened: Option<SupportId>,
+    opener: FocusHandle,
     revision: u64,
     _changes: Subscription,
 }
@@ -102,10 +107,10 @@ fn masked(segments: &[Segment]) -> (String, Vec<Range<usize>>) {
     (text, gaps)
 }
 
-/// Chapitres et cours d'une matière, auxquels une carte ou une fiche peut se lier.
-fn targets(catalog: &Catalog, subject: &SubjectId) -> Vec<(Target, String)> {
+/// Chapitres, cours et notions d'une matière, auxquels une carte ou une fiche peut se lier.
+fn targets(library: &Library, subject: &SubjectId) -> Vec<(Target, String)> {
     let mut targets = Vec::new();
-    let found = catalog.iter().filter(|(s, _)| s.id == *subject);
+    let found = library.catalog.iter().filter(|(s, _)| s.id == *subject);
     for (chapter, courses) in found.flat_map(|(_, chapters)| chapters) {
         let title = &chapter.details.title;
         targets.push((
@@ -119,6 +124,14 @@ fn targets(catalog: &Catalog, subject: &SubjectId) -> Vec<(Target, String)> {
                 Target::Course(course.id.clone()),
                 format!("{name}, cours du {date}"),
             ));
+            let notions = library.notions.iter();
+            for notion in notions.filter(|n| n.course_id == course.id) {
+                let title = &notion.details.title;
+                targets.push((
+                    Target::Notion(notion.id.clone()),
+                    format!("Notion : {title} ({name}, {date})"),
+                ));
+            }
         }
     }
     targets
@@ -142,6 +155,8 @@ impl Supports {
             text: cx.new(|cx| TextField::area("Texte entier", "", cx)),
             deck_name: cx.new(|cx| TextField::new("Nouveau paquet (facultatif)", "", cx)),
             landing: cx.focus_handle(),
+            opened: None,
+            opener: cx.focus_handle().tab_stop(true),
             revision: 0,
             _changes: changes,
             state,
@@ -177,6 +192,7 @@ impl Supports {
         let Ok(library) = &self.library else { return };
         let supports = library.supports.clone();
         if rank < supports.len() {
+            self.opened = Some(supports[rank].id.clone());
             self.read(supports, rank, window, cx);
         }
     }
@@ -193,11 +209,29 @@ impl Supports {
         let viewer = cx.new(|cx| CardViewer::new(state, supports, rank, back, cx));
         let left = cx.subscribe_in(&viewer, window, |this, _, _: &Left, window, cx| {
             this.show(Mode::List, window, cx);
+            if this.opened.is_some() {
+                focus_on(&this.opener, window, cx);
+            }
         });
         // Les liaisons affichées sous la carte suivent celle qu'on lit.
         cx.observe(&viewer, |_, _, cx| cx.notify()).detach();
         self.show(Mode::Read(viewer.clone(), left), window, cx);
-        viewer.update(cx, |viewer, cx| viewer.focus(window, cx));
+        viewer.update(cx, |viewer, cx| {
+            viewer.reload(cx);
+            viewer.focus(window, cx);
+        });
+    }
+
+    /// Quitte la saisie : vers la lecture d'où elle vient, sinon vers la liste.
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let origin = match &mut self.mode {
+            Mode::Form(form) => form.origin.take(),
+            _ => None,
+        };
+        match origin {
+            Some((supports, rank)) => self.read(supports, rank, window, cx),
+            None => self.show(Mode::List, window, cx),
+        }
     }
 
     fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -215,6 +249,7 @@ impl Supports {
             cloze: false,
             deck: self.filter.deck.clone(),
             links: self.filter.within.iter().cloned().collect(),
+            origin: None,
         };
         self.show(Mode::Form(form), window, cx);
         focus_on(&self.front.focus_handle(cx), window, cx);
@@ -252,6 +287,10 @@ impl Supports {
             cloze,
             deck: support.deck_id.clone(),
             links: Vec::new(),
+            origin: match &self.mode {
+                Mode::Read(viewer, _) => Some(viewer.read(cx).position()),
+                _ => None,
+            },
         };
         self.show(Mode::Form(form), window, cx);
         let first = if cloze { &self.text } else { &self.front };
@@ -263,7 +302,8 @@ impl Supports {
             let reason = "sélectionne d’abord le texte à masquer, avec Maj et les flèches";
             self.state.update(cx, |state, cx| state.refuse(reason, cx));
         }
-        focus_on(&self.text.focus_handle(cx), window, cx);
+        self.text
+            .update(cx, |field, cx| field.focus_caret(window, cx));
         cx.notify();
     }
 
@@ -336,7 +376,15 @@ impl Supports {
                 };
                 self.state
                     .update(cx, |state, cx| state.announce(text.into(), None, cx));
-                self.read(vec![support], 0, window, cx);
+                let origin = match &mut self.mode {
+                    Mode::Form(form) => form.origin.take(),
+                    _ => None,
+                };
+                let (mut supports, rank) = origin.unwrap_or_else(|| (vec![support.clone()], 0));
+                if let Some(shown) = supports.get_mut(rank) {
+                    *shown = support;
+                }
+                self.read(supports, rank, window, cx);
             }
             Err(crate::session::Problem::Conflict) => self.outdated(cx),
             Err(_) => {}
@@ -427,10 +475,10 @@ impl Supports {
             cx,
         );
         let within = self.filter.subject.as_ref().map(|subject| {
-            let targets = targets(&library.catalog, subject);
+            let targets = targets(library, subject);
             self.choices(
                 "filtre-cours",
-                "Tous les cours",
+                "Tout",
                 targets,
                 self.filter.within.clone(),
                 |filter, within| filter.within = within,
@@ -458,7 +506,7 @@ impl Supports {
             .children(within.filter(|choices| choices.len() > 1).map(|choices| {
                 div().child(options(
                     "filtre-liaisons",
-                    "Chapitre ou cours",
+                    "Chapitre, cours ou notion",
                     colors,
                     choices,
                 ))
@@ -481,12 +529,17 @@ impl Supports {
                 }
             });
             let key = format!("support-{}", support.id.as_str());
-            Button::new(
+            let button = Button::new(
                 gpui::SharedString::from(key),
                 labels::support(&support.face),
                 colors,
                 open,
-            )
+            );
+            if self.opened.as_ref() == Some(&support.id) {
+                button.tracked(&self.opener)
+            } else {
+                button
+            }
         });
         let entries: Vec<_> = entries.collect();
         let empty = match self.kind {
@@ -534,12 +587,7 @@ impl Supports {
                     .spoken("Modifier la carte, ce qui montre son verso ou ses solutions"),
             )
         });
-        let mut targets = targets(&library.catalog, &support.subject_id);
-        for target in &support.links {
-            if matches!(target, Target::Notion(_)) {
-                targets.push((target.clone(), "Une notion d’un cours".into()));
-            }
-        }
+        let targets = targets(library, &support.subject_id);
         let links = targets
             .into_iter()
             .enumerate()
@@ -620,7 +668,7 @@ impl Supports {
         });
         let decks: Vec<_> = decks.collect();
         let links = adding.then(|| {
-            let targets = targets(&library.catalog, &form.subject);
+            let targets = targets(library, &form.subject);
             let links = targets
                 .into_iter()
                 .enumerate()
@@ -665,7 +713,7 @@ impl Supports {
         });
         let cancel = cx.listener(|this, event: &ClickEvent, window, cx| {
             if is_first(event) {
-                this.show(Mode::List, window, cx);
+                this.cancel(window, cx);
             }
         });
         let title = if adding {
@@ -703,7 +751,8 @@ impl Supports {
             let unmask = cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if is_first(event) {
                     this.text.update(cx, |field, cx| field.unmask(rank, cx));
-                    focus_on(&this.text.focus_handle(cx), window, cx);
+                    this.text
+                        .update(cx, |field, cx| field.focus_caret(window, cx));
                     cx.notify();
                 }
             });

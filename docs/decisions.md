@@ -594,13 +594,13 @@ Options prudentes et réversibles, à confirmer. Cette première tranche saisit 
 
 | Sujet | Choix provisoire |
 |---|---|
-| Place | Un écran « Cartes et fiches », après Statistiques : deux bibliothèques filtrées par matière, par chapitre ou cours, et par paquet. « Depuis le cours » veut dire ce filtre, puis, dans la séance, les boutons de chaque J après le dernier score |
+| Place | Un écran « Cartes et fiches », après Statistiques : deux bibliothèques filtrées par matière, par chapitre, cours ou notion, et par paquet. « Depuis le cours » veut dire ce filtre, puis, dans la séance, les boutons de chaque J après le dernier score |
 | Lecture | Une carte ou une fiche à la fois, « Précédente » et « Suivante » en boucle. Dans la séance, elle remplace la liste à cocher, retrouvée telle quelle au retour |
 | Retournement | Toute la carte d’un coup. La carte se déplie en largeur, sans rotation, que le moteur graphique n’offre pas. Rien ne bouge quand les animations sont réduites. Quittée, elle revient masquée |
 | Masqué | Le verso et les solutions ne sont demandés au cœur qu’à l’activation : ils ne sont ni à l’écran ni dans l’arbre d’accessibilité avant. « Modifier la carte » les montre, et le dit aux lecteurs d’écran |
 | Saisie | Champs de plusieurs lignes : Entrée passe à la ligne, Tab en sort, « Enregistrer » valide. Début et Fin vont aux bouts de la ligne saisie, même repliée à l’écran |
 | Trous | Sélectionner un passage, puis « Masquer la sélection » : il absorbe les trous qu’il chevauche. Écrire dans un trou le complète, écrire à son bord reste visible, un trou vidé disparaît. Un bouton par trou le démasque |
-| Liaisons | Chapitres et cours, à la création puis sous la carte, enregistrées à chaque coche. Une liaison à une notion, posée ailleurs, se montre sans son nom et se retire de même |
+| Liaisons | Chapitres, cours et notions, à la création puis sous la carte, enregistrées à chaque coche |
 | Paquets | Choisir un paquet de la matière ou en nommer un nouveau à l’enregistrement. Pas encore de renommage ni de retrait à l’écran |
 | Saisie en cours | Gardée en changeant d’écran, jusqu’à « Annuler », « Enregistrer » ou un changement de profil. Jamais écrite avant « Enregistrer » |
 | Modifiée ailleurs | L’enregistrement est refusé et la saisie gardée. Un second « Enregistrer » remplace l’autre version, qui reste dans l’historique |

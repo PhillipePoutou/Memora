@@ -10,7 +10,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Emploi du temps | Cours du jour ou de la semaine, semaines A et B, à part des J. Créneaux, annulation, déplacement et retrait d’un cours. Contrôles du jour, avec leur détail |
 | J finis | Dossier filtré par année, matière et chapitre, lecture seule des essais et des cases. Réactivation en entretien après un aperçu et un accord. Anciens cours proposés les jours légers, ou pendant des vacances déclarées à la demande |
 | Statistiques | Moyenne générale et par matière sur 1 mois, 3 mois ou 1 an glissants, courbe et valeurs écrites, règles de calcul. À part, historique des J d’une matière ou d’un chapitre |
-| Cartes et fiches | Bibliothèques filtrées par matière, chapitre ou cours et paquet. Carte retournée à la demande, texte à trous, fiche en lecture. Saisie et correction des cartes, liaisons aux cours |
+| Cartes et fiches | Bibliothèques filtrées par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche en lecture. Saisie et correction des cartes, liaisons aux cours |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |

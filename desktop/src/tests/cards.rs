@@ -41,6 +41,11 @@ fn library(session: &Session, kind: Kind) -> Vec<Support> {
     session.library(kind, &Filter::default()).unwrap().supports
 }
 
+fn offset(window: &mut VisualTestContext) -> Pixels {
+    window.run_until_parked();
+    window.update(|_, cx| cx.global::<PageScroll>().handle.offset().y)
+}
+
 fn turning(window: &mut VisualTestContext) -> bool {
     window.debug_bounds("retournement").is_some()
 }
@@ -145,7 +150,12 @@ async fn a_long_text_keeps_its_layout_and_gaps(cx: &mut TestAppContext) {
     choose(w, "Masquer la sélection");
     sees(w, &["Sélectionne d’abord le texte à masquer"]);
     w.simulate_keystrokes(&format!("left {WORD}"));
-    choose(w, "Masquer la sélection");
+    reach(w, "Masquer la sélection");
+    let scrolled = offset(w);
+    press(w, "enter");
+    // La page reste sur le passage masqué, au lieu de revenir au début du texte.
+    let moved = (offset(w) - scrolled).abs();
+    assert!(moved < px(300.), "{moved:?}");
     sees(w, &["1 trou.", "Démasquer « Seine »"]);
     reach(w, "Texte entier");
     w.simulate_keystrokes(&format!("home left left {WORD}"));
@@ -350,4 +360,35 @@ async fn the_card_form_stays_on_screen_when_zoomed(cx: &mut TestAppContext) {
             "{focused:?}"
         );
     }
+}
+
+#[gpui::test]
+async fn a_notion_filters_cards_and_the_list_is_found_again(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let session = folder.session();
+    let library = session.library(Kind::Card, &Filter::default()).unwrap();
+    let notion = library.notions[0].id.clone();
+    add(
+        &session,
+        card("Additionner", "Plus"),
+        vec![Target::Notion(notion)],
+    );
+    add(&session, card("Autre", "Non"), Vec::new());
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Cartes et fiches");
+    choose(w, "Maths");
+    choose(w, "Notion : Somme");
+    sees(w, &["Carte : Additionner"]);
+    misses(w, "Carte : Autre");
+    choose(w, "Carte : Additionner");
+    sees(w, &["Notion : Somme (Fractions, 23/12/2026) = True"]);
+
+    // Abandonner une correction ramène à la carte, puis le retour à son bouton.
+    choose(w, "Modifier la carte");
+    choose(w, "Annuler");
+    assert_eq!(focused(w).as_deref(), Some("Retourner la carte"));
+    choose(w, "Revenir à la liste");
+    assert_eq!(focused(w).as_deref(), Some("Carte : Additionner"));
 }

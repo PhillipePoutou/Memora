@@ -3,17 +3,20 @@
 use super::{Catalog, Problem, Session};
 use memora::{
     domain::{
+        course::Notion,
         cycle::Target,
         review::ReviewId,
         subject::SubjectId,
         support::{Answer, Content, Deck, DeckId, Draft, Filter, Kind, Support, SupportId},
     },
-    usecases::supports,
+    usecases::{courses, supports},
 };
 
 /// Une bibliothèque filtrée, et de quoi nommer ce qu'elle montre.
 pub struct Library {
     pub catalog: Catalog,
+    /// Notions de tous les cours.
+    pub notions: Vec<Notion>,
     /// Paquets de toutes les matières.
     pub decks: Vec<Deck>,
     pub supports: Vec<Support>,
@@ -22,8 +25,15 @@ pub struct Library {
 impl Session {
     pub fn library(&self, kind: Kind, filter: &Filter) -> Result<Library, Problem> {
         let owner = self.owner()?;
+        let catalog = self.catalog()?;
+        let mut notions = Vec::new();
+        let chapters = catalog.iter().flat_map(|(_, chapters)| chapters);
+        for course in chapters.flat_map(|(_, courses)| courses) {
+            notions.extend(courses::notions(&self.store, owner, &course.id)?);
+        }
         Ok(Library {
-            catalog: self.catalog()?,
+            catalog,
+            notions,
             decks: supports::decks(&self.store, owner, None)?,
             supports: supports::library(&self.store, owner, kind, filter)?,
         })
