@@ -254,8 +254,18 @@ fn situation(
         });
     }
     let settings = capacity::read(db, owner)?.ok_or(StoreError::Unreadable("plafonds"))?;
-    let others = pending(db, owner, today)?;
-    let others = others.into_iter().filter(|(_, p)| p.exam != exam.id);
+    let elsewhere = select(
+        db,
+        "p.profile_id = ? AND p.exam_id <> ?",
+        [owner.as_str(), exam.id.as_str()],
+    )?;
+    let (done, pending): (Vec<_>, Vec<_>) = elsewhere.into_iter().partition(|p| p.done.is_some());
+    let dated = |found: Vec<Preparation>| {
+        let dated = found.into_iter();
+        dated
+            .filter_map(|p| Some((p.day(today)?, p.chapter)))
+            .collect()
+    };
     Ok(Some(Situation {
         today,
         exam_version: exam.version,
@@ -264,7 +274,8 @@ fn situation(
         topics,
         capacity: settings.capacity,
         open: planning::open(db, owner)?,
-        others: others.map(|(day, p)| (day, p.chapter)).collect(),
+        others: dated(pending),
+        done_elsewhere: dated(done),
         reserved: redistribution::destinations(db, owner, today, &exam.id)?,
         exam: exam.id,
     }))

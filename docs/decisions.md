@@ -410,7 +410,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
 | Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
 | Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
-| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle |
+| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent leurs jours pour n'en laisser aucune d'utile |
 | J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
 | Sans place | Signalé par chapitre, sans rien écrire |
 | Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
@@ -418,7 +418,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Date du contrôle modifiée | Les préparations à faire de ce contrôle qui ne sont plus dans les sept jours qui le précèdent partent aussitôt, y compris une préparation manquée d'un contrôle reporté. De nouveaux jours sont proposés, les autres restent. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
 | Contrôle annulé ou retiré | Toutes ses préparations partent, même faites. Rétablir le contrôle demande une nouvelle proposition |
 | Résultat reçu, chapitre retiré | Les préparations restant à faire partent, celles déjà faites restent |
-| Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Elle ne peut plus être marquée faite le jour du contrôle |
+| Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Si le contrôle passé est reporté de quelques jours, elle revient, tant qu'elle est dans les sept jours qui le précèdent. Elle ne peut plus être marquée faite le jour du contrôle |
 | Faite en avance | Autorisé : aucun intervalle n'en dépend. Le jour réel est gardé |
 | Même jour qu'un J du chapitre | Les deux restent et prennent chacun une place. Le J seul fait avancer son cycle, et il est nommé. Faire la préparation ne valide pas le J, ni l'inverse |
 | Charge | Une place par préparation à faire, dans la redistribution (#17) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
