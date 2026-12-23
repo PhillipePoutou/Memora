@@ -143,7 +143,15 @@ fn unmark(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) -> Result<()
 }
 
 fn mark_all(db: &Connection, owner: &ProfileId) -> Result<()> {
-    mark(db, owner, Kind::Profile, Kind::Profile.name())?;
+    let untouched: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM account_links l JOIN profiles p ON p.id = l.profile_id
+             WHERE l.profile_id = ? AND l.received = 1 AND p.version = 1)",
+        [owner.as_str()],
+        |r| r.get(0),
+    )?;
+    if !untouched {
+        mark(db, owner, Kind::Profile, Kind::Profile.name())?;
+    }
     mark(db, owner, Kind::Capacity, Kind::Capacity.name())?;
     for kind in Kind::ALL {
         if let Some(table) = roots(kind) {
@@ -492,8 +500,8 @@ impl Syncs for Store {
             |r| r.get(0),
         )?;
         tx.execute(
-            "INSERT INTO account_links(profile_id, account_id, request_key, remote_id)
-             VALUES (?, ?, ?, ?)",
+            "INSERT INTO account_links(profile_id, account_id, request_key, remote_id, received)
+             VALUES (?, ?, ?, ?, 1)",
             [
                 &id,
                 account.as_str(),

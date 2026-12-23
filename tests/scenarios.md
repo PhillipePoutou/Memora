@@ -346,7 +346,9 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-21 | Fiche très longue liée depuis l’autre appareil | L’appareil d’origine garde ses anciennes rédactions |
 | S44-22 | Fiche créée puis supprimée après la sauvegarde que le service a restaurée | Elle ne revient pas d’un appareil en retard. Son image peut servir dans une autre fiche |
 | S44-23 | Documents, textes lus, analyses et Pronote connecté, copies activées ou non | Ni titre, ni page, ni texte, ni identifiant n’en part. La matière et la note importées arrivent |
-| S44-24 | Pronote connecté sur les deux appareils | Une note déjà synchronisée est reconnue, une note corrigée pose une question, une note retirée ne revient pas |
+| S44-24 | Pronote connecté sur les deux appareils | Une note déjà synchronisée est reconnue, une note corrigée pose une question, une note déjà reliée puis retirée ne revient pas. Matière créée des deux côtés : la note suivante n’est comptée qu’une fois |
+| S44-25 | Le second appareil synchronise le premier | Niveau, spécialités et fuseau de l’appareil d’origine restent, et arrivent sur l’autre |
+| S44-26 | Trois résultats pour le même J, le troisième reçu pendant que la question est à l’écran | Choix refusé, question reposée avec les trois |
 
 ## Import de Pronote (#27)
 

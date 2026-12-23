@@ -760,3 +760,8 @@ BEGIN
     WHERE found.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sync_changes c
         WHERE c.profile_id = OLD.profile_id AND c.kind = 'cycle' AND c.object_id = found.id);
 END;
+
+-- 1 : profil ouvert depuis le compte. Tant que l'élève n'y change rien ici, il ne part pas :
+-- il n'a que le nom, et effacerait le niveau et le fuseau de l'appareil d'origine.
+ALTER TABLE account_links ADD COLUMN received INTEGER NOT NULL DEFAULT 0
+    CHECK(received IN (0, 1));

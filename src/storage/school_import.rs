@@ -1101,18 +1101,23 @@ impl Run<'_> {
         Ok(rows)
     }
 
-    /// Évaluation importée ailleurs, du même jour et de même résultat : la même note.
+    /// Évaluation importée ailleurs, du même jour et de même résultat : la même note. De
+    /// préférence celle de même coefficient.
     fn same_import(&self, grade: &Grade, candidates: &[ExamId]) -> Result<Option<ExamId>> {
+        let mut found = None;
         for id in candidates {
             let exam = exams::require_exam(self.db, self.owner, id.as_str())?;
             if exam.source == ExamSource::School
                 && exam.details.date == grade.day
                 && same_result(&exam.details, grade.received)
             {
-                return Ok(Some(exam.id));
+                if exam.details.coefficient == grade.received.coefficient {
+                    return Ok(Some(exam.id));
+                }
+                found.get_or_insert(exam.id);
             }
         }
-        Ok(None)
+        Ok(found)
     }
 
     /// Évaluations qui peuvent être cette note : même matière, à quelques jours près,
@@ -1121,6 +1126,15 @@ impl Run<'_> {
     fn similar_exams(&self, grade: &Grade, subject: &SubjectId) -> Result<Vec<ExamId>> {
         let (from, to) = around(grade.day);
         let near = exams::between(self.db, self.owner, from, to)?;
+        // Matière créée par l'import sur deux appareils avant tout échange : il y en a deux
+        // du même nom, et la note peut être arrivée dans l'autre.
+        let every = subjects::all(self.db, self.owner)?;
+        let name = every.iter().find(|s| s.id == *subject);
+        let twins: HashSet<&SubjectId> = every
+            .iter()
+            .filter(|s| name.is_some_and(|n| same_subject(&s.details.name, &n.details.name)))
+            .map(|s| &s.id)
+            .collect();
         let mut similar = Vec::new();
         for exam in near {
             let details = &exam.details;
@@ -1133,7 +1147,7 @@ impl Run<'_> {
                     |r| r.get(0),
                 )?)
             };
-            if details.subject == *subject
+            if (details.subject == *subject || (imported && twins.contains(&details.subject)))
                 && (imported || details.state == ExamState::Planned)
                 && (details.outcome.is_none()
                     || details.date == grade.day

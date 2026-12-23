@@ -495,7 +495,16 @@ fn documents_and_the_school_connection_never_reach_the_service() {
         }
         converge(&a, &b);
         let everything = format!("{}{}", a.line.sent.borrow(), running.dump());
-        for never in ["ZZ", document.id.as_str(), school.id.as_str()] {
+        for never in [
+            "ZZCOPIE",
+            "ZZTEXTE",
+            "ZZCOURS",
+            "ZZMATIERE",
+            "ZZNOTE",
+            "ZZSALLE",
+            document.id.as_str(),
+            school.id.as_str(),
+        ] {
             assert!(!everything.contains(never), "{never}");
         }
         assert!(!everything.contains(r#""kind":"document""#));

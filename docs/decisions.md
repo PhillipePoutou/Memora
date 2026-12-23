@@ -816,14 +816,19 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 |---|---|
 | Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps, rappels, documents de #28, connexion à Pronote et correspondances de l’import |
 | Matières et notes importées de Pronote | Elles partent comme celles que l’élève saisit, avec l’accord sur les J |
-| Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour et même résultat. Sinon, question. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
-| Déconnexion de Pronote avec effacement | Les notes importées partent aussi des autres appareils |
+| Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour et même résultat. Changée depuis, à sept jours près dans la même matière : question. Plus loin, elle est ajoutée. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
+| Matière créée par l’import sur deux appareils avant tout échange | Gardée deux fois, sous le même nom. Une note lue ensuite n’est comptée qu’une fois |
+| Note importée retirée ou écartée sur un appareil | Elle ne revient pas si l’autre l’avait déjà reliée. Sinon le premier import de l’autre appareil l’ajoute : ces choix ne partent pas |
+| Déconnexion de Pronote avec effacement | Les notes importées partent aussi des autres appareils, même encore connectés à Pronote, et leurs imports suivants ne les recréent pas |
 | Accord sur les copies | Enregistré, mais aucun document ne part encore, même avec lui |
 | Résultats différents | Le premier reçu par le service reste en vigueur jusqu’au choix. Les révisions continuent |
 | Suites différentes | Choisir un résultat écarte aussi les séances faites après l’autre, dont le nombre est montré |
 | Résultats identiques | Même jour, même palier et même score. Le même score un autre jour est un autre résultat |
 | Choix opposés sur deux appareils | La question est posée de nouveau |
 | Date après le choix | Recalculée avec les révisions connues au moment du choix, sauf déplacement fait ensuite par l’élève |
+| Question reposée sans nécessité | Un appareil très en retard peut faire reposer une question déjà tranchée. Aucun résultat n’est perdu |
+| Même préparation acceptée hors ligne sur deux appareils | Gardée deux fois : l’élève en retire une |
+| Profil ouvert depuis le compte | Il ne part que si l’élève l’a changé sur cet appareil. Un niveau vide n’en efface jamais un autre. S’il part avant celui de l’appareil d’origine, son nom et son fuseau l’emportent |
 | Même champ changé des deux côtés | Le dernier appareil qui synchronise l’emporte |
 | Même carte ou fiche réécrite des deux côtés | Les deux textes sont gardés, l’un dans une copie |
 | Suppression contre modification | La suppression l’emporte |

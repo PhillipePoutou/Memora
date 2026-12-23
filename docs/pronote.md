@@ -137,7 +137,7 @@ Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand
 | Annulation | Exception visible à sa date. Un créneau saisi couvert par plusieurs cours n’est annulé que s’ils le sont tous, et qu’aucun n’est d’état inconnu |
 | Cours dont l’état est inconnu | Non ajouté ; s’il l’est déjà, inchangé. Compté dans `uncertain` |
 | Note | Évaluation de source `School`, type « Autre », sans chapitre |
-| Note déjà importée par un autre appareil, puis synchronisée (#44) | Reliée sans question si le jour et le résultat sont les mêmes. Sinon question |
+| Note déjà importée par un autre appareil, puis synchronisée (#44) | Reliée sans question si le jour et le résultat sont les mêmes. Changée depuis, à sept jours près : question. Plus loin ou dans une autre matière, elle est ajoutée |
 | Note proche d’une évaluation saisie (même matière ; le même jour, ou à sept jours près sans résultat différent) | Question : la même, une nouvelle, ou écarter. Un résultat déjà saisi reste |
 | Note proche d’une note déjà importée que ce lot ne contient plus (date ou rang changé) | Même question. « La même » suit la nouvelle date, sans seconde évaluation |
 | Plusieurs notes le même jour dans la même matière | Reconnues par leur contenu. Si l’une change, question |

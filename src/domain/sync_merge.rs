@@ -3,7 +3,7 @@
 //!
 //! Un champ changé d'un seul côté garde ce changement. Changé des deux, la valeur de
 //! l'appareil qui synchronise en dernier l'emporte. Sans état commun, le service
-//! l'emporte. Les résultats de révision ne passent jamais par ici : voir `cycle_line`.
+//! l'emporte, mais son absence de liste n'efface pas celle de l'appareil. Les résultats de révision ne passent jamais par ici : voir `cycle_line`.
 use serde_json::{Map, Value};
 
 /// Comment fusionner une liste de lignes.
@@ -53,7 +53,15 @@ pub fn merge(
         .filter(|(_, list)| matches!(list, List::Whole))
         .map(|(name, _)| *name);
     let whole: Vec<&str> = whole.collect();
-    if base.is_some_and(|b| whole.iter().any(|name| b[*name] != local[*name])) {
+    let empty = |side: &Value| {
+        let rows = |name: &&str| side[*name].as_array().is_none_or(Vec::is_empty);
+        whole.iter().all(rows)
+    };
+    let ours = match base {
+        Some(base) => whole.iter().any(|name| base[*name] != local[*name]),
+        None => empty(remote),
+    };
+    if ours {
         for name in whole {
             merged[name] = local[name].clone();
         }
@@ -183,5 +191,9 @@ mod tests {
         let remote = program("b", "z");
         assert_eq!(merged(Some(&base), &local, &remote), local);
         assert_eq!(merged(None, &local, &remote), remote);
+        // Rien n'est effacé par un appareil qui n'a encore rien reçu.
+        let nothing = object(json!({}), json!([]));
+        assert_eq!(merged(None, &local, &nothing), local);
+        assert_eq!(merged(None, &nothing, &local), local);
     }
 }

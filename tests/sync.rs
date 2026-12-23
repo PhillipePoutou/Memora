@@ -1864,3 +1864,101 @@ fn a_grade_imported_on_two_devices_is_counted_once() {
     converge(&cloud, &a, &b);
     assert_eq!((a.exams().len(), b.exams().len()), (0, 0));
 }
+
+/// Matière créée par l'import sur les deux appareils avant tout échange : elle est en
+/// double, mais une note lue ensuite par les deux n'est comptée qu'une fois.
+#[test]
+fn a_subject_imported_twice_does_not_double_later_grades() {
+    let cloud = Cloud::new();
+    let (a, b) = (Device::first().agree(), Device::other().agree());
+    let (here, there) = (a.connect_school(), b.connect_school());
+    a.imported(&here, &[]);
+    b.imported(&there, &[]);
+    converge(&cloud, &a, &b);
+    let subjects = subjects::list(&a.store, &a.owner).unwrap();
+    assert_eq!(subjects.len(), 2);
+
+    a.imported(&here, &[(0, 15.0)]);
+    converge(&cloud, &a, &b);
+    let report = b.imported(&there, &[(0, 15.0)]);
+    assert_eq!((report.grades_added, report.grades_linked), (0, 1));
+    // La source la corrige : l'évaluation suit, dans sa matière, sur les deux appareils.
+    b.imported(&there, &[(0, 16.0)]);
+    converge(&cloud, &a, &b);
+    a.imported(&here, &[(0, 16.0)]);
+    converge(&cloud, &a, &b);
+    let exams = b.exams();
+    assert_eq!(exams.len(), 1);
+    assert_eq!(exams[0].details.outcome, Some(Outcome::Score(1600)));
+}
+
+/// Le second appareil passe le premier : son profil, qui n'a encore que le nom, n'efface ni
+/// le niveau ni le fuseau de l'appareil d'origine.
+#[test]
+fn the_other_device_may_synchronize_first() {
+    let profile = |device: &Device| profiles::switch(&device.store, &device.owner).unwrap();
+    // Sans rien changer, puis après avoir corrigé son nom avant ou après l'accord.
+    for renamed in [None, Some(false), Some(true)] {
+        let cloud = Cloud::new();
+        let (a, b) = (Device::first().agree(), Device::other());
+        let before = profile(&a).details;
+        assert!(before.program.is_some());
+        // Il n'est pas réglé sur le même fuseau.
+        b.sql()
+            .execute("UPDATE profiles SET time_zone = 'Europe/London'", [])
+            .unwrap();
+        let rename = |b: &Device| {
+            let mine = profile(b);
+            let details = ProfileDetails {
+                name: "Autre nom".into(),
+                ..mine.details
+            };
+            profiles::update(&b.store, &b.owner, mine.version, details).unwrap();
+        };
+        if renamed == Some(false) {
+            rename(&b);
+        }
+        let b = b.agree();
+        if renamed == Some(true) {
+            rename(&b);
+        }
+        b.sync(&cloud);
+        converge(&cloud, &a, &b);
+        for device in [&a, &b] {
+            let after = profile(device).details;
+            assert_eq!(after.program, before.program);
+            assert!(renamed.is_some() || after.time_zone == before.time_zone);
+        }
+    }
+}
+
+/// Trois résultats pour le même J : un choix fait devant deux d'entre eux n'écarte pas le
+/// troisième, arrivé depuis.
+#[test]
+fn a_choice_never_discards_a_result_that_was_not_shown() {
+    let (cloud, a, b, l) = pair();
+    let c = Device::other().agree();
+    c.sync(&cloud);
+    a.run(&l.cycle, 1, 40);
+    b.run(&l.cycle, 1, 90);
+    c.run(&l.cycle, 1, 55);
+    converge(&cloud, &a, &b);
+    let shown = a.disputes().remove(0);
+    assert_eq!(shown.choices.len(), 2);
+    c.sync(&cloud);
+    a.sync(&cloud);
+    let choice = &shown.choices[0].id;
+    let late = disputes::choose(&a.store, &a.owner, &shown.cycle, shown.version, choice);
+    assert_eq!(late.unwrap_err(), Error::Conflict);
+    assert_eq!(a.disputes()[0].choices.len(), 3);
+    a.choose(55).unwrap();
+    a.sync(&cloud);
+    c.sync(&cloud);
+    converge(&cloud, &a, &b);
+    c.sync(&cloud);
+    for device in [&a, &b, &c] {
+        assert_eq!(device.scores(&l.cycle), [80, 55]);
+        assert!(device.disputes().is_empty());
+        assert_eq!(device.cycle(&l.cycle).due, a.cycle(&l.cycle).due);
+    }
+}

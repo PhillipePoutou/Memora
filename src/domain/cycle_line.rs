@@ -185,11 +185,12 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     }
     let mut settled: BTreeSet<String> = local.settled.union(&remote.settled).cloned().collect();
     let (here, there) = (local.line.mark(), remote.line.mark());
-    let rejected = |line: &str, by: &Shared| by.settled.iter().any(|mark| begins(line, mark));
-    // Deux choix opposés faits hors ligne, même suivis d'autres séances : la question est
-    // posée de nouveau.
+    let related = |line: &str, mark: &str| begins(line, mark) || begins(mark, line);
+    let rejected = |line: &str, by: &Shared| by.settled.iter().any(|mark| related(line, mark));
+    // Deux choix opposés faits hors ligne, même suivis ou précédés d'autres séances : la
+    // question est posée de nouveau.
     if rejected(&here, remote) && rejected(&there, local) {
-        settled.retain(|mark| !begins(&here, mark) && !begins(&there, mark));
+        settled.retain(|mark| !related(&here, mark) && !related(&there, mark));
     }
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
     let keep_local = moved || local.line.evaluated();
@@ -244,7 +245,14 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     // Une même version ne montre jamais deux états différents.
     let replaced =
         |shown: &Shared| merged.line != shown.line && merged.line.version <= shown.line.version;
-    if replaced(local) || replaced(remote) {
+    // Ni deux questions différentes : un choix ne porte que sur les suites montrées.
+    let asked = |shown: &Shared| {
+        !shown.others.is_empty()
+            && !merged.others.is_empty()
+            && merged.others != shown.others
+            && merged.line.version <= shown.line.version
+    };
+    if replaced(local) || replaced(remote) || asked(local) || asked(remote) {
         let version = local.line.version.max(remote.line.version) + 1;
         follow(&mut merged.line, version);
     }
@@ -359,6 +367,54 @@ mod tests {
             assert_eq!(found, ["m", "r"]);
             assert!(merged.settled.is_empty());
         }
+    }
+
+    #[test]
+    fn opposite_choices_preceded_by_a_review_ask_again() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("r", 90)]),
+            &cycle(&[("a", 80), ("l", 40)]),
+        );
+        assert_eq!(tails(&dispute), ["l", "r"]);
+        // Une séance de plus sur la suite en vigueur, puis le choix de l'autre.
+        let mut longer = dispute.clone();
+        let next = outcome("m", longer.line.version, "2026-12-27", 3, 70);
+        longer.line.outcomes.push(next);
+        longer.line.version += 1;
+        let here = settle(&longer, "r");
+        let there = settle(&dispute, "l");
+        let mut later = here.clone();
+        later
+            .line
+            .outcomes
+            .push(outcome("n", 9, "2026-12-29", 3, 75));
+        later.line.version += 1;
+        for (here, tail) in [(&here, "r"), (&later, "n")] {
+            for (l, r) in [(here, &there), (&there, here)] {
+                let merged = merge(Some(&dispute), l, r);
+                let mut found = tails(&merged);
+                found.sort_unstable();
+                assert_eq!(found, ["l", tail]);
+                assert!(merged.settled.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_third_result_makes_the_question_shown_outdated() {
+        let base = cycle(&[("a", 80)]);
+        let dispute = merge(
+            Some(&base),
+            &cycle(&[("a", 80), ("r", 90)]),
+            &cycle(&[("a", 80), ("l", 40)]),
+        );
+        let late = cycle(&[("a", 80), ("t", 55)]);
+        let merged = merge(Some(&base), &late, &dispute);
+        assert_eq!(tails(&merged), ["l", "r", "t"]);
+        assert!(merged.line.version > dispute.line.version);
+        // Une fois cet état reçu, plus rien ne change.
+        assert_eq!(merge(Some(&dispute), &dispute, &merged), merged);
     }
 
     #[test]

@@ -25,9 +25,9 @@ Facultative et désactivée au départ. Le cœur tient le journal, fusionne et c
 3. Une page lue est enregistrée avec son curseur, puis tout est rangé en une seule transaction. Un arrêt laisse les objets en attente.
 4. Une donnée que l’application ne saurait pas relire annule le rangement. Un objet d’une version plus récente aussi : `Failure::Newer`.
 
-Un envoi vise 2 Mio, pour une connexion lente. Les images d’une fiche partent avant elle, en plusieurs envois s’il le faut.
+Un envoi vise 2 Mio, pour une connexion lente. Une demande s’arrête après 60 secondes : sur une connexion très lente, une page de lecture chargée d’images peut ne jamais arriver. À revoir avant une ouverture. Les images d’une fiche partent avant elle, en plusieurs envois s’il le faut.
 
-Les documents (#28) n’ont pas de transfert : rien n’en part, même avec l’accord sur les copies. De Pronote (#27) ne partent que les matières et les notes, comme si l’élève les avait saisies. Son jeton est dans le stockage sécurisé du système, hors de la base.
+Les documents (#28) n’ont pas de transfert : rien n’en part, même avec l’accord sur les copies. De Pronote (#27) ne partent que les matières et les notes, avec leur nom et la mention qu’elles viennent d’un import. Son jeton est dans le stockage sécurisé du système, hors de la base.
 
 Une nouvelle table ou colonne doit être classée dans `src/storage/sync/tests.rs` : elle part, avec ses déclencheurs, ou elle reste. Rien ne part par défaut.
 
@@ -37,7 +37,7 @@ Chaque objet est comparé à son dernier état commun. Un champ changé d’un s
 
 Après un effacement ou une restauration du service, l’état commun n’est plus sûr. La révision reçue départage : la même, rien n’a bougé ; plus petite, le service est revenu en arrière et l’appareil garde ce qu’il a ; plus grande, un appareil en retard a pu remplir le service. Dans ce dernier cas, les deux histoires d’un cycle sont réunies, et les rédactions passées d’une carte ou d’une fiche disent laquelle est la plus récente.
 
-Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. La marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question.
+Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. La marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question, sauf dans de rares cas où elle est reposée sans rien perdre. Une nouvelle suite reçue pendant que la question est à l’écran périme le choix : `choose` répond `Conflict`.
 
 Deux cycles ouverts hors ligne pour la même cible sont réunis, et celui qui reste retient l’identifiant de l’autre. Un cycle fini ou arrêté, puis repris dans un nouveau, ne l’est pas : le nouveau cycle retient celui qu’il reprend, et cette information voyage avec lui. L’ancien, même prolongé ailleurs et dans quelque ordre qu’ils arrivent, garde ses résultats et ses suites à départager, mais reste fini. Seule la date du nouveau compte. Il en va de même si l’ancien a été réuni ailleurs à un autre cycle entre-temps.
 
