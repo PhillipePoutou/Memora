@@ -80,7 +80,7 @@ async fn an_export_says_what_it_holds_and_leaves_pictures_out_unless_asked(
         w,
         &[
             "Sauvegarde enregistrée : ",
-            "Profil « Alix », enregistrée le",
+            "Profil « Alix », sauvegardé le",
             "1 matière, 1 chapitre, 1 cours",
             "Non emportées : 1 image.",
         ],
