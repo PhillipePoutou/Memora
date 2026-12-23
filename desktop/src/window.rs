@@ -173,9 +173,7 @@ fn round(
                     service.check()
                 })
                 .await;
-            if let Some(status) = status {
-                state.update(cx, |state, cx| state.set_delivery(status, cx));
-            }
+            state.update(cx, |state, cx| state.set_delivery(status, cx));
             cx.background_executor().timer(wait).await;
         }
     })

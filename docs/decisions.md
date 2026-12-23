@@ -552,7 +552,9 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envo
 | Autorisation sur ordinateur | Memora n'en demande aucune. Windows dit si les notifications sont coupées ; macOS et Linux ne le disent pas, et l'écran ne prétend pas le savoir. Sans rappel activé, le système n'est pas interrogé |
 | Heure passée sur ordinateur | Ne part que ce qui a été vu à venir pendant ce lancement : ni au démarrage après l'heure, ni en choisissant une heure passée. Après une veille, seulement le même jour, une fois par type |
 | Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
-| Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu au plus tard après une minute d'éveil |
+| Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu en principe après une minute d'éveil ; macOS peut ralentir une application masquée |
+| Système muet ou données illisibles | Un envoi est abandonné après 10 secondes. L'écran le dit dans les deux cas, et les données sont relues chaque minute |
+| Fuseau changé, jour voisin | Le jour d'un envoi passé se relit dans le fuseau actuel du profil : après un grand décalage, le rappel du lendemain peut manquer |
 
 ## Choix provisoires des préparations ciblées (#19)
 

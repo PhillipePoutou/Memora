@@ -193,6 +193,12 @@ impl Render for Reminders {
                     .to_owned(),
                 colors.danger,
             ),
+            Status::Unreadable => (
+                "Memora n’a pas pu relire tes données pour les rappels : aucun ne part tant que \
+                 cela dure. Il réessaie chaque minute."
+                    .to_owned(),
+                colors.danger,
+            ),
             Status::Failed(cause) => (
                 format!(
                     "Un rappel n’est pas parti. Le reste de Memora fonctionne. Détail \

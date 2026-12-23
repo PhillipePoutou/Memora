@@ -16,15 +16,14 @@ impl Journal {
     }
 
     pub fn sent(&self) -> io::Result<Vec<String>> {
-        let mut text = String::new();
-        match File::open(&self.0) {
+        let text = match File::open(&self.0) {
             Ok(mut file) => {
                 file.lock_shared()?;
-                file.read_to_string(&mut text)?;
+                read(&mut file)?
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e),
-        }
+        };
         Ok(text.lines().map(str::to_owned).collect())
     }
 
@@ -38,8 +37,7 @@ impl Journal {
         let mut file = options.open(&self.0)?;
         // Relâché à la fermeture du fichier.
         file.lock()?;
-        let mut text = String::new();
-        file.read_to_string(&mut text)?;
+        let text = read(&mut file)?;
         if text.lines().any(|line| line == id) {
             return Ok(false);
         }
@@ -53,4 +51,11 @@ impl Journal {
         file.sync_data()?;
         Ok(true)
     }
+}
+
+/// Un fichier abîmé ne doit pas arrêter les rappels : ses autres lignes restent lues.
+fn read(file: &mut File) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

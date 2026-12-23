@@ -18,6 +18,8 @@ struct Said {
     asked: usize,
     refused: bool,
     broken: bool,
+    /// Le système ne répond pas avant ce délai.
+    silent: Option<std::time::Duration>,
 }
 
 #[derive(Default)]
@@ -41,6 +43,10 @@ impl Notifier for Fake {
     }
 
     fn send(&self, text: &str) -> Result<(), String> {
+        let silent = self.0.lock().unwrap().silent;
+        if let Some(delay) = silent {
+            std::thread::sleep(delay);
+        }
         let mut said = self.0.lock().unwrap();
         if said.broken {
             return Err("service absent".into());
@@ -73,7 +79,7 @@ fn due_at_five() -> Folder {
 }
 
 /// Passe à cet instant et fait un passage.
-fn at(service: &mut Service, instant: i64) -> (Option<Status>, u64) {
+fn at(service: &mut Service, instant: i64) -> (Status, u64) {
     NOW.set(instant);
     let (status, wait) = service.check();
     (status, wait.as_secs())
@@ -85,7 +91,7 @@ const DUE: &str = "Tes J t’attendent.";
 fn a_reminder_leaves_once_at_its_hour_even_after_a_restart() {
     let folder = due_at_five();
     let (mut first, fake) = service(&folder);
-    let ready = Some(Status::Ready("Système factice."));
+    let ready = Status::Ready("Système factice.");
     assert_eq!(at(&mut first, FIVE - 3600), (ready.clone(), 60));
     // L'attente s'arrête à l'heure du rappel.
     assert_eq!(at(&mut first, FIVE - 7).1, 7);
@@ -126,7 +132,7 @@ fn what_is_switched_off_or_done_is_read_again_before_sending() {
     let (mut running, fake) = service(&folder);
     at(&mut running, FIVE - 30);
     set(&folder.session(), Kind::DueReviews, false, 17 * 60);
-    assert_eq!(at(&mut running, FIVE).0, Some(Status::Off));
+    assert_eq!(at(&mut running, FIVE).0, Status::Off);
 
     let folder = due_at_five();
     let (mut running, done) = service(&folder);
@@ -229,10 +235,10 @@ fn every_profile_is_reminded_whichever_is_open() {
 fn the_system_is_left_alone_until_a_reminder_is_switched_on() {
     let folder = Folder::new();
     let (mut running, fake) = service(&folder);
-    assert_eq!(at(&mut running, NOON).0, Some(Status::Off));
+    assert_eq!(at(&mut running, NOON).0, Status::Off);
     with_course(&folder, "2026-12-23", "Addition");
-    assert_eq!(at(&mut running, FIVE - 30).0, Some(Status::Off));
-    assert_eq!(at(&mut running, FIVE).0, Some(Status::Off));
+    assert_eq!(at(&mut running, FIVE - 30).0, Status::Off);
+    assert_eq!(at(&mut running, FIVE).0, Status::Off);
     assert_eq!(fake.0.lock().unwrap().asked, 0);
     assert!(!folder.0.join(journal::FILE).exists());
 }
@@ -242,14 +248,14 @@ fn a_refusal_or_a_breakdown_is_said_and_blocks_nothing() {
     let folder = due_at_five();
     let (mut running, fake) = service(&folder);
     fake.0.lock().unwrap().refused = true;
-    assert_eq!(at(&mut running, FIVE - 30).0, Some(Status::Refused));
+    assert_eq!(at(&mut running, FIVE - 30).0, Status::Refused);
     at(&mut running, FIVE);
     assert_eq!(fake.sent(), [""; 0]);
 
     let (mut running, fake) = service(&folder);
     fake.0.lock().unwrap().broken = true;
     at(&mut running, FIVE - 30);
-    let failed = Some(Status::Failed("service absent".into()));
+    let failed = Status::Failed("service absent".into());
     assert_eq!(at(&mut running, FIVE).0, failed);
     // Un envoi raté n'est pas retenté.
     fake.0.lock().unwrap().broken = false;
@@ -257,6 +263,38 @@ fn a_refusal_or_a_breakdown_is_said_and_blocks_nothing() {
     assert_eq!(fake.sent(), [""; 0]);
     // Les données restent utilisables.
     assert!(folder.session().agenda().is_ok());
+}
+
+#[test]
+fn a_silent_system_is_given_up_on() {
+    let folder = due_at_five();
+    let (mut running, fake) = service(&folder);
+    running.patience = std::time::Duration::from_millis(20);
+    fake.0.lock().unwrap().silent = Some(std::time::Duration::from_secs(2));
+    at(&mut running, FIVE - 30);
+    let said = Status::Failed("le système ne répond pas".into());
+    assert_eq!(at(&mut running, FIVE).0, said);
+}
+
+#[test]
+fn unreadable_data_is_said_and_read_again_without_haste() {
+    let folder = due_at_five();
+    let (mut running, fake) = service(&folder);
+    at(&mut running, FIVE - 30);
+    fs::write(folder.0.join(FILE), "pas une base").unwrap();
+    assert_eq!(at(&mut running, FIVE), (Status::Unreadable, 60));
+    assert_eq!(fake.sent(), [""; 0]);
+}
+
+#[test]
+fn a_damaged_journal_stops_nothing() {
+    let folder = due_at_five();
+    fs::write(folder.0.join(journal::FILE), b"\xff\xfe").unwrap();
+    let (mut running, fake) = service(&folder);
+    at(&mut running, FIVE - 30);
+    at(&mut running, FIVE);
+    at(&mut running, FIVE + 30);
+    assert_eq!(fake.sent(), [DUE]);
 }
 
 #[gpui::test]

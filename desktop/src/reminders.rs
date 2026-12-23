@@ -14,7 +14,12 @@ use memora::{
     storage::Store,
     usecases::reminders::plan,
 };
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
+};
 pub use system::System;
 
 /// Notifications d'un système. Appelé hors du fil d'affichage.
@@ -39,6 +44,8 @@ pub enum Status {
     Off,
     Ready(&'static str),
     Refused,
+    /// Les données n'ont pas pu être relues : rien ne part tant que cela dure.
+    Unreadable,
     /// Le dernier envoi n'est pas parti, avec la cause.
     Failed(String),
 }
@@ -46,6 +53,9 @@ pub enum Status {
 /// Attente la plus longue : une veille ou un changement d'heure est vu au plus tard
 /// après elle, l'horloge des attentes ne suivant pas celle du mur.
 const LONGEST: i64 = 60;
+
+/// Attente d'un envoi. Un système muet ne doit pas retenir les fils de fond.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 pub struct Service {
     folder: PathBuf,
@@ -55,6 +65,7 @@ pub struct Service {
     /// et ne rattrape pas une heure passée avant lui.
     pending: Vec<Reminder>,
     failure: Option<String>,
+    pub patience: Duration,
 }
 
 impl Service {
@@ -65,19 +76,26 @@ impl Service {
             notifier,
             pending: Vec::new(),
             failure: None,
+            patience: PATIENCE,
         }
     }
 
-    /// Envoie ce qui est dû et reprend la file. Rend l'état des envois, `None` si les
-    /// données n'ont pas pu être lues, et l'attente avant le prochain passage.
-    pub fn check(&mut self) -> (Option<Status>, Duration) {
+    /// Envoie ce qui est dû et reprend la file. Rend l'état des envois et l'attente avant
+    /// le prochain passage.
+    pub fn check(&mut self) -> (Status, Duration) {
         let now = (self.clock)();
-        let status = self.run(now);
-        let next = self.pending.iter().map(|r| r.at_utc - now).min();
-        let wait = next.unwrap_or(LONGEST).clamp(1, LONGEST);
+        let (status, wait) = match self.run(now) {
+            Some(status) => {
+                let next = self.pending.iter().map(|r| r.at_utc - now).min();
+                (status, next.unwrap_or(LONGEST).clamp(1, LONGEST))
+            }
+            // Un rappel dû resté en attente ne fait pas relire chaque seconde.
+            None => (Status::Unreadable, LONGEST),
+        };
         (status, Duration::from_secs(wait.unsigned_abs()))
     }
 
+    /// `None` si les données n'ont pas pu être lues.
     fn run(&mut self, now: i64) -> Option<Status> {
         let file = self.folder.join(FILE);
         if !file.exists() {
@@ -129,11 +147,24 @@ impl Service {
             match journal.claim(&reminder.id) {
                 Ok(true) if !said.contains(&reminder.kind) => {
                     said.push(reminder.kind);
-                    self.failure = self.notifier.send(reminder.kind.message()).err();
+                    self.failure = self.send(reminder.kind.message()).err();
                 }
                 Ok(_) => {}
                 Err(cause) => self.failure = Some(cause.to_string()),
             }
         }
+    }
+
+    /// Sur un fil à part, abandonné si le système ne répond pas.
+    fn send(&self, text: &'static str) -> Result<(), String> {
+        let (said, answer) = mpsc::channel();
+        let notifier = self.notifier.clone();
+        thread::Builder::new()
+            .name("memora-rappel".into())
+            .spawn(move || said.send(notifier.send(text)))
+            .map_err(|e| e.to_string())?;
+        answer
+            .recv_timeout(self.patience)
+            .unwrap_or_else(|_| Err("le système ne répond pas".into()))
     }
 }

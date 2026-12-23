@@ -140,7 +140,7 @@ Profil fictif avec deux matières, un J et une note.
 
 ## Recette sur système réel, client ordinateur : envoi des rappels (#33)
 
-Profil fictif avec un J du jour. L’envoi est couvert par `desktop/src/tests/reminders.rs` avec un système factice ; ce qui suit se fait sur macOS, Windows et Linux.
+Profil fictif avec un J du jour. Un type déjà parti ne repart pas le même jour : faire chaque essai un autre jour, ou avec un dossier de données neuf (`MEMORA_DATA_DIR`). L’envoi est couvert par `desktop/src/tests/reminders.rs` avec un système factice ; ce qui suit se fait sur macOS, Windows et Linux.
 
 | ID | Geste | Résultat vérifiable |
 |---|---|---|
