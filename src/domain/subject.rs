@@ -143,7 +143,7 @@ pub struct Subject {
 /// Forme enregistrée d'un nom : accents composés (NFC), espaces simples, sans
 /// caractère de contrôle ni espace de largeur nulle. Vide s'il ne reste que des
 /// espaces et des liants. Les autres caractères invisibles sont conservés.
-fn spaced(name: &str) -> String {
+pub(super) fn spaced(name: &str) -> String {
     // Composer après le retrait : un caractère retiré peut séparer un accent.
     let kept: String = name
         .chars()
@@ -164,9 +164,12 @@ fn spaced(name: &str) -> String {
 }
 
 /// Forme comparée pour repérer un doublon : ni la casse, ni les espaces, ni la
-/// façon de coder les accents ne comptent.
+/// façon de coder les accents, ni la forme de l'apostrophe ne comptent.
 pub fn name_key(name: &str) -> String {
-    spaced(name).to_lowercase()
+    // La saisie automatique remplace souvent l'apostrophe droite.
+    spaced(name)
+        .to_lowercase()
+        .replace(['\u{2018}', '\u{2019}', '\u{2BC}'], "'")
 }
 
 /// Couleurs de départ, attribuées à tour de rôle.

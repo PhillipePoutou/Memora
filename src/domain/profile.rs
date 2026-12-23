@@ -67,6 +67,36 @@ pub enum Invalid {
     Icon,
     Coefficient,
     Difficulty,
+    /// Année hors de 1 à 9999, que la forme AAAA-MM-JJ ne sait pas écrire.
+    Date,
+    /// Échéance antérieure à la date du cours.
+    Deadline,
+    /// Une saisie rapide sans matière.
+    MissingSubject,
+    EmptyChapterTitle,
+    EmptyNotionTitle,
+    /// La matière a déjà un chapitre de ce titre.
+    DuplicateChapter,
+    /// Le chapitre a déjà un cours de ce titre à cette date.
+    DuplicateCourse,
+    /// Le cours a déjà une notion de ce titre.
+    DuplicateNotion,
+    /// Un nouvel ordre doit citer chaque notion du cours une seule fois.
+    NotionOrder,
+    /// La cible a déjà un cycle actif.
+    ActiveCycle,
+    /// Une évaluation sans chapitre.
+    NoChapter,
+    /// Un chapitre d'une autre matière que l'évaluation.
+    ChapterSubject,
+    /// Barème nul ou hors bornes.
+    Scale,
+    /// Note saisie sans barème.
+    MissingScale,
+    /// Note supérieure au barème.
+    Score,
+    /// Une évaluation annulée ne reçoit ni note ni mention.
+    CancelledOutcome,
 }
 
 impl ProfileDetails {
@@ -93,6 +123,22 @@ impl fmt::Display for Invalid {
             Self::Icon => "l'identifiant d'icône n'est pas valide",
             Self::Coefficient => "le coefficient va de 0,01 à 100",
             Self::Difficulty => "la difficulté va de 1 à 5",
+            Self::Date => "l'année va de 1 à 9999",
+            Self::Deadline => "l'échéance précède la date du cours",
+            Self::MissingSubject => "la matière n'est pas choisie",
+            Self::EmptyChapterTitle => "le titre du chapitre est vide",
+            Self::EmptyNotionTitle => "le titre de la notion est vide",
+            Self::DuplicateChapter => "un chapitre porte déjà ce titre",
+            Self::DuplicateCourse => "un cours porte déjà ce titre à cette date",
+            Self::DuplicateNotion => "une notion porte déjà ce titre",
+            Self::NotionOrder => "l'ordre doit citer chaque notion une seule fois",
+            Self::ActiveCycle => "un cycle est déjà actif",
+            Self::NoChapter => "aucun chapitre n'est choisi",
+            Self::ChapterSubject => "un chapitre appartient à une autre matière",
+            Self::Scale => "le barème va de 0,01 à 1 000",
+            Self::MissingScale => "le barème de la note n'est pas renseigné",
+            Self::Score => "la note dépasse le barème",
+            Self::CancelledOutcome => "une évaluation annulée n'a pas de note",
         })
     }
 }
