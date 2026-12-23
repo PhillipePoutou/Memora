@@ -89,8 +89,9 @@ pub struct Need {
     /// Notions signalées difficiles sur les notions du chapitre.
     pub difficult: Ratio,
     /// Cibles du chapitre dont la dernière restitution est sous son seuil, sur
-    /// celles qui en ont une. J0 n'en est pas une. Le cycle le plus récent d'une
-    /// cible l'emporte : un entretien arrêté ne la marque pas pour toujours (#45).
+    /// celles qui en ont une. J0 n'en est pas une. La dernière restitution d'une
+    /// cible l'emporte, quel que soit son cycle : après un entretien arrêté, la
+    /// cible reste fragile jusqu'à la restitution suivante, pas au-delà (#45).
     pub fragile: Ratio,
 }
 

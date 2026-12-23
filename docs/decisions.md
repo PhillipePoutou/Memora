@@ -467,7 +467,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Sujet | Choix provisoire |
 |---|---|
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
-| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un chapitre, cours ou notion suivi est sous le seuil (un cycle plus récent l'emporte, #45). Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un chapitre, cours ou notion suivi est sous le seuil (tous cycles confondus : un entretien arrêté pèse jusqu'à la restitution suivante, #45). Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
 | Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
 | Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange. Tant qu'il reste des places, aucun échange n'est fait pour éviter un J du chapitre : ce chevauchement est seulement signalé |
 | J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
@@ -517,7 +517,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
 | Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même. Une séance restée ouverte est perdue, score confirmé compris |
 | Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
-| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient |
+| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient, et ne sait plus lire les J d'un profil de la base où un entretien est en cours. À revoir avant une première diffusion |
 | Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
