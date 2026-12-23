@@ -22,7 +22,7 @@ use memora::domain::{
     help::{Help, Tip},
     profile::Invalid,
     review::{Finished, Item, Review, ReviewId, Sheet, Status},
-    support::Face,
+    support::{Face, Piece},
 };
 
 /// L'élève revient à la liste, séance terminée ou non.
@@ -408,13 +408,23 @@ impl ReviewView {
         });
         let close = Button::new("fermer-aide", "Fermer l’aide", colors, close);
         let tips = help.tips().into_iter().enumerate().map(|(rank, tip)| {
-            let names: Vec<_> = match tip {
-                Tip::FragileNotions => help.fragile.iter().map(|i| i.title.as_str()).collect(),
+            let names: Vec<String> = match tip {
+                Tip::FragileNotions => help.fragile.iter().map(|i| i.title.clone()).collect(),
                 Tip::Cards => help
                     .cards
                     .iter()
                     .filter_map(|card| match &card.face {
-                        Face::Card { front } => Some(front.as_str()),
+                        Face::Card { front } => Some(front.clone()),
+                        // Le trou ne dit rien de ce qu'il cache.
+                        Face::Cloze { pieces } => Some(
+                            pieces
+                                .iter()
+                                .map(|piece| match piece {
+                                    Piece::Text(text) => text.as_str(),
+                                    Piece::Gap => "[…]",
+                                })
+                                .collect(),
+                        ),
                         Face::Sheet { .. } => None,
                     })
                     .collect(),

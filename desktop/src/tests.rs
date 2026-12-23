@@ -16,7 +16,9 @@ use memora::domain::{
     profile::ProfileDetails,
     program::{CollegeGrade, Program},
     subject::{PALETTE, SubjectDetails},
+    support::{Content, Draft, Segment},
 };
+use memora::{domain::cycle::Target, storage::Store, usecases::supports};
 use serde_json::Value;
 use std::{
     cell::Cell,
@@ -1183,10 +1185,24 @@ async fn help_is_offered_at_the_third_failure_and_stays_closed(cx: &mut TestAppC
     let folder = Folder::new();
     with_course(&folder, "2026-12-23", "Somme");
     let session = folder.session();
+    let first_chapter = first_bubble(&session).chapter;
     pass_bubble(&session, 100);
     for _ in 0..2 {
         pass_days(1);
         pass_bubble(&session, 20);
+    }
+    let store = Store::open(folder.0.join(FILE)).unwrap();
+    let hidden = Segment::Hidden("dénominateur".into());
+    let segments = vec![Segment::Text("Même ".into()), hidden];
+    let (front, back) = ("Un demi ?".into(), "0,5".into());
+    for content in [Content::Cloze { segments }, Content::Card { front, back }] {
+        let draft = Draft {
+            subject_id: session.subjects().unwrap()[0].id.clone(),
+            deck_id: None,
+            content,
+            links: vec![Target::Chapter(first_chapter.clone())],
+        };
+        supports::create(&store, &session.current().unwrap().id, draft).unwrap();
     }
     pass_days(1);
     let (_, mut window) = launch(&folder, cx).await;
@@ -1195,6 +1211,10 @@ async fn help_is_offered_at_the_third_failure_and_stays_closed(cx: &mut TestAppC
     misses(w, "quelques pistes");
     w.simulate_keystrokes("shift-right");
     choose(w, "Confirmer 10 %");
+    // Les cartes sans leur verso, les textes à trous sans leurs solutions.
+    sees(w, &["Un demi ?", "Même […]"]);
+    misses(w, "0,5");
+    misses(w, "dénominateur");
     sees(
         w,
         &["Trois essais sous le seuil", "Se rappeler avant de relire"],
