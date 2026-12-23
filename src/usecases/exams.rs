@@ -5,6 +5,7 @@ use super::{
 };
 use crate::domain::{
     exam::{Exam, ExamDetails, ExamId},
+    preparation::Preparation,
     profile::ProfileId,
 };
 use chrono::NaiveDate;
@@ -37,6 +38,14 @@ pub trait Exams {
         version: i64,
         details: &ExamDetails,
     ) -> Result<Write<Exam>, Self::Error>;
+    /// Préparations que `update_exam` retirerait, sans rien écrire.
+    fn preview_exam_update(
+        &self,
+        owner: &ProfileId,
+        id: &ExamId,
+        version: i64,
+        details: &ExamDetails,
+    ) -> Result<Write<Vec<Preparation>>, Self::Error>;
     /// Retire l'évaluation, sa note, ses liaisons et ses préparations, rien d'autre.
     fn delete_exam(
         &self,
@@ -91,6 +100,20 @@ pub fn update<S: Exams>(
     courses::storable(details.date)?;
     let details = details.normalized().map_err(Error::Invalid)?;
     courses::written(store.update_exam(owner, id, version, &details))
+}
+
+/// Préparations, faites ou non, que [`update`] retirerait avec la même saisie, pour le
+/// dire à l'élève avant d'écrire. Rien n'est écrit, et les refus sont les mêmes.
+pub fn removed_by_update<S: Exams>(
+    store: &S,
+    owner: &ProfileId,
+    id: &ExamId,
+    version: i64,
+    details: ExamDetails,
+) -> Result<Vec<Preparation>, Error<S::Error>> {
+    courses::storable(details.date)?;
+    let details = details.normalized().map_err(Error::Invalid)?;
+    courses::written(store.preview_exam_update(owner, id, version, &details))
 }
 
 pub fn delete<S: Exams>(

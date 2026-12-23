@@ -179,7 +179,11 @@ pub(super) fn scheduled(
     scheduled.collect()
 }
 
-fn of_exam(db: &Connection, owner: &ProfileId, exam: &ExamId) -> Result<Vec<Preparation>> {
+pub(super) fn of_exam(
+    db: &Connection,
+    owner: &ProfileId,
+    exam: &ExamId,
+) -> Result<Vec<Preparation>> {
     select(
         db,
         "p.profile_id = ? AND p.exam_id = ?",

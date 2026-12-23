@@ -5,14 +5,18 @@ use memora::{
     domain::{
         capacity::{Capacity, DayLoad, Task, TaskKind},
         course::{Chapter, ChapterId, NotionId},
-        engine::Score,
+        cycle::CycleId,
+        engine::{Score, Step},
+        exam::{Exam, ExamDetails, ExamId},
         group::{Group, GroupSession},
         help::Help,
         new_course::{CreatedCourse, NewCourse},
         planning::{Day, Entry, Mark, View},
         preferences::Preferences,
+        preparation::{self, Preparation, PreparationId, Scheduled},
         profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
         redistribution::Proposal,
+        reschedule::{Postponement, Preview},
         review::{self as reviewing, Finished, Review, ReviewId},
         subject::{Subject, SubjectDetails, SubjectId},
     },
@@ -20,10 +24,10 @@ use memora::{
     usecases::{
         self,
         capacity::{self, CapacitySettings},
-        courses, group, help, new_course, planning,
+        courses, exams, group, help, new_course, planning, preparations,
         profiles::{self, Profiles},
         redistribution::{self, Outcome},
-        review, subjects,
+        reschedule, review, subjects,
     },
 };
 use std::{
@@ -51,7 +55,52 @@ pub struct Agenda {
     pub groups: Vec<Group>,
     pub done: Vec<Entry>,
     pub upcoming: Vec<Day>,
+    /// Préparations du jour, faites ou à faire.
+    pub preparations: Vec<DayPreparation>,
     pub has_subject: bool,
+}
+
+/// Une préparation d'un jour, et le palier des J du chapitre prévus ce jour : eux seuls
+/// font avancer leur cycle.
+pub struct DayPreparation {
+    pub scheduled: Scheduled,
+    pub advancing: Vec<Step>,
+}
+
+pub fn day_preparations(day: &Day) -> Vec<DayPreparation> {
+    let found = day.preparations.iter().map(|scheduled| DayPreparation {
+        advancing: day
+            .advancing(scheduled)
+            .filter(|entry| !matches!(entry.mark, Mark::Done { .. }))
+            .map(|entry| entry.step)
+            .collect(),
+        scheduled: scheduled.clone(),
+    });
+    found.collect()
+}
+
+/// Les contrôles à venir, et de quoi en saisir un.
+pub struct ExamBoard {
+    pub today: NaiveDate,
+    pub subjects: Vec<(Subject, Vec<Chapter>)>,
+    /// D'aujourd'hui ou plus tard, annulés compris, avec leurs préparations.
+    pub exams: Vec<(Exam, Vec<Preparation>)>,
+}
+
+/// Suite d'une modification de contrôle.
+pub enum Saved {
+    Done(Exam),
+    /// Elle retirerait ces préparations, que l'élève n'a pas encore vues : rien n'est écrit.
+    Confirm(Vec<Preparation>),
+}
+
+/// La prochaine révision d'un cycle et son dernier déplacement.
+pub struct PlannedReview {
+    pub today: NaiveDate,
+    pub entry: Entry,
+    /// Date prévue, passée pour un J en retard.
+    pub due: NaiveDate,
+    pub moved: Option<Postponement>,
 }
 
 /// Une période du planning, vue du jour courant.
@@ -233,9 +282,11 @@ impl Session {
             groups: group::due(&self.store, owner, now)?.groups,
             done: Vec::new(),
             upcoming: planning::upcoming(&self.store, owner, now)?,
+            preparations: Vec::new(),
             has_subject: !self.subjects()?.is_empty(),
         };
         for day in planning::view(&self.store, owner, View::Day, today, now)? {
+            agenda.preparations.extend(day_preparations(&day));
             let done = |entry: &Entry| matches!(entry.mark, Mark::Done { .. });
             agenda.done.extend(day.entries.into_iter().filter(done));
         }
@@ -280,6 +331,106 @@ impl Session {
     /// `version` est celle des plafonds modifiés.
     pub fn save_limits(&self, version: i64, capacity: &Capacity) -> Result<(), Problem> {
         capacity::save(&self.store, self.owner()?, version, capacity).map(drop)
+    }
+
+    pub fn exam_board(&self) -> Result<ExamBoard, Problem> {
+        let (owner, today) = (self.owner()?, self.today()?);
+        let mut subjects = Vec::new();
+        for subject in self.subjects()? {
+            let chapters = self.chapters(&subject.id)?;
+            subjects.push((subject, chapters));
+        }
+        let mut board = ExamBoard {
+            today,
+            subjects,
+            exams: Vec::new(),
+        };
+        // Dernier jour que le cœur accepte.
+        let end = NaiveDate::from_ymd_opt(9999, 12, 31).ok_or(Problem::Invalid(Invalid::Date))?;
+        for exam in exams::agenda(&self.store, owner, today, end)? {
+            let preparations = preparations::for_exam(&self.store, owner, &exam.id)?;
+            board.exams.push((exam, preparations));
+        }
+        Ok(board)
+    }
+
+    pub fn create_exam(&self, details: ExamDetails) -> Result<Exam, Problem> {
+        exams::create(&self.store, self.owner()?, details)
+    }
+
+    /// N'écrit que si les préparations retirées sont celles que l'élève a lues, `seen`.
+    pub fn update_exam(
+        &self,
+        id: &ExamId,
+        version: i64,
+        details: ExamDetails,
+        seen: &[Preparation],
+    ) -> Result<Saved, Problem> {
+        let owner = self.owner()?;
+        let removed = exams::removed_by_update(&self.store, owner, id, version, details.clone())?;
+        if removed != seen && !removed.is_empty() {
+            return Ok(Saved::Confirm(removed));
+        }
+        exams::update(&self.store, owner, id, version, details).map(Saved::Done)
+    }
+
+    pub fn propose_preparations(&self, exam: &ExamId) -> Result<preparation::Proposal, Problem> {
+        preparations::preview(&self.store, self.owner()?, exam, self.now())
+    }
+
+    pub fn accept_preparations(
+        &self,
+        proposal: &preparation::Proposal,
+    ) -> Result<preparations::Outcome, Problem> {
+        preparations::accept(&self.store, self.owner()?, proposal, self.now())
+    }
+
+    pub fn complete_preparation(&self, id: &PreparationId) -> Result<(), Problem> {
+        preparations::complete(&self.store, self.owner()?, id, self.now()).map(drop)
+    }
+
+    /// `None` si ce cycle n'a plus de révision à faire.
+    pub fn planned_review(&self, cycle: &CycleId) -> Result<Option<PlannedReview>, Problem> {
+        let (owner, now, today) = (self.owner()?, self.now(), self.today()?);
+        let mut days = planning::view(&self.store, owner, View::Day, today, now)?;
+        days.extend(planning::upcoming(&self.store, owner, now)?);
+        let found = days.into_iter().find_map(|day| {
+            let mut entries = day.entries.into_iter();
+            let entry = entries.find(|entry| {
+                entry.card.cycle_id == *cycle && !matches!(entry.mark, Mark::Done { .. })
+            })?;
+            Some((day.date, entry))
+        });
+        let Some((date, entry)) = found else {
+            return Ok(None);
+        };
+        let due = match entry.mark {
+            Mark::Late { due, .. } => due,
+            _ => date,
+        };
+        Ok(Some(PlannedReview {
+            today,
+            entry,
+            due,
+            moved: reschedule::current(&self.store, owner, cycle)?,
+        }))
+    }
+
+    pub fn preview_move(&self, cycle: &CycleId, to: NaiveDate) -> Result<Preview, Problem> {
+        reschedule::preview(&self.store, self.owner()?, cycle, to, self.now())
+    }
+
+    /// `overrule` seulement quand l'élève a lu les conflits de cet aperçu.
+    pub fn confirm_move(
+        &self,
+        preview: &Preview,
+        overrule: bool,
+    ) -> Result<reschedule::Outcome, Problem> {
+        reschedule::confirm(&self.store, self.owner()?, preview, overrule, self.now())
+    }
+
+    pub fn undo_move(&self, cycle: &CycleId, version: i64) -> Result<(), Problem> {
+        reschedule::undo(&self.store, self.owner()?, cycle, version).map(drop)
     }
 
     /// Ouvre ou reprend la séance de chaque J dû du chapitre.

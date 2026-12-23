@@ -239,8 +239,12 @@ Options réversibles, à confirmer.
 | Plafonds (#13) | Un champ par jour. Vide : « sans limite ». 0 : « indisponible ». Les congés datés sont pris en compte et conservés, mais ne se saisissent pas encore à l’écran |
 | Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message, et le clavier quitte le champ. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
+| Contrôles (#14) | Écran à part, après Planning. Contrôles d’aujourd’hui ou plus tard, annulés compris : un contrôle passé n’y figure plus. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
+| Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule |
+| Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Contrôles, sans confirmation ni retour en arrière |
+| Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
-| J sans place | Tous affichés avec ce qui les retient et le premier jour libre. En attendant le déplacement volontaire (#18), l’élève peut les garder ainsi ou modifier ses plafonds |
+| J sans place | Tous affichés avec ce qui les retient et le premier jour libre. L’élève peut les garder ainsi, les déplacer ou modifier ses plafonds. Un jour rempli par des préparations seules n’a aucun J à lister, et l’écran le dit |
 
 ## Choix provisoires de l’accueil (#20)
 
@@ -255,7 +259,7 @@ Options réversibles, à confirmer. Sur ordinateur seulement.
 | Place libérée | Le J suivant la prend, les autres bulles ne bougent pas. Passer par un autre écran sans séance ouverte les range de nouveau par priorité. Tab suit les priorités, pas les places |
 | Bulle | Matière, étape et retard. Le chapitre s’ajoute au survol et au focus. Son nom accessible dit tout |
 | Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total. Les préparations (#19) n’y comptent pas |
-| Préparations (#19) | Sans écran pour l’instant. Le planning et les plafonds les comptent à part des J, « 1 J et 1 préparation ». L’accueil ne les montre pas, et un jour à venir sans J n’y figure pas |
+| Préparations (#19) | Celles du jour ont leur liste sur l’accueil, sans bulle. Le planning et les plafonds les comptent à part des J, « 1 J et 1 préparation ». Un jour à venir sans J ne figure pas dans les prochaines échéances |
 | Enchaînement | Après une séance, retour à l’accueil, le clavier sur « Commencer ». La séance suivante ne s’ouvre pas d’elle-même |
 | Animation | 1,65 s au retour à l’accueil, après lecture du résultat, y compris par le menu. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
 | Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise, comme un changement du nombre de places. Le J est déjà enregistré |
