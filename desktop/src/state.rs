@@ -46,8 +46,8 @@ pub type Loaded<T> = Result<T, SharedString>;
 pub struct Landing {
     pub chapter: ChapterId,
     pub color: Color,
-    /// Sa place autour du centre, absente pour un J ouvert depuis la liste.
-    pub place: Option<usize>,
+    /// Places autour du centre à son départ. Elle n'y est pas si elle vient de la liste.
+    pub places: Vec<Option<ChapterId>>,
     /// Nombre de J terminés, et leur jour.
     pub finished: Option<(NaiveDate, usize)>,
 }

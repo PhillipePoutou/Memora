@@ -145,12 +145,11 @@ impl Today {
         });
         let Ok(bubble) = opened else { return };
         let view = cx.new(|cx| ReviewView::new(self.state.clone(), bubble, cx));
-        let place = self.places.iter().position(|p| p.as_ref() == Some(chapter));
         if let Some(color) = color {
             let landing = Landing {
                 chapter: chapter.clone(),
                 color,
-                place,
+                places: self.places.clone(),
                 finished: None,
             };
             self.state.update(cx, |state, _| state.depart(landing));
@@ -184,7 +183,13 @@ impl Today {
         let total = done + count(&agenda.groups);
         // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
         self.ended = agenda.groups.is_empty();
-        let Some(place) = landing.place.filter(|_| !cx.reduce_motion()) else {
+        if self.places.is_empty() {
+            // Écran reconstruit entre-temps : les autres bulles gardent leur place.
+            self.places = landing.places;
+        }
+        let held = |place: &Option<ChapterId>| place.as_ref() == Some(&landing.chapter);
+        let place = self.places.iter().position(held);
+        let Some(place) = place.filter(|_| !cx.reduce_motion()) else {
             return;
         };
         let timer = cx.spawn(async move |this, cx| {

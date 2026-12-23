@@ -2032,6 +2032,61 @@ async fn leaving_the_result_by_the_menu_still_ends_the_day(cx: &mut TestAppConte
     assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
 }
 
+/// Termine le J le plus prioritaire, puis quitte son résultat pour le planning.
+fn pass_and_leave(cx: &mut VisualTestContext) {
+    choose(cx, "Commencer");
+    cx.simulate_keystrokes("end");
+    choose(cx, "Confirmer 100 %");
+    choose(cx, "J terminé");
+    command(cx, "2");
+}
+
+#[gpui::test]
+async fn coming_back_by_the_menu_keeps_the_other_bubbles_in_place(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 6);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let (freed, kept) = (place_of(w, 1), place_of(w, 2));
+    pass_and_leave(w);
+    command(w, "1");
+    assert_eq!(bubbles(w), [2, 3, 4]);
+    land(w);
+    assert_eq!(bubbles(w), [2, 3, 4, 5]);
+    assert_eq!((place_of(w, 5), place_of(w, 2)), (freed, kept));
+}
+
+/// Une arrivée en attente ne passe ni au lendemain ni à un autre profil.
+#[gpui::test]
+async fn a_pending_arrival_never_outlives_its_day_or_its_profile(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    let (state, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    pass_and_leave(w);
+    come_back(w, 1);
+    pass_bubble(&folder.session(), 100);
+    command(w, "1");
+    sees(
+        w,
+        &["1 J terminé sur 1", "Tous les J du jour sont terminés."],
+    );
+    misses(w, "Bravo");
+
+    add_course(&folder.session(), "Maths", "Chapitre 2", "2026-12-24", "");
+    command(w, "1");
+    pass_and_leave(w);
+    let alix = state.read_with(w, |s, _| s.profile().unwrap().id.clone());
+    state.update(w, |s, cx| s.create(details("Noé"), cx));
+    state.update(w, |s, cx| s.switch(&alix, cx));
+    command(w, "1");
+    sees(
+        w,
+        &["2 J terminés sur 2", "Tous les J du jour sont terminés."],
+    );
+    misses(w, "Bravo");
+}
+
 /// T21
 #[gpui::test]
 async fn an_empty_day_rests(cx: &mut TestAppContext) {
