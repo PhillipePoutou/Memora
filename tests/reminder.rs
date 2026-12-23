@@ -4,7 +4,7 @@ mod common;
 use common::TempDb;
 use memora::{
     domain::{
-        backup::OnDuplicate,
+        backup::{OnDuplicate, Pictures},
         capacity::{Capacity, Limit, NaiveDate, Weekday},
         course::{ChapterDetails, ChapterId, CourseDetails},
         cycle::{CycleId, Target},
@@ -17,7 +17,7 @@ use memora::{
         subject::{PALETTE, SubjectDetails, SubjectId},
         time_zone::TimeZone,
     },
-    storage::Store,
+    storage::{Store, StoreError},
     usecases::{
         Error, archives, backup, capacity, courses, engine, exams, maintenance, preparations,
         profiles, redistribution, reminders, reschedule, subjects,
@@ -291,10 +291,19 @@ fn a_maintenance_review_is_reminded_until_finished() {
     assert_eq!(desk.times(Kind::DueReviews)[0], paris_evening(start));
 
     // La sauvegarde rend la même file sur un autre appareil.
-    let export = backup::export(&desk.store, &desk.owner, on(start)).unwrap();
     let other = TempDb::new("reminder-maintenance-restored");
+    let file = other.path().with_file_name("profil.memora");
+    backup::export(
+        &desk.store,
+        &desk.owner,
+        on(start),
+        Pictures::Included,
+        &file,
+    )
+    .unwrap();
     let restored = Store::open(other.path()).unwrap();
-    backup::restore(&restored, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let mut file = backup::open::<StoreError>(&file).unwrap();
+    backup::restore(&restored, &mut file, OnDuplicate::Refuse).unwrap();
     let plan = reminders::plan(&restored, Permission::Granted, &[], on(start)).unwrap();
     assert_eq!(plan.schedule, desk.device);
 

@@ -7,7 +7,7 @@ use memora::{
     domain::{
         archive::{ArchivedCycle, Filter, Reactivation},
         average::Period,
-        backup::OnDuplicate,
+        backup::{OnDuplicate, Pictures},
         capacity::{Capacity, Limit},
         course::{ChapterDetails, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
@@ -16,7 +16,7 @@ use memora::{
         history::Ratio,
         planning::View,
         preferences::Preferences,
-        profile::{Invalid, ProfileDetails, ProfileId},
+        profile::{Invalid, ProfileDetails, ProfileId, ProfileSummary},
         program::{CollegeGrade, Program},
         review::Finished,
         subject::{PALETTE, SubjectDetails, SubjectId},
@@ -737,9 +737,8 @@ fn a_backup_restores_maintenance_cycles() {
     let proposal = preparations::preview(&source, &l.owner, &exam, now).unwrap();
     preparations::accept(&source, &l.owner, &proposal, now).unwrap();
 
-    let export = backup::export(&source, &l.owner, on(LATER)).unwrap();
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = transfer(&source, &l.owner, on(LATER), &second, &target);
     let owner = restored.id;
 
     assert_eq!(cycle(&target, &owner, &id), cycle(&source, &l.owner, &id));
@@ -768,6 +767,20 @@ fn a_backup_restores_maintenance_cycles() {
     );
 }
 
+/// Passe le profil par un fichier d'archive, rangé à côté de la base d'arrivée.
+fn transfer(
+    source: &Store,
+    owner: &ProfileId,
+    now: i64,
+    folder: &TempDb,
+    target: &Store,
+) -> ProfileSummary {
+    let file = folder.path().with_file_name("profil.memora");
+    backup::export(source, owner, now, Pictures::Included, &file).unwrap();
+    let mut file = backup::open::<StoreError>(&file).unwrap();
+    backup::restore(target, &mut file, OnDuplicate::Refuse).unwrap()
+}
+
 /// L'état propre à la reprise : un entretien arrêté, avec sa séance restée ouverte
 /// et son déplacement.
 #[test]
@@ -793,9 +806,8 @@ fn a_backup_restores_a_stopped_maintenance() {
         .unwrap();
     maintenance::relearn(&source, &l.owner, &offer, now).unwrap();
 
-    let export = backup::export(&source, &l.owner, now).unwrap();
     let target = Store::open(second.path()).unwrap();
-    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = transfer(&source, &l.owner, now, &second, &target);
     let owner = restored.id;
 
     assert_eq!(cycle(&target, &owner, &id), cycle(&source, &l.owner, &id));

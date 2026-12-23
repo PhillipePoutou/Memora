@@ -8,6 +8,10 @@ use std::fmt;
 pub const MAX_IMAGE_BYTES: usize = 700 * 1024;
 /// Côté le plus long, en pixels.
 pub const MAX_SIDE: u32 = 4096;
+/// Vignette « IMAGE ABSENTE », en noir et blanc, qui remplace une image qu'une
+/// archive n'emporte pas (#42). La changer ferait passer pour de vraies images les
+/// vignettes déjà écrites.
+const ABSENT: &[u8] = include_bytes!("absent.png");
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// Morceaux d'un PNG utiles à l'affichage. Les textes, dates et EXIF partent.
@@ -44,6 +48,20 @@ impl Picture {
         }?;
         // L'orientation réécrite peut être plus longue que l'EXIF d'origine.
         (bytes.len() <= MAX_IMAGE_BYTES).then_some(Self { bytes, png })
+    }
+
+    /// Vignette d'une image que la sauvegarde n'a pas emportée.
+    pub(crate) fn absent() -> Self {
+        Self {
+            bytes: ABSENT.to_vec(),
+            png: true,
+        }
+    }
+
+    /// Vrai pour la vignette d'une image absente, à signaler à l'écran. La fiche
+    /// se lit et se modifie comme les autres.
+    pub fn is_absent(&self) -> bool {
+        self.bytes == ABSENT
     }
 
     /// Image sans contenu, à la place d'une image déjà vérifiée.
@@ -203,4 +221,17 @@ fn exif_orientation(body: &[u8]) -> Option<u8> {
         })
         .find(|(_, tag)| *tag == 0x0112)
         .and_then(|(at, _)| u8::try_from(read(at + 8, 2)?).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La vignette passe les contrôles sans être réécrite.
+    #[test]
+    fn the_absent_picture_is_an_ordinary_picture() {
+        let absent = Picture::absent();
+        assert_eq!(Picture::new(absent.bytes()), Some(absent.clone()));
+        assert!(absent.is_absent());
+    }
 }
