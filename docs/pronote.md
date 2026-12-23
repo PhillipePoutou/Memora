@@ -155,6 +155,6 @@ Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand
 
 ### En base
 
-Migration 0021 : établissements (référence locale aléatoire, sans nom ni adresse), correspondances des matières, cours et notes, réponses sur les créneaux. Les correspondances restent après une déconnexion, pour qu’une reconnexion ne crée pas de doublon. `Imported::Erase` retire les évaluations et créneaux créés par l’import, avec les chapitres et préparations que l’élève y a ajoutés ; les matières restent, faute de suppression possible, ainsi que les notes reportées sur ses propres évaluations. Les annulations posées par l’import sur ses créneaux sont retirées.
+Migration 0021, jouée après la 0023 : établissements (référence locale aléatoire, sans nom ni adresse), correspondances des matières, cours et notes, réponses sur les créneaux. Les correspondances restent après une déconnexion, pour qu’une reconnexion ne crée pas de doublon. `Imported::Erase` retire les évaluations et créneaux créés par l’import, avec les chapitres et préparations que l’élève y a ajoutés ; les matières restent, faute de suppression possible, ainsi que les notes reportées sur ses propres évaluations. Les annulations posées par l’import sur ses créneaux sont retirées, sauf si un autre établissement du profil annonce la même.
 
 La sauvegarde emporte les correspondances et la date du dernier succès, jamais l’accord, la connexion ni l’attente : un profil restauré est déconnecté.

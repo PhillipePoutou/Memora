@@ -340,13 +340,17 @@ fn lift_cancellations(db: &Connection, owner: &ProfileId, school: &SchoolId) -> 
         })?
         .collect::<rusqlite::Result<_>>()?;
     for (slot, day) in imposed {
-        // Un autre établissement du profil annonce la même annulation : il en hérite.
+        // Un autre établissement du profil, celui connecté de préférence, a déjà vérifié
+        // la même annulation : il en hérite.
         let inherited = db.execute(
             "UPDATE school_lessons SET imposed = 1
              WHERE profile_id = ?1 AND slot_id = ?3 AND day = ?4 AND school_id = (
-                 SELECT school_id FROM school_lessons
-                 WHERE profile_id = ?1 AND school_id <> ?2 AND slot_id = ?3 AND day = ?4
-                 GROUP BY school_id HAVING min(cancelled) = 1 LIMIT 1)",
+                 SELECT l.school_id FROM school_lessons l
+                 JOIN schools s ON s.profile_id = l.profile_id AND s.id = l.school_id
+                 WHERE l.profile_id = ?1 AND l.school_id <> ?2 AND l.slot_id = ?3 AND l.day = ?4
+                 GROUP BY l.school_id
+                 HAVING min(l.cancelled) = 1 AND max(l.imposed) IS NOT NULL
+                 ORDER BY s.connected DESC, s.last_success_utc DESC, s.id LIMIT 1)",
             [owner.as_str(), school.as_str(), &slot, &day],
         )?;
         if inherited > 0 {
@@ -371,6 +375,9 @@ fn lift_cancellations(db: &Connection, owner: &ProfileId, school: &SchoolId) -> 
     }
     Ok(())
 }
+
+/// Notes déjà reçues avant un import, par matière et par jour.
+type Known = HashMap<(String, NaiveDate), Vec<Received>>;
 
 /// Un import en cours, dans sa transaction.
 struct Run<'a> {
@@ -847,12 +854,22 @@ impl Run<'_> {
                 groups.entry(key).or_default().push(grade);
             }
         }
+        let mut before = Known::new();
+        for (subject, day) in groups.keys() {
+            let rows = grade_rows(
+                self.db,
+                "subject_id = ?3 AND day = ?4",
+                params![self.owner.as_str(), self.school, subject, day.to_string()],
+            )?;
+            let known = rows.into_iter().map(|row| row.received).collect();
+            before.insert((subject.clone(), *day), known);
+        }
         // Tout ce qui se reconnaît d'abord : ce qui reste est ensuite sûrement libre.
         let read: HashSet<&str> = batch.grades.iter().map(|g| g.remote.as_str()).collect();
         let mut left = Vec::new();
         for ((subject, day), grades) in groups {
             let subject = SubjectId::new(subject);
-            for grade in self.recognized(&subject, day, grades, batch)? {
+            for grade in self.recognized(&subject, day, grades, batch, &before)? {
                 left.push((grade, subject.clone()));
             }
         }
@@ -869,6 +886,7 @@ impl Run<'_> {
         day: NaiveDate,
         grades: Vec<&'g Grade>,
         batch: &Batch,
+        before: &Known,
     ) -> Result<Vec<&'g Grade>> {
         let (owner, school) = (self.owner.as_str(), self.school);
         let mut rows = grade_rows(
@@ -889,7 +907,7 @@ impl Run<'_> {
         // À plusieurs, l'identifiant ne suffit pas, car le rang a pu se décaler.
         // Pas si la même note paraît un autre jour : elle a sans doute été redatée.
         let alone = match (&rows[..], &grades[..]) {
-            ([row], [_]) => !self.redated(row, subject, batch)?,
+            ([row], [_]) => !self.redated(row, subject, batch, before),
             _ => false,
         };
         let mut pairs: Vec<(&Grade, GradeRow)> = Vec::new();
@@ -940,8 +958,8 @@ impl Run<'_> {
     }
 
     /// Le lot contient-il, un autre jour proche, plus de notes de cette valeur que la
-    /// base ? Les identifiants n'en disent rien, car les rangs se décalent.
-    fn redated(&self, row: &GradeRow, subject: &SubjectId, batch: &Batch) -> Result<bool> {
+    /// base `before` cet import ? Les identifiants n'en disent rien, car les rangs se décalent.
+    fn redated(&self, row: &GradeRow, subject: &SubjectId, batch: &Batch, before: &Known) -> bool {
         let (from, to) = around(row.day);
         let mut days: BTreeMap<NaiveDate, usize> = BTreeMap::new();
         for grade in &batch.grades {
@@ -953,22 +971,13 @@ impl Run<'_> {
                 *days.entry(grade.day).or_default() += 1;
             }
         }
-        for (day, read) in days {
-            let known = grade_rows(
-                self.db,
-                "subject_id = ?3 AND day = ?4",
-                params![
-                    self.owner.as_str(),
-                    self.school,
-                    subject.as_str(),
-                    day.to_string()
-                ],
-            )?;
-            if read > known.iter().filter(|k| k.received == row.received).count() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        days.into_iter().any(|(day, read)| {
+            let key = (subject.as_str().to_owned(), day);
+            let known = before.get(&key).map_or(0, |known| {
+                known.iter().filter(|k| **k == row.received).count()
+            });
+            read > known
+        })
     }
 
     fn refresh_grade(&mut self, grade: &Grade, subject: &SubjectId, row: GradeRow) -> Result<()> {

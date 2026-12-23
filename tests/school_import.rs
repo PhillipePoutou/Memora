@@ -1373,3 +1373,77 @@ fn erasing_a_school_keeps_a_cancellation_another_one_confirms() {
     assert_eq!(pupil.done(&usual()).restored, 1);
     assert_eq!(pupil.day("2030-01-07")[0].status, Status::Planned);
 }
+
+/// Deux jours voisins changent ensemble : l'ordre des jours n'y change rien.
+#[test]
+fn a_value_taken_by_an_earlier_day_is_asked() {
+    let pupil = Pupil::new("earlier-day");
+    let on = |first, second| {
+        let grades = vec![
+            grade("2030-01-07", "maths", 0, first),
+            grade("2030-01-08", "maths", 0, second),
+        ];
+        source(vec![], grades)
+    };
+    pupil.done(&on(12.0, 15.0));
+    let next = on(15.0, 8.0);
+    let trial = pupil.asked(&next, &Choices::default());
+    assert!(
+        matches!(&trial.questions[..], [Question::Grade { remote, .. }]
+        if remote == "2030-01-08|maths|0")
+    );
+    let choices = Choices {
+        grades: [("2030-01-08|maths|0".into(), GradeChoice::New)].into(),
+        ..Choices::default()
+    };
+    pupil.decided(&next, &choices);
+    assert_eq!(pupil.done(&next), Report::default());
+}
+
+/// L'annulation passe à l'établissement connecté, et jamais malgré un doute.
+#[test]
+fn an_inherited_cancellation_goes_to_the_connected_school_without_a_doubt() {
+    // Identifiants tirés au hasard : plusieurs essais éprouvent l'ordre.
+    for doubt in [false, false, false, false, true] {
+        let mut pupil = Pupil::new("heirs");
+        let maths = pupil.subject("Mathématiques");
+        let typed = pupil.slot(SlotDetails::new(
+            maths,
+            Weekday::Mon,
+            hours("08:00", "10:00"),
+            date("2029-09-03"),
+        ));
+        let on = |first, second| {
+            let mut lessons = vec![
+                lesson("2030-01-07", "08:00", "09:00", "maths"),
+                lesson("2030-01-07", "09:00", "10:00", "maths"),
+            ];
+            lessons[0].cancelled = first;
+            lessons[1].cancelled = second;
+            source(lessons, vec![])
+        };
+        let choices = Choices {
+            slots: [(typed.id.clone(), SlotChoice::Follow)].into(),
+            ..Choices::default()
+        };
+        let all = on(Some(true), Some(true));
+        assert_eq!(pupil.decided(&all, &choices).cancelled, 1);
+        let first = pupil.school.clone();
+        if !doubt {
+            pupil.school = link(&pupil.store, &pupil.owner);
+            pupil.decided(&all, &choices);
+        }
+        pupil.school = link(&pupil.store, &pupil.owner);
+        let last = if doubt { on(Some(true), None) } else { all };
+        pupil.decided(&last, &choices);
+        import::disconnect(&pupil.store, &pupil.owner, &first, Imported::Erase).unwrap();
+        let status = || pupil.day("2030-01-07")[0].status;
+        if doubt {
+            assert_eq!(status(), Status::Planned);
+        } else {
+            assert_eq!(status(), Status::Cancelled);
+            pupil.done(&on(Some(false), Some(false)));
+            assert_eq!(status(), Status::Planned);
+        }
+    }
+}

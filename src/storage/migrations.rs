@@ -23,7 +23,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0018_preparations.sql"),
     include_str!("migrations/0019_reminders.sql"),
     include_str!("migrations/0022_account_links.sql"),
-    // Livrée après la 0022, donc jouée après elle.
+    include_str!("migrations/0023_documents.sql"),
+    // Livrée après la 0023, donc jouée après elle : l'ordre de cette liste compte, pas le numéro.
     include_str!("migrations/0021_school_import.sql"),
 ];
 
@@ -83,6 +84,7 @@ mod tests {
         5356932520463390890,
         16238398091742457465,
         9881221123431554461,
+        13193991241052934540,
         4986795363973951979,
     ];
 
@@ -143,5 +145,46 @@ mod tests {
             assert_eq!(version(&db), unknown);
         }
         Ok(())
+    }
+
+    /// La 0021 est livrée après la 0023 : une base qui a déjà celle-ci doit la recevoir.
+    #[test]
+    fn a_base_already_at_0023_receives_the_school_import() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let documents = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE documents"))
+            .unwrap();
+        run_first(&mut db, documents + 1).unwrap();
+        let count = |db: &Connection, name: &str| -> i64 {
+            db.query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = ?",
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!((count(&db, "documents"), count(&db, "schools")), (1, 0));
+        db.execute_batch("INSERT INTO profiles(name) VALUES ('Élève')")
+            .unwrap();
+        run(&mut db).unwrap();
+        for table in [
+            "documents",
+            "schools",
+            "school_subjects",
+            "school_lessons",
+            "school_slots",
+            "school_grades",
+        ] {
+            assert_eq!(count(&db, table), 1, "{table}");
+        }
+        db.execute_batch(
+            "INSERT INTO schools(profile_id, source) SELECT id, 'pronote' FROM profiles",
+        )
+        .unwrap();
+        let version: i64 = db
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST);
     }
 }

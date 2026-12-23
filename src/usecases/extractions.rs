@@ -1,0 +1,395 @@
+//! Analyse facultative d'un document : aperçu, accord, tâche et reprise.
+//!
+//! Sans fournisseur ou sans activation, rien ne part et la saisie manuelle
+//! ([`documents::write`](super::documents::write)) reste entière. Un client appelle
+//! [`advance`] hors de son fil d'affichage, avec son propre `Store`, au lancement, après
+//! chaque accord, annulation, coupure ou suppression, puis à l'heure que rend
+//! [`next_due`] tant qu'il y en a une. Après une erreur, il attend au moins une minute.
+//! L'ordre des écritures est décrit dans
+//! `docs/documents.md`.
+use super::{
+    Error,
+    courses::{Write, written},
+};
+use crate::{
+    analysis::{Analyst, Failure, Known, Progress},
+    domain::{
+        document::{DocumentId, PageEdit, PageId, Passage},
+        extraction::{
+            AgeBand, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT, MAX_REFERENCE_BYTES, Preview,
+            Purpose, State, Task, digest, passages, wait,
+        },
+        new_course::RequestKey,
+        picture::Picture,
+        profile::{Invalid, ProfileId},
+        redaction,
+    },
+};
+
+/// Document prêt à être masqué, lu d'un seul tenant.
+pub struct Outgoing {
+    pub content_version: i64,
+    /// `None` si l'image ou les zones d'une page ne se relisent plus.
+    pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
+}
+
+/// Suite d'une tâche, à écrire si elle est encore là où elle a été lue.
+pub enum Step {
+    /// Juste avant l'envoi. Le document doit être resté à cette version.
+    Send {
+        content_version: i64,
+    },
+    /// Rien n'est parti : de nouveau en attente d'envoi.
+    Requeue,
+    /// Échange coupé : même état, à vérifier plus tard.
+    Later,
+    Wait {
+        reference: Option<String>,
+    },
+    Finish(Vec<Passage>),
+    Fail(Cause),
+}
+
+/// Demande à faire effacer chez le fournisseur.
+pub struct Erasure {
+    pub key: String,
+    pub reference: Option<String>,
+}
+
+pub trait Extractions {
+    type Error;
+
+    /// Activation en cours, différente à chaque fois. `None` si le profil n'existe pas.
+    fn extraction_grant(&self, owner: &ProfileId) -> Result<Option<Option<String>>, Self::Error>;
+    /// Couper annule aussi les tâches en cours. Faux si le profil n'existe pas.
+    fn allow_extraction(
+        &self,
+        owner: &ProfileId,
+        allowed: bool,
+        now_utc: i64,
+    ) -> Result<bool, Self::Error>;
+    fn new_extraction_key(&self) -> Result<RequestKey, Self::Error>;
+    fn load_outgoing(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+    ) -> Result<Option<Outgoing>, Self::Error>;
+    /// Enregistre l'accord et sa tâche. La même clé, ou une tâche semblable en cours,
+    /// rend la tâche existante. Refusé si l'analyse est coupée ou le document modifié.
+    fn insert_extraction(
+        &self,
+        owner: &ProfileId,
+        consent: &Consent,
+        content_version: i64,
+        now_utc: i64,
+    ) -> Result<Write<Task>, Self::Error>;
+    /// Dernière tâche du document. `Ok(None)` si le document n'existe pas.
+    fn last_extraction(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+    ) -> Result<Option<Option<Task>>, Self::Error>;
+    /// Plus ancienne tâche en cours dont l'heure est venue, pour ce fournisseur, ou
+    /// expirée.
+    fn due_extraction(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Option<Task>, Self::Error>;
+    /// Écrit la suite si la tâche n'a changé ni d'état ni d'envoi. `None` sinon : un
+    /// autre fil l'a prise, ou elle est annulée ou supprimée.
+    fn step_extraction(
+        &self,
+        owner: &ProfileId,
+        task: &Task,
+        step: Step,
+        now_utc: i64,
+        next_utc: i64,
+    ) -> Result<Option<Task>, Self::Error>;
+    fn cancel_extraction(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+        now_utc: i64,
+    ) -> Result<bool, Self::Error>;
+    /// Heure du prochain pas possible avec ce fournisseur, tâche ou effacement, abandon
+    /// compris. `None` s'il ne reste rien.
+    fn next_extraction(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Option<i64>, Self::Error>;
+    /// Effacements dus à ce fournisseur. Les trop anciens, de tous, sont abandonnés.
+    fn due_erasures(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Vec<Erasure>, Self::Error>;
+    /// `retry_utc` absent : c'est effacé.
+    fn settle_erasure(
+        &self,
+        owner: &ProfileId,
+        key: &str,
+        retry_utc: Option<i64>,
+    ) -> Result<(), Self::Error>;
+}
+
+/// Coupée au départ, pour tous.
+pub fn is_enabled<S: Extractions>(store: &S, owner: &ProfileId) -> Result<bool, Error<S::Error>> {
+    grant(store, owner).map(|grant| grant.is_some())
+}
+
+fn grant<S: Extractions>(store: &S, owner: &ProfileId) -> Result<Option<String>, Error<S::Error>> {
+    (store.extraction_grant(owner).map_err(Error::Storage)?).ok_or(Error::NotFound)
+}
+
+/// Active l'analyse pour ce profil. Avant 15 ans, ou sans réponse, elle reste fermée
+/// tant que l'accord parental ne peut pas être recueilli. N'envoie rien : chaque envoi
+/// demande encore son aperçu et son accord.
+pub fn enable<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    age: Option<AgeBand>,
+    now_utc: i64,
+) -> Result<(), Error<S::Error>> {
+    if age != Some(AgeBand::From15) {
+        return Err(Error::Invalid(Invalid::ParentalConsent));
+    }
+    analyst.ok_or(Error::Invalid(Invalid::NoAnalyst))?;
+    allow(store, owner, true, now_utc)
+}
+
+/// Coupe l'analyse, annule les tâches en cours et périme les accords pas encore
+/// utilisés, même si elle est réactivée. Documents et textes restent.
+pub fn disable<S: Extractions>(
+    store: &S,
+    owner: &ProfileId,
+    now_utc: i64,
+) -> Result<(), Error<S::Error>> {
+    allow(store, owner, false, now_utc)
+}
+
+fn allow<S: Extractions>(
+    store: &S,
+    owner: &ProfileId,
+    allowed: bool,
+    now_utc: i64,
+) -> Result<(), Error<S::Error>> {
+    match store.allow_extraction(owner, allowed, now_utc) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Error::NotFound),
+        Err(cause) => Err(Error::Storage(cause)),
+    }
+}
+
+/// Pages telles qu'elles partiraient. `None` si l'une ne se lit plus.
+fn redacted(outgoing: &Outgoing) -> Option<Vec<Picture>> {
+    (outgoing.pages.as_ref()?.iter())
+        .map(|(_, picture, edit)| redaction::outgoing(picture, edit))
+        .collect()
+}
+
+/// Montre exactement ce qui partirait. N'écrit et n'envoie rien : refuser, c'est
+/// abandonner l'aperçu. Le calcul est lourd.
+pub fn preview<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    document: &DocumentId,
+    purpose: Purpose,
+) -> Result<Preview, Error<S::Error>> {
+    // Le document d'un autre est introuvable avant toute autre réponse.
+    let outgoing = (store
+        .load_outgoing(owner, document)
+        .map_err(Error::Storage)?)
+    .ok_or(Error::NotFound)?;
+    let analyst = analyst.ok_or(Error::Invalid(Invalid::NoAnalyst))?;
+    let grant = grant(store, owner)?.ok_or(Error::Invalid(Invalid::ExtractionOff))?;
+    let pages = redacted(&outgoing).ok_or(Error::Invalid(Invalid::DocumentPicture))?;
+    let key = store.new_extraction_key().map_err(Error::Storage)?;
+    Ok(Preview::new(
+        key,
+        grant,
+        document.clone(),
+        analyst.name().to_owned(),
+        purpose,
+        pages,
+    ))
+}
+
+/// Met l'envoi accepté en file, sans rien envoyer encore. À appeler au moment même du
+/// geste : `now_utc` date l'accord. Le répéter rend la même tâche.
+pub fn request<S: Extractions>(
+    store: &S,
+    owner: &ProfileId,
+    consent: &Consent,
+    now_utc: i64,
+) -> Result<Task, Error<S::Error>> {
+    let outgoing = (store.load_outgoing(owner, &consent.document))
+        .map_err(Error::Storage)?
+        .ok_or(Error::NotFound)?;
+    let same = redacted(&outgoing)
+        .is_some_and(|pages| digest(&consent.analyst, consent.purpose, &pages) == consent.digest);
+    if !same {
+        return Err(Error::Invalid(Invalid::PreviewChanged));
+    }
+    written(store.insert_extraction(owner, consent, outgoing.content_version, now_utc))
+}
+
+/// Dernière tâche du document, s'il y en a eu une.
+pub fn status<S: Extractions>(
+    store: &S,
+    owner: &ProfileId,
+    document: &DocumentId,
+) -> Result<Option<Task>, Error<S::Error>> {
+    (store
+        .last_extraction(owner, document)
+        .map_err(Error::Storage)?)
+    .ok_or(Error::NotFound)
+}
+
+/// Annule la tâche en cours. Une réponse arrivée ensuite est jetée. Faux si rien ne
+/// courait.
+pub fn cancel<S: Extractions>(
+    store: &S,
+    owner: &ProfileId,
+    document: &DocumentId,
+    now_utc: i64,
+) -> Result<bool, Error<S::Error>> {
+    status(store, owner, document)?;
+    (store.cancel_extraction(owner, document, now_utc)).map_err(Error::Storage)
+}
+
+/// Quand rappeler [`advance`] : il reste une tâche, ou un effacement à obtenir du
+/// fournisseur. Sans le fournisseur concerné, c'est l'heure de leur abandon. `None`
+/// s'il ne reste rien.
+pub fn next_due<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    now_utc: i64,
+) -> Result<Option<i64>, Error<S::Error>> {
+    (store.next_extraction(owner, analyst.map(Analyst::name), now_utc)).map_err(Error::Storage)
+}
+
+/// Fait avancer d'un pas la plus ancienne tâche due, et rend son nouvel état. `None` si
+/// rien n'est dû, ou si un autre fil s'en est chargé. Demande ensuite les effacements
+/// dus. Bloque le temps des échanges avec le fournisseur, sans tenir la base pendant ce
+/// temps. `clock` rend l'heure UTC : elle est relue juste avant chaque écriture, car
+/// masquer les pages puis attendre le réseau prend du temps.
+pub fn advance<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    clock: &dyn Fn() -> i64,
+) -> Result<Option<Task>, Error<S::Error>> {
+    let advanced = exchange(store, analyst, owner, clock);
+    let erased = erase(store, analyst, owner, clock);
+    let task = advanced?;
+    erased.map(|()| task)
+}
+
+fn exchange<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    clock: &dyn Fn() -> i64,
+) -> Result<Option<Task>, Error<S::Error>> {
+    let now = clock();
+    let due = store.due_extraction(owner, analyst.map(Analyst::name), now);
+    let Some(task) = due.map_err(Error::Storage)? else {
+        return Ok(None);
+    };
+    let step = |task: &Task, step: Step, now: i64, next: i64| {
+        (store.step_extraction(owner, task, step, now, next)).map_err(Error::Storage)
+    };
+    let fail = |task: &Task, cause: Cause| step(task, Step::Fail(cause), now, now);
+    if task.expired(now) {
+        return fail(&task, Cause::Expired);
+    }
+    // L'accord ne vaut que pour le fournisseur montré : sans lui, la tâche attend.
+    let Some(analyst) = analyst.filter(|analyst| analyst.name() == task.analyst) else {
+        return Ok(None);
+    };
+    let outgoing = store.load_outgoing(owner, &task.document);
+    let Some(outgoing) = outgoing.map_err(Error::Storage)? else {
+        return Ok(None);
+    };
+    // Une page abîmée arrête sa tâche, sans retenir celles des autres documents.
+    let Some(pages) = &outgoing.pages else {
+        return fail(&task, Cause::Unreadable);
+    };
+    let ids: Vec<PageId> = pages.iter().map(|(id, ..)| id.clone()).collect();
+    let queued = task.state == State::Queued;
+    let (task, answer) = if queued {
+        let ready = redacted(&outgoing)
+            .filter(|pages| digest(&task.analyst, task.purpose, pages) == task.digest);
+        let Some(ready) = ready else {
+            return fail(&task, Cause::Changed);
+        };
+        // Écrit avant d'envoyer : un arrêt pendant l'envoi laisse une trace. Le délai
+        // laissé à l'envoi part d'ici, pas du début du calcul.
+        let send = Step::Send {
+            content_version: outgoing.content_version,
+        };
+        let start = clock();
+        let Some(sending) = step(&task, send, start, start + LEASE_SECONDS)? else {
+            return Ok(None);
+        };
+        let answer = analyst.submit(&sending.request(ready)).map(Known::Found);
+        (sending, answer)
+    } else {
+        let answer = analyst.check(task.key.as_str(), task.reference.as_deref());
+        (task, answer)
+    };
+    let now = clock();
+    let later = |retry_after| now + wait(now - task.consented_utc, retry_after);
+    let (next, at) = match answer {
+        Ok(Known::Found(Progress::Pending { reference })) => match reference {
+            Some(long) if long.len() > MAX_REFERENCE_BYTES => {
+                (Step::Fail(Cause::Incompatible), now)
+            }
+            reference => (Step::Wait { reference }, later(None)),
+        },
+        Ok(Known::Found(Progress::Done(reads))) => {
+            let step = passages(&ids, reads).map_or(Step::Fail(Cause::Incompatible), Step::Finish);
+            (step, now)
+        }
+        // Jamais reçue : l'accord donné vaut encore, et rien n'a été traité.
+        Ok(Known::Absent) if task.state == State::Sending => (Step::Requeue, now),
+        Ok(Known::Absent | Known::Unknown) => (Step::Fail(Cause::Interrupted), now),
+        Err(Failure::NotSent { retry_after }) if queued => (Step::Requeue, later(retry_after)),
+        Err(Failure::NotSent { retry_after }) => (Step::Later, later(retry_after)),
+        Err(Failure::Uncertain) => (Step::Later, later(None)),
+        Err(Failure::Refused) => (Step::Fail(Cause::Refused), now),
+        Err(Failure::Incompatible) => (Step::Fail(Cause::Incompatible), now),
+    };
+    step(&task, next, now, at)
+}
+
+/// Demande au fournisseur d'effacer ce qu'il garde des demandes closes. Un échec sera
+/// retenté, sans gêner la suite.
+fn erase<S: Extractions>(
+    store: &S,
+    analyst: Option<&dyn Analyst>,
+    owner: &ProfileId,
+    clock: &dyn Fn() -> i64,
+) -> Result<(), Error<S::Error>> {
+    let due = store.due_erasures(owner, analyst.map(Analyst::name), clock());
+    let due = due.map_err(Error::Storage)?;
+    let Some(analyst) = analyst else {
+        return Ok(());
+    };
+    for Erasure { key, reference } in due {
+        let retry = match analyst.erase(&key, reference.as_deref()) {
+            Ok(()) => None,
+            Err(_) => Some(clock() + LONGEST_WAIT),
+        };
+        (store.settle_erasure(owner, &key, retry)).map_err(Error::Storage)?;
+    }
+    Ok(())
+}

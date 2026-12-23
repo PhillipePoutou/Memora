@@ -14,6 +14,7 @@ use crate::{
         },
         course::{ChapterId, CourseId},
         cycle::CycleId,
+        document::DocumentId,
         exam::ExamId,
         profile::{ProfileId, ProfileSummary},
         review::ReviewId,
@@ -87,6 +88,7 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
         18 | 19 => Some(SCHEMA_18),
         20 => Some(SCHEMA_20),
+        21 => Some(SCHEMA_21),
         _ => None,
     }
 }
@@ -280,9 +282,40 @@ const SCHEMA_18: &[Spec] = &{
     all
 };
 
+/// Documents (#28), emportés sur demande seulement. L'activation de l'analyse, ses tâches
+/// et ses effacements restent sur l'appareil : une copie restaurée n'envoie rien.
+const SCHEMA_20: &[Spec] = &{
+    const ADDED: [Spec; 4] = [
+        table("documents", "id version content_version created_utc title"),
+        table(
+            "document_pages",
+            "id document_id position width height edit data",
+        ),
+        table(
+            "document_texts",
+            "document_id origin version document_version created_utc",
+        ),
+        table(
+            "document_passages",
+            "document_id origin position page_id certainty text",
+        ),
+    ];
+    let mut all = [ADDED[0]; SCHEMA_18.len() + ADDED.len()];
+    let mut index = 0;
+    while index < all.len() {
+        all[index] = if index < SCHEMA_18.len() {
+            SCHEMA_18[index]
+        } else {
+            ADDED[index - SCHEMA_18.len()]
+        };
+        index += 1;
+    }
+    all
+};
+
 /// Correspondances de l'import scolaire (#27). L'accord, la connexion et l'attente
 /// décrivent l'appareil : un profil restauré est déconnecté.
-const SCHEMA_20: &[Spec] = &{
+const SCHEMA_21: &[Spec] = &{
     let added = [
         table("schools", "id created_utc source last_success_utc"),
         keyed("school_subjects", "school_id remote subject_id"),
@@ -297,18 +330,23 @@ const SCHEMA_20: &[Spec] = &{
             "school_id remote subject_id exam_id day out_of coefficient outcome score",
         ),
     ];
-    let mut all = [added[0]; SCHEMA_18.len() + 5];
+    let mut all = [added[0]; SCHEMA_20.len() + 5];
     let mut index = 0;
     while index < all.len() {
-        all[index] = if index < SCHEMA_18.len() {
-            SCHEMA_18[index]
+        all[index] = if index < SCHEMA_20.len() {
+            SCHEMA_20[index]
         } else {
-            added[index - SCHEMA_18.len()]
+            added[index - SCHEMA_20.len()]
         };
         index += 1;
     }
     all
 };
+
+/// Tables que l'élève choisit d'emporter ou non.
+fn is_document(spec: &Spec) -> bool {
+    spec.name.starts_with("document")
+}
 
 /// Liens que les clés étrangères ne suffisent pas à garantir. Chaque requête ne
 /// rend une ligne que si la règle est rompue.
@@ -378,6 +416,10 @@ const BROKEN_LINKS: &[&str] = &[
          e.outcome IS NOT NULL OR p.day >= e.day OR NOT EXISTS(
              SELECT 1 FROM exam_chapters l WHERE l.profile_id = p.profile_id
                  AND l.exam_id = p.exam_id AND l.chapter_id = p.chapter_id)))",
+    // Un texte ne peut pas venir d'un état du document encore à venir.
+    "SELECT 1 FROM document_texts t
+     JOIN documents d ON d.profile_id = t.profile_id AND d.id = t.document_id
+     WHERE t.document_version > d.content_version",
 ];
 
 /// Colonnes qui désignent un objet.
@@ -596,6 +638,20 @@ fn census(db: &Connection, owner: &str) -> Result<(PictureWeight, usize)> {
     Ok((weight, missing))
 }
 
+/// Documents, et place de leurs pages.
+fn document_census(db: &Connection, owner: &str) -> Result<PictureWeight> {
+    let (count, bytes): (i64, i64) = db.query_row(
+        "SELECT (SELECT count(*) FROM documents WHERE profile_id = ?1),
+                (SELECT coalesce(sum(length(data)), 0) FROM document_pages WHERE profile_id = ?1)",
+        [owner],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(PictureWeight {
+        count: usize::try_from(count).unwrap_or_default(),
+        bytes: bytes.unsigned_abs(),
+    })
+}
+
 /// Nomme l'élément d'une ligne trop longue, pour que l'élève le retrouve.
 fn oversized(db: &Connection, spec: &Spec, row: &[Cell]) -> Result<Oversized> {
     let text = |column: &str| match names(spec).iter().position(|c| c == column) {
@@ -660,11 +716,12 @@ fn write_archive(
     }
     let schema = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let kept = match pictures {
-        Pictures::Included => current_pictures(db, owner)?
+        Pictures::Included | Pictures::WithDocuments => current_pictures(db, owner)?
             .into_keys()
             .collect::<HashSet<_>>(),
         Pictures::Omitted => HashSet::new(),
     };
+    let left = |spec: &Spec| is_document(spec) && pictures != Pictures::WithDocuments;
     let absent = absent();
     // Images non emportées remplacées ; un bloc inconnu, du JSON, reste entier.
     let carried = |spec: &Spec, mut row: Vec<Cell>| {
@@ -684,16 +741,18 @@ fn write_archive(
     let mut tallies = Vec::new();
     for spec in current()? {
         let mut tally = Tally::new(spec.name, names(spec));
-        each_row(db, spec, owner, |row| {
-            tally.add(&carried(spec, row)?);
-            Ok(())
-        })?;
+        if !left(spec) {
+            each_row(db, spec, owner, |row| {
+                tally.add(&carried(spec, row)?);
+                Ok(())
+            })?;
+        }
         tallies.push(tally);
     }
     let header = backup::header(schema, now_utc, tallies)?;
     let mut out = BufWriter::new(out);
     out.write_all(&header)?;
-    for spec in current()? {
+    for spec in current()?.iter().filter(|spec| !left(spec)) {
         each_row(db, spec, owner, |row| {
             Ok(out.write_all(carried(spec, row)?.as_bytes())?)
         })?;
@@ -835,6 +894,7 @@ impl Staged {
             supports: count("supports")?,
             pictures,
             absent_pictures,
+            documents: document_census(db, self.owner.as_str())?,
         })
     }
 
@@ -911,7 +971,13 @@ fn mistyped(db: &Connection) -> Result<bool> {
             }
             if matches!(
                 column,
-                "version" | "cycle_version" | "revision" | "position" | "number"
+                "version"
+                    | "cycle_version"
+                    | "content_version"
+                    | "document_version"
+                    | "revision"
+                    | "position"
+                    | "number"
             ) {
                 let query = format!(
                     "SELECT EXISTS(SELECT 1 FROM {} WHERE {column} > {MAX_VERSION})",
@@ -1004,6 +1070,9 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         let id = SupportId::new(id);
         store.check_support(owner, &id)?;
         store.check_sheet(owner, &id)?;
+    }
+    for id in ids("documents")? {
+        store.check_document(owner, &DocumentId::new(id))?;
     }
     Ok(Some(profile.details.name))
 }
@@ -1118,6 +1187,19 @@ impl Backups for Store {
         Ok(Some(census(&tx, owner.as_str())?.0))
     }
 
+    fn document_weight(&self, owner: &ProfileId) -> Result<Option<PictureWeight>> {
+        let tx = self.reading()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
+            [owner.as_str()],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        document_census(&tx, owner.as_str()).map(Some)
+    }
+
     fn export_profile(
         &self,
         owner: &ProfileId,
@@ -1196,6 +1278,8 @@ mod tests {
                 "active_profile",
             );
             tables.retain(|table| table != "account_links");
+            // L'analyse (#28) est propre à l'appareil : ni accord, ni tâche, ni clé ne part.
+            tables.retain(|table| !table.starts_with("extraction"));
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();
             listed.sort();
