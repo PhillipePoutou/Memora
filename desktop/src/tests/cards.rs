@@ -8,7 +8,7 @@ const WORD: &str = if cfg!(target_os = "macos") {
     "ctrl-shift-left"
 };
 
-fn course(session: &Session) -> (Target, Target, memora::domain::subject::SubjectId) {
+pub(super) fn course(session: &Session) -> (Target, Target, memora::domain::subject::SubjectId) {
     let catalog = session.catalog().unwrap();
     let (subject, chapters) = &catalog[0];
     let (chapter, courses) = &chapters[0];
@@ -19,7 +19,7 @@ fn course(session: &Session) -> (Target, Target, memora::domain::subject::Subjec
     )
 }
 
-fn add(session: &Session, content: Content, links: Vec<Target>) -> Support {
+pub(super) fn add(session: &Session, content: Content, links: Vec<Target>) -> Support {
     let (_, _, subject_id) = course(session);
     let draft = Draft {
         subject_id,
@@ -30,18 +30,18 @@ fn add(session: &Session, content: Content, links: Vec<Target>) -> Support {
     session.create_support(draft).unwrap()
 }
 
-fn card(front: &str, back: &str) -> Content {
+pub(super) fn card(front: &str, back: &str) -> Content {
     Content::Card {
         front: front.into(),
         back: back.into(),
     }
 }
 
-fn library(session: &Session, kind: Kind) -> Vec<Support> {
+pub(super) fn library(session: &Session, kind: Kind) -> Vec<Support> {
     session.library(kind, &Filter::default()).unwrap().supports
 }
 
-fn offset(window: &mut VisualTestContext) -> Pixels {
+pub(super) fn offset(window: &mut VisualTestContext) -> Pixels {
     window.run_until_parked();
     window.update(|_, cx| cx.global::<PageScroll>().handle.offset().y)
 }

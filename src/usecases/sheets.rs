@@ -6,7 +6,7 @@ use super::{Error, courses, courses::Write};
 use crate::domain::{
     cycle::Target,
     print::Page,
-    profile::ProfileId,
+    profile::{Invalid, ProfileId},
     sheet::Sheet,
     subject::SubjectId,
     support::{Support, SupportId},
@@ -111,8 +111,15 @@ pub fn export<S: Sheets>(
     owner: &ProfileId,
     id: &SupportId,
 ) -> Result<String, Error<S::Error>> {
-    let file = open(store, owner, id)?.sheet.encode();
-    Sheet::decode(file.as_bytes()).map_err(Error::Invalid)?;
+    let sheet = open(store, owner, id)?.sheet;
+    file(&sheet).map_err(Error::Invalid)
+}
+
+/// Contenu du fichier d'une fiche déjà ouverte, relu avant d'être rendu. Sans accès au
+/// stockage : un client l'écrit hors de son fil d'affichage.
+pub fn file(sheet: &Sheet) -> Result<String, Invalid> {
+    let file = sheet.encode();
+    Sheet::decode(file.as_bytes())?;
     Ok(file)
 }
 

@@ -1,18 +1,19 @@
 //! Lecture des cartes et des fiches, une à la fois. Ce qu'une carte cache n'est demandé au
 //! cœur qu'à l'activation : avant, ni l'écran ni son arbre d'accessibilité ne l'ont.
-use super::{review::is_first, row};
+use super::{review::is_first, row, sheet_view::Shown};
 use crate::{
     labels,
     state::AppState,
     ui::{
-        controls::{Button, back_to_top, focus_on, heading, panel, paragraph},
+        controls::{Button, PageScroll, back_to_top, heading, panel, paragraph},
         palette::Palette,
     },
     window::page_size,
 };
 use gpui::{
     Animation, AnimationExt, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle,
-    HighlightStyle, Role, Stateful, StyledText, Subscription, Window, div, prelude::*, rems,
+    HighlightStyle, Role, SharedString, Stateful, StyledText, Subscription, Window, div,
+    prelude::*, rems,
 };
 use memora::domain::support::{Answer, Face, Segment, Support, SupportId};
 use std::{ops::Range, time::Duration};
@@ -37,6 +38,8 @@ pub struct CardViewer {
     back: &'static str,
     flip: FocusHandle,
     leave: FocusHandle,
+    /// Blocs de la fiche affichée, ou pourquoi ils ne se lisent pas.
+    sheet: Option<Result<Shown, SharedString>>,
     revision: u64,
     _changes: Subscription,
 }
@@ -57,7 +60,8 @@ impl CardViewer {
                 this.reload(cx);
             }
         });
-        Self {
+        let mut viewer = Self {
+            sheet: None,
             revision: state.read(cx).revision(),
             rank: rank.min(supports.len().saturating_sub(1)),
             state,
@@ -68,7 +72,27 @@ impl CardViewer {
             flip: cx.focus_handle().tab_stop(true),
             leave: cx.focus_handle().tab_stop(true),
             _changes: changes,
+        };
+        viewer.open_sheet(cx);
+        cx.on_release(|this, cx| {
+            if let Some(Ok(shown)) = this.sheet.take() {
+                shown.forget(cx);
+            }
+        })
+        .detach();
+        viewer
+    }
+
+    fn open_sheet(&mut self, cx: &mut Context<Self>) {
+        if let Some(Ok(shown)) = self.sheet.take() {
+            shown.forget(cx);
         }
+        let sheet = self.support().filter(|support| !hides(support));
+        self.sheet = sheet.map(|support| {
+            let state = self.state.read(cx);
+            let opened = state.load_with(|s| s.open_sheet(&support.id));
+            opened.map(|opened| Shown::new(opened.sheet))
+        });
     }
 
     /// Ce qui se lit, et le rang de ce qui est affiché.
@@ -80,10 +104,14 @@ impl CardViewer {
         self.supports.get(self.rank)
     }
 
+    /// Le clavier attend sur la carte sans que la page le rejoigne : une longue fiche
+    /// s'ouvre à son début.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let hides = self.support().is_some_and(hides);
         let control = if hides { &self.flip } else { &self.leave };
-        focus_on(control, window, cx);
+        control.focus(window, cx);
+        cx.default_global::<PageScroll>().follow_focus = false;
+        back_to_top(cx);
     }
 
     /// Modifiée ailleurs, la carte revient masquée.
@@ -94,10 +122,12 @@ impl CardViewer {
             return;
         };
         if latest != *shown {
-            if latest.version != shown.version {
-                self.hide();
-            }
+            let rewritten = latest.version != shown.version;
             self.supports[self.rank] = latest;
+            if rewritten {
+                self.hide();
+                self.open_sheet(cx);
+            }
         }
         cx.notify();
     }
@@ -126,6 +156,7 @@ impl CardViewer {
         let count = self.supports.len();
         self.rank = (self.rank + if forward { 1 } else { count - 1 }) % count;
         self.hide();
+        self.open_sheet(cx);
         self.reload(cx);
         back_to_top(cx);
         cx.notify();
@@ -153,10 +184,25 @@ impl CardViewer {
                 side("cote", "Texte à trous"),
                 paragraph("trous", labels::pieces(pieces)).into_any_element(),
             ],
-            (Face::Sheet { title, body }, _) => vec![
-                heading("titre-fiche", 2, title.clone()).into_any_element(),
-                paragraph("texte-fiche", body.clone()).into_any_element(),
-            ],
+            (Face::Sheet { title, body }, _) => match &self.sheet {
+                Some(Ok(shown)) => shown.render(colors),
+                // Sans ses blocs, la fiche reste lisible en texte.
+                other => {
+                    let cause = other.as_ref().and_then(|sheet| sheet.as_ref().err());
+                    let cause = cause.map(|cause| {
+                        paragraph("illisible", cause.clone())
+                            .text_color(colors.danger)
+                            .into_any_element()
+                    });
+                    cause
+                        .into_iter()
+                        .chain([
+                            heading("titre-fiche", 2, title.clone()).into_any_element(),
+                            paragraph("texte-fiche", body.clone()).into_any_element(),
+                        ])
+                        .collect()
+                }
+            },
         }
     }
 }
@@ -289,8 +335,9 @@ impl Render for CardViewer {
                 .child(Button::new("precedente", "Précédente", colors, previous))
                 .child(Button::new("suivante", "Suivante", colors, next))
         });
-        page.child(card)
-            .child(row().children(turn).child(leave))
+        // Au-dessus : une longue lecture s'ouvre à son début, le clavier en vue.
+        page.child(row().children(turn).child(leave))
+            .child(card)
             .children(around)
     }
 }

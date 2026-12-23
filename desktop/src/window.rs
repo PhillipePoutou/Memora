@@ -1,6 +1,6 @@
 //! Fenêtre principale : menus, raccourcis, navigation et cadre des écrans.
 use crate::{
-    motion,
+    files, motion,
     screens::{self, Section},
     session::Clock,
     state::{AppState, Notice},
@@ -142,6 +142,20 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        // Ce qui a servi à imprimer ne reste ni d'un lancement ni d'une fermeture à l'autre.
+        if let Some(folder) = &folder {
+            files::clear_prints(folder);
+        }
+        let printed = folder.clone();
+        // Sur l'application : à la fermeture, la fenêtre et sa racine sont déjà parties.
+        let app: &mut App = cx;
+        app.on_app_quit(move |_| {
+            if let Some(folder) = &printed {
+                files::clear_prints(folder);
+            }
+            std::future::ready(())
+        })
+        .detach();
         let state = cx.new(|_| AppState::open(folder, clock));
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -213,6 +227,9 @@ impl Shell {
             return false;
         }
         self.shown = rank;
+        let section = self.sections[rank].id;
+        self.state
+            .update(cx, |state, _| state.set_on_screen(section));
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa

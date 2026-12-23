@@ -5,10 +5,12 @@ use super::{
     card::{CardViewer, Left},
     invite,
     review::is_first,
-    row, subjects, unreadable,
+    row,
+    sheet_form::{Done, SheetEditor, file_name},
+    subjects, unreadable,
 };
 use crate::{
-    labels,
+    files, labels, paths,
     session::Library,
     state::{AppState, Loaded},
     ui::{
@@ -18,16 +20,18 @@ use crate::{
     },
 };
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Subscription,
-    Window, div, prelude::*,
+    AnyElement, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable,
+    PathPromptOptions, Subscription, Task, Window, div, prelude::*,
 };
 use memora::domain::{
     cycle::Target,
     profile::Invalid,
+    sheet::{MAX_FILE_BYTES, Sheet},
     subject::SubjectId,
     support::{Answer, Content, DeckId, Draft, Face, Filter, Kind, Segment, Support, SupportId},
 };
-use std::ops::Range;
+use memora::usecases::sheets;
+use std::{ops::Range, path::PathBuf};
 
 pub const SECTION: Section = Section {
     id: "ecran-supports",
@@ -41,6 +45,12 @@ enum Mode {
     /// L'abonnement vit avec la lecture.
     Read(Entity<CardViewer>, #[allow(dead_code)] Subscription),
     Form(Form),
+    /// L'éditeur de fiche, et la lecture d'où il vient.
+    Sheet(
+        Entity<SheetEditor>,
+        Option<(Vec<Support>, usize)>,
+        #[allow(dead_code)] Subscription,
+    ),
 }
 
 struct Form {
@@ -70,6 +80,8 @@ struct Supports {
     /// Support ouvert en dernier depuis la liste : le clavier revient sur son bouton.
     opened: Option<SupportId>,
     opener: FocusHandle,
+    /// Dialogue de fichier ouvert, ou fichier en cours de lecture ou d'écriture.
+    pending: Option<Task<()>>,
     revision: u64,
     _changes: Subscription,
 }
@@ -108,7 +120,7 @@ fn masked(segments: &[Segment]) -> (String, Vec<Range<usize>>) {
 }
 
 /// Chapitres, cours et notions d'une matière, auxquels une carte ou une fiche peut se lier.
-fn targets(library: &Library, subject: &SubjectId) -> Vec<(Target, String)> {
+pub(super) fn targets(library: &Library, subject: &SubjectId) -> Vec<(Target, String)> {
     let mut targets = Vec::new();
     let found = library.catalog.iter().filter(|(s, _)| s.id == *subject);
     for (chapter, courses) in found.flat_map(|(_, chapters)| chapters) {
@@ -157,6 +169,7 @@ impl Supports {
             landing: cx.focus_handle(),
             opened: None,
             opener: cx.focus_handle().tab_stop(true),
+            pending: None,
             revision: 0,
             _changes: changes,
             state,
@@ -173,7 +186,8 @@ impl Supports {
     }
 
     fn show(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
-        let typing = matches!(mode, Mode::Form(_));
+        // Un fichier en cours garde aussi l'écran.
+        let typing = matches!(mode, Mode::Form(_) | Mode::Sheet(..)) || self.pending.is_some();
         self.state
             .update(cx, |state, _| state.hold(SECTION.id, typing));
         self.mode = mode;
@@ -253,6 +267,265 @@ impl Supports {
         };
         self.show(Mode::Form(form), window, cx);
         focus_on(&self.front.focus_handle(cx), window, cx);
+    }
+
+    /// Ouvre l'éditeur : une nouvelle fiche, ou celle qu'on lit.
+    fn write_sheet(
+        &mut self,
+        shown: Option<&Support>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(library) = &self.library else { return };
+        let first = library.catalog.first().map(|(s, _)| s.id.clone());
+        let subject = shown.map(|support| support.subject_id.clone());
+        let Some(subject) = subject.or_else(|| self.filter.subject.clone()).or(first) else {
+            return;
+        };
+        let origin = match &self.mode {
+            Mode::Read(viewer, _) => Some(viewer.read(cx).position()),
+            _ => None,
+        };
+        let opened = match shown {
+            Some(support) => {
+                let id = support.id.clone();
+                let opened = self.state.update(cx, |state, cx| {
+                    state.run(cx, |session| session.open_sheet(&id))
+                });
+                let Ok(opened) = opened else { return };
+                Some((id, opened))
+            }
+            None => None,
+        };
+        let links = match shown {
+            Some(_) => Vec::new(),
+            None => self.filter.within.iter().cloned().collect(),
+        };
+        let state = self.state.clone();
+        let editor = cx.new(|cx| SheetEditor::new(state, subject, links, opened, cx));
+        let done = cx.subscribe_in(&editor, window, |this, _, done: &Done, window, cx| {
+            this.written(done.0.clone(), window, cx);
+        });
+        self.show(Mode::Sheet(editor.clone(), origin, done), window, cx);
+        editor.update(cx, |editor, cx| editor.focus(window, cx));
+    }
+
+    /// L'éditeur se ferme : vers la lecture d'où il vient, ou la fiche enregistrée.
+    fn written(&mut self, saved: Option<Support>, window: &mut Window, cx: &mut Context<Self>) {
+        let origin = match &mut self.mode {
+            Mode::Sheet(_, origin, _) => origin.take(),
+            _ => None,
+        };
+        let shown = match (origin, saved) {
+            (Some((mut supports, rank)), saved) => {
+                if let Some((slot, saved)) = supports.get_mut(rank).zip(saved) {
+                    *slot = saved;
+                }
+                Some((supports, rank))
+            }
+            (None, saved) => saved.map(|saved| (vec![saved], 0)),
+        };
+        match shown {
+            Some((supports, rank)) => self.read(supports, rank, window, cx),
+            None => self.show(Mode::List, window, cx),
+        }
+    }
+
+    /// Le temps d'un fichier, l'écran est gardé : le changer n'abandonne rien.
+    fn wait(&mut self, task: Task<()>, cx: &mut Context<Self>) {
+        self.pending = Some(task);
+        self.state
+            .update(cx, |state, _| state.hold(SECTION.id, true));
+        cx.notify();
+    }
+
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        let typing = matches!(self.mode, Mode::Form(_) | Mode::Sheet(..));
+        self.state
+            .update(cx, |state, _| state.hold(SECTION.id, typing));
+        cx.notify();
+    }
+
+    fn refuse(&self, reason: &str, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.refuse(reason, cx));
+    }
+
+    fn announce(&self, text: String, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, cx| state.announce(text, None, cx));
+    }
+
+    fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() {
+            return;
+        }
+        let Ok(library) = &self.library else { return };
+        let only = match library.catalog.as_slice() {
+            [(subject, _)] => Some(subject.id.clone()),
+            _ => None,
+        };
+        let Some(subject) = self.filter.subject.clone().or(only) else {
+            return self.refuse("choisis d’abord la matière où ranger la fiche", cx);
+        };
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Importer cette fiche".into()),
+        });
+        let task = cx.spawn_in(window, async move |this, cx| {
+            let read = match chosen.await {
+                Ok(Ok(paths)) => match paths.and_then(|paths| paths.into_iter().next()) {
+                    Some(path) => {
+                        let work = cx.background_executor().spawn(async move {
+                            let bytes = files::read(&path, MAX_FILE_BYTES)
+                                .map_err(|refused| refused.reason())?;
+                            Sheet::decode(&bytes).map_err(|cause| cause.to_string())
+                        });
+                        let limit = cx.background_executor().timer(files::PATIENCE);
+                        let done = files::within(limit, work).await;
+                        Some(done.unwrap_or_else(|| Err(files::TOO_LONG.into())))
+                    }
+                    None => None,
+                },
+                Ok(Err(cause)) => Some(Err(format!("le sélecteur de fichiers a échoué : {cause}"))),
+                Err(_) => None,
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.settle(cx);
+                match read {
+                    Some(Ok(sheet)) => this.imported(&subject, sheet, window, cx),
+                    Some(Err(reason)) => this.refuse(&reason, cx),
+                    None => {}
+                }
+            });
+        });
+        self.wait(task, cx);
+    }
+
+    fn imported(
+        &mut self,
+        subject: &SubjectId,
+        sheet: Sheet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let created = self.state.update(cx, |state, cx| {
+            state.run(cx, |session| session.create_sheet(subject, sheet, &[]))
+        });
+        if let Ok(created) = created {
+            self.announce("Fiche importée.".into(), cx);
+            // Une saisie commencée entre-temps reste à l'écran, et un autre écran
+            // garde son clavier.
+            let shown = self.state.read(cx).on_screen() == SECTION.id;
+            if shown && matches!(self.mode, Mode::List) {
+                self.read(vec![created], 0, window, cx);
+            }
+        }
+    }
+
+    fn export(&mut self, support: &Support, cx: &mut Context<Self>) {
+        let Face::Sheet { title, .. } = &support.face else {
+            return;
+        };
+        if self.pending.is_some() {
+            return;
+        }
+        let folder = paths::home_dir().unwrap_or_default();
+        let chosen = cx.prompt_for_new_path(&folder, Some(&file_name(title)));
+        let id = support.id.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let path = match chosen.await {
+                Ok(Ok(path)) => Ok(path),
+                Ok(Err(cause)) => Err(format!("le sélecteur de fichiers a échoué : {cause}")),
+                Err(_) => Ok(None),
+            };
+            // La fiche telle qu'elle est quand le nom est choisi.
+            let opened = this.update(cx, |this, cx| match path {
+                Ok(Some(path)) => {
+                    let state = this.state.read(cx);
+                    match state.load_with(|s| s.open_sheet(&id)) {
+                        Ok(opened) => Some((path, opened.sheet)),
+                        Err(cause) => {
+                            this.refuse(&cause, cx);
+                            None
+                        }
+                    }
+                }
+                Ok(None) => None,
+                Err(reason) => {
+                    this.refuse(&reason, cx);
+                    None
+                }
+            });
+            let written = match opened {
+                Ok(Some((path, sheet))) => Some(
+                    cx.background_executor()
+                        .spawn(async move {
+                            let file = sheets::file(&sheet).map_err(|cause| cause.to_string())?;
+                            files::write(&path, file.as_bytes())
+                                .map(|()| path)
+                                .map_err(|cause| cause.to_string())
+                        })
+                        .await,
+                ),
+                _ => None,
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.settle(cx);
+                match written {
+                    Some(Ok(path)) => {
+                        this.announce(format!("Fiche exportée : {}", path.display()), cx);
+                    }
+                    Some(Err(cause)) => {
+                        this.refuse(&format!("la fiche n’a pas été écrite : {cause}"), cx);
+                    }
+                    None => {}
+                }
+            });
+        });
+        self.wait(task, cx);
+    }
+
+    /// Ouvre la page A4 du cœur dans l'application par défaut, qui l'imprime.
+    fn print(&mut self, support: &Support, cx: &mut Context<Self>) {
+        if self.pending.is_some() {
+            return;
+        }
+        let id = support.id.clone();
+        let page = self.state.update(cx, |state, cx| {
+            state.run(cx, |session| session.print_sheet(&id))
+        });
+        let Ok(page) = page else { return };
+        let Some(data) = self.state.read(cx).data_folder().map(PathBuf::from) else {
+            return;
+        };
+        let task = cx.spawn(async move |this, cx| {
+            let written = cx
+                .background_executor()
+                .spawn(async move { files::print_file(&data, &page.html()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.settle(cx);
+                match written {
+                    Ok(path) => {
+                        cx.open_with_system(&path);
+                        this.announce(
+                            format!(
+                                "Fiche ouverte pour l’impression : imprime-la depuis l’application qui s’affiche. Fichier temporaire : {}. Memora le supprime à la prochaine impression, à sa fermeture ou à son prochain lancement.",
+                                path.display()
+                            ),
+                            cx,
+                        );
+                    }
+                    Err(cause) => {
+                        this.refuse(&format!("la page à imprimer n’a pas été écrite : {cause}"), cx);
+                    }
+                }
+            });
+        });
+        self.wait(task, cx);
     }
 
     /// Ouvrir la saisie montre ce que la carte cache : c'est demandé.
@@ -547,13 +820,34 @@ impl Supports {
             Kind::Card => Some("Aucune carte ici."),
             Kind::Sheet => Some("Aucune fiche ici."),
         };
-        let add = (self.kind == Kind::Card).then(|| {
-            row().child(Button::new("nouvelle-carte", "Nouvelle carte", colors, create).primary())
-        });
+        let add = match self.kind {
+            Kind::Card => row()
+                .child(Button::new("nouvelle-carte", "Nouvelle carte", colors, create).primary()),
+            Kind::Sheet => {
+                let write = cx.listener(|this, event: &ClickEvent, window, cx| {
+                    if is_first(event) {
+                        this.write_sheet(None, window, cx);
+                    }
+                });
+                let import = cx.listener(|this, event: &ClickEvent, window, cx| {
+                    if is_first(event) {
+                        this.import(window, cx);
+                    }
+                });
+                row()
+                    .child(Button::new("nouvelle-fiche", "Nouvelle fiche", colors, write).primary())
+                    .child(Button::new(
+                        "importer",
+                        "Importer une fiche…",
+                        colors,
+                        import,
+                    ))
+            }
+        };
         vec![
             self.filters(library, colors, cx).into_any_element(),
             panel(colors)
-                .children(add)
+                .child(add)
                 .children(empty.map(|text| paragraph("vide", text)))
                 .child(
                     div()
@@ -575,7 +869,33 @@ impl Supports {
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let edit = (!matches!(support.face, Face::Sheet { .. })).then(|| {
+        let actions = if matches!(support.face, Face::Sheet { .. }) {
+            let (written, exported, printed) = (support.clone(), support.clone(), support.clone());
+            let edit = cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if is_first(event) {
+                    this.write_sheet(Some(&written), window, cx);
+                }
+            });
+            let export = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if is_first(event) {
+                    this.export(&exported, cx);
+                }
+            });
+            let print = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if is_first(event) {
+                    this.print(&printed, cx);
+                }
+            });
+            row()
+                .child(Button::new("modifier", "Modifier la fiche", colors, edit))
+                .child(Button::new(
+                    "exporter",
+                    "Exporter la fiche…",
+                    colors,
+                    export,
+                ))
+                .child(Button::new("imprimer", "Imprimer la fiche", colors, print))
+        } else {
             let shown = support.clone();
             let edit = cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if is_first(event) {
@@ -586,7 +906,7 @@ impl Supports {
                 Button::new("modifier", "Modifier la carte", colors, edit)
                     .spoken("Modifier la carte, ce qui montre son verso ou ses solutions"),
             )
-        });
+        };
         let targets = targets(library, &support.subject_id);
         let links = targets
             .into_iter()
@@ -603,7 +923,7 @@ impl Supports {
             });
         let links: Vec<_> = links.collect();
         panel(colors)
-            .children(edit)
+            .child(actions)
             .child(heading("titre-liaisons", 2, "Cours liés"))
             .child(paragraph(
                 "aide-liaisons",
@@ -819,6 +1139,11 @@ impl Render for Supports {
                 page.child(viewer).children(beside)
             }
             Mode::Form(form) => page.child(self.form(form, library, colors, cx)),
+            Mode::Sheet(editor, ..) => page.child(editor.clone()),
         }
+        .children(self.pending.is_some().then(|| {
+            paragraph("fichier-en-cours", "Fichier en cours de traitement…")
+                .text_color(colors.muted)
+        }))
     }
 }
