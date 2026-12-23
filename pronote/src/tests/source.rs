@@ -40,6 +40,7 @@ fn keep(vault: &Arc<MemoryVault>, profile: &str) -> Option<Keep> {
     Some(Keep {
         vault: vault.clone(),
         profile: ProfileId::new(profile),
+        stay_connected: true,
     })
 }
 
@@ -101,7 +102,7 @@ fn a_password_is_never_kept() {
         server.transport(),
         Arc::default(),
         login,
-        keep(&vault, "a"),
+        keep(&vault, "a").unwrap(),
         time.clock(),
     );
     let source = source.unwrap();
@@ -480,6 +481,7 @@ fn without_secure_storage_the_session_works_but_is_not_kept() {
     let keep = Keep {
         vault: Arc::new(BrokenVault),
         profile: ProfileId::new("a"),
+        stay_connected: true,
     };
     let source = server.connect(&time, Some(keep.clone())).unwrap();
     assert!(!source.stays_connected());
@@ -523,7 +525,55 @@ fn nothing_secret_is_printed() {
         pin: Secret::new(PIN),
     };
     silent(
-        PronoteSource::connect(server.transport(), Arc::default(), login, consent, None)
-            .unwrap_err(),
+        PronoteSource::connect(
+            server.transport(),
+            Arc::default(),
+            login,
+            consent,
+            keep(&vault, "a").unwrap(),
+        )
+        .unwrap_err(),
     );
+}
+
+/// Sinon un élève déconnecté, ou un autre compte, serait reconnecté au lancement.
+#[test]
+fn a_new_connection_never_leaves_the_previous_token() {
+    let choice = |vault: &Arc<MemoryVault>, stay_connected| Keep {
+        stay_connected,
+        ..keep(vault, "a").unwrap()
+    };
+    for by_password in [false, true] {
+        let (server, vault) = (Server::new(), Arc::new(MemoryVault::default()));
+        drop(server.connect(&Time::new(), keep(&vault, "a")).unwrap());
+        assert!(stored(&vault, "a").is_some());
+        let login = match by_password {
+            true => server.password(),
+            false => server.qr(),
+        };
+        let source = PronoteSource::connect_at(
+            server.transport(),
+            Arc::default(),
+            login,
+            choice(&vault, by_password),
+            Time::new().clock(),
+        );
+        assert!(!source.unwrap().stays_connected());
+        assert_eq!(stored(&vault, "a"), None);
+    }
+}
+
+/// Une lecture qui échoue toujours n'empêche pas les autres après une pause.
+#[test]
+fn a_failing_read_does_not_block_the_others_when_idle() {
+    let (server, time) = (Server::new(), Time::new());
+    let source = server.connect(&time, None).unwrap();
+    time.advance(5 * MINUTE);
+    server.fail("PageEmploiDuTemps", Failure::Code(7));
+    server.fail("PageEmploiDuTemps", Failure::Code(7));
+    assert_eq!(outcome(&source), Err(ReadError::Incompatible));
+    for _ in 0..3 {
+        time.advance(11 * MINUTE);
+        assert!(source.grades(FROM, TO).is_ok());
+    }
 }

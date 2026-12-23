@@ -1,10 +1,11 @@
 //! Serveur Pronote fictif, chiffré et compressé comme la page mobile.
 use crate::{
-    Address, Error, Request, Response, Secret, Transport, crypto,
+    Address, Error, MemoryVault, Request, Response, Secret, Transport, crypto,
     source::{Keep, Login, PronoteSource, Throttle},
     tests::source::Time,
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
+use memora::domain::profile::ProfileId;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -146,6 +147,11 @@ impl Server {
         time: &Time,
         keep: Option<Keep>,
     ) -> Result<PronoteSource, Error> {
+        let keep = keep.unwrap_or_else(|| Keep {
+            vault: Arc::new(MemoryVault::default()),
+            profile: ProfileId::new("a"),
+            stay_connected: false,
+        });
         PronoteSource::connect_at(self.transport(), throttle, self.qr(), keep, time.clock())
     }
 }

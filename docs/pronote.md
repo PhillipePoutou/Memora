@@ -15,9 +15,9 @@ Tous ces appels sont bloquants : les faire hors du fil de l’interface.
 | Geste de l’élève | Appel |
 |---|---|
 | Déclare l’accord d’un parent | `ParentalConsent::declared_by_student()`, exigé par `connect` |
-| Présente le code QR de Pronote et ses quatre chiffres | `PronoteSource::connect(transport, throttle, Login::Qr { .. }, consent, keep)` |
+| Présente le code QR de Pronote et ses quatre chiffres | `PronoteSource::connect(transport, throttle, Login::Qr { .. }, consent, keep)`, avec `keep: Keep { vault, profile, stay_connected }` |
 | Saisit son compte Pronote | `Address::parse(saisie)`, puis `Login::Password { .. }` |
-| Coche « Rester connecté » (décoché au départ) | `keep: Some(Keep { vault, profile })`, sinon `None` |
+| Coche « Rester connecté » (décoché au départ) | `stay_connected: true`. Sinon rien n’est écrit, et le jeton d’une connexion précédente est effacé |
 | Rouvre Memora | `PronoteSource::resume(transport, throttle, keep)`. `None` : se reconnecter. N’envoie rien avant la première lecture |
 | Actualise | `lessons`, `grades`, puis `subjects`, du port `SchoolSource` |
 | Se déconnecte | `disconnect()`, sans attendre la lecture en cours |
@@ -25,7 +25,7 @@ Tous ces appels sont bloquants : les faire hors du fil de l’interface.
 - `transport` : `Box::new(Https::new())`. `vault` : `Arc::new(SystemVault::new())`. `throttle` : un seul `Arc<Throttle>` pour toute l’application, sinon une nouvelle connexion contournerait l’attente après « trop d’essais ».
 - Après `connect`, `stays_connected()` dit si le jeton est vraiment gardé. Il ne l’est jamais après une connexion par mot de passe, ni si le stockage sécurisé a refusé : l’annoncer.
 - `disconnect()` peut échouer à effacer le jeton. La source est coupée malgré tout ; le dire et proposer de recommencer.
-- `connect` n’est pas interruptible : pour annuler, attendre son retour puis appeler `disconnect()`. S’il échoue, aucun nouveau jeton ne reste : il faut un nouveau code QR.
+- `connect` n’est pas interruptible : pour annuler, attendre son retour puis appeler `disconnect()`. S’il échoue, aucun nouveau jeton ne reste : il faut un nouveau code QR. Le jeton d’une connexion précédente survit à un échec précoce, comme une coupure, mais pas à un échec après l’authentification.
 - Garder la même source tant que Memora est ouvert : ses délais entre deux connexions se perdent avec elle.
 - `connect` échoue par `Error`, dont le texte français peut être affiché. Les lectures échouent par `ReadError` : `Transient` avec un délai à respecter, `Unauthorized` pour se reconnecter, `Incompatible` pour ne rien importer.
 
@@ -69,7 +69,7 @@ Quand une autre matière remplace un cours à la même heure sans annulation dé
 - **Adresses** : HTTPS vers `*.index-education.net` seulement, sans port ni compte dans l’adresse. Chaque adresse est construite à partir de celle de l’élève, jamais d’une réponse. Aucune redirection n’est suivie.
 - **Certificats** : autorités de Mozilla seulement. Un certificat ajouté au système, comme celui d’un filtre d’établissement, est refusé.
 - **Réponses** : 8 Mio reçus, 16 Mio décompressés, 1 000 lignes par liste, 120 caractères par libellé, sans caractère de contrôle ni d’inversion du sens de lecture. Une date, une durée ou une note incomprise est ignorée. Une liste mal formée fait échouer la lecture.
-- **Essais** : une session perdue est rouverte une fois et la lecture rejouée une fois. Si cela ne suffit pas, plus de reconnexion due à une erreur pendant une heure. Au moins une minute entre deux connexions d’une même source. Après « trop d’essais » (erreur 25), plus rien pendant une heure ; cette attente n’est pas encore gardée d’un lancement à l’autre. Toute erreur à l’authentification, sauf la 25, vaut refus : le jeton est effacé et n’est pas réessayé.
+- **Essais** : une session perdue est rouverte une fois et la lecture rejouée une fois. Si cela ne suffit pas, une erreur de lecture ne provoque plus de reconnexion pendant une heure. Si c’est la connexion qui échoue, aucune autre n’est tentée pendant une heure. Au moins une minute entre deux connexions d’une même source. Après « trop d’essais » (erreur 25), plus rien pendant une heure ; cette attente n’est pas encore gardée d’un lancement à l’autre. Toute erreur à l’authentification, sauf la 25, vaut refus : le jeton est effacé et n’est pas réessayé.
 - **Double authentification** : signalée, jamais contournée.
 - **Secrets** : masqués en `Debug`, effacés de la mémoire à leur libération, absents des erreurs. Les copies temporaires faites par le JSON et la pile réseau ne sont pas toutes effacées. Une déconnexion pendant une lecture n’efface la mémoire qu’à la fin de celle-ci, ou quand la source est libérée.
 - **Journaux** : `ureq` écrit l’hôte au niveau `debug` et l’adresse au niveau `trace` de la crate `log`. Aucun journal n’est installé aujourd’hui ; s’il en vient un, exclure `ureq`, `ureq_proto` et `rustls`.
