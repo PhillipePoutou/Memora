@@ -14,19 +14,6 @@ use crate::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// Rend la valeur écrite, ou interrompt l'ensemble : la transaction abandonnée
-/// annule tout ce qui précède.
-macro_rules! done {
-    ($write:expr) => {
-        match $write? {
-            Write::Done(value) => value,
-            Write::Missing => return Ok(Write::Missing),
-            Write::Stale => return Ok(Write::Stale),
-            Write::Refused(cause) => return Ok(Write::Refused(cause)),
-        }
-    };
-}
-
 impl NewCourses for Store {
     type Error = StoreError;
 

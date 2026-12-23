@@ -5,6 +5,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Rend la valeur écrite, ou interrompt l'ensemble : la transaction abandonnée
+/// annule tout ce qui précède.
+macro_rules! done {
+    ($write:expr) => {
+        match $write? {
+            Write::Done(value) => value,
+            Write::Missing => return Ok(Write::Missing),
+            Write::Stale => return Ok(Write::Stale),
+            Write::Refused(cause) => return Ok(Write::Refused(cause)),
+        }
+    };
+}
+
 mod capacity;
 mod courses;
 mod engine;
@@ -12,7 +25,9 @@ mod exams;
 mod migrations;
 mod new_course;
 mod profiles;
+mod review;
 mod subjects;
+mod timetable;
 
 pub struct Store(Connection);
 
