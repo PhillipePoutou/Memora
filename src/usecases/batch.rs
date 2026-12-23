@@ -74,6 +74,10 @@ where
 /// échec n'arrête pas les suivantes et ne change le contenu d'aucune. Rappeler
 /// avec les mêmes lignes ne rejoue que celles restées sans cours. Le résultat
 /// suit l'ordre des lignes, `None` valant créée ou laissée de côté.
+///
+/// Tant que la liste est ouverte, y garder les lignes créées : la garde sur les
+/// clés ne voit qu'elles. Une ligne ajoutée ou dupliquée reçoit une clé neuve
+/// ([`new_course::draft`]).
 pub fn submit<S: NewCourses>(
     store: &S,
     owner: &ProfileId,
