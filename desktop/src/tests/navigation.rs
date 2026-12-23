@@ -261,6 +261,36 @@ async fn cards_and_sheets_share_their_filter(cx: &mut TestAppContext) {
     sees(w, &["Toutes les matières = True"]);
 }
 
+/// Le filtre d'un profil ne passe pas au suivant, même sans quitter la bibliothèque.
+#[gpui::test]
+async fn the_shared_filter_does_not_follow_to_another_profile(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let mut session = folder.session();
+    let alix = session.current().unwrap().id.clone();
+    session.create(details("Noé")).unwrap();
+    let noe = session.current().unwrap().id.clone();
+    session.switch(&alix).unwrap();
+    drop(session);
+
+    let (state, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Flashcards");
+    choose(w, "Maths");
+    let chosen = |w: &mut VisualTestContext| state.read_with(w, |s, _| s.shelf.clone());
+    assert_ne!(chosen(w), Filter::default());
+    w.update(|_, cx| state.update(cx, |s, cx| s.switch(&noe, cx)));
+    w.run_until_parked();
+    assert_eq!(chosen(w), Filter::default());
+    choose(w, "Fiches mémo");
+    misses(w, "Maths");
+    // Revenir au premier profil ne le retrouve pas non plus.
+    w.update(|_, cx| state.update(cx, |s, cx| s.switch(&alix, cx)));
+    w.run_until_parked();
+    choose(w, "Flashcards");
+    sees(w, &["Toutes les matières = True"]);
+}
+
 /// Les deux saisies commencées sont retrouvées.
 #[gpui::test]
 async fn a_card_and_a_sheet_can_be_started_together(cx: &mut TestAppContext) {

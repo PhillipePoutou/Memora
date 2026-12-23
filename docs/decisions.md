@@ -81,7 +81,7 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 | Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
 | Choix à l’écran | Dans Matières, après l’ajout : la saisie d’une matière ne propose pas d’icône. Rien n’est écrit avant « Enregistrer l’icône » |
 | Taille | 16 px au zoom 100 %, comme le texte. Sur un bouton, posé sur le fond de la fenêtre pour que la couleur reste lisible |
-| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
+| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Évaluations, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -244,7 +244,7 @@ Options réversibles, à confirmer.
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Contrôles (#14) | Écran à part, « Évaluations » depuis #51. Prochains contrôles, annulés compris, puis les passés, le plus récent en tête, pour corriger une date mal saisie. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
 | Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule. Limite connue : aperçu et écriture ne sont pas atomiques, une préparation acceptée dans une autre fenêtre entre les deux serait retirée sans avoir été montrée |
-| Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Contrôles, sans confirmation ni retour en arrière |
+| Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Évaluations, sans confirmation ni retour en arrière |
 | Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. L’élève peut les garder ainsi, les déplacer ou modifier ses plafonds. Un jour rempli par des préparations seules n’a aucun J à lister, et l’écran le dit |
