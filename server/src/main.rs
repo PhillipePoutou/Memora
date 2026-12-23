@@ -9,6 +9,9 @@ use memora_server::{
 };
 use std::{io::Write as _, net::SocketAddr, process::ExitCode, sync::Arc, time::Duration};
 
+/// Délai laissé aux requêtes en cours quand l'arrêt est demandé.
+const LAST_REPLIES: Duration = Duration::from_secs(5);
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
@@ -85,9 +88,20 @@ async fn serve(app: App, listen: SocketAddr) -> Result<(), String> {
         }
     });
     let service = http::router(app).into_make_service_with_connect_info::<SocketAddr>();
-    let served = axum::serve(listener, service)
-        .with_graceful_shutdown(stopped())
-        .await;
+    let (asked, asking) = tokio::sync::oneshot::channel();
+    let server = axum::serve(listener, service).with_graceful_shutdown(async {
+        stopped().await;
+        let _ = asked.send(());
+    });
+    // Une requête jamais terminée ne retient pas l'arrêt.
+    let overdue = async {
+        let _ = asking.await;
+        tokio::time::sleep(LAST_REPLIES).await;
+    };
+    let served = tokio::select! {
+        served = async { server.await } => served,
+        () = overdue => Ok(()),
+    };
     purging.abort();
     served.map_err(|_| "service interrompu".into())
 }

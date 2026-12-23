@@ -169,6 +169,11 @@ async fn deletions_are_replayed_on_a_restored_backup() {
         .await
         .unwrap();
 
+    // Inscription en attente dans la sauvegarde, dont le compte a été supprimé depuis.
+    s.sign_up("eleve-c@exemple.test", PASSWORD)
+        .await
+        .expect(202);
+
     // Une ligne abîmée arrête tout, sans suppression partielle.
     for broken in ["profile x 1\n", "autre", "compte 1 2 3\n"] {
         let refused = purge::replay(&s.app, &format!("{marks}{broken}")).await;
@@ -179,7 +184,7 @@ async fn deletions_are_replayed_on_a_restored_backup() {
         purge::replay(&s.app, &marks).await.unwrap();
     }
     let left = s.dump().await;
-    assert!(!left.contains(A) && !left.contains("ZZPROFIL"));
+    assert!(!left.contains(A) && !left.contains("ZZPROFIL") && !left.contains("eleve-c@"));
     // Une session révoquée depuis la sauvegarde ne revient pas : chacun se reconnecte.
     s.refresh(&b.refresh).await.fails(401, "session_expired");
     let warned = s.count("accounts WHERE warned_utc IS NOT NULL").await;
@@ -228,5 +233,27 @@ async fn real_deletions_leave_marks_for_later() {
     // La quatrième garde la clé d'envoi du profil détaché.
     assert_eq!(marks.lines().count(), 4);
     assert!(marks.lines().any(|mark| mark.starts_with("request ")));
+    // La sortie se relit telle quelle, sur une base qui ne connaît rien.
+    let other = Service::new().await;
+    purge::replay(&other.app, &marks).await.unwrap();
+    assert_eq!(purge::deletions(&other.app).await.unwrap(), marks);
+    other.end().await;
+    s.end().await;
+}
+
+#[tokio::test]
+async fn a_blocked_journal_does_not_hold_the_answer() {
+    let s = Service::new().await;
+    let a = s.member(A).await;
+    let mut blocking = s.db.pool.begin().await.unwrap();
+    // Laisse lire, mais plus écrire.
+    sqlx::query("LOCK TABLE journal IN SHARE MODE")
+        .execute(&mut *blocking)
+        .await
+        .unwrap();
+    let reply = s.call("GET", "/v1/account", &a.access, Value::Null);
+    let reply = tokio::time::timeout(std::time::Duration::from_secs(10), reply).await;
+    reply.unwrap().expect(200);
+    blocking.rollback().await.unwrap();
     s.end().await;
 }

@@ -144,6 +144,13 @@ async fn acknowledged_writes_survive_a_brutal_stop() {
     assert_eq!((status, &again), (200, &kept));
 
     // Arrêt demandé : le service rend la main de lui-même.
+    // Une requête inachevée ne le retient pas.
+    let mut unfinished = TcpStream::connect(&at).await.unwrap();
+    unfinished
+        .write_all(b"GET /v1/health HTTP/1.1\r\nhost:")
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
     let mut process = running.process;
     let pid = process.id().unwrap().to_string();
     assert!(

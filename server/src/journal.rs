@@ -6,10 +6,14 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use std::sync::{Arc, OnceLock};
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 use uuid::Uuid;
 
 const HOUR: i64 = 60 * 60;
+const LONGEST_WRITE: Duration = Duration::from_secs(2);
 
 /// Compte reconnu pendant la requête, déposé par la lecture de la session.
 #[derive(Clone, Default)]
@@ -30,7 +34,7 @@ pub async fn record(State(app): State<App>, mut request: Request, next: Next) ->
     let response = next.run(request).await;
     let account = seen.0.get().copied();
     let status = response.status().as_u16() as i16;
-    // Un journal en panne ne change pas la réponse déjà décidée. Le compte peut avoir
+    // Un journal en panne ou lent ne change pas la réponse déjà décidée. Le compte peut avoir
     // disparu pendant la requête.
     let written = sqlx::query(
         "INSERT INTO journal AS j (hour_utc, method, route, status, account_id, count)
@@ -43,8 +47,13 @@ pub async fn record(State(app): State<App>, mut request: Request, next: Next) ->
     .bind(route)
     .bind(status)
     .bind(account)
-    .execute(&app.db)
-    .await;
-    let _: Result<_, Failure> = written.map_err(Failure::from);
+    .execute(&app.db);
+    match tokio::time::timeout(LONGEST_WRITE, written).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(cause)) => {
+            let _ = Failure::from(cause);
+        }
+        Err(_) => crate::report("journal", "trop lent"),
+    }
     response
 }

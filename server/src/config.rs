@@ -160,10 +160,8 @@ fn database(url: Option<String>) -> Result<PgConnectOptions, Unusable> {
             options.get_host(),
             "localhost" | "127.0.0.1" | "::1" | "[::1]"
         );
-    let verified = matches!(
-        options.get_ssl_mode(),
-        PgSslMode::VerifyCa | PgSslMode::VerifyFull
-    );
+    // `verify-ca` accepterait le certificat d'un autre domaine.
+    let verified = matches!(options.get_ssl_mode(), PgSslMode::VerifyFull);
     if local || verified {
         Ok(options)
     } else {
@@ -219,6 +217,10 @@ mod tests {
             ("DATABASE_URL", "secret-factice"),
             // Base distante sans chiffrement vérifié.
             ("DATABASE_URL", "postgres://factice@base.example/factice"),
+            (
+                "DATABASE_URL",
+                "postgres://factice@base.example/factice?sslmode=verify-ca",
+            ),
             (
                 "DATABASE_URL",
                 "postgres://factice@base.example/factice?sslmode=require",

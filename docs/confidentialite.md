@@ -74,7 +74,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Preuve des accords, du mineur et du parent : usage, date, version du texte, retrait | Prouver l’accord ([RGPD, art. 7.1][rgpd2]) | Compte, équipe habilitée | Tant que le service est actif | Vie du compte, puis durée à fixer **[Juriste]** | Après cette durée |
 | Contact du parent (courriel), avant 15 ans | Recueillir l’accord, prévenir d’un changement | Équipe habilitée | — | Jusqu’aux 15 ans déclarés ou à la suppression du compte | Automatique, après l’avoir prévenu |
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
-| Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom | Automatique |
+| Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom. Une session (#43) révoquée est effacée aussitôt, sans rien garder | Automatique |
 | Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
@@ -226,7 +226,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 |---|---|---|
 | V1 | T16 : propriétaire déduit de la session, jamais de la requête. Une ressource d’autrui répond comme une ressource absente | Test à deux comptes sur **chaque** route |
 | V2 | Liens de fichiers courts, liés à la session et inutilisables par un autre compte | Test : lien copié refusé |
-| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs. Subsistent seulement, pour leur durée, la marque de suppression du compte et la preuve des accords | Test : aucune donnée scolaire, pièce, session ni courriel restant |
+| V3 | Suppression du compte distincte de la déconnexion, complète, avec dérivés et fournisseurs. Subsistent seulement, pour leur durée, les marques de suppression du compte et de ses profils, et la preuve des accords | Test : aucune donnée scolaire, pièce, session ni courriel restant |
 | V4 | Révocation d’un appareil effective en 15 minutes au plus | Test à deux sessions |
 | V5 | Journaux : identifiant pseudonyme, route sans paramètres, code de réponse. Ni corps, ni nom, ni note, ni courriel, ni jeton, ni adresse IP complète. Purge à 6 mois | Test avec données marquées, contrôle de la purge |
 | V6 | Export complet par le titulaire | Comparaison avec la base de test |

@@ -53,6 +53,7 @@ pub async fn sign_up(
     limits::count(&app, limits::SIGNUP_EMAIL, &[&email]).await?;
     let password_hash = app.passwords.hash(body.password).await?;
     let token = Token::random()?;
+    let token_hash = token.hash();
     let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM accounts WHERE email = $1)")
         .bind(&email)
         .fetch_one(&app.db)
@@ -64,7 +65,7 @@ pub async fn sign_up(
              (token_hash, email, password_hash, age_band, consent_version, created_utc)
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
-    .bind(token.hash())
+    .bind(&token_hash)
     .bind(&email)
     .bind(password_hash)
     .bind(FULL_AGE)
@@ -80,7 +81,14 @@ pub async fn sign_up(
         }
     };
     let sent = app.mailer.send(&email, message).await;
-    sent.map_err(|_| Failure::Unavailable)?;
+    if sent.is_err() {
+        // Sans jeton reçu, cette demande ne servira jamais.
+        sqlx::query("DELETE FROM signups WHERE token_hash = $1")
+            .bind(token_hash)
+            .execute(&app.db)
+            .await?;
+        return Err(Failure::Unavailable);
+    }
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({ "status": "check_email" })),
@@ -203,6 +211,18 @@ pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Val
             })
         })
         .collect();
+    let renewals: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT r.session_id, r.spent_utc FROM refresh_tokens r
+         JOIN sessions s ON s.id = r.session_id
+         WHERE s.account_id = $1 AND r.spent_utc IS NOT NULL ORDER BY r.spent_utc",
+    )
+    .bind(session.account)
+    .fetch_all(&app.db)
+    .await?;
+    let renewals: Vec<Value> = renewals
+        .into_iter()
+        .map(|(id, spent)| json!({ "session_id": id, "spent_utc": spent }))
+        .collect();
     let journal: Vec<(i64, String, String, i16, i64)> = sqlx::query_as(
         "SELECT hour_utc, method, route, status, count FROM journal
          WHERE account_id = $1 ORDER BY hour_utc, route, method, status",
@@ -223,6 +243,7 @@ pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Val
         "account": account(&app.db, session.account).await?,
         "consents": consents,
         "sessions": sessions::of(&app, &session).await?,
+        "renewals": renewals,
         "profiles": profiles::of(&app.db, session.account).await?,
         "journal": journal,
     })))

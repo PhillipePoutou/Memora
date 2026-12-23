@@ -149,6 +149,11 @@ impl Service {
         }
     }
 
+    /// Après un changement de `app`.
+    pub fn rebuild(&mut self) {
+        self.router = http::router(self.app.clone());
+    }
+
     pub fn advance(&self, seconds: i64) {
         self.now.fetch_add(seconds, Ordering::SeqCst);
     }
