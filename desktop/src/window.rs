@@ -43,7 +43,7 @@ const SMALLEST: Size<Pixels> = size(px(420.), px(420.));
 /// Largeur du menu vertical, en rem.
 const MENU: f32 = 14.;
 /// En dessous, en rem, le menu passe au-dessus de l'écran et défile avec lui.
-const ROOMY: Size<f32> = size(46., 26.);
+const ROOMY: Size<f32> = size(46., 36.);
 const BASE: f32 = 16.;
 
 pub fn run(folder: Option<PathBuf>, clock: Clock) {
@@ -215,12 +215,13 @@ impl Shell {
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa
-        // liste.
+        // liste, comme J finis : un accord laissé sans réponse ne reste pas.
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {
             let reopened = [
                 screens::today::SECTION.id,
                 screens::planning::SECTION.id,
                 screens::exams::SECTION.id,
+                screens::archives::SECTION.id,
             ];
             if reopened.contains(&section.id) {
                 *screen = None;

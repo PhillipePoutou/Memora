@@ -395,30 +395,39 @@ impl Today {
         if found.is_empty() {
             return None;
         }
-        let lines = found.iter().enumerate().map(|(rank, found)| {
-            let preparation = &found.scheduled.preparation;
-            let complete = preparation.done.is_none().then(|| {
-                let id = preparation.id.clone();
-                let complete = cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    if is_deliberate(event) {
-                        this.complete(&id, cx);
-                    }
-                });
-                let key = format!("faire-{}", preparation.id.as_str());
-                let name = format!(
-                    "Marquer faite : {}, {}",
-                    found.scheduled.subject_name, found.scheduled.chapter_title
-                );
-                Button::new(key, "Marquer faite", colors, complete).spoken(name)
-            });
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap_1()
-                .child(preparation_line(("preparation", rank), found, colors))
-                .children(complete)
+        let names = found.iter().map(|found| {
+            format!(
+                "Marquer faite : {}, {}, contrôle du {}",
+                found.scheduled.subject_name,
+                found.scheduled.chapter_title,
+                labels::short_date(found.scheduled.preparation.exam_date)
+            )
         });
+        let names = labels::distinct(names.collect());
+        let lines = found
+            .iter()
+            .zip(names)
+            .enumerate()
+            .map(|(rank, (found, name))| {
+                let preparation = &found.scheduled.preparation;
+                let complete = preparation.done.is_none().then(|| {
+                    let id = preparation.id.clone();
+                    let complete = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                        if is_deliberate(event) {
+                            this.complete(&id, cx);
+                        }
+                    });
+                    let key = format!("faire-{}", preparation.id.as_str());
+                    Button::new(key, "Marquer faite", colors, complete).spoken(name)
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap_1()
+                    .child(preparation_line(("preparation", rank), found, colors))
+                    .children(complete)
+            });
         let lines: Vec<_> = lines.collect();
         Some(
             panel(colors)

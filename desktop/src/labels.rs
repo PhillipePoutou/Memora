@@ -5,10 +5,12 @@ use crate::{
 };
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
+    average::OnTwenty,
     capacity::{DayLoad, TaskKind},
-    engine::{NextReview, Reason, Step},
-    exam::{Exam, ExamKind, ExamState},
+    engine::{Attempt, NextReview, Reason, Step},
+    exam::{Exam, ExamDetails, ExamKind, ExamState, Outcome},
     group::Group,
+    history::Ratio,
     planning::{Card, Entry, Mark},
     preferences::{CardSize, Theme},
     preparation::{ChapterPlan, Preparation, Slot},
@@ -19,6 +21,7 @@ use memora::domain::{
     review::Finished,
     subject::PALETTE,
 };
+use std::collections::HashMap;
 
 pub fn stage(stage: Stage) -> &'static str {
     match stage {
@@ -194,7 +197,18 @@ fn course(date: Option<NaiveDate>) -> String {
 
 /// Un J parmi ceux de son chapitre : « J3 · cours du 21/12/2026 ».
 pub fn step_of(step: Step, date: Option<NaiveDate>) -> String {
-    format!("J{}{}", step.day(), course(date))
+    format!("{}{}", self::step(step), course(date))
+}
+
+/// « J3 », ou « J3 d’entretien » pour un J fini réactivé : les deux ne se confondent nulle
+/// part.
+pub fn step(step: Step) -> String {
+    let maintenance = if step.rules().is_maintenance() {
+        " d’entretien"
+    } else {
+        ""
+    };
+    format!("J{}{maintenance}", step.day())
 }
 
 /// Matière et chapitre : de quoi reconnaître un J sans rien révéler du cours.
@@ -212,9 +226,9 @@ pub fn entry(entry: &Entry) -> String {
             recovering,
         } => format!("{}{}", late_since(due, late), again(recovering)),
     };
-    let (step, card) = (entry.step.day(), &entry.card);
+    let (step, card) = (step(entry.step), &entry.card);
     let course = course(card.course_date);
-    format!("J{step} · {}{course}{detail}", chapter(card))
+    format!("{step} · {}{course}{detail}", chapter(card))
 }
 
 fn again(retry: bool) -> &'static str {
@@ -235,9 +249,9 @@ fn lateness(item: &Item) -> String {
 }
 
 fn single(item: &Item) -> String {
-    let (step, course) = (item.step.day(), course(item.card.course_date));
+    let (step, course) = (step(item.step), course(item.card.course_date));
     let (chapter, late) = (chapter(&item.card), lateness(item));
-    format!("J{step} · {chapter}{course}{late}")
+    format!("{step} · {chapter}{course}{late}")
 }
 
 /// Une bulle : son J, ou tous ceux du chapitre.
@@ -265,9 +279,14 @@ pub fn group(group: &Group) -> String {
 
 /// L'étape d'une bulle, en peu de place : « J3 · retard 2 j », ou « 2 J » pour un chapitre.
 pub fn short_step(group: &Group) -> String {
-    let step = match group.items.as_slice() {
-        [item] => format!("J{}", item.step.day()),
-        items => format!("{}\u{a0}J", items.len()),
+    let maintained = group.items.iter();
+    let maintained = maintained.filter(|item| item.step.rules().is_maintenance());
+    let step = match (group.items.as_slice(), maintained.count()) {
+        ([item], 0) => format!("J{}", item.step.day()),
+        ([item], _) => format!("J{} · entretien", item.step.day()),
+        (items, 0) => format!("{}\u{a0}J", items.len()),
+        (items, n) if n == items.len() => format!("{n}\u{a0}J · entretien"),
+        (items, n) => format!("{}\u{a0}J, dont {n} d’entretien", items.len()),
     };
     let late = group.items.iter().map(|item| item.measures.days_late);
     match late.max().filter(|late| *late > 0) {
@@ -422,8 +441,8 @@ pub fn reason(finished: &Finished) -> String {
 pub fn next_review(today: NaiveDate, next: Option<NextReview>) -> String {
     match next {
         Some(next) => {
-            let (step, due) = (next.step.day(), day_from(today, next.due));
-            format!("Prochaine échéance : J{step}, {due}.")
+            let (step, due) = (step(next.step), day_from(today, next.due));
+            format!("Prochaine échéance : {step}, {due}.")
         }
         None => "Aucune autre échéance pour ce cours.".into(),
     }
@@ -476,8 +495,8 @@ pub fn preparation_state(preparation: &Preparation, today: NaiveDate) -> String 
 fn advancing(steps: &[Step]) -> String {
     let steps = steps.iter().map(|step| {
         format!(
-            " Le J{} prévu ce jour reste à faire : lui seul fait avancer son cycle.",
-            step.day()
+            " Le {} prévu ce jour reste à faire : lui seul fait avancer son cycle.",
+            self::step(*step)
         )
     });
     steps.collect()
@@ -576,6 +595,107 @@ pub fn postponed(moved: &Postponement) -> String {
         format!("{by} : {date}. Memora avait prévu le {engine}.")
     }
 }
+
+/// Des centièmes en clair : « 15 », « 14,5 », « 14,33 ».
+pub fn decimal(hundredths: u32) -> String {
+    let (units, rest) = (hundredths / 100, hundredths % 100);
+    match rest {
+        0 => units.to_string(),
+        rest if rest % 10 == 0 => format!("{units},{}", rest / 10),
+        rest => format!("{units},{rest:02}"),
+    }
+}
+
+pub fn on_twenty(value: OnTwenty) -> String {
+    format!("{} sur 20", decimal(value.hundredths()))
+}
+
+/// Ce qui est connu d'un contrôle au-delà de sa date. Vide si rien n'est saisi ; une absence
+/// ne porte aucun nombre.
+pub fn exam_marks(details: &ExamDetails) -> String {
+    let teacher = details.teacher.iter().map(|t| format!("enseignant : {t}"));
+    let scale = details.scale.map(|s| decimal(s.hundredths()));
+    let outcome = match details.outcome {
+        Some(Outcome::Score(points)) => scale
+            .as_ref()
+            .map(|scale| format!("note : {} sur {scale}", decimal(points))),
+        Some(Outcome::Absent) => Some("absence : aucune note".into()),
+        Some(Outcome::NotGraded) => Some("rendu sans note".into()),
+        None => None,
+    };
+    let scored = matches!(details.outcome, Some(Outcome::Score(_)));
+    let scale = scale.filter(|_| !scored).map(|s| format!("barème : {s}"));
+    let coefficient = details.coefficient;
+    let coefficient = coefficient.map(|c| format!("coefficient {}", decimal(c.hundredths())));
+    let parts: Vec<_> = teacher
+        .chain(scale)
+        .chain(coefficient)
+        .chain(outcome)
+        .collect();
+    match parts.is_empty() {
+        true => String::new(),
+        false => sentence(&parts.join(" · ")),
+    }
+}
+
+/// Une séance passée : palier, score déclaré et seuil appliqué. Un J0 est un apprentissage,
+/// qui ne se réussit ni ne s'échoue.
+pub fn attempt(attempt: &Attempt) -> String {
+    let score = attempt.score.percent();
+    let step_name = step(attempt.step);
+    if attempt.step.is_learning() {
+        return format!("{step_name} : {score}\u{a0}%, apprentissage");
+    }
+    let threshold = attempt.step.threshold().percent();
+    let verdict = if attempt.passed() {
+        "réussi"
+    } else {
+        "sous le seuil"
+    };
+    format!("{step_name} : {score}\u{a0}% pour un seuil de {threshold}\u{a0}%, {verdict}")
+}
+
+/// « 1 sur 2 (50 %) ». Sans rien à mesurer, aucun pourcentage et surtout pas zéro.
+pub fn ratio(ratio: Ratio) -> String {
+    match ratio.percent() {
+        Some(percent) => format!("{} sur {} ({percent}\u{a0}%)", ratio.count, ratio.total),
+        None => "pas encore de mesure".into(),
+    }
+}
+
+pub fn mean_score(score: Option<u8>) -> String {
+    match score {
+        Some(score) => format!("{score}\u{a0}%"),
+        None => "pas encore de score".into(),
+    }
+}
+
+/// Distingue les noms répétés par leur rang, pour que deux boutons ne se confondent pas.
+pub fn distinct(names: Vec<String>) -> Vec<String> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let names = names.into_iter().map(|name| {
+        let rank = seen.entry(name.clone()).or_default();
+        *rank += 1;
+        match *rank {
+            1 => name,
+            rank => format!("{name} ({rank})"),
+        }
+    });
+    names.collect()
+}
+
+/// Règles de calcul des moyennes, telles que le cœur les applique (#21).
+pub const AVERAGE_RULES: [&str; 6] = [
+    "Moyenne d’une matière : ses notes ramenées sur 20, pondérées par leur coefficient.",
+    "Moyenne générale : les moyennes des matières notées sur la durée, pondérées par le \
+     coefficient actuel de la matière.",
+    "Une note sans coefficient est laissée de côté.",
+    "Une absence ou un devoir rendu sans note ne comptent pas, et ne valent jamais zéro.",
+    "Arrondi au centième, le demi vers le haut, sur le résultat seulement.",
+    "Les durées de un, trois et douze mois glissent : elles ne suivent ni le mois civil, ni le \
+     trimestre, ni l’année scolaire. Chaque point est la moyenne des notes de la durée jusqu’à \
+     ce jour.",
+];
 
 pub fn capitalized(text: &str) -> String {
     let mut letters = text.chars();
