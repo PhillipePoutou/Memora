@@ -332,7 +332,10 @@ Automatisés dans `tests/course_draft.rs`, avec un fournisseur fictif. La prise 
 | PC7 | Même titre déjà présent dans la matière | Signalé, créé seulement après confirmation |
 | PC8 | Autre profil, ou matière d’un autre profil | Introuvable, rien ne change |
 | PC9 | Consigne écrite sur la copie | Elle reste du texte, rien n’est créé ni envoyé |
-| PC10 | 30 jours sans changement, ou document supprimé | Brouillon effacé |
-| PC11 | Page masquée après le brouillon | Brouillon signalé dépassé, l’ancien texte n’est pas reproposé |
+| PC10 | 30 jours sans changement, ou document supprimé | Brouillon effacé. Accepté, il reste tant que le document existe |
+| PC11 | Page masquée après le brouillon | Signalé dépassé, à relire avant d’accepter. L’ancien texte n’est pas reproposé |
 | PC12 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
+| PC13 | Modification ou abandon pendant une acceptation | Refusée, rien n’est créé |
+| PC14 | Page retirée après le brouillon | Aucun texte de la page ne reste dans le brouillon |
+| PC15 | Chapitre d’une autre matière, ligne « Matière : » au milieu d’une copie | Chapitre refusé, ligne gardée dans le résumé |
 

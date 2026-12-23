@@ -3,7 +3,7 @@
 //! Le texte lu est une donnée. Il est découpé en lignes par des règles fixes, et rien
 //! de ce qu'il dit n'est exécuté : au pire, un titre ou une notion est à corriger.
 use super::{
-    course::{CourseDetails, NotionDetails},
+    course::{Chapter, ChapterDetails, Course, CourseDetails, NotionDetails},
     document::{Certainty, DocumentId, PageId, Passage, Untrusted},
     new_course::{ChapterChoice, NewCourse, RequestKey},
     subject::{Subject, SubjectId, name_key, spaced},
@@ -32,6 +32,8 @@ pub struct DraftNotion {
 #[derive(Clone, PartialEq, Eq)]
 pub struct DraftForm {
     pub subject: Option<SubjectId>,
+    /// Lue dans un passage incertain.
+    pub subject_doubtful: bool,
     pub chapter: ChapterChoice,
     pub chapter_doubtful: bool,
     /// Le résumé est la description du cours. La date est celle du J0.
@@ -144,9 +146,14 @@ fn bullet(line: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// Au plus `max` caractères, coupés entre deux mots si possible.
+/// Au plus `max` caractères, coupés entre deux mots si possible. Un caractère affiché
+/// n'est jamais fendu, et ses accents empilés comptent dans la borne.
 fn cut(text: &str, max: usize) -> String {
-    let Some((end, _)) = text.grapheme_indices(true).nth(max) else {
+    let mut count = 0;
+    let Some((end, _)) = text.grapheme_indices(true).find(|(_, grapheme)| {
+        count += grapheme.chars().count();
+        count > max
+    }) else {
         return text.to_owned();
     };
     let kept = &text[..end];
@@ -181,15 +188,23 @@ pub fn propose(passages: &[Passage], subjects: &[Subject], date: NaiveDate) -> D
     let mut seen = HashSet::new();
     for (position, line) in lines.iter().enumerate() {
         let text = line.text.as_str();
-        if let Some(name) = subject_line(text) {
-            subject = subject.or_else(|| named(name));
-        } else if position < SUBJECT_LINES
-            && subject.is_none()
-            && let Some(found) = named(text)
+        let header = position < SUBJECT_LINES;
+        let labelled = subject_line(text);
+        let found = match labelled {
+            Some(name) => named(name),
+            None if header => named(text),
+            None => None,
+        };
+        // Loin de l'en-tête, « Matière : » peut parler d'autre chose : la ligne reste.
+        if subject.is_none()
+            && let Some(found) = found
         {
-            subject = Some(found);
-        } else if let Some(title) = chapter_line(text) {
-            chapter = chapter.or(Some((title, line.doubtful)));
+            subject = Some((found, line.doubtful));
+        } else if labelled.is_some() && header {
+        } else if chapter.is_none()
+            && let Some(title) = chapter_line(text)
+        {
+            chapter = Some((title, line.doubtful));
         } else if let Some(item) = bullet(text) {
             let title = cut(item, MAX_TITLE_CHARS);
             if !title.is_empty() && notions.len() < MAX_NOTIONS && seen.insert(name_key(&title)) {
@@ -223,13 +238,42 @@ pub fn propose(passages: &[Passage], subjects: &[Subject], date: NaiveDate) -> D
     let mut course = CourseDetails::new(date);
     course.description = (!summary.is_empty()).then_some(summary);
     DraftForm {
-        subject: subject.map(|subject| subject.id.clone()),
+        subject: subject.map(|(subject, _)| subject.id.clone()),
+        subject_doubtful: subject.is_some_and(|(_, doubtful)| doubtful),
         chapter: ChapterChoice::Titled(cut(title, MAX_TITLE_CHARS)),
         chapter_doubtful,
         course,
         summary_doubtful: prose.iter().any(|line| line.doubtful),
         notions,
     }
+}
+
+/// Cours de ces chapitres qui portent déjà le titre du brouillon, quelle que soit leur
+/// date. `chapters` sont ceux de la matière choisie, avec leurs cours.
+pub fn same_courses(
+    chapter: &ChapterChoice,
+    course: &CourseDetails,
+    chapters: &[(Chapter, Vec<Course>)],
+) -> Vec<Course> {
+    let title = match chapter {
+        ChapterChoice::Titled(title) => Some(title),
+        ChapterChoice::Existing(id) => (chapters.iter())
+            .find(|(chapter, _)| chapter.id == *id)
+            .map(|(chapter, _)| &chapter.details.title),
+    };
+    let Some(title) = title else {
+        return Vec::new();
+    };
+    let draft = ChapterDetails::new(title.as_str());
+    let course = course.clone().normalized();
+    let wanted = name_key(course.title_in(&draft));
+    (chapters.iter())
+        .flat_map(|(chapter, courses)| {
+            (courses.iter())
+                .filter(|other| name_key(other.details.title_in(&chapter.details)) == wanted)
+                .cloned()
+        })
+        .collect()
 }
 
 /// Passages à montrer comme douteux.
@@ -272,5 +316,6 @@ mod tests {
         assert_eq!(subject_line("Matière : SVT"), Some("SVT"));
         assert_eq!(cut("un deux trois", 9), "un deux");
         assert_eq!(cut("été", 3), "été");
+        assert_eq!(cut(&format!("a{}", "\u{301}".repeat(1000)), 200), "");
     }
 }

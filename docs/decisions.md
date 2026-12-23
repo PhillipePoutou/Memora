@@ -810,6 +810,8 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Date du J0 | **À confirmer.** Le jour où le brouillon est proposé, modifiable |
 | Matière | Jamais créée par le brouillon : l’élève choisit ou en crée une |
 | Doublon | **À confirmer.** Même titre affiché dans la matière, quelle que soit la date : à confirmer. Une deuxième leçon sans titre propre dans un même chapitre le demande donc aussi |
-| Brouillons | Un par document. Effacé après 30 jours sans changement, même accepté : le cours reste. Le reproposer donne une nouvelle clé, et seule la détection de doublon protège alors |
+| Brouillons | Un par document. Non accepté, effacé après 30 jours sans changement. **À confirmer** : accepté, gardé avec le document et non abandonnable, pour qu’il ne crée pas un second cours. Une photo ne donne donc qu’un cours |
+| Pages changées | Le brouillon se relit et s’enregistre avant d’être accepté. Une page retirée l’efface, corrections comprises |
+| Texte coupé | **À confirmer.** Ce qui dépasse les bornes proposées est laissé de côté sans le signaler |
 | Sauvegarde | Les brouillons restent sur l’appareil, hors des archives |
 

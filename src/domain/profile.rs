@@ -192,6 +192,8 @@ pub enum Invalid {
     DraftAccepted,
     /// Un cours de la matière porte déjà ce titre : à confirmer.
     PossibleDuplicate,
+    /// Les pages ont changé depuis le brouillon : le relire et l'enregistrer.
+    OutdatedDraft,
 }
 
 impl ProfileDetails {
@@ -286,6 +288,7 @@ impl fmt::Display for Invalid {
             Self::NoDocumentText => "le document n'a pas de texte à jour",
             Self::DraftAccepted => "le cours de ce brouillon est déjà créé",
             Self::PossibleDuplicate => "un cours porte déjà ce titre",
+            Self::OutdatedDraft => "le document a changé : relis le brouillon",
         })
     }
 }

@@ -45,10 +45,10 @@ Changer les pages, supprimer le document, annuler ou couper l’analyse arrête 
 1. `propose` lit le texte à jour, celui de l’élève sinon celui de l’analyse. Il reconnaît, ligne par ligne : « Matière : » ou le nom d’une matière du profil dans les trois premières lignes, « Chapitre … » ou à défaut un premier titre court, les listes à puces ou numérotées pour les notions. Le reste forme le résumé. Une matière absente n’est pas créée. S’il y a déjà un brouillon, il le rend tel quel.
 2. `edit` remplace les champs : correction, notion retirée, matière existante, chapitre.
 3. `duplicates` liste les cours de la matière qui portent déjà ce titre.
-4. `accept` passe par `new_course::submit`, avec la clé gardée dans le brouillon. S’il existe un doublon, il faut le confirmer. Une seconde acceptation rend le même cours et le même J0, même après un arrêt brutal. Le brouillon accepté ne change plus.
-5. `discard` l’efface. Aucun cours ni J n’a été créé avant `accept`.
+4. `accept` crée le cours comme la saisie rapide, avec la clé gardée dans le brouillon. La version, les pages et les doublons sont revérifiés dans la transaction qui écrit. S’il existe un doublon, il faut le confirmer. Une seconde acceptation rend le même cours et le même J0, même après un arrêt brutal. Le brouillon accepté ne change plus.
+5. `discard` efface un brouillon non accepté. Aucun cours ni J n’a été créé avant `accept`.
 
-Les notions, le chapitre et le résumé tirés d’un passage incertain sont marqués, et les passages incertains ou illisibles sont joints. Un brouillon dont les pages ont changé est signalé (`outdated`). Il est effacé après 30 jours sans changement (au premier appel suivant de `open`, `propose`, `edit`, `duplicates` ou `accept`), ou avec son document. Il ne part dans aucune sauvegarde.
+Les notions, le chapitre et le résumé tirés d’un passage incertain sont marqués, et les passages incertains ou illisibles sont joints. Un brouillon dont les pages ont changé est signalé (`outdated`) et ne s’accepte qu’après avoir été relu et enregistré. Retirer une page efface le brouillon, ou le texte d’un brouillon accepté. Un brouillon non accepté est effacé après 30 jours sans changement (au premier appel suivant de `open`, `propose`, `edit`, `duplicates` ou `accept`). Un brouillon accepté reste tant que le document existe : sa clé empêche un second cours. Aucun ne part dans une sauvegarde.
 
 ## Ajouter un fournisseur, ou une demande
 

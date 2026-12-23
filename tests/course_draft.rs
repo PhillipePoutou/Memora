@@ -9,7 +9,7 @@ use memora::{
     analysis::{FakeAnalyst, Purpose, Read, Script},
     domain::{
         color::Color,
-        course::{CourseDetails, NotionDetails},
+        course::{ChapterDetails, CourseDetails, NotionDetails},
         course_draft::{CourseDraft, DraftForm, LIFETIME_SECONDS},
         document::{Certainty, Change, Document, NewPage, PageEdit, Untrusted, Zone},
         extraction::AgeBand,
@@ -21,7 +21,8 @@ use memora::{
     },
     storage::Store,
     usecases::{
-        Error, course_drafts, courses, documents, extractions, new_course, profiles, subjects,
+        Error, course_drafts, course_drafts::CourseDrafts, courses, documents, extractions,
+        new_course, profiles, subjects,
     },
 };
 use pictures::page;
@@ -362,13 +363,109 @@ fn changed_pages_are_reported_and_old_text_is_not_proposed_again() {
     let change = Change::Edit(desk.document.pages[0].id.clone(), mask);
     let id = &desk.document.id;
     let version = desk.document.version;
-    // La transcription a déjà été enregistrée : elle ne change pas la version.
     documents::change(&desk.store, &desk.owner, id, version, change, NOW).unwrap();
-    assert!(
-        desk.open(NOW)
-            .is_some_and(|d| d.outdated && d.form == draft.form)
-    );
+    let outdated = desk.open(NOW).unwrap();
+    assert!(outdated.outdated && outdated.form == draft.form);
+    let refused = desk.accept(draft.version, false);
+    assert_eq!(refused, Err(Error::Invalid(Invalid::OutdatedDraft)));
+    // Relu et enregistré, il redevient acceptable.
+    let read_again = desk.edit(draft.version, outdated.form);
+    assert!(!read_again.outdated);
     course_drafts::discard(&desk.store, &desk.owner, id).unwrap();
     let again = course_drafts::propose(&desk.store, &desk.owner, id, NOW);
     assert_eq!(again, Err(Error::Invalid(Invalid::NoDocumentText)));
+}
+
+/// Ce qui change entre la lecture du brouillon et l'écriture est revu dans la même
+/// transaction.
+#[test]
+fn an_edit_or_a_discard_wins_over_an_acceptance_already_started() {
+    let desk = Desk::copy("draft-race");
+    let draft = desk.propose();
+    let form = draft.new_course();
+    let id = &desk.document.id;
+    let accept = |version| {
+        let write = (desk.store).accept_draft(&desk.owner, id, version, false, &form);
+        format!("{:?}", write.unwrap())
+    };
+    desk.edit(draft.version, draft.form.clone());
+    assert_eq!(accept(draft.version), "Stale");
+    course_drafts::discard(&desk.store, &desk.owner, id).unwrap();
+    assert_eq!(accept(draft.version + 1), "Missing");
+    assert_eq!(desk.created(), [0; 4]);
+}
+
+/// La clé d'un brouillon accepté reste tant que le document existe.
+#[test]
+fn an_accepted_draft_cannot_be_dropped_and_made_again() {
+    let desk = Desk::copy("draft-kept");
+    let draft = desk.propose();
+    let mut form = draft.form.clone();
+    form.course.title = Some("Titre corrigé".into());
+    let draft = desk.edit(draft.version, form);
+    let created = desk.accept(draft.version, false).unwrap();
+    let id = &desk.document.id;
+    assert_eq!(
+        course_drafts::discard(&desk.store, &desk.owner, id),
+        Ok(false)
+    );
+    let later = NOW + 2 * LIFETIME_SECONDS;
+    assert!(desk.open(later).is_some_and(|d| d.accepted));
+    let again = course_drafts::propose(&desk.store, &desk.owner, id, later).unwrap();
+    assert_eq!(again.key, draft.key);
+    assert_eq!(desk.accept(again.version, true), Ok(created));
+    assert_eq!(desk.created(), [1, 1, 2, 1]);
+}
+
+/// I6 : une page retirée ne laisse pas son texte dans un brouillon.
+#[test]
+fn removing_a_page_removes_the_text_taken_from_the_document() {
+    for accepted in [false, true] {
+        let desk = Desk::copy(&format!("draft-page-{accepted}"));
+        let id = &desk.document.id;
+        let more = vec![NewPage::new(&page(2)).unwrap()];
+        let version = desk.document.version;
+        let change = Change::Add(more);
+        let document =
+            documents::change(&desk.store, &desk.owner, id, version, change, NOW).unwrap();
+        let text: Vec<_> = (document.pages.iter())
+            .map(|page| {
+                (
+                    page.id.clone(),
+                    "Matière : Mathématiques\nTitre\n- ZZTIERS".to_owned(),
+                )
+            })
+            .collect();
+        documents::write(&desk.store, &desk.owner, id, 0, &text).unwrap();
+        let draft = desk.propose();
+        let first = accepted.then(|| desk.accept(draft.version, false).unwrap());
+        let change = Change::Remove(document.pages[1].id.clone());
+        documents::change(&desk.store, &desk.owner, id, document.version, change, NOW).unwrap();
+        match first {
+            None => assert_eq!(desk.count("course_drafts"), 0),
+            Some(first) => {
+                let kept = desk.open(NOW).unwrap();
+                assert!(kept.form.notions.is_empty() && kept.doubts.is_empty());
+                assert_eq!(desk.accept(kept.version, false), Ok(first));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_chapter_of_another_subject_is_refused_and_a_far_label_stays() {
+    let text = "Les états\nTrois états.\nVoir le schéma.\nMatière : solide, liquide et gaz.";
+    let desk = Desk::new("draft-label", vec![read(Certainty::Sure, text)]);
+    let draft = desk.propose();
+    let summary = draft.form.course.description.clone().unwrap();
+    assert!(summary.ends_with("Matière : solide, liquide et gaz."));
+    let other = subject(&desk.store, &desk.owner, "Physique");
+    let details = ChapterDetails::new("Ailleurs");
+    let chapter = courses::create_chapter(&desk.store, &desk.owner, &other.id, details).unwrap();
+    let mut form = draft.form;
+    form.subject = Some(desk.subject.id.clone());
+    form.chapter = ChapterChoice::Existing(chapter.id);
+    let id = &desk.document.id;
+    let edit = course_drafts::edit(&desk.store, &desk.owner, id, draft.version, form, NOW);
+    assert_eq!(edit, Err(Error::Invalid(Invalid::ChapterSubject)));
 }
