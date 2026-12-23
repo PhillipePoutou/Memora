@@ -4,6 +4,7 @@ mod desk;
 pub use desk::{Asked, Desk, Work};
 
 use crate::{
+    audio::{self, Sound},
     labels::sentence,
     session::{Clock, OpenError, Problem, Session},
     ui::palette::{Palette, palette},
@@ -85,6 +86,8 @@ pub struct AppState {
     on_screen: &'static str,
     /// Filtre commun aux deux bibliothèques, tant qu'on reste entre elles.
     pub shelf: Filter,
+    /// Événements déjà sonnés (#37).
+    chimes: audio::Chimes,
     desk: Desk,
 }
 
@@ -104,6 +107,7 @@ impl AppState {
             landing: None,
             on_screen: "",
             shelf: Filter::default(),
+            chimes: audio::Chimes::default(),
             desk: Desk::default(),
         };
         state.load();
@@ -339,6 +343,31 @@ impl AppState {
     /// Les saisies d'un profil ne passent pas au suivant.
     pub fn release_all(&mut self) {
         self.held.clear();
+    }
+
+    /// Un J vient d'être enregistré le jour `date` : son son, ou celui de fin de journée
+    /// s'il était le dernier. Rien ne remonte : un réglage illisible laisse le silence.
+    pub fn chime(&mut self, review: &ReviewId, date: NaiveDate, cx: &mut Context<Self>) {
+        let Some(owner) = self.profile().map(|p| p.id.clone()) else {
+            return;
+        };
+        let Ok(session) = &self.session else { return };
+        let Ok(settings) = session.sounds() else {
+            return;
+        };
+        let day_done = session.nothing_due().unwrap_or(false);
+        let day = day_done.then_some((owner, date));
+        let sound = self.chimes.validated(review.clone(), day);
+        if let Some(sound) = sound.filter(|_| settings.enabled) {
+            audio::play(sound, settings.volume, cx);
+        }
+    }
+
+    /// Aperçu demandé par l'élève, même sons coupés. Ne lit ni n'écrit aucune donnée.
+    pub fn preview(&self, sound: Sound, cx: &mut Context<Self>) {
+        let Ok(session) = &self.session else { return };
+        let volume = session.sounds().map(|s| s.volume).unwrap_or_default();
+        audio::play(sound, volume, cx);
     }
 
     pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {

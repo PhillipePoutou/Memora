@@ -39,6 +39,7 @@ mod reminders;
 mod reschedule;
 mod review;
 mod sheets;
+mod sounds;
 mod subjects;
 mod supports;
 mod timetable;

@@ -45,6 +45,7 @@ mod records;
 mod reminders;
 mod school;
 mod sheets;
+mod sounds;
 mod subject_icons;
 
 /// Midi UTC, le mercredi 23 décembre 2026.

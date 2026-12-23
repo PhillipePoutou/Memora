@@ -10,7 +10,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Contenu | Matière et chapitre obligatoires, checklist libre et indépendante du score, aide sur difficulté | Les notions signalées ont-elles un cycle autonome ou une répétition ciblée dans le cours ? Saisie en masse à confirmer |
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
 | Archives | Conserver et ressortir les J finis | Cycle d’entretien distinct depuis J1 (#45). Le J160 a été retiré |
-| Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
+| Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, disponibilité des widgets natifs |
 | Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
@@ -672,3 +672,19 @@ Options réversibles, à confirmer, surtout les dessins : la galerie de référe
 | Bouton indisponible | Grisé, toujours atteint au clavier et annoncé « Indisponible ». Seulement pour les périodes des Statistiques, pour l’instant |
 | Logo | Écho Indigo dans le menu. Variantes monochromes dessinées, pas encore utilisées. Ni icône de lancement ni export |
 | Textes | Police du système. Corps de 15 pixels, titres de 27 et 17, précisions de 13, le tout suivant le zoom |
+
+## Choix provisoires des sons (#37)
+
+Options prudentes et réversibles, à confirmer. Les sons n’ont pas encore été écoutés par l’élève.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Au départ | Coupés, volume 40 %. Un son ne surprend personne en classe ou en bibliothèque |
+| Réglage | Un seul interrupteur pour tous les sons, et cinq volumes : 20, 40, 60, 80 et 100 %. Par profil, dans deux préférences (ADR-001) : aucune migration, et la sauvegarde les emporte |
+| Catalogue | Validation d’un J : deux notes montantes. Fin de journée : quatre notes. Calculés par `desktop/src/audio/synth.rs`, sans fichier audio |
+| Fin de journée | Plus aucun J à faire, retards compris. Son son remplace celui de la validation. Les préparations de contrôle, qui ne sont pas des J, ne comptent pas et ne sonnent pas |
+| Événement redit | Un J ne sonne qu’une fois, et la fin de journée une fois par jour et par profil, tant que Memora reste ouvert. Après un redémarrage, une reprise en apprentissage terminée peut l’annoncer de nouveau |
+| Aperçu | Joue même sons coupés, au volume choisi. N’écrit rien |
+| Mode silencieux | Le volume et la coupure du système s’appliquent. « Ne pas déranger » et « Concentration » ne sont pas consultés, et l’écran le dit |
+| Échec | Sans périphérique ou sortie refusée, silence sans message. La sortie s’ouvre sur un fil à part, le temps d’un son |
+

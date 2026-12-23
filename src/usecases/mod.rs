@@ -25,6 +25,7 @@ pub mod reminders;
 pub mod reschedule;
 pub mod review;
 pub mod sheets;
+pub mod sounds;
 pub mod subjects;
 pub mod suggestions;
 pub mod supports;

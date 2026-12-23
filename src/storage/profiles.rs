@@ -338,8 +338,12 @@ impl StoredProgram {
 
 const CARD_SIZE_KEY: &str = "j_card_size";
 const THEME_KEY: &str = "theme";
+/// Sons (#37), lus et écrits par `sounds`.
+pub(super) const SOUNDS_KEY: &str = "sounds";
+pub(super) const SOUND_VOLUME_KEY: &str = "sound_volume";
 /// Toutes les clés écrites : la sauvegarde n'emporte qu'elles.
-pub(super) const PREFERENCE_KEYS: [&str; 2] = [CARD_SIZE_KEY, THEME_KEY];
+pub(super) const PREFERENCE_KEYS: [&str; 4] =
+    [CARD_SIZE_KEY, THEME_KEY, SOUNDS_KEY, SOUND_VOLUME_KEY];
 
 /// Une préférence absente ou illisible vaut sa valeur par défaut : un réglage
 /// d'affichage ne doit pas empêcher d'ouvrir un profil. Les clés inconnues, dont

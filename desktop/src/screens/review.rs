@@ -331,7 +331,10 @@ impl ReviewView {
                 // La séance est enregistrée : une proposition illisible ne la cache pas.
                 let offer = state.read(cx).load_with(|s| s.relearning(&cycle));
                 let date = finished.attempt.date;
-                state.update(cx, |state, _| state.count_finished(date));
+                state.update(cx, |state, cx| {
+                    state.count_finished(date);
+                    state.chime(id, date, cx);
+                });
                 let section = self.sections.remove(rank);
                 // Avec sa section : une relecture en échec ne les décale pas.
                 if rank < self.supports.len() {
