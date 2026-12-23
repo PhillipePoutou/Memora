@@ -175,6 +175,8 @@ fn cards_and_sheets_are_written_and_edited_by_hand() {
     for (content, cause) in [
         (card(" ", "x"), Invalid::EmptyCardFront),
         (card("x", "\n"), Invalid::EmptyCardBack),
+        // Un caractère de largeur nulle ne montre rien.
+        (card("\u{200B}", "x"), Invalid::EmptyCardFront),
         (sheet("", "x"), Invalid::EmptySheetTitle),
         (sheet("x", " "), Invalid::EmptySheetBody),
     ] {

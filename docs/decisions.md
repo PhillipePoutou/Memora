@@ -223,6 +223,20 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
 | Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
 
+## Choix provisoires de l'historique (#11)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| J0 | Compté à part : ni score moyen, ni réussite, ni retard |
+| Réussite initiale | Premier essai de chaque palier de chaque cycle, avec le seuil appliqué. Après un zéro, les paliers repassés ne sont plus des premiers essais |
+| Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
+| Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
+| Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
+| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
+
 ## Choix provisoires des flashcards et fiches (#25)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38, la création assistée de #28 et suivants.
@@ -232,11 +246,11 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Matière | Obligatoire et non modifiable, une seule par support. Les liaisons vers chapitres, cours et notions restent dans cette matière : un support commun à deux matières se saisit deux fois |
 | Liaisons | Aucune n'est obligatoire. Détacher un cours ne retire que cette liaison, pas celles de ses notions ni de son chapitre. Sans liaison, le support reste dans sa bibliothèque |
 | Textes | Texte simple : recto et verso, ou titre et texte de la fiche, tous obligatoires. Doublons et double soumission ne sont pas détectés |
-| Paquets | Cartes seulement, un paquet au plus par carte, dans la même matière. Nom unique par matière. Le paquet n'a pas de liaison propre : ses cartes les portent. Le retirer garde les cartes. Les paquets liés aux erreurs attendent l'analyse de copie |
+| Paquets | Cartes seulement, un paquet au plus par carte, dans la même matière. Nom unique par matière. Le paquet n'a pas de liaison propre : ses cartes les portent. Le retirer garde les cartes. Ranger n’a pas de contrôle de version : le dernier rangement l’emporte. Les paquets liés aux erreurs attendent l'analyse de copie |
 | Versions | Chaque modification d'un texte ajoute une rédaction, gardée et lisible, sans retour arrière automatique. Lier ou ranger n'en ajoute pas |
 | Verso | Jamais dans une liste, un détail, un historique ou une séance : seulement sur demande de révélation. Une fiche se lit en entier |
 | Bibliothèques | Cartes d'un côté, fiches de l'autre, filtrées par matière, paquet, et chapitre, cours ou notion avec ce qu'il contient |
-| Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris |
+| Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Limite : pour plusieurs cours d’un chapitre dus ensemble, le cœur ne retient pas les supports communs jusqu’au dernier score, comme le demandent les [parcours](produit.md) ; l’écran (#38) devra recueillir tous les scores avant de les demander |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
