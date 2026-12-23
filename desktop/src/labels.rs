@@ -4,6 +4,7 @@ use crate::{
     session::{DayPreparation, PlannedDay},
 };
 use chrono::{Datelike, NaiveDate};
+use memora::domain::support::{Face, Piece};
 use memora::domain::{
     average::OnTwenty,
     capacity::{DayLoad, TaskKind},
@@ -754,6 +755,34 @@ pub fn capitalized(text: &str) -> String {
 pub fn sentence(text: &str) -> String {
     let end = if text.ends_with('.') { "" } else { "." };
     format!("{}{end}", capitalized(text))
+}
+
+/// Texte à trous avant révélation. En toutes lettres : un lecteur d'écran peut taire des
+/// points.
+pub fn pieces(pieces: &[Piece]) -> String {
+    let pieces = pieces.iter().map(|piece| match piece {
+        Piece::Text(text) => text.as_str(),
+        Piece::Gap => "[trou]",
+    });
+    pieces.collect()
+}
+
+/// Début d'un texte, sur une ligne, pour nommer un bouton.
+pub fn excerpt(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(60) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    }
+}
+
+/// Une carte ou une fiche, sans rien de ce qu'une carte cache.
+pub fn support(face: &Face) -> String {
+    match face {
+        Face::Card { front } => format!("Carte : {}", excerpt(front)),
+        Face::Cloze { pieces: parts } => format!("Texte à trous : {}", excerpt(&pieces(parts))),
+        Face::Sheet { title, .. } => format!("Fiche : {}", excerpt(title)),
+    }
 }
 
 #[cfg(test)]
