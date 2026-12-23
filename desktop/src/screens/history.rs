@@ -13,6 +13,7 @@ use crate::{
 use gpui::{ClickEvent, Context, Div, Entity, Subscription, Window, div, prelude::*};
 use memora::domain::{
     course::ChapterId,
+    cycle::Target,
     history::{Entry, Summary},
     subject::SubjectId,
 };
@@ -150,6 +151,10 @@ fn line(catalog: &Catalog, entry: &Entry) -> String {
     let course = course.map_or_else(String::new, |c| {
         format!(" · cours du {}", labels::short_date(c.details.date))
     });
+    let notion = match entry.target {
+        Target::Notion(_) => " · une notion",
+        _ => "",
+    };
     let late = match entry.days_late() {
         Some(days) if days > 0 => format!(" En retard de {}.", labels::days(days)),
         _ => String::new(),
@@ -159,7 +164,7 @@ fn line(catalog: &Catalog, entry: &Entry) -> String {
         format!(" Notions cochées : {} sur {}.", list.count, list.total)
     });
     format!(
-        "{} · {title}{course} · {}.{late}{list}",
+        "{} · {title}{course}{notion} · {}.{late}{list}",
         labels::capitalized(&labels::long_date(entry.attempt.date)),
         labels::attempt(&entry.attempt)
     )

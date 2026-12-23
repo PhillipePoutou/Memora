@@ -51,7 +51,6 @@ pub struct HistoryBoard {
 }
 
 pub struct Statistics {
-    pub today: NaiveDate,
     pub averages: ComputedAverages,
     pub subjects: Vec<Subject>,
     pub exams: Vec<Exam>,
@@ -155,7 +154,6 @@ impl Session {
         let averages = averages::averages(&self.store, owner, period, until, self.now())?;
         let window = averages.window;
         Ok(Statistics {
-            today: self.today()?,
             exams: exams::agenda(&self.store, owner, window.from, window.to)?,
             subjects: self.subjects()?,
             averages,

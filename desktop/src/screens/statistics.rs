@@ -39,11 +39,19 @@ const PERIODS: [(Period, &str); 3] = [
     (Period::Year, "1 an"),
 ];
 
+fn months(period: Period) -> u32 {
+    match period {
+        Period::Month => 1,
+        Period::Quarter => 3,
+        Period::Year => 12,
+    }
+}
+
 struct StatisticsScreen {
     state: Entity<AppState>,
     period: Period,
-    /// Dernier jour affiché. Absent, il suit le jour courant.
-    until: Option<NaiveDate>,
+    /// Nombre de durées de recul depuis aujourd'hui.
+    back: u32,
     statistics: Loaded<Statistics>,
     /// Point survolé ou choisi. Sans lui, le dernier.
     chosen: Option<NaiveDate>,
@@ -64,7 +72,7 @@ impl StatisticsScreen {
         let mut screen = Self {
             statistics: Err("".into()),
             period: Period::Month,
-            until: None,
+            back: 0,
             chosen: None,
             history: None,
             revision: 0,
@@ -78,34 +86,37 @@ impl StatisticsScreen {
     fn reload(&mut self, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         self.revision = state.revision();
-        self.statistics = state.load_with(|s| s.statistics(self.period, self.until));
+        let months = months(self.period) * self.back;
+        self.statistics = state.load_with(|session| {
+            let until = match months {
+                0 => None,
+                months => session.today()?.checked_sub_months(Months::new(months)),
+            };
+            session.statistics(self.period, until)
+        });
         cx.notify();
     }
 
-    fn display(&mut self, period: Period, until: Option<NaiveDate>, cx: &mut Context<Self>) {
-        (self.period, self.until, self.chosen) = (period, until, None);
+    fn display(&mut self, period: Period, back: u32, cx: &mut Context<Self>) {
+        (self.period, self.back, self.chosen) = (period, back, None);
         self.reload(cx);
     }
 
     /// Fait glisser d'une durée. Jamais après aujourd'hui, ni avant la première note.
     fn slide(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Ok(found) = &self.statistics else { return };
-        let window = found.averages.window;
+        let from = found.averages.window.from;
         let first = found.averages.noted_days.map(|(first, _)| first);
-        let months = Months::new(match self.period {
-            Period::Month => 1,
-            Period::Quarter => 3,
-            Period::Year => 12,
-        });
-        let until = if forward {
-            let next = window.to.checked_add_months(months);
-            next.filter(|next| *next < found.today)
-        } else if first.is_some_and(|first| first < window.from) {
-            window.from.pred_opt()
+        let back = if forward {
+            self.back.checked_sub(1)
         } else {
-            return;
+            first
+                .is_some_and(|first| first < from)
+                .then_some(self.back + 1)
         };
-        self.display(self.period, until, cx);
+        if let Some(back) = back {
+            self.display(self.period, back, cx);
+        }
     }
 
     fn controls(&self, colors: Palette, cx: &mut Context<Self>) -> Div {
@@ -115,15 +126,23 @@ impl StatisticsScreen {
             .map(|(rank, (period, name))| {
                 let show = cx.listener(move |this, event: &ClickEvent, _, cx| {
                     if is_first(event) {
-                        this.display(period, this.until, cx);
+                        this.display(period, 0, cx);
                     }
                 });
                 Button::new(("duree", rank), name, colors, show).option(self.period == period)
             });
         let periods: Vec<_> = periods.collect();
-        let back = cx.listener(|this, _: &ClickEvent, _, cx| this.slide(false, cx));
-        let forward = cx.listener(|this, _: &ClickEvent, _, cx| this.slide(true, cx));
-        let reset = cx.listener(|this, _: &ClickEvent, _, cx| this.display(this.period, None, cx));
+        let back = cx.listener(|this, event: &ClickEvent, _, cx| {
+            if is_first(event) {
+                this.slide(false, cx);
+            }
+        });
+        let forward = cx.listener(|this, event: &ClickEvent, _, cx| {
+            if is_first(event) {
+                this.slide(true, cx);
+            }
+        });
+        let reset = cx.listener(|this, _: &ClickEvent, _, cx| this.display(this.period, 0, cx));
         panel(colors)
             .child(div().child(options("durees", "Durée", colors, periods)))
             .child(
