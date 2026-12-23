@@ -36,7 +36,7 @@ impl Accounts for Store {
             return Ok(Outcome::Stale);
         }
         let request_key = match read(&tx, owner)? {
-            Some((key, Link::Pending { account: known })) if known == *account => key,
+            Some((key, Link::Pending { account: known, .. })) if known == *account => key,
             Some(_) => return Ok(Outcome::Stale),
             None => tx.query_row(
                 "INSERT INTO account_links(profile_id, account_id) VALUES (?, ?)
@@ -60,7 +60,7 @@ impl Accounts for Store {
             return Ok(Outcome::Missing);
         }
         let account = match read(&tx, owner)? {
-            Some((key, Link::Pending { account })) if key == request_key => account,
+            Some((key, Link::Pending { account, .. })) if key == request_key => account,
             Some((key, link @ Link::Attached { .. })) if key == request_key => {
                 let same = matches!(&link, Link::Attached { remote: known, .. } if known == remote);
                 return Ok(if same {
@@ -133,7 +133,10 @@ fn read(db: &Connection, owner: &ProfileId) -> Result<Option<(String, Link)>> {
     };
     let account = AccountId::new(&account).ok_or(StoreError::Unreadable("compte rattaché"))?;
     let link = match remote {
-        None => Link::Pending { account },
+        None => Link::Pending {
+            account,
+            request_key: key.clone(),
+        },
         Some(remote) => Link::Attached {
             account,
             remote: RemoteProfileId::new(&remote)

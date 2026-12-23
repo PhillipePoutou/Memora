@@ -74,7 +74,8 @@ pub fn preview<S: Profiles>(
 
 /// Accord explicite de l'élève sur l'aperçu de cette `version`. Rend la demande à
 /// envoyer. Sans réponse du service, montrer l'aperçu et confirmer de nouveau rend la
-/// même clé. `Conflict` si le profil a changé depuis, ou s'il a déjà un compte.
+/// même clé. `Conflict` si le profil a changé depuis, s'il est déjà rattaché, ou si une
+/// demande attend pour un autre compte : `link` les distingue.
 pub fn confirm<S: Accounts>(
     store: &S,
     owner: &ProfileId,
@@ -98,7 +99,8 @@ pub fn complete<S: Accounts>(
 }
 
 /// Oublie le rattachement, en attente ou non. Le profil et ses révisions restent.
-/// Effacer la copie du service est une demande à part, que le client envoie avant.
+/// Effacer la copie du service est une demande à part, que le client envoie avant, même
+/// pour une demande en attente (docs/serveur.md).
 pub fn detach<S: Accounts>(store: &S, owner: &ProfileId) -> Result<(), Error<S::Error>> {
     if store.remove_link(owner).map_err(Error::Storage)? {
         Ok(())

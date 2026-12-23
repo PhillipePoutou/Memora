@@ -38,9 +38,11 @@ impl RemoteProfileId {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {
     LocalOnly,
-    /// Accord donné, réponse du service pas encore reçue.
+    /// Accord donné, réponse du service pas encore reçue. Il a pu créer le profil : la
+    /// clé permet de l'y retrouver pour l'effacer avant d'abandonner.
     Pending {
         account: AccountId,
+        request_key: String,
     },
     Attached {
         account: AccountId,

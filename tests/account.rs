@@ -54,7 +54,9 @@ fn nothing_is_written_before_the_student_agrees() {
     let db = TempDb::new("account-preview");
     let store = Store::open(db.path()).unwrap();
     let mine = profile(&store, "Élève");
+    let before = std::fs::read(db.path()).unwrap();
     let shown = preview(&store, &mine.id).unwrap();
+    assert!(std::fs::read(db.path()).unwrap() == before);
     assert_eq!(shown.name, "Élève");
     assert_eq!(shown.kept, Kept::ALL);
     assert!(shown.kept.contains(&Kept::Establishment) && shown.kept.contains(&Kept::Teachers));
@@ -63,12 +65,13 @@ fn nothing_is_written_before_the_student_agrees() {
     let request = confirm(&store, &mine.id, shown.version, &account('a')).unwrap();
     // Lecture champ par champ : une donnée ajoutée à l'envoi casse ce test.
     let AttachRequest { request_key, name } = &request;
-    assert_eq!((name.as_str(), request_key.len()), ("Élève", 32));
+    assert_eq!((name.as_str(), request_key.len()), ("Élève", 36));
     assert!(!format!("{request:?}").contains("ZZ"));
     assert_eq!(
         link(&store, &mine.id),
         Ok(Link::Pending {
-            account: account('a')
+            account: account('a'),
+            request_key: request_key.clone()
         })
     );
 }
@@ -202,9 +205,10 @@ fn a_restored_copy_belongs_to_no_account() {
     assert!(matches!(link(&store, &mine.id), Ok(Link::Attached { .. })));
 }
 
-/// Critère du ticket : une session expirée ne retire rien aux révisions locales.
+/// Critère du ticket : une session expirée ne retire rien aux révisions locales. Aucun cas
+/// d'usage ne reçoit l'état de la session ; reste à voir que le rattachement n'y change rien.
 #[test]
-fn an_expired_session_changes_nothing_to_a_review() {
+fn an_attached_profile_is_reviewed_like_a_local_one() {
     let db = TempDb::new("account-review");
     let store = Store::open(db.path()).unwrap();
     // Le 21 décembre 2026 à midi UTC.

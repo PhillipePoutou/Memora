@@ -73,8 +73,8 @@ async fn the_same_request_key_belongs_to_each_account() {
     let s = Service::new().await;
     let a = s.member(A).await;
     let b = s.member(B).await;
-    // Clé sous la forme que tire le cœur : 32 chiffres sans tiret.
-    let key = Uuid::new_v4().simple().to_string();
+    // Le cœur compare la clé en texte : elle revient telle qu'envoyée.
+    let key = Uuid::new_v4().to_string();
     let body = json!({ "request_key": key, "name": "Profil factice" });
     let send = async |token: &str| s.call("POST", "/v1/profiles", token, body.clone()).await;
     let (x, y) = tokio::join!(send(&a.access), send(&a.access));
@@ -82,6 +82,7 @@ async fn the_same_request_key_belongs_to_each_account() {
     codes.sort_unstable();
     assert_eq!(codes, [200, 201]);
     assert_eq!(x.body, y.body);
+    assert_eq!(x.body["request_key"], body["request_key"]);
     let other = send(&b.access).await.expect(201);
     assert_ne!(other["id"], x.body["id"]);
     assert_eq!(s.count("profiles").await, 2);
