@@ -646,9 +646,17 @@ struct Staged {
     bytes: u64,
 }
 
-/// Lit tout le fichier, et refuse ce qui est abîmé avant d'en rien charger.
-fn verify(input: &mut impl BufRead) -> std::result::Result<Manifest, Broken> {
+/// Lit tout le fichier, et refuse ce qui est abîmé avant d'en rien charger. La
+/// forme annoncée est jugée d'abord : seules les lignes d'une table connue sont
+/// lues.
+fn verify(input: &mut impl BufRead) -> std::result::Result<Manifest, Stop> {
     let manifest = backup::manifest(input)?;
+    let Some(specs) = shape(manifest.schema) else {
+        return Err(Refusal::UnknownVersion.into());
+    };
+    if !expected_shape(&manifest, specs) {
+        return Err(Refusal::Inconsistent.into());
+    }
     for head in &manifest.tables {
         backup::section(input, head, |_| Ok::<_, Broken>(()))?;
     }
@@ -677,12 +685,6 @@ impl Staged {
         let bytes = input.seek(SeekFrom::End(0))?;
         input.rewind()?;
         let manifest = verify(&mut BufReader::new(&mut *input))?;
-        let Some(specs) = shape(manifest.schema) else {
-            return Err(Refusal::UnknownVersion.into());
-        };
-        if !expected_shape(&manifest, specs) {
-            return Err(Refusal::Inconsistent.into());
-        }
         // Base sur disque que SQLite efface à sa fermeture : la mémoire ne
         // grandit pas avec les images.
         let mut db = Connection::open("")?;

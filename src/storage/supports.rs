@@ -17,7 +17,7 @@ use crate::{
     usecases::{courses::Write, supports::Supports},
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use std::{borrow::Cow, ops::Range};
+use std::borrow::Cow;
 
 impl Record for Deck {
     const TABLE: &'static str = "decks";
@@ -422,14 +422,11 @@ fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
 
 /// Texte à trous relu de ses colonnes `front` et `gaps`.
 fn segments(text: &str, gaps: &str) -> Result<Vec<Segment>> {
-    gaps.split(',')
-        .map(|gap| {
-            let (start, end) = gap.split_once('-')?;
-            Some(start.parse().ok()?..end.parse().ok()?)
-        })
-        .collect::<Option<Vec<Range<usize>>>>()
-        .and_then(|gaps| cut(text, &gaps))
-        .ok_or(StoreError::Unreadable("texte à trous"))
+    let gaps = gaps.split(',').map(|gap| {
+        let (start, end) = gap.split_once('-')?;
+        Some(start.parse().ok()?..end.parse().ok()?)
+    });
+    cut(text, gaps).ok_or(StoreError::Unreadable("texte à trous"))
 }
 
 /// `back` n'est repris que pour une fiche, et les solutions d'un texte à trous ne
