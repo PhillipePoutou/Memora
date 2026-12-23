@@ -677,6 +677,47 @@ fn two_exams_never_prepare_the_same_chapter_twice_a_day() {
     desk.plain(3, 0);
     assert_eq!(dates(&desk.accept(&first, 0)), [day(1)]);
     assert_eq!(dates(&desk.accept(&second, 0)), [day(0)]);
+
+    // Faite pour l'un, elle occupe encore ce jour pour l'autre.
+    let done = desk.saved(&second).remove(0);
+    desk.complete(&done.id, 0).unwrap();
+    let third = desk.exam(&[&chapter], 1);
+    assert_eq!(desk.preview(&third, 0).chapters[0].missing, 1);
+}
+
+/// Comparé à toutes les répartitions possibles de deux chapitres, dont un demande
+/// deux préparations, sur trois jours.
+#[test]
+fn no_useful_place_is_left_when_places_are_scarce() {
+    let desk = Desk::new("prep-exchange");
+    let (easy, hard) = (desk.chapter("Facile"), desk.chapter("Difficile"));
+    desk.difficult(&hard);
+    let exam = desk.exam(&[&easy, &hard], 3);
+    for code in 0..27_u32 {
+        let limits = [code % 3, code / 3 % 3, code / 9];
+        desk.limits(&limits);
+        let used = |days: u32, d: usize| (days >> d) & 1;
+        let best = (0..8_u32)
+            .filter(|two| two.count_ones() <= 2)
+            .flat_map(|two| [0, 1, 2, 4].map(|one: u32| (two, one)))
+            .filter(|(two, one)| (0..3).all(|d| used(*two, d) + used(*one, d) <= limits[d]))
+            .map(|(two, one)| (two.count_ones() + one.count_ones()) as usize)
+            .max();
+        let plans = desk.preview(&exam, 0).chapters;
+        let placed: Vec<_> = plans.iter().flat_map(days_of).collect();
+        let missing: usize = plans.iter().map(|p| p.missing).sum();
+        assert_eq!(Some(placed.len()), best, "{limits:?}");
+        assert_eq!(placed.len() + missing, 3, "{limits:?}");
+        for plan in &plans {
+            let mut days = days_of(plan);
+            days.dedup();
+            assert_eq!(days.len(), plan.slots.len(), "{limits:?}");
+        }
+        for (date, limit) in [day(0), day(1), day(2)].iter().zip(limits) {
+            let count = placed.iter().filter(|placed| *placed == date).count();
+            assert!(count <= limit as usize, "{limits:?}");
+        }
+    }
 }
 
 #[test]
