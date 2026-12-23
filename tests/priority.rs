@@ -52,6 +52,7 @@ fn item(id: &str, measures: Measures, retry: bool, due: &str) -> Item {
             chapter_title: "Fractions".into(),
             course_date: None,
         },
+        chapter: ChapterId::new("c"),
         step: RuleVersion::V1.first(),
         due: due.parse().unwrap(),
         retry,
