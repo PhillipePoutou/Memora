@@ -339,6 +339,70 @@ const PAPERS: [&str; 9] = [
     "dm",
 ];
 
+/// Mots d'une ligne qui ne peut porter que le total : nom, classe, matière. Avec tout autre
+/// mot, « Rédaction …/10 » par exemple, elle peut n'être qu'une partie du contrôle.
+const TITLES: [&str; 48] = [
+    "nom",
+    "prenom",
+    "classe",
+    "date",
+    "eleve",
+    "de",
+    "du",
+    "et",
+    "la",
+    "le",
+    "les",
+    "en",
+    "points",
+    "pts",
+    "sur",
+    "eme",
+    "ere",
+    "nde",
+    "tle",
+    "sixieme",
+    "cinquieme",
+    "quatrieme",
+    "troisieme",
+    "seconde",
+    "premiere",
+    "terminale",
+    "mathematiques",
+    "maths",
+    "francais",
+    "histoire",
+    "geographie",
+    "geo",
+    "emc",
+    "ses",
+    "svt",
+    "physique",
+    "chimie",
+    "sciences",
+    "technologie",
+    "nsi",
+    "philosophie",
+    "philo",
+    "anglais",
+    "espagnol",
+    "allemand",
+    "italien",
+    "latin",
+    "grec",
+];
+
+/// Débuts d'un exercice sans numéro, reconnus même sans leurs points.
+const SECTIONS: [&str; 7] = [
+    "probleme",
+    "redaction",
+    "dissertation",
+    "dictee",
+    "commentaire",
+    "traduction",
+    "version",
+];
+
 #[derive(Debug, PartialEq)]
 enum Token {
     /// Au centième.
@@ -420,6 +484,11 @@ fn marks(line: &[Token], spaced: bool) -> Vec<u32> {
         let closing = line.len() == at + 1
             && match before(2) {
                 Some(Token::Word(word)) => word.len() > 1 && has(line, &PAPERS),
+                // « Contrôle n°3 /20 ».
+                Some(Token::Number(_)) if has(line, &PAPERS) => {
+                    before(3) == Some(&Token::Sign('°'))
+                        || is_word(before(3), &["n", "no", "nº", "numero"])
+                }
                 Some(Token::Number(_)) => {
                     spaced && at == 3 && is_word(line.first(), &["exercice", "ex", "question"])
                 }
@@ -534,6 +603,11 @@ fn is_part(line: &[Token]) -> bool {
         && matches!(line.get(1), Some(Token::Sign(')' | '.')))
 }
 
+/// « a) », jamais « B. Rédaction », qui peut être un exercice.
+fn is_small_part(raw: &str, line: &[Token]) -> bool {
+    is_part(line) && raw.trim_start().starts_with(char::is_lowercase)
+}
+
 /// La ligne d'une question commence par sa première partie : « 1. a) », « Question 1 : a) ».
 fn opens_part(line: &[Token]) -> bool {
     let number = line
@@ -551,9 +625,41 @@ fn opens_part(line: &[Token]) -> bool {
 /// Une question, un exercice ou une partie, et les points qu'il porte.
 struct Block {
     start: Start,
+    /// Il porte le numéro 1.
+    first: bool,
     points: Option<u32>,
-    /// Points lus sur une ligne qui suit son début.
-    below: bool,
+    /// Somme des points de ses « a) », « b) ».
+    parts: u32,
+}
+
+/// La ligne ne porte que des mots de titre.
+fn is_title(line: &[Token]) -> bool {
+    line.iter().all(|token| match token {
+        Token::Word(word) => word.chars().count() == 1 || TITLES.contains(&word.as_str()),
+        _ => true,
+    })
+}
+
+/// La ligne continue un énoncé : elle commence en minuscule et finit sa phrase avant ses
+/// points. Une autre peut être le titre d'un exercice sans numéro.
+fn carries_on(raw: &str) -> bool {
+    let raw = raw.trim();
+    let text = raw.rfind(['(', '[']).map_or(raw, |at| raw[..at].trim_end());
+    raw.starts_with(char::is_lowercase) && text.ends_with(['.', '?', '!']) && words(text).len() > 1
+}
+
+/// Points que portent au moins ces éléments : ceux d'un même niveau ne se recouvrent pas.
+fn least<'a>(blocks: impl Iterator<Item = &'a Block> + Clone) -> u32 {
+    let of = |start| {
+        (blocks.clone().filter(|block| block.start == start))
+            .filter_map(|block| block.points)
+            .fold(0_u32, u32::saturating_add)
+    };
+    [Start::Exercise, Start::Part, Start::Question, Start::Number]
+        .map(of)
+        .into_iter()
+        .max()
+        .unwrap_or(0)
 }
 
 /// Somme des points d'un même niveau, le plus large qui en porte. `None` s'il en manque à
@@ -577,6 +683,27 @@ fn summed(blocks: &[Block]) -> Option<u32> {
     let level = (blocks.iter().filter(|block| block.points.is_some()))
         .map(rank)
         .min()?;
+    // Ce qui précède le premier élément de ce niveau n'est compté nulle part.
+    if blocks.first().is_some_and(|block| rank(block) > level) {
+        return None;
+    }
+    // Plus de points dedans que l'élément n'en porte, ou une numérotation qui y reprend à 1 :
+    // un exercice sans numéro s'y cache.
+    let hides = blocks.iter().enumerate().any(|(at, block)| {
+        let Some(points) = block.points else {
+            return false;
+        };
+        let inside: Vec<&Block> = (blocks[at + 1..].iter())
+            .take_while(|next| rank(next) > rank(block))
+            .collect();
+        let restarts = inside.iter().all(|b| b.start == Start::Number)
+            && inside.iter().any(|b| b.points.is_some())
+            && inside.iter().filter(|b| b.first).count() > 1;
+        restarts || block.parts > points || least(inside.into_iter()) > points
+    });
+    if hides {
+        return None;
+    }
     let covered = blocks.iter().enumerate().all(|(at, block)| {
         rank(block) >= level
             || (blocks[at + 1..].iter())
@@ -631,13 +758,21 @@ impl Sample {
     pub(crate) fn read(document: DocumentId, texts: &[Untrusted]) -> Self {
         let mut blocks: Vec<Block> = Vec::new();
         let (mut heads, mut labelled, mut loose) = (Vec::new(), Vec::new(), Vec::new());
-        let mut unclear = false;
+        // Points qu'aucun numéro ne porte, une fois les questions commencées.
+        let mut apart: Vec<u32> = Vec::new();
+        // Un exercice sans numéro ni points, puis sans question numérotée.
+        let (mut unclear, mut open, mut uncounted) = (false, false, false);
         let mut headed = 0;
         let mut maybe = Vec::new();
         let mut lasts = None;
         let mut prose = String::from(" ");
-        for line in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
-            let line = plain(line);
+        // La ligne d'avant laisse des points seuls sur leur ligne sans équivoque.
+        let mut leads = true;
+        for raw in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
+            if raw.trim().is_empty() {
+                continue;
+            }
+            let line = plain(raw);
             for word in words(&line) {
                 // « Calculatrice autorisée » n'est pas une question.
                 if !word.starts_with("calculatrice") {
@@ -655,18 +790,46 @@ impl Sample {
             let notation = (line.windows(2))
                 .any(|pair| is_word(pair.first(), &["on"]) && is_word(pair.get(1), &["note"]));
             let found = marks(&line, spaced);
+            let bare = !line.iter().any(
+                |token| matches!(token, Token::Word(word) if !["point", "points", "pt", "pts"].contains(&word.as_str())),
+            );
+            let led = std::mem::replace(
+                &mut leads,
+                begins.is_some() || carries_on(raw) || (!started && is_title(&line)),
+            );
+            let short = words(raw).len() <= 6 && !carries_on(raw);
+            let section = begins.is_none()
+                && short
+                && !has(
+                    &line,
+                    &["soin", "presentation", "bonus", "total", "bareme", "note"],
+                )
+                && (is_word(line.first(), &SECTIONS)
+                    || (!found.is_empty()
+                        && !bare
+                        && !is_title(&line)
+                        && !has(&line, &PAPERS)
+                        && !is_small_part(raw, &line)));
+            match begins {
+                Some(Start::Question | Start::Number) => open = false,
+                Some(_) => uncounted |= std::mem::take(&mut open),
+                None if section => {
+                    uncounted |= std::mem::replace(&mut open, true);
+                    unclear = true;
+                }
+                None => (),
+            }
             if begins.is_none() && labels_total(&line, started) {
                 headed += usize::from(!started && !found.is_empty());
                 labelled.push(found);
             } else if !started {
                 // « Présentation : 1 point » n'est pas le total. « On note M le milieu
                 // (2 points) » est déjà une question.
-                let bare = !line.iter().any(|token| matches!(token, Token::Word(_)));
                 let large = found.iter().all(|n| *n >= 1000);
-                if has(&line, &PAPERS) && !notation || bare {
+                if has(&line, &PAPERS) && !notation {
                     heads.extend(found);
-                } else if large && !notation && line.contains(&Token::Sign('/')) {
-                    // « Nom : … /20 » ou « Mathématiques …/20 ». Mais aussi une compétence.
+                } else if large && !notation && is_title(&line) && (!bare || led) {
+                    // « Nom : … /20 » ou « Mathématiques …/20 ».
                     maybe.extend(found);
                 } else {
                     loose.extend(found);
@@ -682,28 +845,36 @@ impl Sample {
                 };
                 blocks.push(Block {
                     start,
+                    first: line.first() == Some(&Token::Number(100)),
                     points,
-                    below: false,
+                    parts: 0,
                 });
             } else if has(&line, &["bonus"]) {
                 // Hors du total.
             } else if let (Some(block), [points]) = (blocks.last_mut(), &found[..]) {
-                // Les points d'un énoncé long finissent souvent à la ligne. Ceux de « a) »
-                // sont compris dans ceux de la question, ou lui manquent.
-                if !is_part(&line) {
-                    unclear |= block.below;
-                    if block.points.is_none() {
-                        block.points = Some(*points);
-                        block.below = true;
-                    }
+                if is_small_part(raw, &line) {
+                    // Compris dans ceux de la question, ou lui manquent.
+                    block.parts = block.parts.saturating_add(*points);
+                } else if block.points.is_none()
+                    && block.parts == 0
+                    && if bare { led } else { carries_on(raw) }
+                {
+                    // Les points d'un énoncé long finissent souvent à la ligne.
+                    block.points = Some(*points);
+                } else {
+                    // « Problème (10 points) » : rien ne dit où ces points se comptent.
+                    apart.push(*points);
                 }
             } else {
-                unclear |= !found.is_empty();
+                apart.extend(found);
             }
         }
-        let sum = summed(&blocks).filter(|_| !unclear);
-        // Un total annoncé doit être seul, et couvrir les points des questions. Sinon la
-        // ligne détaille un barème, ou ne parle que d'une partie : le total manque.
+        uncounted |= open;
+        let sum = summed(&blocks).filter(|_| !unclear && apart.is_empty());
+        // Un total annoncé doit être seul, et couvrir les points lus. Sinon la ligne détaille
+        // un barème, ou ne parle que d'une partie : le total manque.
+        let outside = (apart.iter().chain(&loose)).fold(0_u32, |sum, n| sum.saturating_add(*n));
+        let least = least(blocks.iter()).max(outside);
         labelled.retain(|found: &Vec<u32>| !found.is_empty());
         let labelled = labelled.concat();
         let certain = !labelled.is_empty() || !heads.is_empty();
@@ -714,16 +885,17 @@ impl Sample {
         };
         let total = match told[..] {
             // Des points hors des questions, pour le soin par exemple, manquent à la somme.
-            [] => sum.filter(|sum| loose.is_empty() || loose == [*sum]),
-            // Une grille de compétences : la ligne sur 10 n'est pas le total.
-            [one] if !certain && !loose.is_empty() => sum.filter(|sum| *sum == one),
+            [] => sum.filter(|_| loose.is_empty()),
+            // « Français …/10 » puis « Rédaction (10 points) » : une partie, ou le tout.
+            _ if !certain && !(loose.is_empty() && apart.is_empty() && !unclear) => None,
             [one] => sum.is_none_or(|sum| one >= sum).then_some(one),
             // Répété : confirmé par la somme, ou rappel de l'en-tête.
             [one, ..] if told.iter().all(|other| *other == one) => {
                 (sum.map_or(headed == 1, |sum| sum == one)).then_some(one)
             }
             _ => None,
-        };
+        }
+        .filter(|total| *total >= least);
         let count = |kind| blocks.iter().filter(|block| block.start == kind).count();
         let questions = [Start::Question, Start::Number, Start::Exercise, Start::Part]
             .into_iter()
@@ -735,7 +907,8 @@ impl Sample {
             kinds: (HABITS.into_iter())
                 .filter_map(|(kind, habits)| shows(habits).then_some(kind))
                 .collect(),
-            questions: questions.filter(|count| *count <= MAX_ASKED),
+            // Un exercice sans numéro n'est pas compté : le nombre manque.
+            questions: questions.filter(|count| *count <= MAX_ASKED && !uncounted),
             total: total.and_then(|total| Scale::from_hundredths(total).ok()),
             minutes: lasts,
         }
@@ -906,6 +1079,58 @@ mod tests {
             ("Nom : … Soin : /2\n1. Citer", None),
             ("Travail en classe : 2 points\n1. Citer", None),
             ("Rien de tout cela", None),
+            // Un exercice sans numéro : ses points manquent à la somme.
+            (
+                "Exercice 1 (5 points)\nExercice 2 (5 points)\nProblème (10 points)",
+                None,
+            ),
+            (
+                "Rédaction (10 points)\nExercice 1 (5 points)\nExercice 2 (5 points)",
+                None,
+            ),
+            ("1. Un (5 pts)\n2. Deux\nRédaction (10 points)", None),
+            ("1. Un (5 pts)\n2. Deux\nproblème ouvert (10 points)", None),
+            ("1. Un (5 pts)\n2. Deux\nProblème\n(10 points)", None),
+            (
+                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nB. Rédaction (10 points)",
+                None,
+            ),
+            (
+                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nII. Rédaction (10 points)",
+                None,
+            ),
+            ("Exercice 1 (5 pts)\nExercice 2 (5 pts)\nProblème", None),
+            (
+                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nGéographie\n1. Un (5 pts)\n2. Deux (5 pts)",
+                None,
+            ),
+            (
+                "1. Un (5 pts)\n2. Deux (5 pts)\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
+                None,
+            ),
+            (
+                "Rédaction …/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
+                None,
+            ),
+            (
+                "Rédaction\n…/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
+                None,
+            ),
+            ("Français …/10\n1. Citer\nRédaction (10 points)", None),
+            (
+                "Note : …/20\nExercice 1 (5 pts)\nExercice 2 (5 pts)\nProblème (10 points)",
+                scale(2000),
+            ),
+            ("1. Lire\n(3 pts)\n2. Tracer. (4 pts)", scale(700)),
+            // Une compétence seule n'est pas le total.
+            ("Raisonner : …/10\n1. Citer", None),
+            // Un total annoncé plus petit que ce qui se lit.
+            (
+                "Note : …/10\nPartie A (10 points)\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nPartie B (10 points)",
+                None,
+            ),
+            ("Contrôle n°3 /20\n1. Citer", scale(2000)),
+            ("Contrôle no 3 /20\n1. Citer", scale(2000)),
         ] {
             assert_eq!(read(text).total, total, "{text}");
         }
@@ -930,6 +1155,14 @@ mod tests {
             ("1- Citer\n2- 3 + 4 = ?", 2),
         ] {
             assert_eq!(read(text).questions, Some(questions), "{text}");
+        }
+        // Un exercice sans numéro ne se compte pas, sauf par ses questions.
+        for (text, questions) in [
+            ("Exercice 1\nExercice 2\nProblème (10 points)", None),
+            ("Problème (10 points)\n1. Citer\n2. Tracer", Some(2)),
+            ("1. Citer\n2. Tracer\nPrésentation (1 point)", Some(2)),
+        ] {
+            assert_eq!(read(text).questions, questions, "{text}");
         }
         // Au-delà de 30 questions, le nombre manque et la somme reste juste.
         let long: String = (1..=40).map(|n| format!("{n}. Citer (0,5 pt)\n")).collect();
