@@ -148,9 +148,34 @@ fn two_failures_offer_nothing_and_the_third_offers_help_once() {
     assert_eq!(asked(&store, &l, &resumed.review.id), Some(offered.clone()));
     finish(&store, &l, &resumed);
     // La séance terminée rend la même réponse, les suivantes n'en proposent plus.
+    assert_eq!(asked(&store, &l, &third.review.id), Some(offered.clone()));
+    assert_eq!(play(&store, &l, 30), None);
+    assert_eq!(play(&store, &l, 30), None);
+    // Les échecs venus ensuite ne changent pas la réponse de la troisième.
     assert_eq!(asked(&store, &l, &third.review.id), Some(offered));
-    assert_eq!(play(&store, &l, 30), None);
-    assert_eq!(play(&store, &l, 30), None);
+}
+
+#[test]
+fn each_cycle_counts_its_own_failures() {
+    let db = TempDb::new("aide-cycles");
+    let store = Store::open(db.path()).unwrap();
+    let mut l = lesson(&store);
+    for percent in [0, 10, 10] {
+        play(&store, &l, percent);
+    }
+    let first = l.cycle.clone();
+    let target = Target::Chapter(l.chapter.clone());
+    let start = "2026-12-21".parse().unwrap();
+    l.cycle = courses::open_cycle(&store, &l.owner, &target, start)
+        .unwrap()
+        .id;
+    // Les échecs du cours ne s'ajoutent pas à ceux du chapitre.
+    for percent in [0, 10, 10] {
+        assert_eq!(play(&store, &l, percent), None);
+    }
+    assert!(play(&store, &l, 10).is_some());
+    l.cycle = first;
+    assert!(play(&store, &l, 10).is_some());
 }
 
 #[test]

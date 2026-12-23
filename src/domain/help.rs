@@ -42,7 +42,7 @@ impl Tip {
             Self::ActiveRecall => "Se rappeler avant de relire",
             Self::SplitChapter => "Découper le chapitre",
             Self::FragileNotions => "Revoir les notions fragiles",
-            Self::Cards => "S’entraîner avec tes cartes",
+            Self::Cards => "S’entraîner avec les cartes",
         }
     }
 

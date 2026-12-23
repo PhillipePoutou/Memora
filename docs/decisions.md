@@ -320,6 +320,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Moment | Dès le score confirmé, avant de terminer la séance, pour que l'élève s'en serve en révisant. La proposition reste due à la même séance, reprise ou terminée ; les notions et les cartes sont lues à leur état actuel |
 | Une seule fois | Une proposition par série, portée par la séance du troisième échec : aucune autre séance ne la reçoit, ni au quatrième échec ni aux suivants, jusqu’à une réussite. Ce n’est pas un nombre d’affichages |
 | Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
+| Validation sans séance | Un résultat écrit par `engine::complete_step` compte dans la série, mais aucune aide ne s’y propose : si c’est le troisième échec, la série n’en a pas. Le client ordinateur passe par les séances |
 | Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
 | Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
 | Découpage | Un conseil seulement : rien n'est découpé ni créé |
