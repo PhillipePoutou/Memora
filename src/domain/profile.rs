@@ -105,6 +105,8 @@ pub enum Invalid {
     EarlyReview,
     /// Le score d'une séance ne se refait pas après la révélation du cours.
     ConfirmedScore,
+    /// Reprise en apprentissage qui n'est pas proposée pour ce cycle.
+    NoRelearning,
     /// Séance terminée sans auto-évaluation.
     MissingRecallScore,
     /// Heure illisible ou hors de 00:00 à 23:59.
@@ -185,6 +187,7 @@ impl fmt::Display for Invalid {
             Self::EarlyReview => "la révision n'est pas encore due",
             Self::ConfirmedScore => "le score est déjà confirmé",
             Self::MissingRecallScore => "le score n'est pas confirmé",
+            Self::NoRelearning => "aucune reprise en apprentissage n'est proposée",
             Self::Time => "l'heure n'est pas valide",
             Self::Hours => "la fin doit suivre le début",
             Self::Period => "le dernier jour précède le premier",

@@ -47,6 +47,18 @@ Conserver tous les essais par utilisateur, matière, cours et palier. Exclure d�
 
 Si le score atteint le minimum entre 100 et le seuil majoré de 20 points, autoriser jusqu’à un quart du délai nominal supplémentaire arrondi au supérieur. Choisir la date la moins chargée dans cette fenêtre, la plus tardive à égalité. Ne pas sauter de palier. Ces coefficients sont provisoires. Les échecs au dernier palier entrent dans le profil de l’intervalle qui y mène, car J100 ne possède aucun intervalle sortant. Avant production, comparer les résultats avec les intervalles non ajustés.
 
+## Entretien d’un J fini
+
+Livré par #45 ([choix provisoires](decisions.md#choix-provisoires-de-lentretien-45)). Sur demande de l’élève, un J fini ouvre un **cycle d’entretien** distinct. Le cycle d’origine, ses résultats et son dossier ne changent pas. Il n’y a pas de J0, ni de relance automatique, ni de J160.
+
+| Palier | J1 | J3 | J7 | J15 | J30 | J60 | J100 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Seuil expérimental (%) | 80 | 85 | 90 | 92 | 95 | 97 | 97 |
+
+Ces paliers forment les règles version 3 (`STAGES_MAINTENANCE_V1`). Le calcul est celui de la version 2 : sous le seuil, même palier le lendemain ; à zéro, reprise depuis J1 jusqu’au palier perdu ; intervalles adaptés et fenêtre de charge. Le profil d’adaptation de l’entretien ne retient que des essais d’entretien.
+
+Après des échecs répétés, une reprise en apprentissage est proposée, jamais imposée. Des cours des années passées sont aussi proposés les jours légers ou en vacances. Refuser ou ignorer une proposition n’écrit rien.
+
 ## Priorités et charge
 
 Le score trie les J dus, sans modifier leur maîtrise. Proposition non validée, chaque entrée étant normalisée sur 100 : 0,35 × proximité du contrôle + 0,30 × difficulté du cours + 0,20 × retard + 0,15 × difficulté historique de la matière. À titre de test, (100,80,20,60) donne 72 et (0,60,100,40) donne 44. Définir les normalisations avant activation. Normalisations (#15), provisoires, sur 100 et arrondies par défaut (`src/domain/priority.rs`) :
