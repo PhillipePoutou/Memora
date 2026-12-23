@@ -213,6 +213,11 @@ const VERDICTS: [&str; 10] = [
     "reponse exacte",
     "reponse attendue",
 ];
+/// Débuts des verbes d'une consigne qui propose des réponses ou en décrit la forme.
+const OFFERS: [&str; 10] = [
+    "coche", "entour", "choisi", "souligne", "barrer", "barrez", "parmi", "redige", "ecrire",
+    "ecrivez",
+];
 /// Mise en forme qu'une analyse peut laisser dans un texte.
 const EMPHASIS: [char; 3] = ['*', '_', '`'];
 
@@ -248,14 +253,13 @@ fn announces(text: &str) -> bool {
                     || before
                         .ends_with(['.', '?', '!', ':', ';', ')', '(', '[', '-', '–', '—', '#'])
             } else {
-                // « Entourer la bonne réponse : 3 ; 4 ; 5 » propose, sans répondre.
-                !line.ends_with(char::is_alphanumeric)
-                    && !([
-                        "coche", "entour", "choisi", "souligne", "barre", "parmi", "redig",
-                        "ecrire",
-                    ]
-                    .iter())
-                    .any(|verb| line.contains(verb))
+                // « Entourer la bonne réponse : 3 ; 4 ; 5 » propose, sans répondre. Seule la
+                // phrase de l'étiquette compte : « Écrire 3/4. Réponse : 0,75 » répond.
+                let phrase = line.rsplit(['.', '?', '!', ':']).next().unwrap_or("");
+                let offers = words(phrase)
+                    .iter()
+                    .any(|word| OFFERS.iter().any(|verb| word.starts_with(verb)));
+                !line.ends_with(char::is_alphanumeric) && !offers
             };
             let after = text[at + word.len()..]
                 .trim_start_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
@@ -337,7 +341,8 @@ fn quotations(text: &str) -> Vec<&str> {
                 found.push(&text[from..at]);
                 None
             }
-            (None, '«') => Some(('»', at + c.len_utf8())),
+            // Un « jamais refermé n'excuse pas ce qui le suit.
+            (None | Some(('»', _)), '«') => Some(('»', at + c.len_utf8())),
             (None, '“') => Some(('”', at + c.len_utf8())),
             (None, '"') if !last.is_alphanumeric() => Some(('"', at + 1)),
             (open, _) => open,
@@ -347,9 +352,20 @@ fn quotations(text: &str) -> Vec<&str> {
     found
 }
 
-/// Termes d'un texte sans sa mise en forme.
+/// Termes d'un texte sans sa mise en forme. Une étoile collée à un seul mot en est une.
 fn unformatted(text: &str) -> Vec<String> {
-    terms(&text.replace("**", "").replace("__", "").replace('`', ""))
+    let chars: Vec<char> = (text.replace("**", "").replace("__", "")).chars().collect();
+    let word =
+        |at: Option<usize>| (at.and_then(|at| chars.get(at))).is_some_and(|c| c.is_alphanumeric());
+    let kept: String = (chars.iter().enumerate())
+        .filter(|(at, c)| match c {
+            '`' => false,
+            '*' => word(at.checked_sub(1)) == word(Some(at + 1)),
+            _ => true,
+        })
+        .map(|(_, c)| c)
+        .collect();
+    terms(&kept)
 }
 
 fn occurrences(text: &[String], run: &[String]) -> usize {
@@ -732,10 +748,21 @@ fn answered(text: &str) -> Vec<String> {
     let bare = |line: &str| {
         let line = line.trim_start().to_owned();
         let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
-        // « 1°) » est un numéro, « 15°C » une réponse.
+        // « 1°) » et « 1° Paris » sont des numéros, « 15°C » et « 90° » des réponses.
+        let ordinal = |rest: &&str| {
+            let next = rest.trim_start();
+            line.len() - next.len() > "1°".len()
+                && line.starts_with(|c: char| c.is_ascii_digit())
+                && line[1..].starts_with('°')
+                && next.starts_with(char::is_alphabetic)
+                && !["C ", "F "]
+                    .iter()
+                    .any(|unit| format!("{next} ").starts_with(unit))
+        };
         let after = (rest.strip_prefix("°)"))
             .or_else(|| rest.strip_prefix("°."))
-            .or_else(|| rest.strip_prefix(['.', ')']));
+            .or_else(|| rest.strip_prefix(['.', ')']))
+            .or_else(|| rest.strip_prefix('°').filter(ordinal));
         match after {
             Some(after) if rest.len() < line.len() && !after.starts_with(char::is_numeric) => {
                 after.to_owned()
@@ -756,17 +783,12 @@ fn cites(copy: &[String], quoted: &[String]) -> bool {
     };
     let tied =
         |term: Option<&String>, signs: &str| term.is_some_and(|term| signs.contains(term.as_str()));
-    let number =
-        |term: Option<&String>| term.is_some_and(|term| term.chars().all(|c| c.is_ascii_digit()));
-    let group = |term: Option<&String>| number(term) && term.is_some_and(|term| term.len() == 3);
     (copy.windows(quoted.len().max(1)).enumerate()).any(|(at, window)| {
         let next = copy.get(at + quoted.len());
         let before = at.checked_sub(1).and_then(|at| copy.get(at));
         window == quoted
             && !(value(quoted.first()) && tied(before, "-/^√+×÷<>≤≥≈\u{338}"))
             && !(value(quoted.last()) && tied(next, "/^×÷+-%"))
-            && !(number(before) && group(quoted.first()))
-            && !(number(quoted.last()) && group(next))
     })
 }
 
@@ -971,6 +993,12 @@ mod tests {
             "Donner la raison [correct].\nJustifier.",
             "Donner la raison.\nSolution : 4",
             "Donner la raison.\n[x] trois cinquièmes",
+            "Écrire 3/4 sous forme décimale. Réponse : 0,75",
+            "Décrire l'expérience. Réponse : elle se trouble.",
+            "Rédiger une phrase. Réponse : oui",
+            "Calculer le barreau. Réponse : 4",
+            "La raison vaut *trois* cinquièmes. Commenter.",
+            "Lire « ceci. La raison vaut trois cinquièmes. Puis « cela ».",
             "Calculer 2 + 2. (Solution : 4)",
             "Calculer 2 + 2. [Corrigé : 4]",
             "Résoudre x² = 4. Solutions : -2 et 2",
@@ -1105,7 +1133,7 @@ mod tests {
     #[test]
     fn a_quote_keeps_its_signs() {
         let copy = answered(
-            "x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40\n15°C\n1°) d ≠ 6, 10 000 m",
+            "x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40\n15°C\n1°) d ≠ 6, 10 000 m\n7° Paris\n1) 72\n2) 725 ; {1 ; 135}",
         );
         for (quote, found) in [
             ("x = −3", true),
@@ -1131,6 +1159,11 @@ mod tests {
             ("10", false),
             ("000", false),
             ("10 000 m", true),
+            ("7", false),
+            ("7° Paris", true),
+            ("72", true),
+            ("725", true),
+            ("135", true),
             ("", false),
         ] {
             assert_eq!(cites(&copy, &answered(quote)), found, "{quote}");

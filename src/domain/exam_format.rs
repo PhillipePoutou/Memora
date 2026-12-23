@@ -266,9 +266,14 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 /// Mots, nombres et signes. Seule la ponctuation d'une phrase est ignorée.
 pub(crate) fn terms(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    let mut joined = false;
-    let mut chars = text.nfd().peekable();
-    while let Some(c) = chars.next() {
+    let (mut joined, mut grouped) = (false, false);
+    let chars: Vec<char> = text.nfd().collect();
+    let digits = |from: usize| {
+        (chars[from.min(chars.len())..].iter())
+            .take_while(|c| c.is_ascii_digit())
+            .count()
+    };
+    for (at, &c) in chars.iter().enumerate() {
         // La barre de « ≠ » se décompose comme un accent : elle change pourtant le sens.
         if is_combining_mark(c) && c != '\u{338}' {
             continue;
@@ -276,6 +281,7 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
         if c.is_alphanumeric() {
             if !joined {
                 found.push(String::new());
+                grouped = false;
             }
             found.last_mut().expect("terme").extend(c.to_lowercase());
             joined = true;
@@ -285,10 +291,20 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
         let number = |term: &String| term.chars().all(|c| c.is_ascii_digit());
         if joined
             && matches!(c, ',' | '.')
-            && chars.peek().is_some_and(char::is_ascii_digit)
+            && digits(at + 1) > 0
             && found.last().is_some_and(number)
         {
             found.last_mut().expect("terme").push('.');
+            continue;
+        }
+        // « 10 000 » aussi.
+        let thousands = |term: &String| number(term) && (grouped || term.len() <= 3);
+        if joined
+            && matches!(c, ' ' | '\u{a0}' | '\u{202f}')
+            && digits(at + 1) == 3
+            && found.last().is_some_and(thousands)
+        {
+            grouped = true;
             continue;
         }
         joined = false;
@@ -363,9 +379,11 @@ fn has(line: &[Token], known: &[&str]) -> bool {
     line.iter().any(|token| is_word(Some(token), known))
 }
 
+/// Points portés par une ligne. `spaced` : une barre y suit une espace, comme dans
+/// « Exercice 1 /5 », et non dans « Exercice 1/2 ».
 /// « (4 points) », « …/5 » ou « note sur 20 ». Ni une fraction, ni une date, ni « placer
 /// 3 points ».
-fn marks(line: &[Token]) -> Vec<u32> {
+fn marks(line: &[Token], spaced: bool) -> Vec<u32> {
     let mut found = Vec::new();
     for (at, token) in line.iter().enumerate() {
         let Token::Number(number) = token else {
@@ -385,12 +403,11 @@ fn marks(line: &[Token]) -> Vec<u32> {
             Some(Token::Word(_)) => is_word(token, &["note", "total", "bareme"]),
             Some(Token::Number(_)) => false,
         };
-        let label = |token| is_word(token, &["note", "total", "bareme"]);
         let colon = Some(&Token::Sign(':'));
         // « ( )/20 » et « Note : 14/20 ».
         let filled = match before(2) {
             Some(Token::Sign(')')) => before(3) == Some(&Token::Sign('(')),
-            Some(Token::Number(_)) => before(3) == colon && label(before(4)),
+            Some(Token::Number(_)) => before(3) == colon && is_word(before(4), &["note", "total"]),
             _ => false,
         };
         // « Contrôle de maths /20 » et « Exercice 1 /5 », en fin de ligne.
@@ -398,7 +415,7 @@ fn marks(line: &[Token]) -> Vec<u32> {
             && match before(2) {
                 Some(Token::Word(word)) => word.len() > 1 && has(line, &PAPERS),
                 Some(Token::Number(_)) => {
-                    at == 3 && is_word(line.first(), &["exercice", "ex", "partie", "question"])
+                    spaced && at == 3 && is_word(line.first(), &["exercice", "ex", "question"])
                 }
                 _ => false,
             };
@@ -427,7 +444,9 @@ fn labels_total(line: &[Token], started: bool) -> bool {
         let on = at > 0 && is_word(line.get(at - 1), &["on"]);
         is_word(Some(token), &known) && !on
     });
-    opens || (!started && within)
+    // « Chaque exercice est noté sur 10 » ne donne pas le total.
+    let whole = !has(line, &["chaque", "exercice", "question"]);
+    opens || (!started && within && whole)
 }
 
 /// La ligne donne la durée de l'épreuve, et non celle d'un trajet.
@@ -469,9 +488,11 @@ fn minutes(line: &[Token]) -> Option<u32> {
 }
 
 /// Début d'une question ou d'un exercice numéroté.
-#[derive(Clone, Copy, PartialEq)]
+/// Du plus large au plus fin.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Start {
     Exercise,
+    Part,
     Question,
     Number,
 }
@@ -479,17 +500,58 @@ enum Start {
 fn start(line: &[Token]) -> Option<Start> {
     let numbered =
         |token: Option<&Token>| matches!(token, Some(Token::Number(n)) if n % 100 == 0 && *n > 0);
-    if is_word(line.first(), &["exercice", "ex", "partie"]) && line.len() > 1 {
-        return Some(Start::Exercise);
+    for (names, start) in [
+        (&["exercice", "ex"][..], Start::Exercise),
+        (&["partie"], Start::Part),
+    ] {
+        if is_word(line.first(), names) && line.len() > 1 {
+            return Some(start);
+        }
     }
     if is_word(line.first(), &["question", "q"]) && numbered(line.get(1)) {
         return Some(Start::Question);
     }
     let closed = matches!(line.get(1), Some(Token::Sign('.' | ')' | '°' | '-')));
     // « 15-12-2026 » est une date.
-    let dated =
-        matches!(line.get(2), Some(Token::Number(_))) && line.get(1) == Some(&Token::Sign('-'));
+    let dash = Some(&Token::Sign('-'));
+    let dated = [line.get(1), line.get(3)] == [dash, dash]
+        && [line.get(2), line.get(4)]
+            .iter()
+            .all(|t| matches!(t, Some(Token::Number(_))));
     (numbered(line.first()) && closed && !dated).then_some(Start::Number)
+}
+
+/// « a) » ou « b. ».
+fn is_part(line: &[Token]) -> bool {
+    matches!(line.first(), Some(Token::Word(word)) if word.len() == 1)
+        && matches!(line.get(1), Some(Token::Sign(')' | '.')))
+}
+
+/// Une question, un exercice ou une partie, et les points qu'il porte.
+struct Block {
+    start: Start,
+    points: Option<u32>,
+    /// Points lus sur une ligne qui suit son début.
+    below: bool,
+}
+
+/// Somme des points d'un même niveau, le plus large qui en porte. `None` s'il en manque à
+/// l'un de ses éléments, ou si une partie du contrôle n'a rien à ce niveau.
+fn summed(blocks: &[Block]) -> Option<u32> {
+    let level = (blocks.iter().filter(|block| block.points.is_some()))
+        .map(|block| block.start)
+        .min_by(|a, b| a.partial_cmp(b).expect("niveaux ordonnés"))?;
+    let covered = blocks.iter().enumerate().all(|(at, block)| {
+        block.start >= level
+            || (blocks[at + 1..].iter())
+                .take_while(|next| next.start > block.start)
+                .any(|next| next.start == level)
+    });
+    let same: Vec<_> = blocks.iter().filter(|block| block.start == level).collect();
+    if !covered || same.len() < 2 {
+        return None;
+    }
+    (same.iter()).try_fold(0_u32, |sum, block| sum.checked_add(block.points?))
 }
 
 const HABITS: [(QuestionKind, &[&str]); 5] = [
@@ -531,10 +593,9 @@ impl Sample {
     /// Lit un exemple relu par l'élève. Un nombre ou un type qui ne se reconnaît pas
     /// manque, plutôt que d'être deviné.
     pub(crate) fn read(document: DocumentId, texts: &[Untrusted]) -> Self {
-        let mut starts = Vec::new();
-        let (mut heads, mut inside) = (Vec::new(), Vec::new());
-        let mut labelled = Vec::new();
-        let mut loose = false;
+        let mut blocks: Vec<Block> = Vec::new();
+        let (mut heads, mut labelled, mut loose) = (Vec::new(), Vec::new(), Vec::new());
+        let mut unclear = false;
         let mut lasts = None;
         let mut prose = String::from(" ");
         for line in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
@@ -546,59 +607,69 @@ impl Sample {
                     prose.push(' ');
                 }
             }
+            let spaced = line.contains(" /");
             let line = tokens(&line);
             let begins = start(&line);
-            let started = begins.is_some() || !starts.is_empty();
+            let started = begins.is_some() || !blocks.is_empty();
             if lasts.is_none() && !started && labels_time(&line) {
                 lasts = minutes(&line);
             }
             let notation = (line.windows(2))
                 .any(|pair| is_word(pair.first(), &["on"]) && is_word(pair.get(1), &["note"]));
-            starts.extend(begins);
-            let found = marks(&line);
+            let found = marks(&line, spaced);
             if begins.is_none() && labels_total(&line, started) {
                 labelled.push(found);
             } else if !started {
                 // « Présentation : 1 point » n'est pas le total. « On note M le milieu
                 // (2 points) » est déjà une question.
-                let titled = has(&line, &PAPERS) || line.contains(&Token::Sign('/'));
+                let bare = !line.iter().any(|token| matches!(token, Token::Word(_)));
+                let titled = has(&line, &PAPERS) || bare;
                 if titled && !notation {
                     heads.push(found);
                 } else {
-                    loose |= !found.is_empty();
+                    loose.extend(found);
                 }
             } else if is_word(line.first(), &["total", "bareme"]) {
                 // « Total exercice 1 : 5 points » répète ce qui est déjà compté.
+            } else if let Some(start) = begins {
+                // Plusieurs nombres sur une ligne : lequel compte ne se sait pas.
+                let points = match found[..] {
+                    // « 1. a) (2 points) » ne donne que ceux de « a) ».
+                    [points] if !is_part(&line[2.min(line.len())..]) => Some(points),
+                    _ => None,
+                };
+                blocks.push(Block {
+                    start,
+                    points,
+                    below: false,
+                });
+            } else if let (Some(block), [points]) = (blocks.last_mut(), &found[..]) {
+                // Les points d'un énoncé long finissent souvent à la ligne. Ceux de « a) »
+                // sont compris dans ceux de la question, ou lui manquent.
+                if !is_part(&line) {
+                    unclear |= block.below;
+                    if block.points.is_none() {
+                        block.points = Some(*points);
+                        block.below = true;
+                    }
+                }
             } else {
-                inside.extend(found.last().map(|mark| (begins, *mark)));
+                unclear |= !found.is_empty();
             }
         }
-        // Les points d'un exercice comprennent ceux de ses questions.
-        let whole = |entry: &&(Option<Start>, u32)| entry.0 == Some(Start::Exercise);
-        let parts: Vec<u32> = match inside.iter().filter(whole).count() {
-            0 => inside.iter().map(|(_, mark)| *mark).collect(),
-            _ => inside.iter().filter(whole).map(|(_, mark)| *mark).collect(),
-        };
-        let sum = (parts.len() > 1)
-            .then(|| {
-                parts
-                    .iter()
-                    .try_fold(0_u32, |sum, mark| sum.checked_add(*mark))
-            })
-            .flatten();
+        let sum = summed(&blocks).filter(|_| !unclear);
         // Un total annoncé doit être seul, et couvrir les points des questions. Sinon la
         // ligne détaille un barème, ou ne parle que d'une partie : le total manque.
         labelled.retain(|found: &Vec<u32>| !found.is_empty());
         let told: Vec<u32> = if labelled.is_empty() { heads } else { labelled }.concat();
         let total = match told[..] {
             // Des points hors des questions, pour le soin par exemple, manquent à la somme.
-            [] => sum.filter(|_| !loose),
-            [first, ..] => (told.iter().all(|other| *other == first)
-                && sum.is_none_or(|sum| first >= sum))
-            .then_some(first),
+            [] => sum.filter(|sum| loose.is_empty() || loose == [*sum]),
+            [one] => sum.is_none_or(|sum| one >= sum).then_some(one),
+            _ => None,
         };
-        let count = |kind| starts.iter().filter(|start| **start == kind).count();
-        let questions = [Start::Question, Start::Number, Start::Exercise]
+        let count = |kind| blocks.iter().filter(|block| block.start == kind).count();
+        let questions = [Start::Question, Start::Number, Start::Exercise, Start::Part]
             .into_iter()
             .map(count)
             .find(|count| *count > 0);
@@ -692,6 +763,52 @@ mod tests {
             ),
             ("15-12-2026 Contrôle de maths /20\n1. Citer", scale(2000)),
             ("Exercice 1 /5\nExercice 2 /15", scale(2000)),
+            (
+                "Question 1 (4 points)\na) Un (2 points)\nb) Deux (2 points)\nQuestion 2 (6 points)",
+                scale(1000),
+            ),
+            (
+                "Note : …/20\n1. (10 points)\na) (4 pts)\nb) (6 pts)\n2. (10 points)",
+                scale(2000),
+            ),
+            (
+                "Exercice 1 (10 points)\nPartie A (4 points)\nPartie B (6 points)\nExercice 2 (10 points)",
+                scale(2000),
+            ),
+            (
+                "Exercice 1 (5 points)\nExercice 2 (5 points)\nExercice 3\n1. (4 pts)\n2. (6 pts)",
+                None,
+            ),
+            (
+                "Exercice 1\nPartie A (4 pts)\nPartie B (6 pts)\nExercice 2\n1. (10 pts)",
+                None,
+            ),
+            (
+                "Exercice 1 (5 pts)\nExercice 2 (8 pts)\nExercice 3 (7 points dont 2 de bonus)",
+                None,
+            ),
+            ("1. a) (2 pts)\nb) (2 pts)\n2. (4 pts)", None),
+            (
+                "1. Lire le texte\npuis citer. (3 pts)\n2. Tracer. (4 pts)",
+                scale(700),
+            ),
+            (
+                "1. Lire. \nCiter. (3 pts)\nTracer. (2 pts)\n2. Dire. (4 pts)",
+                None,
+            ),
+            ("Partie 1/2\nPartie 2/2", None),
+            ("Restituer : /5\nRaisonner : /5\n1. Citer", None),
+            ("Présentation : …/2\n1. Citer", None),
+            ("Barème : 8/12\n1. Citer", None),
+            ("Chaque exercice est noté sur 10\n1. Citer", None),
+            (
+                "1. Un (5 pts)\n2. Deux (5 pts)\nBonus (2 points)",
+                scale(1000),
+            ),
+            (
+                "Mathématiques – 20 points\nExercice 1 (8 points)\nExercice 2 (12 points)",
+                scale(2000),
+            ),
             ("Rien de tout cela", None),
         ] {
             assert_eq!(read(text).total, total, "{text}");
@@ -705,6 +822,10 @@ mod tests {
         ] {
             assert_eq!(read(text).minutes, minutes, "{text}");
         }
+        assert_eq!(
+            read("1- 2x + 3 = 7\n2- 3x = 9\n3- 3 + 4 = ?").questions,
+            Some(3)
+        );
         let none = read("Calculatrice autorisée");
         assert_eq!(
             (none.kinds, none.questions, none.minutes),
