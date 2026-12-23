@@ -84,7 +84,7 @@ fn difficult(db: &Connection, owner: &ProfileId, target: &Target) -> Result<Rati
     })?)
 }
 
-fn next_exam(
+pub(super) fn next_exam(
     db: &Connection,
     owner: &ProfileId,
     chapter: &str,
