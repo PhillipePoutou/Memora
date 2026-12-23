@@ -10,7 +10,7 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 |---|---|
 | Profil, préférences | niveau, filière, fuseau, thème, sept plafonds entiers ≥ 0, séquence de référence versionnée |
 | Matière | libellé, HEX, icône, enseignant facultatif, coefficient, difficulté. Identifiant indépendant du nom |
-| Chapitre, cours, notion | parent, titre, description, date, ordre, signal difficile. Un cours sans titre peut reprendre celui du chapitre |
+| Chapitre, cours, notion | parent, titre, description, date, échéance facultative du cours, ordre, signal difficile. Un cours sans titre peut reprendre celui du chapitre |
 | Cycle | cible, jour initial, indice de palier, objectif de reprise nullable, état, version. Un cycle actif par cible et utilisateur |
 | Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
 | Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |

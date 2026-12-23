@@ -69,6 +69,10 @@ pub enum Invalid {
     Difficulty,
     /// Année hors de 1 à 9999, que la forme AAAA-MM-JJ ne sait pas écrire.
     Date,
+    /// Échéance antérieure à la date du cours.
+    Deadline,
+    /// Une saisie rapide sans matière.
+    MissingSubject,
     EmptyChapterTitle,
     EmptyNotionTitle,
     /// La matière a déjà un chapitre de ce titre.
@@ -108,6 +112,8 @@ impl fmt::Display for Invalid {
             Self::Coefficient => "le coefficient va de 0,01 à 100",
             Self::Difficulty => "la difficulté va de 1 à 5",
             Self::Date => "l'année va de 1 à 9999",
+            Self::Deadline => "l'échéance précède la date du cours",
+            Self::MissingSubject => "la matière n'est pas choisie",
             Self::EmptyChapterTitle => "le titre du chapitre est vide",
             Self::EmptyNotionTitle => "le titre de la notion est vide",
             Self::DuplicateChapter => "un chapitre porte déjà ce titre",

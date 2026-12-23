@@ -1,3 +1,4 @@
+use chrono::{DateTime, NaiveDate};
 use std::{fmt, str::FromStr};
 
 /// Fuseau IANA du profil, vérifié avec une base embarquée identique sur tous les OS.
@@ -10,6 +11,12 @@ pub struct UnknownTimeZone;
 impl TimeZone {
     pub fn name(&self) -> &'static str {
         self.0.name()
+    }
+
+    /// Date civile dans ce fuseau à un instant donné en secondes Unix.
+    pub fn date_at(&self, utc_seconds: i64) -> Option<NaiveDate> {
+        let instant = DateTime::from_timestamp(utc_seconds, 0)?;
+        Some(instant.with_timezone(&self.0).date_naive())
     }
 }
 
