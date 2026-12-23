@@ -157,7 +157,7 @@ Options prudentes et réversibles, à confirmer.
 | Reprise ciblée | Proposition des notions signalées difficiles, à la séance et aux suivantes. Ni cycle ni échéance ne sont créés |
 | Clé de requête | Donnée à chaque ouverture, à joindre à la validation. La rejouer rend la première séance. Un autre onglet, avec sa propre clé, reçoit un conflit |
 | Écran périmé | La validation porte la version de la séance affichée : une case changée ailleurs donne un conflit |
-| Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire, et elle est effacée à l'ouverture de la suivante |
+| Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire. Elle est effacée si une suivante s'ouvre, sinon elle reste (cycle archivé entre-temps) |
 | Révision supplémentaire | Non livrée : une séance avant l'échéance reste refusée |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
