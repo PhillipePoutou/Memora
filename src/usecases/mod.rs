@@ -11,6 +11,7 @@ pub mod batch;
 pub mod capacity;
 pub mod course_drafts;
 pub mod courses;
+pub mod disputes;
 pub mod documents;
 pub mod engine;
 pub mod exams;
@@ -35,6 +36,7 @@ pub mod sounds;
 pub mod subjects;
 pub mod suggestions;
 pub mod supports;
+pub mod sync;
 pub mod timetable;
 
 /// Échec d'un cas d'usage, `E` étant l'erreur propre au stockage.

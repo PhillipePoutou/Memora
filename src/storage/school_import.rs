@@ -904,7 +904,14 @@ impl Run<'_> {
                 left.push((grade, subject.clone()));
             }
         }
+        // Ce qu'un autre appareil a déjà importé d'abord : le reste ne s'y confond plus.
+        let mut unknown = Vec::new();
         for (grade, subject) in left {
+            if !self.imported_elsewhere(grade, &subject, &read)? {
+                unknown.push((grade, subject));
+            }
+        }
+        for (grade, subject) in unknown {
             self.new_grade(grade, &subject, &read)?;
         }
         Ok(())
@@ -1122,25 +1129,64 @@ impl Run<'_> {
         Ok(rows)
     }
 
-    /// Évaluations saisies qui peuvent être cette note : même matière, à quelques
-    /// jours près, sans note liée. Un résultat différent un autre jour les écarte.
+    /// Relie une note déjà importée par un autre appareil du profil, puis synchronisée :
+    /// même jour, même résultat et même coefficient. Faux si elle reste à examiner.
+    fn imported_elsewhere(
+        &mut self,
+        grade: &Grade,
+        subject: &SubjectId,
+        read: &HashSet<&str>,
+    ) -> Result<bool> {
+        if self.choices.grades.contains_key(&grade.remote)
+            || !self.lost_grades(grade, subject, read)?.is_empty()
+        {
+            return Ok(false);
+        }
+        for id in self.similar_exams(grade, subject)? {
+            let exam = exams::require_exam(self.db, self.owner, id.as_str())?;
+            if exam.source == ExamSource::School
+                && exam.details.date == grade.day
+                && exam.details.coefficient == grade.received.coefficient
+                && same_result(&exam.details, grade.received)
+            {
+                self.report_grade(&id, None, grade)?;
+                self.report().grades_linked += 1;
+                self.save_grade(grade, subject, Some(&id), None)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Évaluations qui peuvent être cette note : même matière, à quelques jours près,
+    /// sans note liée. Un résultat différent un autre jour les écarte. Elles sont saisies,
+    /// ou importées par un autre appareil : aucune correspondance d'ici ne les cite.
     fn similar_exams(&self, grade: &Grade, subject: &SubjectId) -> Result<Vec<ExamId>> {
         let (from, to) = around(grade.day);
         let near = exams::between(self.db, self.owner, from, to)?;
+        // Matière créée par l'import sur deux appareils avant tout échange : il y en a deux
+        // du même nom, et la note peut être arrivée dans l'autre.
+        let every = subjects::all(self.db, self.owner)?;
+        let name = every.iter().find(|s| s.id == *subject);
+        let twins: HashSet<&SubjectId> = every
+            .iter()
+            .filter(|s| name.is_some_and(|n| same_subject(&s.details.name, &n.details.name)))
+            .map(|s| &s.id)
+            .collect();
         let mut similar = Vec::new();
         for exam in near {
             let details = &exam.details;
+            let imported = exam.source == ExamSource::School;
             let linked = || -> Result<bool> {
                 Ok(self.db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM school_grades
-                     WHERE profile_id = ? AND school_id = ? AND exam_id = ?)",
-                    [self.owner.as_str(), self.school, exam.id.as_str()],
+                     WHERE profile_id = ?1 AND (school_id = ?2 OR ?4) AND exam_id = ?3)",
+                    params![self.owner.as_str(), self.school, exam.id.as_str(), imported],
                     |r| r.get(0),
                 )?)
             };
-            if exam.source == ExamSource::Manual
-                && details.subject == *subject
-                && details.state == ExamState::Planned
+            if (details.subject == *subject || (imported && twins.contains(&details.subject)))
+                && (imported || details.state == ExamState::Planned)
                 && (details.outcome.is_none()
                     || details.date == grade.day
                     || same_result(details, grade.received))

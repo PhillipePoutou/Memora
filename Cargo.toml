@@ -15,8 +15,8 @@ chrono-tz = { version = "0.10.4", default-features = false }
 # Documents (#28) : recadrage et masquage appliqués aux pixels. Mêmes formats que le client.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
-# Lecture bornée d'une donnée reçue, valeur par valeur.
-serde = "1"
+# Lecture bornée d'une donnée reçue, valeur par valeur. `derive` : objets synchronisés (#44).
+serde = { version = "1", features = ["derive"] }
 # Archive de sauvegarde (#42) : lecture stricte du JSON et sommes de contrôle.
 # `raw_value` garde au caractère près les blocs inconnus d'une fiche (#48).
 serde_json = { version = "1", features = ["raw_value"] }
@@ -26,11 +26,11 @@ unicode-segmentation = "1"
 # Efface de la mémoire la phrase secrète saisie (#42).
 zeroize = "1"
 
-# Le client ordinateur, la liaison Swift et Kotlin (#39), la lecture de Pronote (#27) et le
-# service facultatif (#43) sont des crates à part.
+# Le client ordinateur, la liaison Swift et Kotlin (#39), la lecture de Pronote (#27), le
+# service facultatif (#43) et son client réseau (#44) sont des crates à part.
 # `cargo test` seul ne vise que le cœur.
 [workspace]
-members = ["desktop", "mobile", "pronote", "server"]
+members = ["desktop", "mobile", "pronote", "server", "sync"]
 
 # Empreintes de mots de passe (#43) : trop lentes sans optimisation, même en test.
 [profile.dev.package.argon2]

@@ -5,7 +5,9 @@
 //! jugent. Seul un contenu entièrement relu passe ensuite dans la vraie base.
 //!
 //! Tout passe ligne à ligne : la mémoire ne grandit pas avec les images.
-use super::{Result, Store, StoreError, courses::step, migrations, profiles::PREFERENCE_KEYS};
+use super::{
+    Result, Store, StoreError, courses::step, migrations, profiles::PREFERENCE_KEYS, sync::relabel,
+};
 use crate::{
     domain::{
         backup::{
@@ -90,6 +92,7 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         20 => Some(SCHEMA_20),
         // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
         21 | 22 => Some(SCHEMA_21),
+        23 => Some(SCHEMA_23),
         _ => None,
     }
 }
@@ -339,6 +342,20 @@ const SCHEMA_21: &[Spec] = &{
         } else {
             added[index - SCHEMA_20.len()]
         };
+        index += 1;
+    }
+    all
+};
+
+/// Résultats contradictoires d'un même J, en attente d'un choix, et liens entre les cycles
+/// d'une même cible (#44). Les réglages et le journal de synchronisation restent sur
+/// l'appareil, avec les choix déjà faits.
+const SCHEMA_23: &[Spec] = &{
+    let mut all = [table("cycle_disputes", "id cycle_id content"); SCHEMA_21.len() + 2];
+    all[SCHEMA_21.len() + 1] = keyed("cycle_links", "cycle_id previous_id joined");
+    let mut index = 0;
+    while index < SCHEMA_21.len() {
+        all[index] = SCHEMA_21[index];
         index += 1;
     }
     all
@@ -1075,6 +1092,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
     for id in ids("documents")? {
         store.check_document(owner, &DocumentId::new(id))?;
     }
+    store.check_disputes(owner)?;
     Ok(Some(profile.details.name))
 }
 
@@ -1142,6 +1160,12 @@ fn copy(
                 {
                     id.clone_from(new);
                 }
+            }
+            if renumber
+                && spec.name == "cycle_disputes"
+                && let Some(Cell::Text(line)) = row.last_mut()
+            {
+                *line = relabel(line, &renamed)?;
             }
             Ok(add(&mut statement, owner, row)?)
         })?;
@@ -1278,11 +1302,13 @@ mod tests {
                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
                 "active_profile",
             );
-            tables.retain(|table| table != "account_links");
-            // L'analyse (#28) est propre à l'appareil : ni accord, ni tâche, ni clé ne part.
-            tables.retain(|table| !table.starts_with("extraction"));
-            // Un brouillon de cours (#29) reste sur l'appareil.
-            tables.retain(|table| table != "course_drafts");
+            // Ce qui ne concerne que cet appareil et son compte. L'analyse (#28) et les
+            // brouillons de cours (#29) y restent aussi.
+            tables.retain(|table| {
+                !["account_links", "settled_lines", "course_drafts"].contains(&table.as_str())
+                    && !table.starts_with("sync_")
+                    && !table.starts_with("extraction")
+            });
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();
             listed.sort();

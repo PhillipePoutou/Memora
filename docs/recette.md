@@ -2,7 +2,7 @@
 
 Matrice des scénarios de [`tests/scenarios.md`](../tests/scenarios.md), des tickets et des tests. Elle est vérifiée par `tests/recette.rs` : un test cité mais absent ou ignoré, un scénario T ou Q sans ligne ou un bilan faux font échouer la CI. Les scénarios L de la liaison et les recettes R à l'écran restent dans `scenarios.md`.
 
-**Bilan** : 27 scénarios automatisés, 4 partiels, 3 en attente.
+**Bilan** : 29 scénarios automatisés, 3 partiels, 2 en attente.
 
 Un scénario « partiel » a au moins une ligne en attente. Ni lui ni un scénario en attente ne sont comptés comme réussis.
 
@@ -48,7 +48,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T12 | Simulation puis fermeture | #9, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t12_a_simulation_at_zero_then_a_closing_leaves_everything_as_before` |
 | T13 | Double validation sur l'appareil | #8 | stockage | automatisé | `tests/review.rs::t13_double_validation_two_tabs_and_replay_leave_one_session`, `mobile/tests/api.rs::two_simultaneous_validations_record_one_session` |
 | T13 | Double validation sur l'appareil | #8, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t13_a_validation_sent_twice_leaves_one_session_and_one_review_ahead` |
-| T13 | Reprise après une coupure réseau avec le serveur | #43 | intégration | en attente | Le service n’a encore ni séance ni synchronisation (#44). Seul le rejeu local avec la même clé est vérifié |
+| T13 | Reprise après une coupure réseau avec le serveur | #43, #44 | intégration | automatisé | `tests/sync.rs::a_cut_at_any_moment_loses_and_duplicates_nothing`, `sync/tests/service.rs::a_lost_answer_at_any_moment_duplicates_nothing` |
 | T14 | Quatre bulles en taille standard | #20 | moteur | automatisé | `src/domain/today.rs::size_changes_the_announced_number` |
 | T14 | Six J dus, un terminé | #20, #38 | interface | automatisé | `desktop/src/tests.rs::a_finished_review_leaves_its_place_to_the_next_one` |
 | T15 | Préparation avant un contrôle | #19, #33 | stockage | automatisé | `tests/preparation.rs::a_preparation_on_day_9_leaves_the_j15_untouched`, `tests/reminder.rs::preparations_are_reminded_until_done_and_never_after_the_exam` |
@@ -79,5 +79,5 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | Q06 | Changement d'heure, rappels et emploi du temps | #22, #33 | stockage | automatisé | `tests/reminder.rs::a_time_change_loses_and_repeats_no_day`, `tests/timetable.rs::weeks_alternate_across_the_new_year_and_hours_ignore_clock_changes` |
 | Q07 | Restauration locale | #42 | stockage | automatisé | `tests/backup.rs::another_computer_gets_the_same_dates_scores_texts_and_links`, `tests/backup.rs::a_failure_in_the_middle_of_a_restore_writes_nothing`, `tests/maintenance.rs::a_backup_restores_maintenance_cycles` |
 | Q08 | Mouvement réduit | #20, #38 | interface | automatisé | `desktop/src/tests.rs::reduced_motion_updates_the_day_at_once` |
-| Q09 | Conflit entre appareils | #44 | intégration | en attente | Aucune synchronisation entre appareils |
+| Q09 | Conflit entre appareils | #44 | intégration | automatisé | `tests/sync.rs::different_results_wait_for_a_choice_then_give_one_score_and_one_date`, `sync/tests/service.rs::two_devices_disagree_then_one_choice_gives_the_same_score_and_date` |
 | Q10 | Recette à l'écran, à l'œil et à l'oreille (R38, R51, R37) | #37, #38, #51 | interface | en attente | Se fait à la main sur un ordinateur |
