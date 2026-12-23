@@ -15,15 +15,16 @@ use memora::{
         preferences::{CardSize, Preferences, Theme},
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
+        redistribution::Origin,
         subject::{PALETTE, SubjectDetails},
-        support::{Content, Draft, Filter, Kind},
+        support::{Answer, Content, Draft, Filter, Kind, Segment},
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
     storage::Store,
     usecases::{
         backup::{self, Error},
-        capacity, courses, engine, exams, new_course, profiles, review, subjects, supports,
-        timetable,
+        capacity, courses, engine, exams, new_course, profiles, redistribution, review, subjects,
+        supports, timetable,
     },
 };
 use rusqlite::{Connection, types::Value};
@@ -51,6 +52,16 @@ fn details(name: &str) -> ProfileDetails {
             theme: Theme::Light,
         },
     }
+}
+
+/// Accents et retour à la ligne : les trous sont comptés en octets.
+fn cloze() -> Vec<Segment> {
+    vec![
+        Segment::Text("L’été,\nla dérivée de ".into()),
+        Segment::Hidden("x²".into()),
+        Segment::Text(" vaut ".into()),
+        Segment::Hidden("2x".into()),
+    ]
 }
 
 /// Un profil qui remplit toutes les tables, par les cas d'usage.
@@ -105,7 +116,20 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
     limits
         .add_leave(date("2027-01-02"), date("2027-01-03"))
         .unwrap();
+    // La révision qui suit les trois séances tombe un jour indisponible : déplacée.
+    limits
+        .add_leave(date("2026-12-30"), date("2026-12-30"))
+        .unwrap();
     capacity::save(store, &owner, 0, &limits).unwrap();
+    let now = J0 + 4 * SECOND;
+    let proposal = redistribution::preview(store, &owner, now).unwrap();
+    redistribution::accept(store, &owner, &proposal, now).unwrap();
+    assert_eq!(
+        redistribution::moves(store, &owner, &created.cycle.id)
+            .unwrap()
+            .len(),
+        1
+    );
 
     let mut exam = ExamDetails::new(
         maths.clone(),
@@ -152,6 +176,7 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         back: "Verso".into(),
     };
     supports::edit(store, &owner, &card.id, card.version, edited).unwrap();
+    let maths_again = maths.clone();
     let sheet = Draft {
         subject_id: maths,
         deck_id: None,
@@ -162,6 +187,13 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         links: vec![Target::Chapter(chapter), Target::Course(course)],
     };
     supports::create(store, &owner, sheet).unwrap();
+    let cloze = Draft {
+        subject_id: maths_again,
+        deck_id: None,
+        content: Content::Cloze { segments: cloze() },
+        links: vec![],
+    };
+    supports::create(store, &owner, cloze).unwrap();
     owner
 }
 
@@ -280,7 +312,7 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
     assert_eq!(export.summary.profile_name, "Élève");
     assert_eq!(
         (export.summary.results, export.summary.supports),
-        (3, 2),
+        (3, 3),
         "{:?}",
         export.summary
     );
@@ -343,6 +375,54 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
 }
 
 #[test]
+fn a_cloze_card_keeps_its_gaps_and_solutions() {
+    let (first, second) = (TempDb::new("cloze"), TempDb::new("cloze-target"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let library = |store: &Store, owner: &ProfileId| {
+        supports::library(store, owner, Kind::Card, &Filter::default()).unwrap()
+    };
+    let cards = library(&source, &owner);
+    assert_eq!(library(&target, &restored.id), cards);
+    let answers: Vec<Answer> = cards
+        .iter()
+        .map(|card| supports::reveal(&target, &restored.id, &card.id).unwrap())
+        .collect();
+    assert!(answers.contains(&Answer::Cloze(cloze())));
+}
+
+#[test]
+fn a_moved_review_keeps_its_dates_and_origin() {
+    let (first, second) = (TempDb::new("moved"), TempDb::new("moved-target"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let maths = subjects::list(&target, &restored.id).unwrap()[0].id.clone();
+    let chapters = courses::chapters(&target, &restored.id, &maths).unwrap();
+    let course = courses::courses(&target, &restored.id, &chapters[0].id).unwrap()[0]
+        .id
+        .clone();
+    let cycle = courses::cycles(&target, &restored.id, &Target::Course(course)).unwrap()[0].clone();
+    let moves = redistribution::moves(&target, &restored.id, &cycle.id).unwrap();
+    let [moved] = &moves[..] else {
+        panic!("{moves:?}");
+    };
+    assert_eq!(moved.origin, Origin::Redistribution);
+    assert_eq!(moved.from, date("2026-12-30"));
+    assert_eq!(cycle.due, Some(moved.to));
+    assert_ne!(moved.from, moved.to);
+    assert_eq!(
+        redistribution::moves(&source, &owner, &cycle.id),
+        Ok(moves.clone())
+    );
+}
+
+#[test]
 fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
     let (first, second) = (TempDb::new("good"), TempDb::new("kept"));
     let source = Store::open(first.path()).unwrap();
@@ -366,7 +446,7 @@ fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
         (vec![b'x'; MAX_BYTES + 1], Refusal::TooLarge),
         (newer, Refusal::UnknownVersion),
         (forged(&export, |a| a.schema += 1), Refusal::UnknownVersion),
-        (forged(&export, |a| a.schema = 12), Refusal::UnknownVersion),
+        (forged(&export, |a| a.schema = 14), Refusal::UnknownVersion),
     ];
     for (bytes, expected) in cases {
         assert_eq!(refusal(&target, &bytes), expected);
@@ -449,7 +529,7 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
         }),
         // Résultats sur des versions que le cycle, sans séance, n'a pas passées.
         Box::new(|a| {
-            for name in ["review_items", "reviews"] {
+            for name in ["review_items", "reviews", "review_moves"] {
                 let table = a.tables.iter_mut().find(|t| t.name == name).unwrap();
                 table.rows.clear();
             }
@@ -465,6 +545,18 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
                 let table = a.tables.iter_mut().find(|t| t.name == name).unwrap();
                 table.rows.clear();
             }
+        }),
+        // Déplacement d'une version que le cycle n'a pas atteinte, ou illisible.
+        cell("review_moves", "cycle_version", Cell::Integer(99)),
+        cell("review_moves", "origin", text("autre")),
+        cell("review_moves", "to_day", text("2026-02-30")),
+        // Trous qui ne découpent pas le texte.
+        Box::new(|a| {
+            let table = a.tables.iter().find(|t| t.name == "support_versions");
+            let gaps = table.unwrap().columns.iter().position(|c| c == "gaps");
+            let rows = &table.unwrap().rows;
+            let row = rows.iter().position(|row| row[gaps.unwrap()] != Cell::Null);
+            set(a, "support_versions", row.unwrap(), "gaps", text("0-999"));
         }),
         // Séance ouverte sans score mais avec sa checklist.
         Box::new(|a| {
@@ -663,14 +755,14 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Archive écrite au schéma 13, que toute version suivante doit savoir restaurer.
+/// Archive écrite au schéma 15, le premier, que toute version suivante doit savoir restaurer.
 /// Données fictives.
 #[test]
 fn an_archive_of_the_first_schema_is_still_restored() {
     let db = TempDb::new("first-schema");
     let store = Store::open(db.path()).unwrap();
-    let bytes = include_bytes!("data/schema-13.memora");
-    assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(13));
+    let bytes = include_bytes!("data/schema-15.memora");
+    assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(15));
     let restored = backup::restore(&store, bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(restored.name, "Élève");
 
@@ -697,6 +789,6 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-13.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-15.memora.new");
     backup::write::<()>(&exported(&store, &owner), &path).unwrap();
 }

@@ -24,6 +24,7 @@ use crate::{
         exams::Exams,
         history::Histories,
         profiles::Profiles,
+        redistribution::Redistributions,
         review::Reviews,
         subjects::Subjects,
         supports::Supports,
@@ -67,14 +68,14 @@ const fn keyed(name: &'static str, columns: &'static str) -> Spec {
 /// liste neuve. Une liste livrée ne se modifie plus, les archives en dépendent.
 fn shape(schema: i64) -> Option<&'static [Spec]> {
     match schema {
-        13 => Some(SCHEMA_13),
+        15 => Some(SCHEMA_15),
         _ => None,
     }
 }
 
 /// Dans l'ordre où les clés étrangères permettent de les recréer. `active_profile`
 /// décrit l'appareil, pas l'élève.
-const SCHEMA_13: &[Spec] = &[
+const SCHEMA_15: &[Spec] = &[
     table(
         "profiles",
         "name version created_utc establishment time_zone",
@@ -111,6 +112,10 @@ const SCHEMA_13: &[Spec] = &[
     ),
     table("course_requests", "request_key course_id cycle_id"),
     table(
+        "review_moves",
+        "cycle_id cycle_version created_utc origin from_day to_day",
+    ),
+    table(
         "exams",
         "id subject_id version created_utc source kind day state teacher out_of coefficient \
          outcome score",
@@ -144,7 +149,7 @@ const SCHEMA_13: &[Spec] = &[
     table("supports", "id subject_id deck_id kind version created_utc"),
     table(
         "support_versions",
-        "support_id version created_utc front back",
+        "support_id version created_utc front back gaps",
     ),
     table("support_links", "support_id chapter_id course_id notion_id"),
 ];
@@ -189,6 +194,10 @@ const BROKEN_LINKS: &[&str] = &[
     "SELECT 1 FROM course_requests q
      JOIN cycles y ON y.profile_id = q.profile_id AND y.id = q.cycle_id
      WHERE y.course_id IS NOT q.course_id",
+    // Un déplacement ouvre une version : au-delà, il bloquerait le suivant.
+    "SELECT 1 FROM review_moves m
+     JOIN cycles y ON y.profile_id = m.profile_id AND y.id = m.cycle_id
+     WHERE m.cycle_version >= y.version",
     // La checklist n'est prise qu'à la confirmation du score.
     "SELECT 1 FROM review_items i
      JOIN reviews r ON r.profile_id = i.profile_id AND r.id = i.review_id
@@ -453,6 +462,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         let id = CycleId::new(id);
         store.load_cycle(owner, &id)?;
         store.list_attempts(owner, &id)?;
+        store.list_moves(owner, &id)?;
     }
     // La suite d'une séance n'est relue qu'au rejeu de sa validation.
     let mut decided = store.0.prepare(
@@ -665,7 +675,8 @@ mod tests {
     /// elle se perdrait sans bruit.
     #[test]
     fn every_schema_since_the_first_archive_has_its_exact_shape() {
-        for schema in 13..=migrations::LATEST {
+        // Aucune version publiée n'a écrit d'archive avant ce schéma.
+        for schema in 15..=migrations::LATEST {
             let mut db = Connection::open_in_memory().unwrap();
             migrations::run_first(&mut db, schema as usize).unwrap();
             let names = |sql: &str, value: &str| -> Vec<String> {

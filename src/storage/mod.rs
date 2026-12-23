@@ -32,6 +32,7 @@ mod new_course;
 mod planning;
 mod priority;
 mod profiles;
+mod redistribution;
 mod review;
 mod subjects;
 mod supports;

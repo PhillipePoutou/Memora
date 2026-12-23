@@ -279,7 +279,7 @@ pub fn simulate(
     })
 }
 
-fn french(date: NaiveDate) -> impl fmt::Display {
+pub(super) fn french(date: NaiveDate) -> impl fmt::Display {
     let (day, month, year) = (date.day(), date.month(), date.year());
     fmt::from_fn(move |f| write!(f, "{day:02}/{month:02}/{year:04}"))
 }
