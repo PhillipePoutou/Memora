@@ -3,7 +3,7 @@
 //! Une archive est d'abord chargée dans une base neuve en mémoire : les
 //! contraintes du schéma, les migrations suivantes et les lecteurs habituels la
 //! jugent. Seul un contenu entièrement relu passe ensuite dans la vraie base.
-use super::{Result, Store, StoreError, migrations};
+use super::{Result, Store, StoreError, courses::step, migrations};
 use crate::{
     domain::{
         backup::{Archive, Cell, Duplicate, Export, OnDuplicate, Preview, Refusal, Summary, Table},
@@ -33,8 +33,9 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 use std::collections::{HashMap, HashSet};
 
-/// Premier schéma dont une archive a pu être écrite.
-const FIRST_SCHEMA: i64 = 13;
+/// Au-delà, un compteur ne vient pas de l'application, et le suivant finirait par
+/// ne plus s'exporter.
+const MAX_VERSION: i64 = 1_000_000_000;
 /// Préférences connues : une autre clé ne part pas et n'entre pas.
 const PREFERENCES: [&str; 2] = ["j_card_size", "theme"];
 
@@ -63,9 +64,19 @@ const fn keyed(name: &'static str, columns: &'static str) -> Spec {
     }
 }
 
+/// Forme des archives écrites au schéma donné. Une migration ajoute son numéro :
+/// à côté du précédent si elle ne change ni table ni colonne, sinon avec une
+/// liste neuve. Une liste livrée ne se modifie plus, les archives en dépendent.
+fn shape(schema: i64) -> Option<&'static [Spec]> {
+    match schema {
+        13 => Some(SCHEMA_13),
+        _ => None,
+    }
+}
+
 /// Dans l'ordre où les clés étrangères permettent de les recréer. `active_profile`
 /// décrit l'appareil, pas l'élève.
-const TABLES: &[Spec] = &[
+const SCHEMA_13: &[Spec] = &[
     table(
         "profiles",
         "name version created_utc establishment time_zone",
@@ -180,6 +191,15 @@ const BROKEN_LINKS: &[&str] = &[
     "SELECT 1 FROM course_requests q
      JOIN cycles y ON y.profile_id = q.profile_id AND y.id = q.cycle_id
      WHERE y.course_id IS NOT q.course_id",
+    // La checklist n'est prise qu'à la confirmation du score.
+    "SELECT 1 FROM review_items i
+     JOIN reviews r ON r.profile_id = i.profile_id AND r.id = i.review_id
+     WHERE r.score IS NULL",
+    // Une séance terminée a son résultat.
+    "SELECT 1 FROM reviews r
+     WHERE r.request_key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM cycle_results c
+         WHERE c.profile_id = r.profile_id AND c.cycle_id = r.cycle_id
+             AND c.cycle_version = r.cycle_version)",
 ];
 
 /// Colonnes qui désignent un objet.
@@ -254,6 +274,24 @@ fn insert_table(db: &Connection, table: &Table, owner: &str) -> rusqlite::Result
     Ok(())
 }
 
+/// Forme que cette version écrit.
+fn current() -> Result<&'static [Spec]> {
+    shape(migrations::LATEST).ok_or(StoreError::UnsupportedSchema(migrations::LATEST))
+}
+
+/// Une panne de l'appareil reste une erreur : seul le reste accuse l'archive.
+fn refused<T>(error: StoreError) -> Result<std::result::Result<T, Refusal>> {
+    use rusqlite::ErrorCode::{DiskFull, OutOfMemory, SystemIoFailure};
+    match &error {
+        StoreError::Sqlite(rusqlite::Error::SqliteFailure(cause, _))
+            if matches!(cause.code, DiskFull | OutOfMemory | SystemIoFailure) =>
+        {
+            Err(error)
+        }
+        _ => Ok(Err(Refusal::Inconsistent)),
+    }
+}
+
 /// Archive chargée et vérifiée, à jour du schéma courant.
 struct Staged {
     store: Store,
@@ -268,10 +306,10 @@ impl Staged {
             Ok(archive) => archive,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        if !(FIRST_SCHEMA..=migrations::LATEST).contains(&archive.schema) {
+        let Some(specs) = shape(archive.schema) else {
             return Ok(Err(Refusal::UnknownVersion));
-        }
-        if !expected_shape(&archive) {
+        };
+        if !expected_shape(&archive, specs) {
             return Ok(Err(Refusal::Inconsistent));
         }
         let mut db = Connection::open_in_memory()?;
@@ -279,43 +317,44 @@ impl Staged {
         migrations::run_first(&mut db, archive.schema as usize)?;
         // Le profil ne vient jamais de l'archive.
         let owner = new_id(&db)?;
-        let filled = (|| {
+        let filled = (|| -> Result<()> {
             let tx = db.unchecked_transaction()?;
             for table in &archive.tables {
                 insert_table(&tx, table, &owner)?;
             }
-            tx.commit()
+            Ok(tx.commit()?)
         })();
-        if filled.is_err() || migrations::run(&mut db).is_err() {
-            return Ok(Err(Refusal::Inconsistent));
+        if let Err(error) = filled.and_then(|()| migrations::run(&mut db)) {
+            return refused(error);
         }
         let store = Store(db);
         let owner = ProfileId::new(owner);
-        Ok(match check(&store, &owner) {
-            Ok(Some(name)) => Ok(Self {
+        match check(&store, &owner) {
+            Ok(Some(name)) => Ok(Ok(Self {
                 store,
                 owner,
                 name,
                 created_utc: archive.created_utc,
-            }),
-            _ => Err(Refusal::Inconsistent),
-        })
+            })),
+            Ok(None) => Ok(Err(Refusal::Inconsistent)),
+            Err(error) => refused(error),
+        }
     }
 
     fn tables(&self) -> Result<Vec<Table>> {
-        TABLES
+        current()?
             .iter()
             .map(|spec| read_table(&self.store.0, spec, self.owner.as_str()))
             .collect()
     }
 }
 
-/// Tables et colonnes connues, un seul profil, identifiants bien formés.
-fn expected_shape(archive: &Archive) -> bool {
+/// Exactement les tables et colonnes de son schéma, un seul profil, identifiants
+/// bien formés.
+fn expected_shape(archive: &Archive, specs: &[Spec]) -> bool {
     let mut seen = HashSet::new();
-    let current = archive.schema == migrations::LATEST;
     let known = archive.tables.iter().all(|table| {
-        let Some(spec) = TABLES.iter().find(|spec| spec.name == table.name) else {
+        let Some(spec) = specs.iter().find(|spec| spec.name == table.name) else {
             return false;
         };
         let allowed: Vec<&str> = spec.columns.split_whitespace().collect();
@@ -325,7 +364,7 @@ fn expected_shape(archive: &Archive) -> bool {
                 .columns
                 .iter()
                 .all(|c| allowed.contains(&c.as_str()) && columns.insert(c.as_str()))
-            && (!current || columns.len() == allowed.len())
+            && columns.len() == allowed.len()
             && (spec.name != "profiles" || table.rows.len() == 1)
             && table.rows.iter().all(|row| {
                 table.columns.iter().zip(row).all(|(column, cell)| {
@@ -338,13 +377,13 @@ fn expected_shape(archive: &Archive) -> bool {
                 })
             })
     });
-    known && seen.contains("profiles") && (!current || seen.len() == TABLES.len())
+    known && seen.len() == specs.len()
 }
 
 /// SQLite accepte un texte dans une colonne entière : des colonnes que personne
 /// ne relit aussitôt garderaient la valeur.
 fn mistyped(db: &Connection) -> Result<bool> {
-    for spec in TABLES {
+    for spec in current()? {
         for column in spec.columns.split_whitespace() {
             let query = format!(
                 "SELECT EXISTS(SELECT 1 FROM {0} WHERE typeof({column}) NOT IN ('null',
@@ -353,6 +392,15 @@ fn mistyped(db: &Connection) -> Result<bool> {
             );
             if db.query_row(&query, [], |r| r.get(0))? {
                 return Ok(true);
+            }
+            if matches!(column, "version" | "cycle_version" | "revision") {
+                let query = format!(
+                    "SELECT EXISTS(SELECT 1 FROM {} WHERE {column} > {MAX_VERSION})",
+                    spec.name
+                );
+                if db.query_row(&query, [], |r| r.get(0))? {
+                    return Ok(true);
+                }
             }
         }
     }
@@ -404,6 +452,20 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         let id = CycleId::new(id);
         store.load_cycle(owner, &id)?;
         store.list_attempts(owner, &id)?;
+    }
+    // La suite d'une séance n'est relue qu'au rejeu de sa validation.
+    let mut decided = store.0.prepare(
+        "SELECT y.rule_version, r.next_step, r.next_lost FROM reviews r
+         JOIN cycles y ON y.profile_id = r.profile_id AND y.id = r.cycle_id",
+    )?;
+    let mut rows = decided.query([])?;
+    while let Some(row) = rows.next()? {
+        let rules = row.get(0)?;
+        for column in [1, 2] {
+            if let Some(day) = row.get(column)? {
+                step(rules, day)?;
+            }
+        }
     }
     for id in ids("reviews")? {
         store.load_review(owner, &ReviewId::new(id))?;
@@ -524,7 +586,7 @@ impl Backups for Store {
     ) -> Result<Option<std::result::Result<Export, Refusal>>> {
         let tx = self.reading()?;
         let schema = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let tables = TABLES
+        let tables = current()?
             .iter()
             .map(|spec| read_table(&tx, spec, owner.as_str()))
             .collect::<Result<Vec<_>>>()?;
@@ -597,40 +659,45 @@ impl Backups for Store {
 mod tests {
     use super::*;
 
-    /// Une table ou une colonne ajoutée par une migration doit être exportée, ou
-    /// exclue ici par son nom : sinon elle se perdrait sans bruit.
+    /// Chaque schéma livré a sa forme, égale à ses tables et colonnes. Une table ou
+    /// une colonne ajoutée doit être exportée, ou exclue ici par son nom : sinon
+    /// elle se perdrait sans bruit.
     #[test]
-    fn every_table_and_column_is_listed() {
-        let store = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
-        let names = |sql: &str, value: &str| -> Vec<String> {
-            let mut statement = store.0.prepare(sql).unwrap();
-            let rows = statement.query_map([value], |r| r.get(0)).unwrap();
-            rows.map(|name| name.unwrap()).collect()
-        };
-        let mut tables = names(
-            "SELECT name FROM sqlite_schema
-             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
-            "active_profile",
-        );
-        let mut listed: Vec<String> = TABLES.iter().map(|spec| spec.name.to_owned()).collect();
-        tables.sort();
-        listed.sort();
-        assert_eq!(listed, tables);
-        for spec in TABLES {
-            let owner = if spec.name == "profiles" {
-                "id"
-            } else {
-                "profile_id"
+    fn every_schema_since_the_first_archive_has_its_exact_shape() {
+        for schema in 13..=migrations::LATEST {
+            let mut db = Connection::open_in_memory().unwrap();
+            migrations::run_first(&mut db, schema as usize).unwrap();
+            let names = |sql: &str, value: &str| -> Vec<String> {
+                let mut statement = db.prepare(sql).unwrap();
+                let rows = statement.query_map([value], |r| r.get(0)).unwrap();
+                rows.map(|name| name.unwrap()).collect()
             };
-            let mut columns = names(
-                &format!("SELECT name FROM pragma_table_info(?) WHERE name <> '{owner}'"),
-                spec.name,
+            let specs = shape(schema).expect("forme d'archive manquante");
+            let mut tables = names(
+                "SELECT name FROM sqlite_schema
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
+                "active_profile",
             );
-            let mut listed: Vec<String> =
-                spec.columns.split_whitespace().map(str::to_owned).collect();
-            columns.sort();
+            let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
+            tables.sort();
             listed.sort();
-            assert_eq!(listed, columns, "{}", spec.name);
+            assert_eq!(listed, tables);
+            for spec in specs {
+                let owner = if spec.name == "profiles" {
+                    "id"
+                } else {
+                    "profile_id"
+                };
+                let mut columns = names(
+                    &format!("SELECT name FROM pragma_table_info(?) WHERE name <> '{owner}'"),
+                    spec.name,
+                );
+                let mut listed: Vec<String> =
+                    spec.columns.split_whitespace().map(str::to_owned).collect();
+                columns.sort();
+                listed.sort();
+                assert_eq!(listed, columns, "{}", spec.name);
+            }
         }
     }
 }

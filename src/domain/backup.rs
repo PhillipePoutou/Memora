@@ -28,6 +28,10 @@ pub const MAX_ROWS: usize = 500_000;
 /// Taille d'un enregistrement, donc d'un texte saisi.
 pub const MAX_LINE: usize = 1024 * 1024;
 const MAX_MANIFEST: usize = 64 * 1024;
+/// Bornes de la forme, larges devant le schéma : sans elles, quelques octets par
+/// valeur suffiraient à épuiser la mémoire avant tout contrôle des noms.
+const MAX_TABLES: usize = 64;
+const MAX_COLUMNS: usize = 32;
 /// Plus grand entier que tout client sait relire sans le déformer.
 const MAX_INTEGER: i64 = 1 << 53;
 
@@ -218,13 +222,18 @@ impl Archive {
         let schema = number(&manifest, "schema")?;
         let created_utc = number(&manifest, "created_utc")?;
         let sections = manifest["tables"].as_array().ok_or(Refusal::Corrupted)?;
+        if sections.len() > MAX_TABLES {
+            return Err(Refusal::TooLarge);
+        }
         let mut tables = Vec::new();
         let mut total = 0usize;
         for section in sections {
             let name = section["name"].as_str().ok_or(Refusal::Corrupted)?;
-            let columns: Vec<String> = section["columns"]
-                .as_array()
-                .ok_or(Refusal::Corrupted)?
+            let columns = section["columns"].as_array().ok_or(Refusal::Corrupted)?;
+            if columns.len() > MAX_COLUMNS {
+                return Err(Refusal::TooLarge);
+            }
+            let columns: Vec<String> = columns
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned).ok_or(Refusal::Corrupted))
                 .collect::<Result<_, _>>()?;
@@ -347,6 +356,17 @@ mod tests {
         assert_eq!(refused(b"PK\x03\x04"), Refusal::NotAnArchive);
         assert_eq!(refused(b"MEMORA-ARCHIVE 2\n"), Refusal::UnknownVersion);
         assert_eq!(refused(&vec![0; MAX_BYTES + 1]), Refusal::TooLarge);
+    }
+
+    #[test]
+    fn bounds_the_shape_before_reading_any_record() {
+        let mut wide = sample();
+        wide.tables[0].columns = vec![String::new(); MAX_COLUMNS + 1];
+        wide.tables[0].rows = vec![vec![Cell::Integer(0); MAX_COLUMNS + 1]];
+        assert!(Archive::decode(&wide.encode().unwrap()) == Err(Refusal::TooLarge));
+        let mut many = sample();
+        many.tables = vec![many.tables[0].clone(); MAX_TABLES + 1];
+        assert!(Archive::decode(&many.encode().unwrap()) == Err(Refusal::TooLarge));
     }
 
     #[test]
