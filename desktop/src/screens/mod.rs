@@ -24,6 +24,10 @@ mod redistribution;
 mod reschedule;
 mod review;
 mod scene;
+mod sheet_form;
+mod sheet_view;
+#[cfg(test)]
+pub use sheet_view::image as sheet_image;
 pub mod statistics;
 pub mod subjects;
 pub mod supports;

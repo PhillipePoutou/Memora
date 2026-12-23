@@ -40,6 +40,7 @@ mod cards;
 mod exams_and_moves;
 mod records;
 mod school;
+mod sheets;
 
 /// Midi UTC, le mercredi 23 décembre 2026.
 const NOON: i64 = 1_798_027_200;

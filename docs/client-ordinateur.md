@@ -1,6 +1,6 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards et les textes à trous, et les rouvre avec les fiches depuis leur bibliothèque ou depuis une séance. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
@@ -10,13 +10,13 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Emploi du temps | Cours du jour ou de la semaine, semaines A et B, à part des J. Créneaux, annulation, déplacement et retrait d’un cours. Contrôles du jour, avec leur détail |
 | J finis | Dossier filtré par année, matière et chapitre, lecture seule des essais et des cases. Réactivation en entretien après un aperçu et un accord. Anciens cours proposés les jours légers, ou pendant des vacances déclarées à la demande |
 | Statistiques | Moyenne générale et par matière sur 1 mois, 3 mois ou 1 an glissants, courbe et valeurs écrites, règles de calcul. À part, historique des J d’une matière ou d’un chapitre |
-| Cartes et fiches | Bibliothèques filtrées par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche en lecture. Saisie et correction des cartes, liaisons aux cours |
+| Cartes et fiches | Bibliothèques filtrées par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche mise en forme. Saisie et correction des cartes et des fiches, images, export, import et impression d’une fiche, liaisons aux cours |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, édition, export, import et impression des fiches, suppression des cartes et des fiches, renommage des paquets. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, suppression des cartes et des fiches, renommage des paquets. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 
@@ -40,12 +40,14 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 
 | Fichier | Rôle |
 |---|---|
-| `paths.rs`, `session.rs`, `session/` | Dossier de données et appels aux cas d’usage. Seuls à toucher le disque, sans dépendance à GPUI |
+| `paths.rs`, `session.rs`, `session/` | Dossier de données et appels aux cas d’usage, sans dépendance à GPUI |
+| `files.rs`, `pictures.rs` | Fichiers choisis par l’élève, page à imprimer et réduction des images. Appelés hors du fil d’affichage, sans dépendance à GPUI. Avec les deux précédents, seuls à toucher le disque |
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
 | `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, `history.rs`, l’historique, dans Statistiques, `redistribution.rs`, la proposition, et `reschedule.rs`, le déplacement d’un J, dans Planning, et `preparations.rs`, la proposition de préparations, dans Contrôles |
 | `screens/batch.rs`, `screens/timetable_forms.rs` | La saisie groupée, dans Nouveau J, et les formulaires de l’emploi du temps |
 | `screens/card.rs` | Lecture d’une carte ou d’une fiche, dans Cartes et fiches et dans la séance |
+| `screens/sheet_view.rs`, `screens/sheet_form.rs` | Affichage des blocs d’une fiche, et son éditeur |
 | `screens/scene.rs` | Dessin d’Aujourd’hui : liaisons, disque, anneau, bulles et arrivée d’un J terminé |
 | `motion.rs` | Réglage système de réduction des animations |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte, d’une ou plusieurs lignes, et le curseur |
@@ -80,4 +82,17 @@ Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et
 
 Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations est lu au lancement sur macOS et Windows, pas sous Linux. L’écran Affichage le remplace jusqu’à la fermeture. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
 
-La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer ». Le sélecteur de fichiers et l’impression attendent les écrans qui en ont besoin.
+La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer ». Le sélecteur de fichiers et l’impression des fiches sont simulés dans les tests : aucun dialogue réel n’a été ouvert.
+
+## Fichiers des fiches
+
+| Geste | Ce qui se passe |
+|---|---|
+| Ajouter une image | Fichier PNG ou JPEG de 40 Mio au plus, et 12 000 pixels de côté. Gardé tel quel s’il tient dans les bornes de la fiche (700 Kio, 4096 pixels), sinon redressé, réduit à 2048 pixels de côté au plus et réencodé, sur fond blanc s’il passe en JPEG |
+| Importer | Fichier d’une fiche, 12 Mio au plus. Il crée une fiche dans la matière choisie, sans liaison |
+| Exporter | Fichier `titre.memora.json`, à l’endroit choisi. Sur macOS et Linux, lisible par ce seul compte |
+| Imprimer | Page HTML A4 écrite dans le sous-dossier `impression` des données, puis ouverte par l’application par défaut, d’où l’élève imprime. Supprimée à l’impression suivante, à la fermeture de Memora ou à son prochain lancement |
+
+Une lecture ou une réduction qui dépasse 90 secondes est abandonnée avec un message. Les dialogues et les écritures n’ont pas de limite de temps.
+
+Sous Linux, un navigateur installé en paquet isolé (Snap, Flatpak) peut ne pas lire le dossier des données, qui est caché : la page à imprimer ne s’ouvre alors pas. Non essayé.

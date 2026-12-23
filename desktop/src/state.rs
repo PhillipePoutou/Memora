@@ -14,7 +14,10 @@ use memora::domain::{
     profile::{Profile, ProfileDetails, ProfileId},
     review::ReviewId,
 };
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
@@ -69,6 +72,7 @@ pub struct AppState {
     /// Écrans où une saisie est en cours : ils ne se rouvrent pas sur leur liste.
     held: HashSet<&'static str>,
     landing: Option<Landing>,
+    on_screen: &'static str,
 }
 
 impl AppState {
@@ -85,6 +89,7 @@ impl AppState {
             closed_help: HashSet::new(),
             held: HashSet::new(),
             landing: None,
+            on_screen: "",
         };
         state.load();
         state
@@ -102,6 +107,20 @@ impl AppState {
     pub fn retry(&mut self, cx: &mut Context<Self>) {
         self.load();
         cx.notify();
+    }
+
+    /// Écran à l'affichage : un travail terminé ailleurs ne prend pas le clavier.
+    pub fn on_screen(&self) -> &'static str {
+        self.on_screen
+    }
+
+    pub fn set_on_screen(&mut self, section: &'static str) {
+        self.on_screen = section;
+    }
+
+    /// Dossier des données, absent si le système n'en indique aucun.
+    pub fn data_folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
     }
 
     pub fn session(&self) -> Result<&Session, &OpenError> {

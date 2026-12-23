@@ -596,7 +596,7 @@ Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Le
 
 ## Choix provisoires des cartes et fiches dans le client ordinateur (#38)
 
-Options prudentes et réversibles, à confirmer. Cette première tranche saisit les cartes et lit les fiches ; l’éditeur de fiches en blocs, l’export, l’import et l’impression suivront.
+Options prudentes et réversibles, à confirmer. La première tranche saisit les cartes et lit les fiches, la seconde ajoute l’éditeur de fiches en blocs, les images, l’export, l’import et l’impression.
 
 | Sujet | Choix provisoire |
 |---|---|
@@ -611,3 +611,13 @@ Options prudentes et réversibles, à confirmer. Cette première tranche saisit 
 | Saisie en cours | Gardée en changeant d’écran, jusqu’à « Annuler », « Enregistrer » ou un changement de profil. Jamais écrite avant « Enregistrer » |
 | Modifiée ailleurs | L’enregistrement est refusé et la saisie gardée. Un second « Enregistrer » remplace l’autre version, qui reste dans l’historique |
 | Suppression | Pas encore à l’écran |
+| Éditeur de fiche | Une suite de blocs : titre, texte, définition, exemple, pictogramme, illustration, schéma. « Monter », « Descendre » et « Retirer » sur chacun, sans glisser-déposer. Une fiche en texte simple s’ouvre comme un bloc de texte et devient une fiche en blocs au premier enregistrement qui y change quelque chose |
+| Mise en forme | Sélectionner, puis « Gras », « Surligné » ou « Police » (sans empattement, avec, chasse fixe). Pas de raccourci clavier propre |
+| Ajout en fin | Un bloc s’ajoute à la fin, puis se monte |
+| Images | Une image trop lourde ou trop grande est réduite à 2048 pixels de côté, en PNG si elle l’était et tient, sinon en JPEG de qualité 85. Une description est exigée par le cœur, la légende est facultative |
+| Bloc inconnu | Montré « non pris en charge », déplaçable et retirable, jamais modifié |
+| Liaisons d’une fiche | Choisies à la création, puis sous la fiche. Une fiche importée n’en a aucune |
+| Import | Dans la matière du filtre, ou la seule matière. Sinon, message qui demande d’en choisir une |
+| Impression | Page ouverte par l’application par défaut, souvent le navigateur. Fichier temporaire dans le dossier des données, pas dans celui du système, pour rester privé |
+| Attente | Pendant un dialogue, une lecture, une réduction ou une écriture, l’écran est gardé. Une lecture ou une réduction est abandonnée après 90 secondes |
+| Retour et retournement | « Revenir » et « Retourner » sont au-dessus de la carte ou de la fiche : une longue lecture s’ouvre à son début, avec le clavier en vue |

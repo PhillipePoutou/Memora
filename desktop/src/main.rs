@@ -1,6 +1,7 @@
 //! Client ordinateur de Memora.
 //!
 //! - `paths` et `session` : dossier de données et cas d'usage du cœur, sans interface.
+//! - `files` et `pictures` : fichiers choisis, impression et réduction des images.
 //! - `state` : état partagé par les écrans.
 //! - `motion` : réglage système de réduction des animations.
 //! - `window` : fenêtre, menus, raccourcis et navigation.
@@ -10,10 +11,12 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod draft;
+mod files;
 mod labels;
 mod motion;
 mod orbit;
 mod paths;
+mod pictures;
 mod screens;
 mod session;
 mod state;

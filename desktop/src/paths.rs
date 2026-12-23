@@ -23,6 +23,13 @@ pub fn data_dir() -> Option<PathBuf> {
     resolve(os, |name| std::env::var_os(name))
 }
 
+/// Dossier personnel, où proposer d'enregistrer un fichier.
+pub fn home_dir() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let found = std::env::var_os(name).filter(|v| !v.is_empty());
+    found.map(PathBuf::from)
+}
+
 fn resolve(os: Os, variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let folder = |name| variable(name).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(chosen) = folder(OVERRIDE) {

@@ -19,6 +19,9 @@ use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
 mod area;
+mod formats;
+
+pub use formats::family;
 
 actions!(
     text_field,
@@ -131,6 +134,8 @@ pub struct TextField {
     /// Passages masqués d'un texte à trous, en octets, dans l'ordre et sans
     /// chevauchement. Ils suivent les modifications du texte.
     gaps: Vec<Range<usize>>,
+    /// Mise en forme des passages, dans un champ de fiche seulement.
+    formats: Option<formats::Runs>,
     /// Lignes mises en page d'un champ de plusieurs lignes.
     rows: area::Rows,
     /// Le curseur vient de bouger : la page doit le suivre.
@@ -153,6 +158,7 @@ impl TextField {
             selecting: false,
             multiline: false,
             gaps: Vec::new(),
+            formats: None,
             rows: area::Rows::default(),
             follow_caret: false,
         }
@@ -221,6 +227,9 @@ impl TextField {
         self.reversed = false;
         self.marked = None;
         self.gaps.clear();
+        if let Some(formats) = &mut self.formats {
+            *formats = formats::Runs::plain(text.len());
+        }
         cx.notify();
     }
 
@@ -504,6 +513,9 @@ impl TextField {
         let (head, tail) = (&self.content[..range.start], &self.content[range.end..]);
         self.content = format!("{head}{text}{tail}").into();
         shift(&mut self.gaps, &range, text.len());
+        if let Some(formats) = &mut self.formats {
+            formats.replace(&range, text.len());
+        }
         self.follow_caret = true;
         (range.start, text.len())
     }
