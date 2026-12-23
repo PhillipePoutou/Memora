@@ -36,6 +36,8 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
+mod exams_and_moves;
+
 /// Midi UTC, le mercredi 23 décembre 2026.
 const NOON: i64 = 1_798_027_200;
 
@@ -276,7 +278,7 @@ async fn preferences_follow_their_profile(cx: &mut TestAppContext) {
 
     let (state, mut window) = launch(&folder, cx).await;
     assert_eq!(name(&state, &window).as_deref(), Some("Noé"));
-    command(&mut window, "7");
+    command(&mut window, "8");
     choose(&mut window, "Clair");
     choose(&mut window, "Grande");
     let preferences = state.read_with(&window, |s, _| s.preferences());
@@ -319,7 +321,7 @@ async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppConte
     folder.session().create(details("Alix")).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     window.simulate_resize(size(px(420.), px(300.)));
-    command(&mut window, "6");
+    command(&mut window, "7");
     choose(&mut window, "Nouveau profil");
     window.run_until_parked();
     let focused = window.debug_bounds("focus").expect("champ du nom");
@@ -690,7 +692,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     folder.session().create(details("Alix")).unwrap();
     let (state, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "3");
+    command(w, "4");
     choose(w, "Ajouter une matière");
     reach(w, "Nom de la matière");
     w.simulate_keystrokes("enter");
@@ -701,7 +703,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     w.simulate_keystrokes("enter");
     sees(w, &["Une matière porte déjà ce nom."]);
 
-    command(w, "3");
+    command(w, "4");
     misses(w, "Une matière porte déjà ce nom.");
     reach(w, "Chapitre");
     w.simulate_keystrokes("enter");
@@ -729,7 +731,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     sees(w, &["À faire aujourd’hui (1)"]);
 
     // Le même cours une seconde fois, par le chapitre proposé.
-    command(w, "3");
+    command(w, "4");
     choose(w, "Maths");
     sees_exactly(w, "Chapitre = ");
     choose(w, "Fractions");
@@ -816,7 +818,7 @@ async fn the_day_changes_when_the_window_comes_back(cx: &mut TestAppContext) {
         w,
         &["Rien à faire aujourd’hui.", "Demain, jeudi 24 décembre"],
     );
-    command(w, "3");
+    command(w, "4");
     sees(w, &["Date du cours (JJ/MM/AAAA) = 23/12/2026"]);
     write(w, "Titre du cours", "Partie 2");
     w.deactivate_window();
@@ -853,9 +855,9 @@ async fn every_step_stays_visible_when_zoomed_in_a_small_window(cx: &mut TestApp
         }
     };
     tour(w, 9);
-    command(w, "3");
-    tour(w, 18);
     command(w, "4");
+    tour(w, 18);
+    command(w, "5");
     tour(w, 30);
     command(w, "1");
     choose(w, "J0 · Maths");
@@ -906,7 +908,7 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
         sees(w, &["Prochaine échéance : J1, demain"]);
     };
     finish(w, "J0 · Maths");
-    command(w, "3");
+    command(w, "4");
     choose(w, "Maths");
     write(w, "Chapitre", "Aires");
     choose(w, "Créer le J0");
@@ -1031,7 +1033,7 @@ async fn a_passing_failure_keeps_the_date_already_typed(cx: &mut TestAppContext)
     with_course(&folder, "2026-12-23", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "3");
+    command(w, "4");
     reach(w, "Date du cours");
     for _ in 0..10 {
         w.simulate_keystrokes("backspace");
@@ -1110,7 +1112,7 @@ async fn a_double_click_adds_a_single_subject(cx: &mut TestAppContext) {
     // Fenêtre étroite : les propositions tiennent sur plusieurs rangées, et chaque ajout
     // en fait descendre une autre sous le pointeur.
     w.simulate_resize(size(px(420.), px(760.)));
-    command(w, "4");
+    command(w, "5");
     for (rank, subject) in suggested.iter().enumerate() {
         reach(w, &format!("Ajouter {}", subject.name));
         double_click(w);
@@ -1411,7 +1413,7 @@ async fn the_planning_is_read_by_week_and_by_month_without_a_mouse(cx: &mut Test
              de 2 jours",
             "J1 · Maths · Fractions",
             "Aucun J terminé.",
-            "Aucun J à faire, sans limite.",
+            "Aucun J ni préparation à faire, sans limite.",
         ],
     );
     misses(w, "Somme");
@@ -1444,7 +1446,7 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
     session.save_limits(0, &settings.capacity).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "5");
+    command(w, "6");
     sees_exactly(w, "Mercredi : sans limite.");
     misses(w, "Avec ces plafonds");
     write(w, "Lundi", "6");
@@ -1452,8 +1454,8 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
     sees(
         w,
         &[
-            "Lundi : 6 J au plus.",
-            "Mercredi : indisponible, aucun J ce jour-là.",
+            "Lundi : 6 au plus, J et préparations comptés.",
+            "Mercredi : indisponible, ni J ni préparation ce jour-là.",
             "Jeudi : sans limite.",
             "Avec ces plafonds",
             "Aujourd’hui, mercredi 23 décembre 2026 : 3 J à faire, jour indisponible, 3 J de \
@@ -1486,12 +1488,12 @@ async fn an_unset_day_and_a_zero_are_told_apart(cx: &mut TestAppContext) {
         w,
         &[
             "3 J à faire, jour indisponible, 3 J de trop.",
-            "Aucun J à faire, sans limite.",
+            "Aucun J ni préparation à faire, sans limite.",
             "trop chargé",
         ],
     );
     // Vider le champ retire la limite.
-    command(w, "5");
+    command(w, "6");
     reach(w, "Mercredi = 0");
     w.simulate_keystrokes("backspace enter");
     assert_eq!(saved().weekly(Weekday::Wed), None);
@@ -1503,7 +1505,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     let session = with_busy_day(&folder);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "5");
+    command(w, "6");
     write(w, "Lundi", "4");
     set_limits(&session, &[(Weekday::Tue, Some(2))]);
     // Au retour, le jour modifié ailleurs suit, la saisie reste.
@@ -1513,7 +1515,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, Some(1))]);
     let compared = [
         "Tes plafonds ont changé dans une autre fenêtre.",
-        "Lundi : 4 J au plus. Enregistré : 1 J au plus.",
+        "Lundi : 4 au plus, J et préparations comptés. Enregistré : 1 au plus, J et préparations comptés.",
     ];
     choose(w, "Enregistrer les plafonds");
     sees(w, &compared);
@@ -1533,7 +1535,12 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, Some(2))]);
     come_back(w, 0);
     mouse_up(w, save, 1);
-    sees(w, &["Lundi : 4 J au plus. Enregistré : 2 J au plus."]);
+    sees(
+        w,
+        &[
+            "Lundi : 4 au plus, J et préparations comptés. Enregistré : 2 au plus, J et préparations comptés.",
+        ],
+    );
     assert_eq!(monday(), Some(Limit::new(2)));
     choose(w, "Enregistrer les plafonds");
     misses(w, compared[0]);
@@ -1551,7 +1558,7 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
         w,
         &[
             compared[0],
-            "Lundi : 6 J au plus. Enregistré : 3 J au plus.",
+            "Lundi : 6 au plus, J et préparations comptés. Enregistré : 3 au plus, J et préparations comptés.",
         ],
     );
     assert_eq!(monday(), Some(Limit::new(3)));
@@ -1570,17 +1577,17 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     set_limits(&session, &[(Weekday::Mon, None)]);
     come_back(w, 0);
     misses(w, compared[0]);
-    command(w, "5");
+    command(w, "6");
     sees(
         w,
         &[
             compared[0],
-            "Lundi : 5 J au plus. Enregistré : sans limite.",
+            "Lundi : 5 au plus, J et préparations comptés. Enregistré : sans limite.",
         ],
     );
     choose(w, "Enregistrer les plafonds");
     sees(w, &["Plafonds enregistrés."]);
-    sees_exactly(w, "Lundi : 5 J au plus.");
+    sees_exactly(w, "Lundi : 5 au plus, J et préparations comptés.");
     assert_eq!(monday(), Some(Limit::new(5)));
 }
 
@@ -1760,7 +1767,7 @@ async fn a_partial_spread_shows_moves_and_what_is_left(cx: &mut TestAppContext) 
             "Déplacements proposés (2)",
             "au jeudi 24 décembre 2026",
             "plafond de 1, 1 J de trop",
-            "Les J ci-dessous y restent prévus.",
+            "Les J listés ci-dessous y restent prévus.",
         ],
     );
     let left = shown(w);
@@ -1807,7 +1814,7 @@ async fn an_unreadable_planning_is_not_shown_as_empty(cx: &mut TestAppContext) {
         .unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    for screen in ["2", "5"] {
+    for screen in ["2", "6"] {
         command(w, screen);
         sees(w, &["Memora n’a pas pu lire"]);
         misses(w, "sans limite");
@@ -1838,7 +1845,7 @@ async fn planning_and_limits_stay_visible_when_zoomed_in_a_small_window(cx: &mut
             on_screen(w);
         }
     };
-    command(w, "5");
+    command(w, "6");
     tour(w, 18);
     command(w, "2");
     tour(w, 14);
@@ -1971,7 +1978,7 @@ async fn reduced_motion_updates_the_day_at_once(cx: &mut TestAppContext) {
     with_chapters(&folder, 5);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "7");
+    command(w, "8");
     sees(w, &["Complètes = True", "Réduites = False"]);
     choose(w, "Réduites");
     sees(w, &["Réduites = True"]);
@@ -2130,7 +2137,7 @@ async fn preparations_count_in_the_planning_and_the_limits(cx: &mut TestAppConte
             "J et préparations par jour",
         ],
     );
-    command(w, "5");
+    command(w, "6");
     write(w, "Mercredi", "1");
     sees(
         w,
@@ -2208,7 +2215,7 @@ async fn the_size_of_bubbles_changes_neither_the_total_nor_the_order(cx: &mut Te
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
     for (size, last) in [("Compacte", 7), ("Standard", 5), ("Grande", 4)] {
-        command(w, "7");
+        command(w, "8");
         choose(w, size);
         sees(w, &[&format!("{} J visibles à la fois", last - 1)]);
         command(w, "1");

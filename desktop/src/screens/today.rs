@@ -2,14 +2,14 @@
 //! déjà faits et les prochains.
 use super::{
     Section, invite, new_course,
-    review::{ReviewView, is_first},
+    review::{ReviewView, is_deliberate, is_first},
     row,
     scene::{self, Bubble, Flight},
     subjects, unreadable,
 };
 use crate::{
     labels, orbit,
-    session::Agenda,
+    session::{Agenda, DayPreparation},
     state::{AppState, Landing, Loaded},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
@@ -28,6 +28,7 @@ use memora::domain::{
     group::Group,
     planning::{Day, Entry},
     preferences::CardSize,
+    preparation::PreparationId,
     today::{Surface, visible_capacity},
 };
 
@@ -275,7 +276,13 @@ impl Today {
             );
         }
         // Un jour vide n'est pas une journée achevée, et celle-ci attend l'arrivée du
-        // dernier J.
+        // dernier J. Les préparations ne sont pas des J, mais restent à faire.
+        let left = preparations_left(agenda);
+        let waiting = match left {
+            0 => None,
+            1 => Some("1 préparation reste à faire.".to_owned()),
+            count => Some(format!("{count} préparations restent à faire.")),
+        };
         let rest = match agenda.groups.first() {
             Some(group) => {
                 let open = Self::opener(&group.chapter, cx);
@@ -283,10 +290,25 @@ impl Today {
                 content.push(start.primary().tracked(&self.start).into_any_element());
                 return content;
             }
-            None if total == 0 => "Rien à faire aujourd’hui.",
+            None if total == 0 => match &waiting {
+                Some(waiting) => format!("Aucun J aujourd’hui. {waiting}"),
+                None if !agenda.preparations.is_empty() => {
+                    "Les préparations du jour sont faites.".into()
+                }
+                None => "Rien à faire aujourd’hui.".into(),
+            },
             None if self.arrival.is_some() => return content,
-            None if self.ended => "Bravo\u{a0}! Tous les J du jour sont terminés.",
-            None => "Tous les J du jour sont terminés.",
+            None => {
+                let done = if self.ended {
+                    "Bravo\u{a0}! Tous les J du jour sont terminés."
+                } else {
+                    "Tous les J du jour sont terminés."
+                };
+                match &waiting {
+                    Some(waiting) => format!("{done} {waiting}"),
+                    None => done.into(),
+                }
+            }
         };
         let rest = paragraph("repos", rest)
             .role(Role::Status)
@@ -352,6 +374,59 @@ impl Today {
             .children(bubbles)
     }
 
+    fn complete(&mut self, id: &PreparationId, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            if state
+                .run(cx, |session| session.complete_preparation(id))
+                .is_ok()
+            {
+                state.announce("Préparation faite.".into(), None, cx);
+            }
+        });
+    }
+
+    /// Préparations du jour, à marquer faites. Elles ne sont pas des J.
+    fn preparations(
+        &self,
+        found: &[DayPreparation],
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if found.is_empty() {
+            return None;
+        }
+        let lines = found.iter().enumerate().map(|(rank, found)| {
+            let preparation = &found.scheduled.preparation;
+            let complete = preparation.done.is_none().then(|| {
+                let id = preparation.id.clone();
+                let complete = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                    if is_deliberate(event) {
+                        this.complete(&id, cx);
+                    }
+                });
+                let key = format!("faire-{}", preparation.id.as_str());
+                let name = format!(
+                    "Marquer faite : {}, {}",
+                    found.scheduled.subject_name, found.scheduled.chapter_title
+                );
+                Button::new(key, "Marquer faite", colors, complete).spoken(name)
+            });
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_1()
+                .child(preparation_line(("preparation", rank), found, colors))
+                .children(complete)
+        });
+        let lines: Vec<_> = lines.collect();
+        Some(
+            panel(colors)
+                .child(heading("titre-preparations", 2, "Préparations du jour"))
+                .children(lines),
+        )
+    }
+
     /// `stage` est la place des bulles, absente d'une fenêtre trop petite.
     fn day(
         &self,
@@ -365,11 +440,12 @@ impl Today {
             groups,
             done,
             upcoming,
+            preparations,
             has_subject,
         } = agenda;
         let page = div().flex().flex_col().gap_5();
         let (shown, more) = ahead(upcoming);
-        if groups.is_empty() && done.is_empty() && shown.is_empty() {
+        if groups.is_empty() && done.is_empty() && shown.is_empty() && preparations.is_empty() {
             return page.child(if *has_subject {
                 invite(
                     "Aucun J pour l’instant. Saisis un cours : son J0 apparaîtra ici.",
@@ -403,30 +479,29 @@ impl Today {
                 )
                 .children(Self::queue("À faire aujourd’hui", groups, colors, cx)),
         };
-        page.children((!done.is_empty()).then(|| {
-            let title = format!("Terminés aujourd’hui ({})", done.len());
-            panel(colors)
-                .child(heading("titre-faits", 2, title))
-                .children(
-                    done.iter().enumerate().map(|(rank, entry)| {
+        page.children(self.preparations(preparations, colors, cx))
+            .children((!done.is_empty()).then(|| {
+                let title = format!("Terminés aujourd’hui ({})", done.len());
+                panel(colors)
+                    .child(heading("titre-faits", 2, title))
+                    .children(done.iter().enumerate().map(|(rank, entry)| {
                         line(("fait", rank), entry, labels::entry(entry), colors)
-                    }),
-                )
-        }))
-        .children((!shown.is_empty()).then(|| {
-            let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
-                let day = labels::day_from(*today, date);
-                let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
-                line(("prochain", rank), entry, text, colors)
-            });
-            panel(colors)
-                .child(heading("titre-prochains", 2, "Prochaines échéances"))
-                .children(shown)
-                .when(more > 0, |el| {
-                    let text = format!("Et {more} autre{} ensuite.", plural(more));
-                    el.child(paragraph("suite", text).text_color(colors.muted))
-                })
-        }))
+                    }))
+            }))
+            .children((!shown.is_empty()).then(|| {
+                let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
+                    let day = labels::day_from(*today, date);
+                    let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
+                    line(("prochain", rank), entry, text, colors)
+                });
+                panel(colors)
+                    .child(heading("titre-prochains", 2, "Prochaines échéances"))
+                    .children(shown)
+                    .when(more > 0, |el| {
+                        let text = format!("Et {more} autre{} ensuite.", plural(more));
+                        el.child(paragraph("suite", text).text_color(colors.muted))
+                    })
+            }))
     }
 }
 
@@ -440,6 +515,23 @@ fn ahead(upcoming: &[Day]) -> (Vec<(NaiveDate, &Entry)>, usize) {
     let more = all.len().saturating_sub(AHEAD);
     all.truncate(AHEAD);
     (all, more)
+}
+
+fn preparations_left(agenda: &Agenda) -> usize {
+    let preparations = agenda.preparations.iter();
+    preparations
+        .filter(|found| found.scheduled.preparation.done.is_none())
+        .count()
+}
+
+/// Une préparation avec la pastille de sa matière.
+pub(super) fn preparation_line(
+    id: (&'static str, usize),
+    found: &DayPreparation,
+    colors: Palette,
+) -> Div {
+    let color = found.scheduled.subject_color;
+    line_of(id, color, labels::preparation(found), colors)
 }
 
 pub(super) fn plural(count: usize) -> &'static str {
