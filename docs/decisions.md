@@ -172,6 +172,6 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Courbe | Celle du cycle du J choisi, pas des cycles précédents de la même cible |
 | Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle |
 | Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
-| Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date que la validation refuserait est refusée |
+| Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

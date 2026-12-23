@@ -166,6 +166,8 @@ pub struct Curve {
     pub points: Vec<Point>,
     /// Prochaine révision prévue, absente d'un J terminé.
     pub next: Option<NextReview>,
+    /// Jours de retard de `next`, zéro si elle ne l'est pas.
+    pub late_days: i64,
     /// Révisions qui suivraient si chaque seuil était atteint.
     pub projection: Vec<Projected>,
 }
@@ -234,7 +236,8 @@ pub fn projection(cycle: &Cycle, next: Option<NextReview>, today: NaiveDate) -> 
 }
 
 /// Ce que donnerait `score` à `date`, sans rien écrire. Sans date, le jour où la
-/// révision peut être faite au plus tôt : aujourd'hui, ou son échéance.
+/// révision peut être faite au plus tôt : aujourd'hui, ou son échéance. Une date
+/// passée est refusée : la validation date toujours la séance du jour.
 pub fn simulate(
     cycle: &Cycle,
     today: NaiveDate,
@@ -242,6 +245,9 @@ pub fn simulate(
     score: Score,
 ) -> Result<Simulation, Invalid> {
     let date = date.unwrap_or_else(|| cycle.due.map_or(today, |due| due.max(today)));
+    if date < today {
+        return Err(Invalid::Date);
+    }
     let transition = decide(cycle, date, score)?;
     let projection = projection(cycle, transition.next, date);
     Ok(Simulation {
@@ -291,11 +297,15 @@ fn upcoming(f: &mut fmt::Formatter<'_>, label: &str, date: NaiveDate, step: Step
 /// Chaque ligne commence par sa nature, pour rester identifiable lue seule.
 impl fmt::Display for Curve {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(
+        write!(
             f,
-            "Courbe : {}, {}.",
+            "Courbe : {}, {}",
             self.card.subject_name, self.card.chapter_title
         )?;
+        if let Some(date) = self.card.course_date {
+            write!(f, ", cours du {}", french(date))?;
+        }
+        writeln!(f, ".")?;
         if self.points.is_empty() {
             writeln!(f, "Historique : aucune séance enregistrée.")?;
         }
@@ -304,7 +314,16 @@ impl fmt::Display for Curve {
             attempted(f, &point.attempt, point.reason)?;
         }
         match self.next {
-            Some(next) => upcoming(f, "Prévue", next.due, next.step)?,
+            Some(next) => {
+                upcoming(f, "Prévue", next.due, next.step)?;
+                if self.late_days > 0 {
+                    writeln!(
+                        f,
+                        "Prévue : en retard de {} j, projection comptée d’aujourd’hui.",
+                        self.late_days
+                    )?;
+                }
+            }
             None => writeln!(f, "Prévue : aucune, J terminé.")?,
         }
         for projected in &self.projection {
