@@ -2,7 +2,7 @@ use super::{
     Result, Store, StoreError,
     courses::{Record, day, lineage, read, step},
     engine::context,
-    subjects,
+    preparations, subjects,
 };
 use crate::{
     domain::{
@@ -39,18 +39,11 @@ impl Planning for Store {
                 .ok_or(StoreError::Unreadable("cycle"))?;
             done.push((card(&tx, owner, &cycle)?, attempt(row, 1)?));
         }
-        let mut statement = tx.prepare(&format!(
-            "SELECT {} FROM cycles WHERE profile_id = ? AND state = 'active'
-             ORDER BY created_utc, rowid",
-            Cycle::COLUMNS
-        ))?;
-        let mut rows = statement.query([owner.as_str()])?;
-        let mut open = Vec::new();
-        while let Some(row) = rows.next()? {
-            let cycle = Cycle::decode(row)?;
-            open.push((card(&tx, owner, &cycle)?, cycle));
-        }
-        Ok(Records { done, open })
+        Ok(Records {
+            done,
+            open: open(&tx, owner)?,
+            preparations: preparations::scheduled(&tx, owner, first, last)?,
+        })
     }
 
     fn load_history(
@@ -70,6 +63,22 @@ impl Planning for Store {
             cycle,
         }))
     }
+}
+
+/// Cycles actifs du profil, du plus ancien au plus récent.
+pub(super) fn open(db: &Connection, owner: &ProfileId) -> Result<Vec<(Card, Cycle)>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {} FROM cycles WHERE profile_id = ? AND state = 'active'
+         ORDER BY created_utc, rowid",
+        Cycle::COLUMNS
+    ))?;
+    let mut rows = statement.query([owner.as_str()])?;
+    let mut open = Vec::new();
+    while let Some(row) = rows.next()? {
+        let cycle = Cycle::decode(row)?;
+        open.push((card(db, owner, &cycle)?, cycle));
+    }
+    Ok(open)
 }
 
 /// Résultats d'un cycle, du plus ancien au plus récent, avec l'ajustement décidé

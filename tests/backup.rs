@@ -24,7 +24,8 @@ use memora::{
     storage::Store,
     usecases::{
         backup::{self, Error},
-        capacity, courses, engine, exams, new_course, profiles, redistribution, reschedule, review,
+        capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
+        reschedule, review,
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -142,6 +143,16 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
     exam.scale = Some(Scale::from_hundredths(2000).unwrap());
     exam.outcome = Some(Outcome::Score(1550));
     exams::create(store, &owner, exam).unwrap();
+
+    // Deux préparations acceptées, une faite et une à faire.
+    let chapters = vec![chapter.clone(), apart.chapter_id.clone()];
+    let exam = ExamDetails::new(maths.clone(), chapters, ExamKind::Oral, date("2027-01-08"));
+    let exam = exams::create(store, &owner, exam).unwrap();
+    let proposal = preparations::preview(store, &owner, &exam.id, now).unwrap();
+    preparations::accept(store, &owner, &proposal, now).unwrap();
+    let accepted = preparations::for_exam(store, &owner, &exam.id).unwrap();
+    assert_eq!(accepted.len(), 2);
+    preparations::complete(store, &owner, &accepted[0].id, now).unwrap();
 
     timetable::set_week(store, &owner, date("2026-12-21"), Some(WeekLetter::A)).unwrap();
     let hours = Hours::new(
@@ -414,6 +425,15 @@ fn find(archive: &Archive, table: &str, key: &str, value: &str, column: &str) ->
     row.unwrap()[at(column)].clone()
 }
 
+/// Ligne de la préparation qui n'est pas encore faite.
+fn to_do(archive: &Archive) -> usize {
+    let table = archive.tables.iter().find(|t| t.name == "preparations");
+    let table = table.unwrap();
+    let done = table.columns.iter().position(|c| c == "done_day").unwrap();
+    let pending = table.rows.iter().position(|row| row[done] == Cell::Null);
+    pending.unwrap()
+}
+
 /// Remplace un identifiant partout : les liens tiennent encore.
 fn rename(archive: &mut Archive, old: &Cell, new: Cell) {
     for table in &mut archive.tables {
@@ -506,6 +526,16 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
         engine::attempts(&target, &restored.id, &cycles[0].id),
         engine::attempts(&source, &owner, &cycles[0].id)
     );
+    let agenda = |store, owner| {
+        let (from, to) = (date("2026-12-01"), date("2027-01-31"));
+        exams::agenda(store, owner, from, to).unwrap()
+    };
+    for exam in agenda(&source, &owner) {
+        assert_eq!(
+            preparations::for_exam(&target, &restored.id, &exam.id),
+            preparations::for_exam(&source, &owner, &exam.id)
+        );
+    }
     // La saisie rejouée rend le même cours, et la révision suivante se fait.
     let replayed = NewCourse {
         key: RequestKey::new("saisie-1"),
@@ -753,6 +783,20 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
         }),
         cell("review_moves", "origin", text("autre")),
         cell("review_moves", "to_day", text("2026-02-30")),
+        // Préparation d'un contrôle annulé, à faire pour un contrôle déjà noté, trop
+        // tard ou pour un chapitre qui n'en fait pas partie, ou de date illisible.
+        Box::new(|a| set(a, "exams", 1, "outcome", text("absent"))),
+        Box::new(|a| set(a, "exams", 1, "state", text("cancelled"))),
+        Box::new(|a| {
+            let row = to_do(a);
+            set(a, "preparations", row, "day", text("2027-01-08"));
+        }),
+        Box::new(|a| {
+            let row = to_do(a);
+            let outside = find(a, "chapters", "title", "Ondes", "id");
+            set(a, "preparations", row, "chapter_id", outside);
+        }),
+        cell("preparations", "day", text("2026-02-30")),
         // Trous qui ne découpent pas le texte.
         Box::new(|a| {
             let table = a.tables.iter().find(|t| t.name == "support_versions");
@@ -978,12 +1022,13 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Archives écrites par le premier schéma et par celui des fiches en blocs, que
-/// toute version suivante doit savoir restaurer. Données fictives.
+/// Archives écrites par le premier schéma, par celui des fiches en blocs et par celui
+/// des préparations, que toute version suivante doit savoir restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(15, include_bytes!("data/schema-15.memora"));
     still_restored(16, include_bytes!("data/schema-16.memora"));
+    still_restored(17, include_bytes!("data/schema-17.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1016,7 +1061,7 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-16.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-17.memora.new");
     backup::write::<()>(&exported(&store, &owner), &path).unwrap();
 }
 

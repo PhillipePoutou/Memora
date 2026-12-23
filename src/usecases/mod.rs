@@ -16,6 +16,7 @@ pub mod help;
 pub mod history;
 pub mod new_course;
 pub mod planning;
+pub mod preparations;
 pub mod priority;
 pub mod profiles;
 pub mod redistribution;
