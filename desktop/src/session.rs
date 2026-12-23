@@ -11,7 +11,7 @@ use memora::{
         planning::{Day, Entry, Mark, View},
         preferences::Preferences,
         profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
-        review::{self as reviewing, Finished, ReviewId},
+        review::{self as reviewing, Finished, Review, ReviewId},
         subject::{Subject, SubjectDetails, SubjectId},
     },
     storage::{Store, StoreError},
@@ -261,8 +261,8 @@ impl Session {
     }
 
     /// Relire la bulle ensuite : un J du chapitre devenu dû entre-temps masque les listes.
-    pub fn check(&self, id: &ReviewId, notion: &NotionId, on: bool) -> Result<(), Problem> {
-        review::check(&self.store, self.owner()?, id, notion, on).map(drop)
+    pub fn check(&self, id: &ReviewId, notion: &NotionId, on: bool) -> Result<Review, Problem> {
+        review::check(&self.store, self.owner()?, id, notion, on)
     }
 
     /// Relire la bulle ensuite, comme après [`Self::check`].
@@ -271,8 +271,8 @@ impl Session {
         id: &ReviewId,
         notion: &NotionId,
         on: bool,
-    ) -> Result<(), Problem> {
-        review::flag_difficult(&self.store, self.owner()?, id, notion, on).map(drop)
+    ) -> Result<Review, Problem> {
+        review::flag_difficult(&self.store, self.owner()?, id, notion, on)
     }
 
     pub fn finish_review(&self, session: &reviewing::Session) -> Result<Finished, Problem> {

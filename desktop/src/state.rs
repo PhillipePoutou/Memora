@@ -45,6 +45,8 @@ pub struct AppState {
     notice: Option<Notice>,
     /// Augmente quand les données ont pu changer : les écrans relisent alors les leurs.
     revision: u64,
+    /// Nombre de retours dans la fenêtre : une autre a pu changer la séance affichée.
+    returns: u64,
     /// Écran qu'un autre écran demande d'afficher.
     destination: Option<&'static str>,
     zoom: usize,
@@ -60,6 +62,7 @@ impl AppState {
             clock,
             notice: None,
             revision: 0,
+            returns: 0,
             destination: None,
             zoom: USUAL_ZOOM,
             closed_help: HashSet::new(),
@@ -148,6 +151,10 @@ impl AppState {
         self.revision
     }
 
+    pub fn returns(&self) -> u64 {
+        self.returns
+    }
+
     /// Suit ce qui a changé dans une autre fenêtre, ou le passage au jour suivant, sans
     /// effacer le message affiché.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -156,6 +163,7 @@ impl AppState {
                 self.notice = Some(Notice::bad(message(&problem)));
             }
             self.revision += 1;
+            self.returns += 1;
             cx.notify();
         }
     }
