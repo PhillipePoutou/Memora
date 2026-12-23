@@ -336,6 +336,11 @@ impl StoredProgram {
     }
 }
 
+const CARD_SIZE_KEY: &str = "j_card_size";
+const THEME_KEY: &str = "theme";
+/// Toutes les clés écrites : la sauvegarde n'emporte qu'elles.
+pub(super) const PREFERENCE_KEYS: [&str; 2] = [CARD_SIZE_KEY, THEME_KEY];
+
 /// Une préférence absente ou illisible vaut sa valeur par défaut : un réglage
 /// d'affichage ne doit pas empêcher d'ouvrir un profil. Les clés inconnues, dont
 /// l'ancienne `today_animation`, sont ignorées.
@@ -347,10 +352,10 @@ fn read_preferences(db: &Connection, id: &ProfileId) -> Result<Preferences> {
     while let Some(row) = rows.next()? {
         let stored: String = row.get(1)?;
         match row.get::<_, String>(0)?.as_str() {
-            "j_card_size" => {
+            CARD_SIZE_KEY => {
                 preferences.card_size = value(&CARD_SIZES, &stored).unwrap_or_default();
             }
-            "theme" => preferences.theme = value(&THEMES, &stored).unwrap_or_default(),
+            THEME_KEY => preferences.theme = value(&THEMES, &stored).unwrap_or_default(),
             _ => (),
         }
     }
@@ -372,10 +377,10 @@ fn write_preferences(
         )
     };
     if before.card_size != after.card_size {
-        set("j_card_size", code(&CARD_SIZES, &after.card_size))?;
+        set(CARD_SIZE_KEY, code(&CARD_SIZES, &after.card_size))?;
     }
     if before.theme != after.theme {
-        set("theme", code(&THEMES, &after.theme))?;
+        set(THEME_KEY, code(&THEMES, &after.theme))?;
     }
     Ok(())
 }

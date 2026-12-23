@@ -204,6 +204,8 @@ struct Draft {
     /// Jours où ce chapitre a déjà une préparation, faite ou non, tous contrôles
     /// confondus.
     taken: Vec<NaiveDate>,
+    /// Jours où un J de ce chapitre est prévu.
+    busy: Vec<NaiveDate>,
 }
 
 impl Draft {
@@ -228,18 +230,29 @@ impl Draft {
     }
 }
 
-/// Trouve un jour au chapitre `index` quand tous les siens sont pleins : un autre
-/// chapitre lui laisse le sien s'il peut aller ailleurs, de proche en proche. Faux,
-/// sans rien changer, si aucun échange n'est possible.
-fn exchange(
+/// Place une préparation du chapitre `index` : un jour libre, sans J du chapitre, puis
+/// le moins chargé, puis le plus proche du contrôle. Quand tous ses jours sont pleins,
+/// un autre chapitre lui laisse le sien s'il peut aller ailleurs, de proche en proche.
+/// Faux, sans rien changer, si aucun échange n'est possible.
+fn place(
     drafts: &mut [Draft],
     index: usize,
     days: &[NaiveDate],
     loads: &mut Loads<'_>,
     seen: &mut Vec<NaiveDate>,
 ) -> bool {
-    for &day in days.iter().rev() {
-        if seen.contains(&day) || drafts[index].taken.contains(&day) {
+    let draft = &drafts[index];
+    let mut possible: Vec<_> = days
+        .iter()
+        .copied()
+        .filter(|day| !draft.taken.contains(day))
+        .collect();
+    possible.sort_by_key(|day| {
+        let (full, overlaps) = (loads.room(*day) == 0, draft.busy.contains(day));
+        (full, overlaps, loads.on(*day), Reverse(*day))
+    });
+    for day in possible {
+        if seen.contains(&day) {
             continue;
         }
         seen.push(day);
@@ -249,7 +262,7 @@ fn exchange(
             return true;
         }
         for other in 0..drafts.len() {
-            if drafts[other].may_leave(day) && exchange(drafts, other, days, loads, seen) {
+            if drafts[other].may_leave(day) && place(drafts, other, days, loads, seen) {
                 drafts[other].leave(day);
                 drafts[index].put(day);
                 return true;
@@ -305,6 +318,13 @@ pub fn propose(situation: Situation) -> Proposal {
     } else {
         Vec::new()
     };
+    let advancing = |topic: &Topic, day: NaiveDate| {
+        reviews
+            .iter()
+            .filter(|(due, card, _)| *due == day && topic.cycles.contains(&card.cycle_id))
+            .map(|(_, card, step)| (card.clone(), *step))
+            .collect::<Vec<_>>()
+    };
     let mut drafts: Vec<_> = topics
         .into_iter()
         .map(|topic| {
@@ -313,42 +333,32 @@ pub fn propose(situation: Situation) -> Proposal {
                 .chain(&done_elsewhere)
                 .filter(|(_, chapter)| *chapter == topic.chapter);
             let elsewhere = same.map(|(day, _)| *day).collect();
-            keep(topic, first, today, &days, elsewhere, &mut loads)
+            let busy = days.iter().copied();
+            let busy = busy.filter(|day| !advancing(&topic, *day).is_empty());
+            let busy = busy.collect();
+            let (plan, taken) = keep(&topic, first, today, &days, elsewhere, &mut loads);
+            Draft {
+                topic,
+                plan,
+                taken,
+                busy,
+            }
         })
         .collect();
     drafts.sort_by_key(|d| Reverse(d.topic.need.wanted()));
 
-    let advancing = |topic: &Topic, day: NaiveDate| {
-        reviews
-            .iter()
-            .filter(|(due, card, _)| *due == day && topic.cycles.contains(&card.cycle_id))
-            .map(|(_, card, step)| (card.clone(), *step))
-            .collect::<Vec<_>>()
-    };
     // Un chapitre sans jour possible, même par échange, n'en retrouvera pas : les
     // places ne font que diminuer.
     let mut full = vec![false; drafts.len()];
-    while let Some((index, draft)) = drafts
-        .iter_mut()
-        .enumerate()
-        .filter(|(index, d)| !full[*index] && d.plan.missing > 0)
-        .min_by_key(|(_, d)| d.plan.done + d.plan.slots.len())
+    while let Some(index) = (0..drafts.len())
+        .filter(|index| !full[*index] && drafts[*index].plan.missing > 0)
+        .min_by_key(|index| drafts[*index].plan.done + drafts[*index].plan.slots.len())
     {
-        let free = days
-            .iter()
-            .filter(|day| !draft.taken.contains(day) && loads.room(**day) > 0);
-        let best = free.min_by_key(|day| {
-            let overlaps = !advancing(&draft.topic, **day).is_empty();
-            (overlaps, loads.on(**day), Reverse(**day))
-        });
-        if let Some(&date) = best {
-            loads.add(date);
-            draft.put(date);
-        } else if !exchange(&mut drafts, index, &days, &mut loads, &mut Vec::new()) {
+        if place(&mut drafts, index, &days, &mut loads, &mut Vec::new()) {
+            drafts[index].plan.missing -= 1;
+        } else {
             full[index] = true;
-            continue;
         }
-        drafts[index].plan.missing -= 1;
     }
 
     let chapters = drafts.into_iter().map(|draft| {
@@ -371,15 +381,16 @@ pub fn propose(situation: Situation) -> Proposal {
 }
 
 /// Garde les préparations acceptées dont le jour convient encore : avant le contrôle,
-/// dans `days`, une par jour, sans dépasser ni le besoin ni le plafond.
+/// dans `days`, une par jour, sans dépasser ni le besoin ni le plafond. Rend aussi les
+/// jours que le chapitre occupe.
 fn keep(
-    topic: Topic,
+    topic: &Topic,
     first: NaiveDate,
     today: NaiveDate,
     days: &[NaiveDate],
     elsewhere: Vec<NaiveDate>,
     loads: &mut Loads<'_>,
-) -> Draft {
+) -> (ChapterPlan, Vec<NaiveDate>) {
     // Une préparation faite longtemps avant ne compte plus si le contrôle recule.
     let done = topic.preparations.iter().filter_map(|p| p.done);
     let mut taken: Vec<_> = done.filter(|day| *day >= first).collect();
@@ -411,7 +422,7 @@ fn keep(
             advancing: Vec::new(),
         });
     }
-    Draft { topic, plan, taken }
+    (plan, taken)
 }
 
 impl fmt::Display for ChapterPlan {
