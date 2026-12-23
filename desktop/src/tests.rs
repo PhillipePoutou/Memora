@@ -40,6 +40,7 @@ mod backup;
 mod cards;
 mod exams_and_moves;
 mod gallery;
+mod mascot;
 mod navigation;
 mod records;
 mod reminders;

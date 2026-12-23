@@ -9,9 +9,8 @@ use crate::{
     },
 };
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ClickEvent, Div, Hsla, IntoElement, PathBuilder,
-    Pixels, Point, RenderOnce, Role, SharedString, Window, canvas, div, ease_in_out, point,
-    prelude::*, rems,
+    Animation, AnimationExt, App, ClickEvent, Div, Hsla, IntoElement, PathBuilder, Pixels, Point,
+    RenderOnce, Role, SharedString, Window, canvas, div, ease_in_out, point, prelude::*, rems,
 };
 use memora::domain::{
     color::Color, group::Group, preferences::CardSize, subject::IconId, today::Surface,
@@ -192,16 +191,16 @@ fn stroke(points: &[Point<Pixels>], width: Pixels, color: Hsla, window: &mut Win
 }
 
 /// Contenu du centre, posé sur le disque.
-pub fn core(surface: Surface, content: impl IntoIterator<Item = AnyElement>) -> Div {
+pub fn core(surface: Surface, content: impl IntoElement) -> Div {
     at(center(surface))
         .flex()
         .flex_col()
         .items_center()
         .justify_center()
-        .gap_2()
         .px(length(surface.brain_diameter as f32 * 0.12))
         .text_center()
-        .children(content)
+        .debug_selector(|| "centre".into())
+        .child(content)
 }
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

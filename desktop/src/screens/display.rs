@@ -1,4 +1,4 @@
-//! Affichage : thème, taille des bulles, animations et zoom.
+//! Affichage : thème, taille des bulles, animations, mascotte et zoom.
 use super::Section;
 use crate::{
     labels, orbit,
@@ -119,7 +119,7 @@ impl Render for Display {
             Button::new(("taille", size as usize), label, colors, choose)
                 .option(size == preferences.card_size)
         });
-        let shown = capacity(preferences.card_size);
+        let visible_now = capacity(preferences.card_size);
         let preview = stage(preferences.card_size)
             .map(|surface| self.preview(surface, preferences.card_size, cx));
         let motions = [
@@ -129,6 +129,19 @@ impl Render for Display {
         .map(|(reduced, id, label)| {
             let choose = move |_: &_, _: &mut Window, cx: &mut App| cx.set_reduce_motion(reduced);
             Button::new(id, label, colors, choose).option(reduced == cx.reduce_motion())
+        });
+        let shown = self.state.read(cx).shows_mascot();
+        let mascots = [
+            (true, "mascotte-montree", "Affichée"),
+            (false, "mascotte-masquee", "Masquée"),
+        ]
+        .map(|(wanted, id, label)| {
+            let choose = cx.listener(move |this, _, _, cx| {
+                this.state.update(cx, |state, cx| {
+                    let _ = state.run(cx, |session| session.show_mascot(wanted));
+                });
+            });
+            Button::new(id, label, colors, choose).option(wanted == shown)
         });
         let zooming = |change: fn(&mut AppState, &mut Context<AppState>)| {
             cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| {
@@ -147,11 +160,23 @@ impl Render for Display {
                     .child(options("tailles", "Taille des bulles", colors, sizes))
                     .child(paragraph(
                         "nombre",
-                        labels::sentence(&format!("Dans cette fenêtre : {}", visible(shown))),
+                        labels::sentence(&format!("Dans cette fenêtre : {}", visible(visible_now))),
                     ))
                     .children(preview),
             )
             .child(panel(colors).child(options("animations", "Animations", colors, motions)))
+            .child(
+                panel(colors)
+                    .child(options("mascotte", "Mascotte", colors, mascots))
+                    .child(
+                        paragraph(
+                            "mascotte-role",
+                            "Elle t’accompagne à l’accueil, pendant une séance et en fin de \
+                             journée. Masquée, rien d’autre ne change.",
+                        )
+                        .text_color(colors.muted),
+                    ),
+            )
             .child(
                 panel(colors)
                     .child(paragraph("zoom", format!("Zoom : {zoom} %")))
