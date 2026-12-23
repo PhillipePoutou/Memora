@@ -354,4 +354,16 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Adaptation (#12) | Chaque section garde sa suite. Comme hors groupe, ses essais comptent dans le profil de la matière et sa date dans la charge des autres cycles : l'ordre de validation peut donc changer une date |
 | Enregistrement | Aucun : le groupe est recalculé à partir des J dus |
 
+## Choix provisoires de la saisie groupée (#24)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Confirmation | Ligne par ligne, aucune cochée au départ. Seules les lignes confirmées sont créées |
+| Échec partiel | Pas de tout ou rien : chaque ligne a sa transaction et sa clé. Les réussites restent, les autres lignes gardent leur saisie |
+| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. De deux lignes identiques confirmées, une seule est créée. Le signalement avant envoi avertit sans bloquer |
+| Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
+| Nombre de lignes | Sans limite |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
