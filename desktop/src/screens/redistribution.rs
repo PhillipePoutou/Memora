@@ -67,7 +67,7 @@ pub fn contents(proposal: &Proposal, state: &Entity<AppState>, colors: Palette) 
             ))
             .child(paragraph(
                 "aide-conflits",
-                "Memora ne peut pas alléger assez ces jours. Leurs J y restent tous prévus. \
+                "Memora ne peut pas alléger assez ces jours. Les J ci-dessous y restent prévus. \
                  Tu peux les garder ainsi, ou modifier tes plafonds.",
             ))
             .children(days)

@@ -5,7 +5,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Écran | Contenu |
 |---|---|
 | Aujourd’hui | J en retard, à faire, terminés, et dix prochaines échéances. Les J d’un même chapitre partagent une ligne et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
-| Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si un des sept prochains jours est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher |
+| Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le » |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |

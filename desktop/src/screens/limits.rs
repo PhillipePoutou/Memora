@@ -37,6 +37,9 @@ const WEEK: [(Weekday, &str); 7] = [
     (Weekday::Sun, "Dimanche"),
 ];
 
+const CHANGED: &str = "tes plafonds ont changé dans une autre fenêtre. Ta saisie n’est pas \
+                       enregistrée : compare-la à ce qui l’est, puis enregistre de nouveau";
+
 /// Jours trop chargés affichés, au plus.
 const SHOWN: usize = 10;
 
@@ -76,8 +79,8 @@ impl Form {
         let fields = WEEK.map(|(_, name)| cx.new(|cx| TextField::new(name, "", cx)));
         let mut changes = vec![cx.observe(&state, |this, state, cx| {
             let revision = state.read(cx).revision();
-            if this.revision != revision {
-                this.reload(false, cx);
+            if this.revision != revision && this.reload(false, cx) {
+                state.update(cx, |state, cx| state.refuse(CHANGED, cx));
             }
             cx.notify();
         })];
@@ -100,20 +103,27 @@ impl Form {
     }
 
     /// Relit les plafonds. Sauf `all`, un champ modifié par l'élève garde sa saisie.
-    fn reload(&mut self, all: bool, cx: &mut Context<Self>) {
+    /// Vrai si l'un d'eux a aussi été changé ailleurs.
+    fn reload(&mut self, all: bool, cx: &mut Context<Self>) -> bool {
         let state = self.state.read(cx);
         self.revision = state.revision();
         self.limits = state.load_with(|session| session.limits());
-        let Ok(limits) = &self.limits else { return };
+        let Ok(limits) = &self.limits else {
+            return false;
+        };
         let latest = &limits.settings.capacity;
+        let mut clash = false;
         for ((day, _), field) in WEEK.into_iter().zip(&self.fields) {
-            let untouched = parse(&field.read(cx).text()) == Ok(self.known.weekly(day));
-            if all || untouched {
+            let (typed, before) = (parse(&field.read(cx).text()), self.known.weekly(day));
+            if !all && typed != Ok(before) {
+                clash |= latest.weekly(day) != before && typed != Ok(latest.weekly(day));
+            } else {
                 let text = written(latest.weekly(day));
                 field.update(cx, |field, cx| field.set_text(&text, cx));
             }
         }
         self.known = latest.clone();
+        clash
     }
 
     /// Les plafonds saisis, ou le rang du premier jour illisible.
@@ -145,9 +155,16 @@ impl Form {
             }
             saved
         });
-        // Après un conflit, montrer ce qui est enregistré. Après une panne, garder la saisie.
-        if matches!(saved, Ok(()) | Err(usecases::Error::Conflict)) {
-            self.reload(true, cx);
+        match saved {
+            Ok(()) => {
+                self.reload(true, cx);
+            }
+            // La saisie reste, à côté de ce qui est enregistré.
+            Err(usecases::Error::Conflict) => {
+                self.reload(false, cx);
+                self.state.update(cx, |state, cx| state.refuse(CHANGED, cx));
+            }
+            Err(_) => {}
         }
     }
 
@@ -157,7 +174,12 @@ impl Form {
             Ok(limit) => (meaning(limit), colors.text),
             Err(cause) => (cause.to_string(), colors.danger),
         };
-        let text = format!("{name} : {text}.");
+        let saved = self.known.weekly(WEEK[rank].0);
+        let text = if parse(&field.read(cx).text()) == Ok(saved) {
+            format!("{name} : {text}.")
+        } else {
+            format!("{name} : {text}. Enregistré : {}.", meaning(saved))
+        };
         row()
             .items_end()
             .child(div().w(rems(12.)).max_w_full().child(field.clone()))
@@ -246,7 +268,7 @@ impl Render for Form {
         )
         .children(effect)
         .child(invite(
-            "Si un des sept prochains jours est trop chargé, le planning propose une autre \
+            "Si aujourd’hui ou l’un des six jours suivants est trop chargé, le planning propose une autre \
              répartition. Rien ne bouge sans ton accord.",
             ("vers-planning", "Ouvrir le planning"),
             planning::SECTION.id,
