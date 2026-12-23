@@ -498,7 +498,7 @@ fn stopping_during_the_exchange_drops_the_answer_everywhere() {
         // L'envoi pourrait encore arriver : demander l'effacement serait trop tôt.
         assert_eq!(desk.advance(&fake, NOW + 1), None);
         assert_eq!(fake.erased().len(), 0);
-        let next = extractions::next_due(&desk.store, &desk.owner);
+        let next = extractions::next_due(&desk.store, Some(&fake), &desk.owner, NOW);
         assert_eq!(next, Ok(Some(NOW + 300)));
         fake.set_offline(true);
         assert_eq!(desk.advance(&fake, NOW + 300), None);
@@ -533,7 +533,8 @@ fn the_service_keeps_nothing_once_the_answer_is_saved() {
     desk.advance(&fake, NOW);
     // Un seul appel suffit, et il ne reste rien à programmer.
     assert_eq!(fake.kept().len(), 0);
-    let next = || extractions::next_due(&desk.store, &desk.owner).unwrap();
+    let analyst = FakeAnalyst::default();
+    let next = || extractions::next_due(&desk.store, Some(&analyst), &desk.owner, NOW).unwrap();
     assert_eq!(next(), None);
 
     let fake = FakeAnalyst::new([Script::Later(both())]);
@@ -761,7 +762,11 @@ fn an_edit_or_a_new_page_also_voids_the_consent() {
 #[test]
 fn invisible_text_is_illegible() {
     let desk = Desk::new("extraction-invisible");
-    let hidden = read(0, Certainty::Sure, "\u{200b}\u{200f} ");
+    let hidden = read(
+        0,
+        Certainty::Sure,
+        "\u{200b}\u{200f} \u{2800}\u{3164}\u{e0041}",
+    );
     let fake = FakeAnalyst::new([Script::Answer(vec![hidden, both().remove(1)])]);
     desk.accept(&fake);
     assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
@@ -771,4 +776,163 @@ fn invisible_text_is_illegible() {
         doubtful.doubtful(&desk.document),
         [&desk.document.pages[0].id]
     );
+}
+
+/// Un client qui attend l'heure rendue avance toujours, avec ou sans le fournisseur.
+#[test]
+fn waiting_for_the_next_time_always_ends() {
+    struct Other;
+    impl Analyst for Other {
+        fn name(&self) -> &str {
+            "Autre service"
+        }
+        fn submit(&self, _: &Request) -> Result<Progress, Failure> {
+            panic!("accord donné à un autre")
+        }
+        fn check(&self, _: &str, _: Option<&str>) -> Result<Known, Failure> {
+            panic!("accord donné à un autre")
+        }
+        fn erase(&self, _: &str, _: Option<&str>) -> Result<(), Failure> {
+            panic!("accord donné à un autre")
+        }
+    }
+    let offline = FakeAnalyst::default();
+    offline.set_offline(true);
+    let analysts: [Option<&dyn Analyst>; 3] = [None, Some(&Other), Some(&offline)];
+    for analyst in analysts {
+        for sent in [false, true] {
+            let desk = Desk::new("extraction-loop");
+            desk.accept(&offline);
+            if sent {
+                desk.advance(&FakeAnalyst::new([Script::Later(both())]), NOW);
+                let id = &desk.document.id;
+                documents::delete(&desk.store, &desk.owner, id, NOW).unwrap();
+            }
+            let (mut now, mut turns) = (NOW, 0);
+            loop {
+                extractions::advance(&desk.store, analyst, &desk.owner, &|| now).unwrap();
+                let next = extractions::next_due(&desk.store, analyst, &desk.owner, now);
+                let Some(next) = next.unwrap() else { break };
+                assert!(next > now, "{next} {now}");
+                (now, turns) = (next, turns + 1);
+                assert!(turns < 1000);
+            }
+        }
+    }
+}
+
+/// Une horloge corrigée ne laisse ni attente sans fin ni copie oubliée.
+#[test]
+fn a_corrected_clock_delays_nothing_for_long() {
+    let year = 365 * 86_400;
+    let desk = Desk::new("extraction-clock");
+    let fake = FakeAnalyst::new([Script::Later(both()), Script::Lost(both())]);
+    desk.accept(&fake);
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Waiting));
+    let back = NOW - 7200;
+    let next = extractions::next_due(&desk.store, Some(&fake), &desk.owner, back);
+    assert_eq!(next, Ok(Some(back)));
+    assert_eq!(desk.advance(&fake, back), Some(State::Done));
+
+    let consent = desk.consent(&fake);
+    extractions::request(&desk.store, &desk.owner, &consent, NOW + year).unwrap();
+    assert_eq!(desk.advance(&fake, NOW + year), Some(State::Sending));
+    documents::delete(&desk.store, &desk.owner, &desk.document.id, NOW).unwrap();
+    desk.advance(&fake, NOW + 300);
+    assert_eq!(fake.kept().len(), 0);
+}
+
+#[test]
+fn an_endless_reference_is_refused() {
+    struct Wordy;
+    impl Analyst for Wordy {
+        fn name(&self) -> &str {
+            "Analyse fictive"
+        }
+        fn submit(&self, _: &Request) -> Result<Progress, Failure> {
+            let reference = Some("a".repeat(1025));
+            Ok(Progress::Pending { reference })
+        }
+        fn check(&self, _: &str, _: Option<&str>) -> Result<Known, Failure> {
+            Ok(Known::Unknown)
+        }
+        fn erase(&self, _: &str, _: Option<&str>) -> Result<(), Failure> {
+            Ok(())
+        }
+    }
+    let desk = Desk::new("extraction-reference");
+    desk.accept(&FakeAnalyst::default());
+    let done = extractions::advance(&desk.store, Some(&Wordy), &desk.owner, &|| NOW).unwrap();
+    let refused = Some(State::Failed(Cause::Incompatible));
+    assert_eq!(done.map(|task| task.state), refused);
+}
+
+/// Un fil très en retard ne touche pas à l'envoi qui a remplacé le sien.
+#[test]
+fn a_late_worker_does_not_undo_a_newer_sending() {
+    let desk = Desk::new("extraction-late");
+    let late = FakeAnalyst::new([Script::Fail(Failure::NotSent { retry_after: None })]);
+    let newer = FakeAnalyst::new([Script::Lost(both())]);
+    desk.accept(&late);
+    let other = Store::open(desk.db.path()).unwrap();
+    let act = || {
+        for expected in [State::Queued, State::Sending] {
+            let passed =
+                extractions::advance(&other, Some(&newer), &desk.owner, &|| NOW + 300).unwrap();
+            assert_eq!(passed.map(|task| task.state), Some(expected));
+        }
+    };
+    let analyst = During(&late, &act);
+    let passed = extractions::advance(&desk.store, Some(&analyst), &desk.owner, &|| NOW);
+    assert_eq!(passed, Ok(None));
+    assert_eq!(desk.state(), Some(State::Sending));
+}
+
+/// Pages changées sans passer par l'application, entre leur calcul et l'envoi.
+#[test]
+fn a_change_just_before_the_sending_stops_it() {
+    let desk = Desk::new("extraction-race");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    let calls = std::cell::Cell::new(0);
+    let clock = || {
+        calls.set(calls.get() + 1);
+        if calls.get() == 2 {
+            Connection::open(desk.db.path())
+                .unwrap()
+                .execute("UPDATE documents SET version = 2, content_version = 2", [])
+                .unwrap();
+        }
+        NOW
+    };
+    let passed = extractions::advance(&desk.store, Some(&fake), &desk.owner, &clock);
+    assert_eq!(passed, Ok(None));
+    assert_eq!(fake.sent(), []);
+}
+
+#[test]
+fn erasures_are_asked_even_if_a_task_is_unreadable() {
+    let desk = Desk::new("extraction-apart");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    Connection::open(desk.db.path())
+        .unwrap()
+        .execute_batch(
+            "UPDATE extractions SET purpose = 'inconnu';
+             INSERT INTO extraction_erasures
+             SELECT profile_id, 'due', analyst, NULL, consented_utc, consented_utc
+             FROM extractions",
+        )
+        .unwrap();
+    let failed = extractions::advance(&desk.store, Some(&fake), &desk.owner, &|| NOW);
+    assert!(matches!(failed, Err(Error::Storage(_))));
+    assert_eq!(fake.erased(), ["due"]);
+}
+
+#[test]
+fn a_full_answer_with_a_silent_page_is_kept() {
+    let desk = Desk::new("extraction-full");
+    let fake = FakeAnalyst::new([Script::Answer(vec![read(0, Certainty::Sure, "a"); 2000])]);
+    desk.accept(&fake);
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
 }

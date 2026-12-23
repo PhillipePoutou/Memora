@@ -791,6 +791,8 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Âge | 15 ans ou plus, déclarés. Sinon, ou sans réponse, l’analyse reste fermée |
 | Accord | Un par envoi, valable pour les seules images et le seul fournisseur montrés. Changer une page, l’ordre ou une zone l’annule. Changer le titre, non : il ne part pas |
 | Envoi interrompu | Le fournisseur est interrogé d’abord. S’il ne sait pas, aucun renvoi sans l’élève |
+| Horloge corrigée après un envoi interrompu | Une tâche envoyée avec une horloge en avance reste en cours jusqu’à cette date. L’élève peut l’annuler |
+| Zones d’une page abîmées | La page ne part plus. Une sauvegarde avec les documents est refusée tant que l’élève n’a pas refait ces zones ou supprimé la page. Le message ne nomme pas encore le document |
 | Texte lu et texte de l’élève | Gardés séparément. Rien ne vérifie un texte à la place de l’élève |
 | Masque ajouté après une lecture | Le texte déjà lu reste, signalé comme dépassé. Il peut donc contenir ce que le masque cache |
 | Rattachement | Au profil seulement. Matière, cours et contrôle viendront avec #29 et #30 |

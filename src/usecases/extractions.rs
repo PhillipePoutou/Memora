@@ -4,7 +4,8 @@
 //! ([`documents::write`](super::documents::write)) reste entière. Un client appelle
 //! [`advance`] hors de son fil d'affichage, avec son propre `Store`, au lancement, après
 //! chaque accord, annulation, coupure ou suppression, puis à l'heure que rend
-//! [`next_due`] tant qu'il y en a une. L'ordre des écritures est décrit dans
+//! [`next_due`] tant qu'il y en a une. Après une erreur, il attend au moins une minute.
+//! L'ordre des écritures est décrit dans
 //! `docs/documents.md`.
 use super::{
     Error,
@@ -112,8 +113,14 @@ pub trait Extractions {
         document: &DocumentId,
         now_utc: i64,
     ) -> Result<bool, Self::Error>;
-    /// Heure du prochain essai, tâche ou effacement. `None` s'il ne reste rien.
-    fn next_extraction(&self, owner: &ProfileId) -> Result<Option<i64>, Self::Error>;
+    /// Heure du prochain pas possible avec ce fournisseur, tâche ou effacement, abandon
+    /// compris. `None` s'il ne reste rien.
+    fn next_extraction(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Option<i64>, Self::Error>;
     /// Effacements dus à ce fournisseur. Les trop anciens, de tous, sont abandonnés.
     fn due_erasures(
         &self,
@@ -214,7 +221,8 @@ pub fn preview<S: Extractions>(
     ))
 }
 
-/// À appeler au moment même du geste : `now_utc` date l'accord. Met l'envoi en file, sans rien envoyer encore. Le répéter rend la même tâche.
+/// Met l'envoi accepté en file, sans rien envoyer encore. À appeler au moment même du
+/// geste : `now_utc` date l'accord. Le répéter rend la même tâche.
 pub fn request<S: Extractions>(
     store: &S,
     owner: &ProfileId,
@@ -257,12 +265,15 @@ pub fn cancel<S: Extractions>(
 }
 
 /// Quand rappeler [`advance`] : il reste une tâche, ou un effacement à obtenir du
-/// fournisseur. `None` s'il ne reste rien.
+/// fournisseur. Sans le fournisseur concerné, c'est l'heure de leur abandon. `None`
+/// s'il ne reste rien.
 pub fn next_due<S: Extractions>(
     store: &S,
+    analyst: Option<&dyn Analyst>,
     owner: &ProfileId,
+    now_utc: i64,
 ) -> Result<Option<i64>, Error<S::Error>> {
-    store.next_extraction(owner).map_err(Error::Storage)
+    (store.next_extraction(owner, analyst.map(Analyst::name), now_utc)).map_err(Error::Storage)
 }
 
 /// Fait avancer d'un pas la plus ancienne tâche due, et rend son nouvel état. `None` si

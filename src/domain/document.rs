@@ -219,7 +219,12 @@ impl Untrusted {
     pub fn is_blank(&self) -> bool {
         (self.0.chars()).all(|c| {
             c.is_whitespace()
-                || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
+                || matches!(c,
+                    '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}'
+                    | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+                    | '\u{2060}'..='\u{2064}' | '\u{2800}' | '\u{3164}'
+                    | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}'
+                    | '\u{e0000}'..='\u{e0fff}')
         })
     }
 
@@ -263,9 +268,9 @@ pub struct Passage {
     pub text: Untrusted,
 }
 
-/// Bornes communes au texte lu et au texte saisi.
+/// Bornes communes au texte lu et au texte saisi. Une page muette ajoute un passage.
 pub(crate) fn within_bounds(passages: &[Passage]) -> bool {
-    passages.len() <= MAX_PASSAGES
+    passages.len() <= MAX_PASSAGES + MAX_PAGES
         && (passages.iter())
             .map(|passage| passage.text.0.len())
             .sum::<usize>()

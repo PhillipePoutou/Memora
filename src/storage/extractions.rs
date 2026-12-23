@@ -7,8 +7,8 @@ use crate::{
     domain::{
         document::DocumentId,
         extraction::{
-            Cause, Consent, ERASURE_SECONDS, LIFETIME_SECONDS, LONGEST_WAIT, NOTICE, Purpose,
-            State, Task,
+            Cause, Consent, ERASURE_SECONDS, LEASE_SECONDS, LIFETIME_SECONDS, LONGEST_WAIT, NOTICE,
+            Purpose, State, Task,
         },
         new_course::RequestKey,
         profile::{Invalid, ProfileId},
@@ -80,7 +80,8 @@ fn owe_erasure(
         "INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
              next_utc)
          SELECT profile_id, request_key, analyst, reference, ?3,
-             iif(?4 IS NULL AND state = 'sending', max(?3, next_utc), ?3) FROM extractions
+             iif(?4 IS NULL AND state = 'sending', min(max(?3, next_utc), ?3 + ?5), ?3)
+         FROM extractions
          WHERE profile_id = ?1 AND document_id = coalesce(?2, document_id)
              AND request_key = coalesce(?4, request_key) AND state IN ('sending', 'waiting')
          ON CONFLICT DO NOTHING",
@@ -88,7 +89,8 @@ fn owe_erasure(
             owner.as_str(),
             document.map(DocumentId::as_str),
             now_utc,
-            key.map(RequestKey::as_str)
+            key.map(RequestKey::as_str),
+            LEASE_SECONDS
         ],
     )?;
     Ok(())
@@ -375,15 +377,34 @@ impl Extractions for Store {
         Ok(cancelled)
     }
 
-    fn next_extraction(&self, owner: &ProfileId) -> Result<Option<i64>> {
+    fn next_extraction(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Option<i64>> {
+        // Mêmes règles que `due_extraction` et `due_erasures`. Ce qui revient à un autre
+        // fournisseur n'attend plus que son abandon.
         Ok(self.0.query_row(
             &format!(
                 "SELECT min(next_utc) FROM (
-                     SELECT next_utc FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                     SELECT CASE
+                         WHEN state = 'sending' AND analyst = ?2 THEN next_utc
+                         WHEN state = 'sending'
+                             THEN max(next_utc, consented_utc + {LIFETIME_SECONDS})
+                         WHEN analyst = ?2
+                             THEN min(iif(next_utc > ?3 + {LONGEST_WAIT}, ?3, next_utc),
+                                 consented_utc + {LIFETIME_SECONDS})
+                         ELSE consented_utc + {LIFETIME_SECONDS} END AS next_utc
+                     FROM extractions WHERE profile_id = ?1 AND {RUNNING}
                      UNION ALL
-                     SELECT next_utc FROM extraction_erasures WHERE profile_id = ?1)"
+                     SELECT iif(analyst = ?2,
+                         min(iif(next_utc > ?3 + {LONGEST_WAIT}, ?3, next_utc),
+                             since_utc + {ERASURE_SECONDS}),
+                         since_utc + {ERASURE_SECONDS})
+                     FROM extraction_erasures WHERE profile_id = ?1)"
             ),
-            [owner.as_str()],
+            params![owner.as_str(), analyst, now_utc],
             |r| r.get(0),
         )?)
     }
@@ -398,11 +419,12 @@ impl Extractions for Store {
             "DELETE FROM extraction_erasures WHERE profile_id = ? AND since_utc <= ?",
             params![owner.as_str(), now_utc - ERASURE_SECONDS],
         )?;
-        let mut statement = self.0.prepare(
+        let mut statement = self.0.prepare(&format!(
             "SELECT request_key, reference FROM extraction_erasures
-             WHERE profile_id = ?1 AND analyst = ?2 AND next_utc <= ?3
-             ORDER BY since_utc, request_key",
-        )?;
+             WHERE profile_id = ?1 AND analyst = ?2
+                 AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})
+             ORDER BY since_utc, request_key"
+        ))?;
         let due = statement.query_map(params![owner.as_str(), analyst, now_utc], |r| {
             Ok(Erasure {
                 key: r.get(0)?,

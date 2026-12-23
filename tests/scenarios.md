@@ -118,6 +118,7 @@ Automatisés dans `tests/document.rs`, `tests/extraction.rs` et `tests/backup.rs
 | D18 | Sauvegarde sans, puis avec les documents. Archive abîmée | Absents, puis identiques à l’arrivée, sans accord ni tâche. Refus, base intacte |
 | D19 | Zones d’une page abîmées dans la base | Sa tâche échoue, les autres avancent. Document visible et réparable |
 | D20 | Analyse coupée puis réactivée | L’accord pas encore utilisé ne vaut plus |
+| D21 | Fournisseur retiré, remplacé ou hors ligne, avec une tâche ou un effacement dû | L’heure du prochain essai avance toujours, jusqu’à l’abandon |
 
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 

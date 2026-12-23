@@ -27,7 +27,7 @@ L’un ne remplace jamais l’autre. Une page dont rien n’est revenu est dite 
 2. `preview` rend les images exactes et le nom du fournisseur. Il n’écrit rien.
 3. `Preview::accept` est la seule façon d’obtenir un `Consent`. Il porte l’empreinte SHA-256 de ce qui a été montré. Couper l’analyse le périme.
 4. `request` recalcule les images, exige la même empreinte et met la tâche en file.
-5. `advance`, appelé hors du fil d’affichage, fait un pas : vérifie encore l’empreinte, écrit « envoi commencé », envoie, puis écrit la suite et demande les effacements dus. `next_due` dit quand le rappeler.
+5. `advance`, appelé hors du fil d’affichage, fait un pas : vérifie encore l’empreinte, écrit « envoi commencé », envoie, puis écrit la suite et demande les effacements dus. `next_due` dit quand le rappeler : au prochain essai, ou à l’heure de l’abandon si le fournisseur concerné n’est pas là.
 
 | État | Au prochain `advance` |
 |---|---|
