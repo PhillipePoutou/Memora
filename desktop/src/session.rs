@@ -38,6 +38,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub mod backup;
 mod records;
 mod school;
 mod sheets;

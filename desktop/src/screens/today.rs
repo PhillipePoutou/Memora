@@ -101,7 +101,11 @@ impl Today {
                     this.ended = false;
                 }
                 let back = this.returns != state.returns();
-                this.returns = state.returns();
+                // Pendant une sauvegarde, la séance n'est pas relue : le retour dans la
+                // fenêtre reste à suivre.
+                if !state.desk().blocks_writes() {
+                    this.returns = state.returns();
+                }
                 if let Some(today) = today.filter(|_| back || today != before) {
                     this.follow(today, cx);
                 }

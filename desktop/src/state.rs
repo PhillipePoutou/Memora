@@ -1,5 +1,8 @@
 //! État partagé par les écrans : la session, le dernier message, l'écran demandé et le
 //! zoom.
+mod desk;
+pub use desk::{Asked, Desk, Work};
+
 use crate::{
     labels::sentence,
     session::{Clock, OpenError, Problem, Session},
@@ -7,17 +10,23 @@ use crate::{
 };
 use chrono::NaiveDate;
 use gpui::{Context, SharedString};
-use memora::domain::{
-    color::Color,
-    course::ChapterId,
-    preferences::{Preferences, Theme},
-    profile::{Profile, ProfileDetails, ProfileId},
-    review::ReviewId,
+use memora::{
+    domain::{
+        color::Color,
+        course::ChapterId,
+        preferences::{Preferences, Theme},
+        profile::{Profile, ProfileDetails, ProfileId},
+        review::ReviewId,
+    },
+    storage::StoreError,
 };
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
 };
+
+const BLOCKED: &str =
+    "Sauvegarde ou restauration en cours : rien ne s’enregistre avant la fin. Réessaie ensuite.";
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
@@ -73,6 +82,7 @@ pub struct AppState {
     held: HashSet<&'static str>,
     landing: Option<Landing>,
     on_screen: &'static str,
+    desk: Desk,
 }
 
 impl AppState {
@@ -90,6 +100,7 @@ impl AppState {
             held: HashSet::new(),
             landing: None,
             on_screen: "",
+            desk: Desk::default(),
         };
         state.load();
         state
@@ -208,6 +219,9 @@ impl AppState {
 
     /// Vrai si le profil est créé, même s'il n'a pas pu s'ouvrir.
     pub fn create(&mut self, details: ProfileDetails, cx: &mut Context<Self>) -> bool {
+        if self.writes_blocked(cx) {
+            return false;
+        }
         let Ok(session) = &mut self.session else {
             return false;
         };
@@ -247,8 +261,32 @@ impl AppState {
         }
     }
 
+    /// Pendant une sauvegarde, dit pourquoi rien ne s'enregistre.
+    pub fn writes_blocked(&mut self, cx: &mut Context<Self>) -> bool {
+        let blocked = self.desk.blocks_writes();
+        if blocked {
+            self.notice = Some(Notice::bad(BLOCKED));
+            cx.notify();
+        }
+        blocked
+    }
+
     /// Agit sur la session. Un échec remplace le message affiché, une réussite l'efface.
+    /// Refusé pendant une sauvegarde : l'écran garde alors sa saisie, comme quand la base
+    /// ne répond pas.
     pub fn run<T>(
+        &mut self,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&mut Session) -> Result<T, Problem>,
+    ) -> Result<T, Problem> {
+        if self.writes_blocked(cx) {
+            return Err(Problem::Storage(StoreError::Unreadable(BLOCKED)));
+        }
+        self.consult(cx, action)
+    }
+
+    /// Comme [`Self::run`], pour ce qui ne fait que lire : permis pendant une sauvegarde.
+    pub fn consult<T>(
         &mut self,
         cx: &mut Context<Self>,
         action: impl FnOnce(&mut Session) -> Result<T, Problem>,

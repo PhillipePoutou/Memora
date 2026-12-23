@@ -1,6 +1,6 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il enregistre le profil dans un fichier et en restaure un. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
@@ -14,6 +14,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
+| Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
 Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, suppression des cartes et des fiches, renommage des paquets. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
@@ -34,13 +35,14 @@ Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossi
 
 Sur macOS et Linux, le dossier est créé en 0700 et la base reste en 0600. Un dossier existant garde ses droits. Sous Windows, la protection est celle du dossier de l’utilisateur : un autre emplacement choisi avec `MEMORA_DATA_DIR` n’est pas protégé. La base n’est pas chiffrée, et les sauvegardes du système comme Time Machine la copient. L’élève n’en est pas encore informé dans l’application.
 
-Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (Profils et Affichage, les deux derniers, n’ont pas de chiffre), `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
+Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (les écrans au-delà du neuvième, dont Sauvegarde, n’ont pas de chiffre), `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
 
 ## Organisation
 
 | Fichier | Rôle |
 |---|---|
 | `paths.rs`, `session.rs`, `session/` | Dossier de données et appels aux cas d’usage, sans dépendance à GPUI |
+| `state/desk.rs` | Sauvegarde ou restauration en cours et son résultat, gardés quel que soit l’écran affiché |
 | `files.rs`, `pictures.rs` | Fichiers choisis par l’élève, page à imprimer et réduction des images. Appelés hors du fil d’affichage, sans dépendance à GPUI. Avec les deux précédents, seuls à toucher le disque |
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
@@ -58,7 +60,7 @@ Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTI
 
 Le jour courant est relu à chaque changement d’écran, à chaque action et au retour dans la fenêtre. Une fenêtre laissée active à minuit garde la liste de la veille jusque-là. Dans une petite fenêtre, un long message défile à la souris.
 
-Les accès à la base se font dans le fil de l’interface. Ils sont brefs, mais une base verrouillée par une autre instance peut figer la fenêtre jusqu’à cinq secondes.
+Les accès à la base se font dans le fil de l’interface, sauf la sauvegarde et la restauration, qui ont leur propre connexion. Ils sont brefs, mais une base verrouillée par une autre instance peut figer la fenêtre jusqu’à cinq secondes.
 
 ## Dépendances
 
@@ -83,6 +85,16 @@ Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et
 Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations est lu au lancement sur macOS et Windows, pas sous Linux. L’écran Affichage le remplace jusqu’à la fermeture. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
 
 La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer ». Le sélecteur de fichiers et l’impression des fiches sont simulés dans les tests : aucun dialogue réel n’a été ouvert.
+
+## Sauvegarde et restauration
+
+| Geste | Ce qui se passe |
+|---|---|
+| Enregistrer | Nombre et poids des images affichés, case décochée. Fichier `memora-<instant>.memora` proposé, sans le nom de l’élève. Un fichier existant n’est jamais remplacé, même si le dialogue du système propose de le faire |
+| Restaurer | Le fichier est lu et vérifié, puis son contenu et les profils ressemblants s’affichent. Rien n’est écrit avant « Restaurer ce profil », ou « Garder les deux… » puis sa confirmation. Le profil restauré ne s’ouvre pas seul |
+| Pendant l’opération | Elle tourne hors du fil d’affichage et ne se lance pas deux fois. On peut changer d’écran et lire. Tout enregistrement est refusé avec un message, la saisie restant en place, et une séance ne s’ouvre pas. Une séance déjà affichée n’est pas relue avant la fin. Une fiche importée dont la lecture finit pendant ce temps est à importer de nouveau. Pendant une restauration, surtout à la fin ou avec beaucoup d’images, une lecture peut attendre jusqu’à cinq secondes puis échouer |
+
+Il n’y a ni bouton d’arrêt ni durée limite. Quitter Memora pendant un export peut laisser un fichier incomplet, que la restauration refusera ; pendant une restauration, rien n’est ajouté. Le résultat reste affiché jusqu’au changement de profil ou à la fermeture. Changer de profil avant d’avoir choisi le nom du fichier abandonne l’enregistrement, avec un message.
 
 ## Fichiers des fiches
 

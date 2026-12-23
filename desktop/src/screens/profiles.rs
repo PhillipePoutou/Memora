@@ -1,5 +1,5 @@
 //! Profils : ouvrir, créer ou changer de profil. Seul écran sans profil ouvert.
-use super::{FORM, Section, Submit};
+use super::{FORM, Section, Submit, backup};
 use crate::{
     draft::{self, Choices, Medicine, Stage, Texts},
     labels,
@@ -300,6 +300,19 @@ impl Render for Profiles {
             focus_on(&name, window, cx);
             cx.notify();
         });
+        // Sur un appareil neuf, sans menu, la restauration part d'ici.
+        let restore = self.state.read(cx).profile().is_none().then(|| {
+            let state = self.state.clone();
+            let go = move |_: &ClickEvent, _: &mut Window, cx: &mut gpui::App| {
+                state.update(cx, |state, cx| state.visit(backup::SECTION.id, cx));
+            };
+            div().flex().child(Button::new(
+                "restaurer",
+                "Restaurer une sauvegarde",
+                colors,
+                go,
+            ))
+        });
         div()
             .flex()
             .flex_col()
@@ -314,5 +327,6 @@ impl Render for Profiles {
                     .flex()
                     .child(Button::new("nouveau", "Nouveau profil", colors, start))
             })
+            .children(restore)
     }
 }
