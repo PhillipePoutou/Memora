@@ -37,6 +37,7 @@ use std::{
 };
 
 mod exams_and_moves;
+mod records;
 
 /// Midi UTC, le mercredi 23 décembre 2026.
 const NOON: i64 = 1_798_027_200;
@@ -278,7 +279,7 @@ async fn preferences_follow_their_profile(cx: &mut TestAppContext) {
 
     let (state, mut window) = launch(&folder, cx).await;
     assert_eq!(name(&state, &window).as_deref(), Some("Noé"));
-    command(&mut window, "8");
+    choose(&mut window, "Affichage");
     choose(&mut window, "Clair");
     choose(&mut window, "Grande");
     let preferences = state.read_with(&window, |s, _| s.preferences());
@@ -321,7 +322,7 @@ async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppConte
     folder.session().create(details("Alix")).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     window.simulate_resize(size(px(420.), px(300.)));
-    command(&mut window, "7");
+    command(&mut window, "9");
     choose(&mut window, "Nouveau profil");
     window.run_until_parked();
     let focused = window.debug_bounds("focus").expect("champ du nom");
@@ -1978,7 +1979,7 @@ async fn reduced_motion_updates_the_day_at_once(cx: &mut TestAppContext) {
     with_chapters(&folder, 5);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "8");
+    choose(w, "Affichage");
     sees(w, &["Complètes = True", "Réduites = False"]);
     choose(w, "Réduites");
     sees(w, &["Réduites = True"]);
@@ -2215,7 +2216,7 @@ async fn the_size_of_bubbles_changes_neither_the_total_nor_the_order(cx: &mut Te
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
     for (size, last) in [("Compacte", 7), ("Standard", 5), ("Grande", 4)] {
-        command(w, "8");
+        choose(w, "Affichage");
         choose(w, size);
         sees(w, &[&format!("{} J visibles à la fois", last - 1)]);
         command(w, "1");

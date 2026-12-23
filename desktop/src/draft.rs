@@ -114,6 +114,23 @@ pub fn date(text: &str) -> Option<NaiveDate> {
     date.filter(|_| parts.next().is_none())
 }
 
+/// Nombre positif à deux décimales au plus, en centièmes : « 12,5 » vaut 1250. Le point est
+/// accepté comme la virgule.
+pub fn hundredths(text: &str) -> Option<u32> {
+    let text = text.trim();
+    let (units, rest) = text.split_once([',', '.']).unwrap_or((text, "0"));
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(units) || !digits(rest) || rest.len() > 2 {
+        return None;
+    }
+    let rest: u32 = format!("{rest:0<2}").parse().ok()?;
+    units
+        .parse::<u32>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(rest)
+}
+
 /// Notions séparées par des points-virgules : une virgule sert souvent dans un titre.
 pub fn notions(text: &str) -> Vec<String> {
     let titles = text.split(';').map(str::trim);
@@ -210,6 +227,18 @@ mod tests {
             "+1/2/2027",
         ] {
             assert_eq!(date(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_decimal_is_read_in_hundredths() {
+        for (text, value) in [("20", 2000), (" 12,5 ", 1250), ("0.05", 5), ("0", 0)] {
+            assert_eq!(hundredths(text), Some(value), "{text}");
+        }
+        for text in [
+            "", ",5", "5,", "-1", "+1", "1,234", "douze", "1 000", "99999999",
+        ] {
+            assert_eq!(hundredths(text), None, "{text}");
         }
     }
 

@@ -13,17 +13,19 @@ use crate::{
 };
 use chrono::NaiveDate;
 use gpui::{
-    AppContext, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
+    AppContext, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Role,
     SharedString, Stateful, Subscription, Window, div, prelude::*,
 };
 use memora::domain::{
     course::{ChapterId, NotionId},
+    cycle::CycleId,
     engine::Score,
     help::{Help, Tip},
     profile::Invalid,
     review::{Finished, Item, Review, ReviewId, Sheet, Status},
     support::{Face, Piece},
 };
+use memora::usecases::maintenance::Relearning;
 
 /// L'élève revient aux bulles, séance terminée ou non.
 pub struct Closed;
@@ -37,8 +39,10 @@ pub struct ReviewView {
     sheet: Option<Sheet>,
     /// J à terminer.
     sections: Vec<Section>,
-    /// J terminés ici, avec la date de leur cours.
-    results: Vec<(Option<NaiveDate>, Finished)>,
+    /// J terminés ici.
+    results: Vec<Outcome>,
+    /// Cycles dont l'élève a écarté la reprise, oubliés en quittant la séance.
+    declined: Vec<CycleId>,
     /// Curseur du J à noter. Un autre J en reçoit un neuf.
     slider: Entity<Slider>,
     scoring: Option<ReviewId>,
@@ -47,6 +51,16 @@ pub struct ReviewView {
     /// J qui porte `main`, au lieu du premier.
     main_in: Option<ReviewId>,
     _slider: Subscription,
+}
+
+/// Un J terminé ici.
+struct Outcome {
+    course_date: Option<NaiveDate>,
+    finished: Finished,
+    /// Reprise en apprentissage encore proposée.
+    offer: Option<Relearning>,
+    /// L'élève l'a acceptée : la prochaine échéance annoncée ne vaut plus.
+    restarted: bool,
 }
 
 fn new_slider(cx: &mut Context<ReviewView>) -> (Entity<Slider>, Subscription) {
@@ -64,6 +78,7 @@ impl ReviewView {
             sheet: None,
             sections: Vec::new(),
             results: Vec::new(),
+            declined: Vec::new(),
             slider,
             scoring: None,
             main: cx.focus_handle().tab_stop(true),
@@ -118,13 +133,26 @@ impl ReviewView {
         cx.notify();
     }
 
+    /// Une reprise proposée sous un résultat a pu être acceptée ou perdre sa raison
+    /// ailleurs : elle est relue. Illisible pour l'instant, elle reste affichée.
+    fn refresh_offers(&mut self, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        for result in &mut self.results {
+            let Some(offer) = &result.offer else { continue };
+            if let Ok(current) = state.load_with(|s| s.relearning(&offer.cycle_id)) {
+                result.offer = current;
+            }
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.sections.is_empty() && self.results.is_empty()
     }
 
     /// Met la bulle au jour `today`. Faux s'il n'y a plus rien à y montrer.
     pub fn follow(&mut self, today: NaiveDate, cx: &mut Context<Self>) -> bool {
-        self.results.retain(|(_, f)| f.attempt.date == today);
+        self.results.retain(|r| r.finished.attempt.date == today);
+        self.refresh_offers(cx);
         if !self.sections.is_empty() {
             self.reload(cx);
         }
@@ -141,6 +169,7 @@ impl ReviewView {
         if !outdated {
             return;
         }
+        self.refresh_offers(cx);
         self.reload(cx);
         if self.is_empty() {
             cx.emit(Closed);
@@ -218,18 +247,130 @@ impl ReviewView {
             .position(|s| s.session.review.id == *id);
         let Some(rank) = rank else { return };
         let (state, session) = (&self.state, &self.sections[rank].session);
+        let cycle = session.review.cycle_id.clone();
         match state.update(cx, |state, cx| state.run(cx, |s| s.finish_review(session))) {
             Ok(finished) => {
+                // La séance est enregistrée : une proposition illisible ne la cache pas.
+                let offer = state.read(cx).load_with(|s| s.relearning(&cycle));
                 let date = finished.attempt.date;
                 state.update(cx, |state, _| state.count_finished(date));
                 let section = self.sections.remove(rank);
-                self.results.push((section.course_date, finished));
+                self.results.push(Outcome {
+                    course_date: section.course_date,
+                    finished,
+                    offer: offer.ok().flatten(),
+                    restarted: false,
+                });
                 self.reload(cx);
                 back_to_top(cx);
                 self.focus(window, cx);
             }
             Err(problem) => self.recover(&problem, window, cx),
         }
+    }
+
+    /// Accepte la reprise : l'entretien s'arrête, un J0 s'ouvre aujourd'hui.
+    fn relearn(&mut self, offer: &Relearning, window: &mut Window, cx: &mut Context<Self>) {
+        let done = self.state.update(cx, |state, cx| {
+            let done = state.run(cx, |session| session.relearn(offer));
+            if done.is_ok() {
+                let text = "Reprise en apprentissage : un J0 est à faire aujourd’hui.";
+                state.announce(text.into(), None, cx);
+            }
+            done
+        });
+        match done {
+            Ok(()) => {
+                let results = self.results.iter_mut();
+                for result in results {
+                    if result
+                        .offer
+                        .as_ref()
+                        .is_some_and(|o| o.cycle_id == offer.cycle_id)
+                    {
+                        (result.offer, result.restarted) = (None, true);
+                    }
+                }
+                self.reload(cx);
+                back_to_top(cx);
+                self.focus(window, cx);
+            }
+            Err(problem) => self.recover(&problem, window, cx),
+        }
+    }
+
+    /// `name` dit quel J serait arrêté. `open` : sa séance en cours a déjà un score.
+    fn offer(
+        &self,
+        name: &str,
+        open: bool,
+        offer: &Relearning,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        if self.declined.contains(&offer.cycle_id) {
+            return None;
+        }
+        let cycle_key = offer.cycle_id.as_str();
+        let lost = if open {
+            " La séance en cours de ce J sera perdue, score confirmé et cases compris."
+        } else {
+            ""
+        };
+        let accepted = offer.clone();
+        let accept = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_deliberate(event) {
+                this.relearn(&accepted, window, cx);
+            }
+        });
+        let cycle = offer.cycle_id.clone();
+        let decline = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_first(event) {
+                this.declined.push(cycle.clone());
+                this.focus(window, cx);
+                cx.notify();
+            }
+        });
+        Some(
+            panel(colors)
+                .id(SharedString::from(format!("reprise-{cycle_key}")))
+                .role(Role::Group)
+                .aria_label(format!("Reprise en apprentissage proposée : {name}"))
+                .border_color(colors.accent)
+                .child(heading(
+                    "titre-reprise",
+                    2,
+                    format!("{name} : plusieurs essais sous le seuil"),
+                ))
+                .child(paragraph(
+                    "proposition",
+                    format!(
+                        "Tu peux reprendre ce cours en apprentissage : l’entretien s’arrête et \
+                         un J0 est à faire aujourd’hui.{lost} Rien ne change sans ton accord."
+                    ),
+                ))
+                .child(
+                    row()
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("reprendre-{cycle_key}")),
+                                "Reprendre en apprentissage",
+                                colors,
+                                accept,
+                            )
+                            .spoken(format!("Reprendre en apprentissage : {name}")),
+                        )
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("continuer-{cycle_key}")),
+                                "Continuer l’entretien",
+                                colors,
+                                decline,
+                            )
+                            .spoken(format!("Continuer l’entretien : {name}")),
+                        ),
+                ),
+        )
     }
 
     fn header(&self, colors: Palette) -> Option<Div> {
@@ -322,6 +463,7 @@ impl ReviewView {
         &self,
         section: &Section,
         first: bool,
+        name: &str,
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -354,6 +496,8 @@ impl ReviewView {
             notions.push(self.notion(&review.id, rank, item, main, colors, cx));
         }
         let only_finish = first && help.is_none() && notions.is_empty();
+        let offer = section.relearning.as_ref();
+        let offer = offer.and_then(|offer| self.offer(name, true, offer, colors, cx));
         described(panel(colors), section)
             // Une identité par séance : terminer un J ne déplace pas le clavier des autres.
             .id(SharedString::from(format!(
@@ -386,6 +530,7 @@ impl ReviewView {
             } else {
                 finish
             }))
+            .children(offer)
     }
 
     fn help(
@@ -495,30 +640,30 @@ fn described(panel: Div, section: &Section) -> Div {
         .children(description.map(|text| paragraph("description", text)))
 }
 
-fn result(
-    rank: usize,
-    date: Option<NaiveDate>,
-    finished: &Finished,
-    colors: Palette,
-) -> Stateful<Div> {
+fn result(rank: usize, outcome: &Outcome, colors: Palette) -> Stateful<Div> {
+    let finished = &outcome.finished;
     let attempt = &finished.attempt;
     let score = attempt.score.percent();
+    let next = if outcome.restarted {
+        "Entretien arrêté : un J0 est à faire aujourd’hui.".into()
+    } else {
+        labels::next_review(attempt.date, finished.next)
+    };
     panel(colors)
         .id(("resultat", rank))
         .child(heading(
             "titre-fin",
             2,
-            format!("J{} terminé", attempt.step.day()),
+            format!("{} terminé", labels::step(attempt.step)),
         ))
         .children(
-            date.map(|date| paragraph("cours", format!("Cours du {}.", labels::short_date(date)))),
+            outcome
+                .course_date
+                .map(|date| paragraph("cours", format!("Cours du {}.", labels::short_date(date)))),
         )
         .child(paragraph("score", format!("Score : {score}\u{a0}%.")))
         .child(paragraph("motif", labels::reason(finished)))
-        .child(paragraph(
-            "prochaine",
-            labels::next_review(attempt.date, finished.next),
-        ))
+        .child(paragraph("prochaine", next))
 }
 
 impl Render for ReviewView {
@@ -526,8 +671,15 @@ impl Render for ReviewView {
         let colors = self.state.read(cx).colors();
         self.slider
             .update(cx, |slider, cx| slider.set_colors(colors, cx));
-        let results = self.results.iter().enumerate();
-        let results = results.map(|(rank, (date, finished))| result(rank, *date, finished, colors));
+        let mut results = Vec::new();
+        for (rank, outcome) in self.results.iter().enumerate() {
+            results.push(result(rank, outcome, colors).into_any_element());
+            if let Some(offer) = &outcome.offer {
+                let step = labels::step_of(outcome.finished.attempt.step, outcome.course_date);
+                let offer = self.offer(&step, false, offer, colors, cx);
+                results.extend(offer.map(IntoElement::into_any_element));
+            }
+        }
         let page = div()
             .flex()
             .flex_col()
@@ -543,6 +695,10 @@ impl Render for ReviewView {
             let back = Button::new("revenir", "Revenir à Aujourd’hui", colors, leave);
             return page.child(row().child(back.primary().tracked(&self.main)));
         }
+        // Deux J d'un même chapitre ne se confondent pas.
+        let names = self.sections.iter();
+        let names = names.map(|s| labels::step_of(s.session.sheet.step, s.course_date));
+        let names = labels::distinct(names.collect());
         let page = match self.unscored() {
             Some(section) => page.child(self.evaluation(section, colors, cx)),
             None => {
@@ -554,11 +710,22 @@ impl Render for ReviewView {
                 });
                 for (rank, section) in self.sections.iter().enumerate() {
                     let first = rank == main.unwrap_or(0);
-                    sections.push(self.section(section, first, colors, cx));
+                    sections.push(self.section(section, first, &names[rank], colors, cx));
                 }
                 page.children(sections)
             }
         };
+        // Avant les scores, les propositions suivent la séance ; ensuite, chacune est dans
+        // son J.
+        let mut offers = Vec::new();
+        if self.unscored().is_some() {
+            for (section, name) in self.sections.iter().zip(&names) {
+                let open = section.session.review.score.is_some();
+                let offer = section.relearning.as_ref();
+                offers.extend(offer.and_then(|o| self.offer(name, open, o, colors, cx)));
+            }
+        }
+        let page = page.children(offers);
         let scored = self
             .sections
             .iter()

@@ -644,7 +644,10 @@ async fn a_maintenance_review_is_prepared_moved_and_scored(cx: &mut TestAppConte
     let w = &mut window;
     sees(
         w,
-        &["Le J1 prévu ce jour reste à faire", "0 J terminé sur 1"],
+        &[
+            "Le J1 d’entretien prévu ce jour reste à faire",
+            "0 J terminé sur 1",
+        ],
     );
     command(w, "2");
     choose(w, "Déplacer : Maths, Fractions");
@@ -657,9 +660,16 @@ async fn a_maintenance_review_is_prepared_moved_and_scored(cx: &mut TestAppConte
     assert_eq!(planned(&session, "Fractions"), (today, None));
 
     command(w, "1");
-    choose(w, "J1 · Maths · Fractions");
+    choose(w, "J1 d’entretien · Maths · Fractions");
     w.simulate_keystrokes("end");
     choose(w, "Confirmer 100 %");
     choose(w, "J terminé");
-    sees(w, &["J1 terminé", "Score : 100 %.", "J3, "]);
+    sees(
+        w,
+        &[
+            "J1 d’entretien terminé",
+            "Score : 100 %.",
+            "J3 d’entretien, ",
+        ],
+    );
 }

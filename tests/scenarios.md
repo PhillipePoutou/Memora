@@ -41,3 +41,18 @@ Profil fictif avec une matière et un cours du jour.
 | R38-4 | Déplacer un J sur un jour à zéro | Conflit affiché, premier jour libre proposé, rien d’écrit avant « Déplacer quand même » |
 | R38-5 | Annuler ce déplacement | Date d’origine retrouvée, aucun « reporté du A au A » |
 | R38-6 | Refaire R38-1 à R38-5 en petite fenêtre, zoom 200 %, dans les deux thèmes | Tout contrôle atteint reste visible, avec un focus lisible |
+
+## Recette à l’écran, client ordinateur : J finis, entretien, historique, notes et moyenne
+
+Profil fictif avec deux matières. Un J fini s’obtient en validant tous ses paliers : préparer la base à l’avance.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-7 | Filtrer « J finis » par année, matière puis chapitre, ouvrir un J | Seuls les J retenus. Essais et cases lisibles, aucune échéance créée |
+| R38-8 | « Réactiver », « Ne rien changer », puis réactiver pour de bon | Rien d’écrit au refus. « J1 d’entretien » sur la bulle, l’accueil, le planning, la séance et son résultat |
+| R38-9 | Un jour léger puis un jour chargé, avec un J fini d’une année passée ; cocher « Je suis en vacances » | Proposé le jour léger ou en vacances, sinon absent |
+| R38-10 | Trois essais d’entretien sous le seuil, « Continuer l’entretien », rouvrir, « Reprendre en apprentissage » | Rien ne change au refus. Après accord, J0 du jour, sans mention d’entretien |
+| R38-11 | Historique d’une matière avec un J3 échoué puis réussi, filtrer par chapitre | Les deux essais, et « pas encore de score » plutôt que 0 % là où rien n’est mesuré |
+| R38-12 | Saisir enseignant, barème, coefficient et note, puis passer à « Absence » | La note disparaît sans devenir zéro |
+| R38-13 | Saisir 7/10 et 16/20, coefficient 1, ouvrir Statistiques, changer de durée, glisser, survoler un point | 15 sur 20. Courbe lisible, lacunes vides, valeurs écrites dessous. Aucune moyenne sur Aujourd’hui |
+| R38-14 | Refaire R38-7 à R38-13 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à dix entrées utilisable, focus visible, rien hors de l’écran |

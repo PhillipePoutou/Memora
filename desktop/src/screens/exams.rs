@@ -22,9 +22,9 @@ use gpui::{
 use memora::{
     domain::{
         course::ChapterId,
-        exam::{Exam, ExamDetails, ExamId, ExamKind, ExamState},
+        exam::{Exam, ExamDetails, ExamId, ExamKind, ExamState, Outcome as Mark, Scale},
         preparation::{Preparation, PreparationId, Proposal},
-        subject::SubjectId,
+        subject::{Coefficient, SubjectId},
     },
     usecases::preparations::Outcome,
 };
@@ -49,7 +49,24 @@ struct Form {
     subject: Option<SubjectId>,
     chapters: Vec<ChapterId>,
     kind: ExamKind,
+    result: Received,
 }
+
+/// Ce que l'élève a reçu pour ce contrôle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Received {
+    Nothing,
+    Score,
+    Absent,
+    NotGraded,
+}
+
+const RECEIVED: [(Received, &str); 4] = [
+    (Received::Nothing, "Rien pour l’instant"),
+    (Received::Score, "Une note"),
+    (Received::Absent, "Absence"),
+    (Received::NotGraded, "Rendu sans note"),
+];
 
 /// Une modification qui retirerait des préparations, en attente d'accord.
 struct Pending {
@@ -70,6 +87,10 @@ struct Exams {
     board: Loaded<ExamBoard>,
     mode: Mode,
     date: Entity<TextField>,
+    teacher: Entity<TextField>,
+    scale: Entity<TextField>,
+    coefficient: Entity<TextField>,
+    score: Entity<TextField>,
     /// Change avec ce qui attend un accord : un appui commencé avant ne vaut plus.
     round: usize,
     /// Ce qui vient de s'afficher : Tab repart de là.
@@ -91,6 +112,10 @@ impl Exams {
             board: Err("".into()),
             mode: Mode::List,
             date: cx.new(|cx| TextField::new("Date du contrôle (JJ/MM/AAAA)", "", cx)),
+            teacher: cx.new(|cx| TextField::new("Enseignant (facultatif)", "", cx)),
+            scale: cx.new(|cx| TextField::new("Barème, par exemple 20 (facultatif)", "", cx)),
+            coefficient: cx.new(|cx| TextField::new("Coefficient (facultatif)", "", cx)),
+            score: cx.new(|cx| TextField::new("Note obtenue", "", cx)),
             round: 0,
             landing: cx.focus_handle(),
             revision: 0,
@@ -139,7 +164,42 @@ impl Exams {
             field.set_text(&date.unwrap_or_default(), cx);
         });
         let details = exam.as_ref().map(|e| &e.details);
+        let points = |hundredths| labels::decimal(hundredths);
+        let outcome = details.and_then(|d| d.outcome);
+        let written = [
+            (&self.teacher, details.and_then(|d| d.teacher.clone())),
+            (
+                &self.scale,
+                details
+                    .and_then(|d| d.scale)
+                    .map(|s| points(s.hundredths())),
+            ),
+            (
+                &self.coefficient,
+                details
+                    .and_then(|d| d.coefficient)
+                    .map(|c| points(c.hundredths())),
+            ),
+            (
+                &self.score,
+                match outcome {
+                    Some(Mark::Score(score)) => Some(points(score)),
+                    _ => None,
+                },
+            ),
+        ];
+        for (field, text) in written {
+            field.update(cx, |field, cx| {
+                field.set_text(&text.unwrap_or_default(), cx);
+            });
+        }
         let form = Form {
+            result: match outcome {
+                None => Received::Nothing,
+                Some(Mark::Score(_)) => Received::Score,
+                Some(Mark::Absent) => Received::Absent,
+                Some(Mark::NotGraded) => Received::NotGraded,
+            },
             subject: details.map(|d| d.subject.clone()),
             chapters: details.map(|d| d.chapters.clone()).unwrap_or_default(),
             kind: details.map_or(ExamKind::Test, |d| d.kind),
@@ -161,21 +221,24 @@ impl Exams {
             let reason = "la date du contrôle s’écrit JJ/MM/AAAA, par exemple 05/01/2027";
             return self.refuse(reason, cx);
         };
-        let (chapters, kind) = (form.chapters.clone(), form.kind);
-        match form.exam.clone() {
-            Some(exam) => {
-                // L'enseignant, le barème et le coefficient restent.
-                let details = ExamDetails {
-                    subject,
-                    chapters,
-                    kind,
-                    date,
-                    ..exam.details.clone()
-                };
-                self.save(exam, details, &[], window, cx);
-            }
+        let (chapters, kind, result) = (form.chapters.clone(), form.kind, form.result);
+        let existing = form.exam.clone();
+        let mut details = match &existing {
+            Some(exam) => ExamDetails {
+                subject,
+                chapters,
+                kind,
+                date,
+                ..exam.details.clone()
+            },
+            None => ExamDetails::new(subject, chapters, kind, date),
+        };
+        if let Err(reason) = self.read_marks(result, &mut details, cx) {
+            return self.refuse(&reason, cx);
+        }
+        match existing {
+            Some(exam) => self.save(exam, details, &[], window, cx),
             None => {
-                let details = ExamDetails::new(subject, chapters, kind, date);
                 let created = self.state.update(cx, |state, cx| {
                     state.run(cx, |session| session.create_exam(details))
                 });
@@ -184,6 +247,43 @@ impl Exams {
                 }
             }
         }
+    }
+
+    /// Reporte l'enseignant, le barème, le coefficient et ce qui a été reçu. Un champ vide
+    /// reste inconnu, et une absence ne porte aucun nombre. Le cœur vérifie la cohérence.
+    fn read_marks(
+        &self,
+        result: Received,
+        details: &mut ExamDetails,
+        cx: &Context<Self>,
+    ) -> Result<(), String> {
+        let text = |field: &Entity<TextField>| field.read(cx).text().trim().to_owned();
+        let number = |field: &Entity<TextField>, name: &str| {
+            let written = text(field);
+            if written.is_empty() {
+                return Ok(None);
+            }
+            let read = draft::hundredths(&written);
+            let example = "s’écrit avec des chiffres, par exemple 12,5";
+            read.map(Some).ok_or_else(|| format!("{name} {example}"))
+        };
+        details.teacher = Some(text(&self.teacher)).filter(|t| !t.is_empty());
+        let scale = number(&self.scale, "le barème")?;
+        let scale = scale.map(Scale::from_hundredths).transpose();
+        details.scale = scale.map_err(|e| e.to_string())?;
+        let coefficient = number(&self.coefficient, "le coefficient")?;
+        let coefficient = coefficient.map(Coefficient::from_hundredths).transpose();
+        details.coefficient = coefficient.map_err(|e| e.to_string())?;
+        details.outcome = match result {
+            Received::Nothing => None,
+            Received::Score => {
+                let score = number(&self.score, "la note")?;
+                Some(Mark::Score(score.ok_or("la note n’est pas saisie")?))
+            }
+            Received::Absent => Some(Mark::Absent),
+            Received::NotGraded => Some(Mark::NotGraded),
+        };
+        Ok(())
     }
 
     /// Écrit la correction, ou montre d'abord les préparations qu'elle retirerait.
@@ -300,12 +400,14 @@ impl Exams {
         &self,
         board: &ExamBoard,
         (rank, (exam, accepted)): (usize, &(Exam, Vec<Preparation>)),
+        name: &str,
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (subject, chapters) = names(board, exam);
         let title = labels::exam(exam, &subject, &chapters);
         let day = labels::day_from(board.today, exam.details.date);
+        let marks = labels::exam_marks(&exam.details);
         let id = exam.id.as_str().to_owned();
         let lines = accepted.iter().enumerate().map(|(rank, preparation)| {
             let chapter = chapter_title(board, &preparation.chapter);
@@ -321,7 +423,7 @@ impl Exams {
                 });
                 let key = format!("faire-{}", preparation.id.as_str());
                 Button::new(key, "Marquer faite", colors, complete)
-                    .spoken(format!("Marquer faite : {chapter}, {state}"))
+                    .spoken(format!("Marquer faite : {chapter}, {state}, pour {name}"))
             });
             row()
                 .child(paragraph(("preparation", rank), text).min_w_0())
@@ -338,7 +440,7 @@ impl Exams {
         });
         actions.push(
             Button::new(format!("modifier-{id}"), "Modifier", colors, modify)
-                .spoken(format!("Modifier : {title}")),
+                .spoken(format!("Modifier : {name}")),
         );
         if exam.details.state == ExamState::Planned && exam.details.date >= board.today {
             let propose = cx.listener({
@@ -351,7 +453,7 @@ impl Exams {
             });
             actions.push(
                 Button::new(format!("preparer-{id}"), "Préparations", colors, propose)
-                    .spoken(format!("Préparations proposées : {title}")),
+                    .spoken(format!("Préparations proposées : {name}")),
             );
         }
         let (key, label, state) = match exam.details.state {
@@ -372,7 +474,7 @@ impl Exams {
         });
         actions.push(
             Button::new(format!("{key}-{id}"), label, colors, toggle)
-                .spoken(format!("{label} : {title}")),
+                .spoken(format!("{label} : {name}")),
         );
         panel(colors)
             .id(("controle", rank))
@@ -380,6 +482,7 @@ impl Exams {
             .aria_label(title.clone())
             .child(heading("titre-controle", 3, title))
             .child(paragraph("jour", labels::sentence(&day)))
+            .children((!marks.is_empty()).then(|| paragraph("notes", marks)))
             .children(lines)
             .child(row().children(actions))
     }
@@ -405,18 +508,25 @@ impl Exams {
                 this.edit(None, window, cx);
             }
         });
+        // Deux contrôles semblables gardent des boutons aux noms distincts.
+        let spoken = board.exams.iter().map(|(exam, _)| {
+            let (subject, chapters) = names(board, exam);
+            let title = labels::exam(exam, &subject, &chapters);
+            format!("{title}, {}", labels::short_date(exam.details.date))
+        });
+        let spoken = labels::distinct(spoken.collect());
         let cards = board.exams.iter().enumerate();
         let (past, next): (Vec<_>, Vec<_>) =
             cards.partition(|(_, (exam, _))| exam.details.date < board.today);
         let next: Vec<_> = next
             .into_iter()
-            .map(|exam| self.card(board, exam, colors, cx))
+            .map(|exam| self.card(board, exam, &spoken[exam.0], colors, cx))
             .collect();
         // Le plus récent en tête : une date mal saisie s'y corrige.
         let past: Vec<_> = past
             .into_iter()
             .rev()
-            .map(|exam| self.card(board, exam, colors, cx))
+            .map(|exam| self.card(board, exam, &spoken[exam.0], colors, cx))
             .collect();
         page.child(
             row().child(Button::new("nouveau-controle", "Nouveau contrôle", colors, add).primary()),
@@ -499,6 +609,19 @@ impl Exams {
         });
         let kinds: Vec<_> = kinds.collect();
         let empty = chapters.is_some_and(|chapters| chapters.is_empty());
+        let received = RECEIVED.into_iter().enumerate();
+        let received = received.map(|(rank, (result, name))| {
+            let choose = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if let Mode::Form(form) = &mut this.mode
+                    && is_first(event)
+                {
+                    form.result = result;
+                    cx.notify();
+                }
+            });
+            Button::new(("recu", rank), name, colors, choose).option(form.result == result)
+        });
+        let received: Vec<_> = received.collect();
         let submit = cx.listener(|this, event: &ClickEvent, window, cx| {
             if is_first(event) {
                 this.submit(window, cx);
@@ -541,6 +664,13 @@ impl Exams {
             })
             .child(div().child(options("types", "Type", colors, kinds)))
             .child(self.date.clone())
+            .child(self.teacher.clone())
+            .child(self.scale.clone())
+            .child(self.coefficient.clone())
+            .child(div().child(options("recu", "Ce que tu as reçu", colors, received)))
+            .when(form.result == Received::Score, |el| {
+                el.child(self.score.clone())
+            })
             .child(
                 row()
                     .child(Button::new("enregistrer", label, colors, submit).primary())
@@ -710,7 +840,15 @@ fn names<'a>(board: &'a ExamBoard, exam: &Exam) -> (String, Vec<&'a str>) {
 impl Render for Exams {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.state.read(cx).colors();
-        self.date.update(cx, |date, cx| date.set_colors(colors, cx));
+        for field in [
+            &self.date,
+            &self.teacher,
+            &self.scale,
+            &self.coefficient,
+            &self.score,
+        ] {
+            field.update(cx, |field, cx| field.set_colors(colors, cx));
+        }
         let board = match &self.board {
             Ok(board) => board,
             Err(cause) => {

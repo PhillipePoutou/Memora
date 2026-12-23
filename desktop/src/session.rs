@@ -24,7 +24,9 @@ use memora::{
     usecases::{
         self,
         capacity::{self, CapacitySettings},
-        courses, exams, group, help, new_course, planning, preparations,
+        courses, exams, group, help,
+        maintenance::Relearning,
+        new_course, planning, preparations,
         profiles::{self, Profiles},
         redistribution::{self, Outcome},
         reschedule, review, subjects,
@@ -35,6 +37,9 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+
+mod records;
+pub use records::{ArchiveBoard, Catalog, HistoryBoard, Opened, Statistics};
 
 pub const FILE: &str = "memora.sqlite3";
 
@@ -137,6 +142,8 @@ pub struct Section {
     pub course_date: Option<NaiveDate>,
     /// Proposée au troisième échec de suite.
     pub help: Option<Help>,
+    /// Reprise en apprentissage proposée à un entretien en difficulté.
+    pub relearning: Option<Relearning>,
 }
 
 pub struct Session {
@@ -470,6 +477,7 @@ impl Session {
                 None
             };
             sections.push(Section {
+                relearning: self.relearning(cycle)?,
                 course_date: item.and_then(|item| item.card.course_date),
                 session,
                 help,
