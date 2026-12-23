@@ -97,7 +97,9 @@ impl Form {
         // Le sens de chaque valeur et l'effet du changement suivent la saisie.
         changes.extend(fields.each_ref().map(|field| {
             cx.observe(field, |this, _, cx| {
-                this.changed &= this.differs(cx);
+                if this.changed && !this.differs(cx) {
+                    this.settle(cx);
+                }
                 cx.notify();
             })
         }));
@@ -119,6 +121,15 @@ impl Form {
     /// La saisie n'est pas ce qui est enregistré.
     fn differs(&self, cx: &Context<Self>) -> bool {
         self.proposed(cx).as_ref() != Ok(&self.known)
+    }
+
+    /// Plus rien à comparer : le message du haut n'a plus lieu d'être.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        self.changed = false;
+        let notice = self.state.read(cx).notice();
+        if notice.is_some_and(|notice| notice.text == labels::sentence(CHANGED)) {
+            self.state.update(cx, AppState::dismiss);
+        }
     }
 
     /// Le clavier quitte le champ ou le bouton : Entrée n'enregistre pas ce que l'élève n'a
@@ -293,6 +304,9 @@ impl Render for Form {
         let days: Vec<_> = days.collect();
         page.child(
             panel(colors)
+                .id("formulaire")
+                .role(Role::Group)
+                .aria_label("Plafonds de la semaine")
                 .track_focus(&self.area)
                 .key_context(FORM)
                 .on_action(cx.listener(|this, _: &Submit, window, cx| this.submit(window, cx)))
