@@ -77,11 +77,18 @@ async fn one_profile_never_takes_every_connection() {
     let running = together(&s, 30, &mine, &a.access, &Value::Null);
     others_are_served(&s, &theirs, &b.access).await;
     assert!(waiting(&s).await <= 2);
+    // Le titulaire garde la main : il se reconnecte et ferme la session trop active.
+    let tokens = Tokens::read(&s.log_in(A, common::PASSWORD).await.expect(201));
+    let path = format!("/v1/sessions/{}", a.session);
+    let revoked = s.call("DELETE", &path, &tokens.access, Value::Null).await;
+    revoked.expect(204);
     held.close().await.unwrap();
-    // Deux en cours et huit en attente aboutissent, les autres savent quand revenir.
+    // Deux étaient en cours. Les huit en attente s'arrêtent avec leur session, et les autres
+    // savent quand revenir.
     let answers = running.join_all().await;
     let count = |answer| answers.iter().filter(|a| **a == answer).count();
-    assert_eq!(count((StatusCode::OK, None)), 10, "{answers:?}");
+    assert_eq!(count((StatusCode::OK, None)), 2, "{answers:?}");
+    assert_eq!(count((StatusCode::UNAUTHORIZED, None)), 8);
     assert_eq!(count((StatusCode::TOO_MANY_REQUESTS, Some(5))), 20);
     s.end().await;
 }

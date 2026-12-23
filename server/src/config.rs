@@ -153,7 +153,7 @@ impl Config {
         if rules.deletion_marks <= rules.backups {
             return Err(Unusable("MEMORA_DELETION_MARK_DAYS"));
         }
-        // Un compte seul n'occupe jamais la moitié des connexions.
+        // Avec ses deux files, un compte seul n'occupe jamais toutes les connexions.
         if rules.account_requests * 2 >= rules.connections as usize {
             return Err(Unusable("MEMORA_ACCOUNT_REQUESTS"));
         }

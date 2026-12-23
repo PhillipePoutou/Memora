@@ -97,8 +97,11 @@ impl Queue {
 }
 
 pub struct Turns {
-    /// Demandes d'un compte.
+    /// Demandes courantes d'un compte.
     pub accounts: Arc<Queue>,
+    /// Connexion, retrait d'un accord et effacement : un appareil trop actif ne les bloque
+    /// pas.
+    pub control: Arc<Queue>,
     /// Le journal n'occupe qu'une connexion par compte.
     pub journal: Arc<Queue>,
     sync: Arc<Semaphore>,
@@ -109,6 +112,7 @@ impl Turns {
         let seats = rules.account_requests;
         Arc::new(Self {
             accounts: Queue::new(seats, seats * WAITING),
+            control: Queue::new(seats, seats * WAITING),
             journal: Queue::new(1, LINES),
             // La moitié reste aux connexions, aux comptes et au contrôle de santé.
             sync: Arc::new(Semaphore::new(rules.connections as usize / 2)),
@@ -127,7 +131,11 @@ impl Exchange {
     /// `sent` : contenu reçu, compté avec la demande. `None` pour un retrait d'accord, que
     /// la limite de débit ne retarde pas.
     pub async fn begin(app: &App, session: &Session, sent: Option<usize>) -> Result<Self, Failure> {
-        let turn = app.turns.accounts.enter(Some(session.account)).await?;
+        let queue = match sent {
+            Some(_) => &app.turns.accounts,
+            None => &app.turns.control,
+        };
+        let turn = queue.enter(Some(session.account)).await?;
         if let Some(bytes) = sent {
             limits::sync(app, session.account, bytes).await?;
         }

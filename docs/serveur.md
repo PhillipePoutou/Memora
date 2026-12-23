@@ -92,7 +92,7 @@ Le service garde le dernier état de chaque objet et le numérote. **Il ne lit p
 
 Limites : 200 opérations par envoi, 2 Mio par objet, 256 Mio par profil et 512 Mio par compte, objets supprimés compris pour 1 000 octets chacun. Au-delà, `too_much_data` : l’envoi entier est refusé, l’appareil garde tout, et supprimer reste possible. Un identifiant n’accepte que lettres, chiffres, point et tiret. Le service n’en contrôle que la forme : c’est l’appareil qui n’y met jamais de nom de fichier.
 
-Limites d’usage d’un compte, tous appareils confondus, provisoires et [réglables](#réglages) : 300 demandes de synchronisation en cinq minutes, 512 Mio envoyés par heure, et deux demandes traitées à la fois. Les suivantes attendent leur tour, cinq secondes au plus. Au-delà, la réponse est 429 avec `Retry-After`. `memora-sync` ne demande alors plus rien avant ce délai, sauf un retrait d’accord, un effacement ou une déconnexion, que la limite de débit ne retarde pas.
+Limites d’usage d’un compte, tous appareils confondus, provisoires et [réglables](#réglages) : 300 demandes de synchronisation en cinq minutes, 512 Mio envoyés par heure, et deux demandes traitées à la fois. Les suivantes attendent leur tour, cinq secondes au plus. Au-delà, la réponse est 429 avec `Retry-After`. La connexion, le retrait d’un accord et les effacements ont leur propre file : un appareil trop actif ne les bloque pas. `memora-sync` ne demande alors plus rien avant ce délai, sauf un retrait d’accord, un effacement ou une déconnexion, que la limite de débit ne retarde pas.
 
 L’export du compte ne contient pas les objets : ils se lisent en entier par `GET /profiles/{id}/objects?epoch=…&after=0`, puis `after=<next>&whole=true` tant que `more` est vrai. Après un arrêt sans effacement, il faut redonner l’accord pour les lire, ou les effacer.
 
@@ -117,7 +117,7 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 - `MEMORA_BACKUP_DAYS` décrit les sauvegardes de l’exploitant : le service n’en fait et n’en efface aucune. Il refuse seulement des marques de suppression plus courtes.
 - `MEMORA_TRUSTED_PROXY=yes` seulement derrière un relais qui complète `X-Forwarded-For`. Sans ce réglage derrière un relais, tous les élèves partagent les mêmes limites. Avec lui sans relais, chacun choisit son réseau.
 - Limites d’usage, provisoires : `MEMORA_SYNC_REQUESTS` (demandes en cinq minutes), `MEMORA_SYNC_MEBIBYTES` (Mio envoyés par heure), `MEMORA_ACCOUNT_MEBIBYTES` (Mio gardés), `MEMORA_ACCOUNT_REQUESTS` (demandes à la fois), toutes par compte. Réduire la place gardée n’efface rien.
-- `MEMORA_DB_CONNECTIONS` borne les connexions à la base. La synchronisation en prend au plus la moitié, et un compte seul toujours moins de la moitié. Les places se comptent par processus.
+- `MEMORA_DB_CONNECTIONS` borne les connexions à la base. La synchronisation en prend au plus la moitié, et un compte seul ne les prend jamais toutes. Les places se comptent par processus.
 - Une base distante exige `sslmode=verify-full` dans `DATABASE_URL`.
 
 ## Exploitation

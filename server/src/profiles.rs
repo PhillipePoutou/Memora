@@ -173,7 +173,7 @@ pub async fn detach(
     session: Session,
     Id(id): Id,
 ) -> Result<StatusCode, Failure> {
-    let _turn = app.turns.accounts.enter(Some(session.account)).await?;
+    let _turn = app.turns.control.enter(Some(session.account)).await?;
     let mut tx = app.db.begin().await?;
     // Même ordre de verrous que la suppression du compte.
     sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")

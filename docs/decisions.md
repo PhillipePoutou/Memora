@@ -808,7 +808,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Clés des envois | Gardées 90 jours, sans contenu |
 | Tailles | 2 Mio par objet, 256 Mio par profil, 512 Mio par compte |
 | Débit par compte | 300 demandes de synchronisation en cinq minutes et 512 Mio envoyés par heure, tous appareils confondus. Retirer un accord n’est jamais retardé |
-| Demandes simultanées | Deux à la fois par compte, huit en attente, cinq secondes au plus. La synchronisation prend au plus la moitié des connexions à la base |
+| Demandes simultanées | Deux à la fois par compte, huit en attente, cinq secondes au plus. File à part pour la connexion, le retrait d’un accord et les effacements. La synchronisation prend au plus la moitié des connexions à la base |
 | Valeurs de ces limites | Provisoires et réglables par l’exploitant. À revoir avec des mesures réelles avant une ouverture |
 | Export du compte | Les objets se lisent page par page, hors du fichier d’export |
 
