@@ -201,7 +201,7 @@ mod tests {
     /// Base du schéma précédent, avec un J en cours et un J fini.
     fn upgraded() -> (Store, ProfileId) {
         let mut db = Connection::open_in_memory().unwrap();
-        migrations::run_first(&mut db, 13).unwrap();
+        migrations::run_first(&mut db, 14).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)

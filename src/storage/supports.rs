@@ -9,11 +9,15 @@ use crate::{
         profile::{Invalid, ProfileId},
         review::ReviewId,
         subject::{SubjectId, name_key},
-        support::{Content, Deck, DeckId, Draft, Face, Filter, Kind, Revision, Support, SupportId},
+        support::{
+            Answer, Content, Deck, DeckId, Draft, Face, Filter, Kind, Piece, Revision, Segment,
+            Support, SupportId, cut, layout,
+        },
     },
     usecases::{courses::Write, supports::Supports},
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use std::{borrow::Cow, ops::Range};
 
 impl Record for Deck {
     const TABLE: &'static str = "decks";
@@ -172,11 +176,11 @@ impl Supports for Store {
             if kind_of(&current.face) != content.kind() {
                 return Ok(Write::Refused(Invalid::SupportKind));
             }
-            let (front, back) = sides(content);
+            let (front, back, gaps) = columns(content);
             let unchanged: bool = db.query_row(
-                "SELECT front = ? AND back = ? FROM support_versions
+                "SELECT front = ? AND back = ? AND gaps IS ? FROM support_versions
                  WHERE profile_id = ? AND support_id = ? AND version = ?",
-                params![front, back, owner.as_str(), id.as_str(), version],
+                params![front, back, gaps, owner.as_str(), id.as_str(), version],
                 |r| r.get(0),
             )?;
             if unchanged {
@@ -324,7 +328,7 @@ impl Supports for Store {
         };
         let kind = kind_of(&current.face);
         let mut statement = tx.prepare(
-            "SELECT version, created_utc, front, CASE WHEN ?3 THEN back ELSE '' END
+            "SELECT version, created_utc, front, CASE WHEN ?3 THEN back ELSE '' END, gaps
              FROM support_versions WHERE profile_id = ?1 AND support_id = ?2 ORDER BY version",
         )?;
         let mut rows =
@@ -334,29 +338,34 @@ impl Supports for Store {
             revisions.push(Revision {
                 version: row.get(0)?,
                 created_utc: row.get(1)?,
-                face: face(kind, row.get(2)?, row.get(3)?),
+                face: face(kind, row.get(2)?, row.get(3)?, row.get(4)?)?,
             });
         }
         Ok(Some(revisions))
     }
 
-    fn load_back(
+    fn load_answer(
         &self,
         owner: &ProfileId,
         id: &SupportId,
         version: Option<i64>,
-    ) -> Result<Option<String>> {
-        Ok(self
+    ) -> Result<Option<Answer>> {
+        let row: Option<(String, String, Option<String>)> = self
             .0
             .query_row(
-                "SELECT v.back FROM supports s
+                "SELECT v.front, v.back, v.gaps FROM supports s
                  JOIN support_versions v ON v.profile_id = s.profile_id AND v.support_id = s.id
                      AND v.version = coalesce(?3, s.version)
                  WHERE s.profile_id = ?1 AND s.id = ?2 AND s.kind = 'card'",
                 params![owner.as_str(), id.as_str(), version],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
-            .optional()?)
+            .optional()?;
+        row.map(|(front, back, gaps)| match gaps {
+            None => Ok(Answer::Back(back)),
+            Some(gaps) => segments(&front, &gaps).map(Answer::Cloze),
+        })
+        .transpose()
     }
 }
 
@@ -377,28 +386,62 @@ fn kind_name(kind: Kind) -> &'static str {
 
 pub(super) fn kind_of(face: &Face) -> Kind {
     match face {
-        Face::Card { .. } => Kind::Card,
+        Face::Card { .. } | Face::Cloze { .. } => Kind::Card,
         Face::Sheet { .. } => Kind::Sheet,
     }
 }
 
-/// Colonnes `front` et `back`.
-fn sides(content: &Content) -> (&str, &str) {
+/// `back` d'un texte à trous : jamais lu, mais 0012 le veut non vide.
+const UNUSED_BACK: &str = "-";
+
+/// Colonnes `front`, `back` et `gaps`.
+fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
     match content {
-        Content::Card { front, back } => (front, back),
-        Content::Sheet { title, body } => (title, body),
+        Content::Card { front, back } => (front.into(), back.into(), None),
+        Content::Sheet { title, body } => (title.into(), body.into(), None),
+        Content::Cloze { segments } => {
+            let (text, gaps) = layout(segments);
+            let gaps: Vec<String> = gaps
+                .iter()
+                .map(|gap| format!("{}-{}", gap.start, gap.end))
+                .collect();
+            (text.into(), UNUSED_BACK.into(), Some(gaps.join(",")))
+        }
     }
 }
 
-/// `back` n'est repris que pour une fiche.
-fn face(kind: Kind, front: String, back: String) -> Face {
-    match kind {
-        Kind::Card => Face::Card { front },
-        Kind::Sheet => Face::Sheet {
+/// Texte à trous relu de ses colonnes `front` et `gaps`.
+fn segments(text: &str, gaps: &str) -> Result<Vec<Segment>> {
+    gaps.split(',')
+        .map(|gap| {
+            let (start, end) = gap.split_once('-')?;
+            Some(start.parse().ok()?..end.parse().ok()?)
+        })
+        .collect::<Option<Vec<Range<usize>>>>()
+        .and_then(|gaps| cut(text, &gaps))
+        .ok_or(StoreError::Unreadable("texte à trous"))
+}
+
+/// `back` n'est repris que pour une fiche, et les solutions d'un texte à trous ne
+/// sortent pas d'ici.
+fn face(kind: Kind, front: String, back: String, gaps: Option<String>) -> Result<Face> {
+    Ok(match (kind, gaps) {
+        (Kind::Card, None) => Face::Card { front },
+        (Kind::Card, Some(gaps)) => Face::Cloze {
+            pieces: segments(&front, &gaps)?
+                .into_iter()
+                .map(|segment| match segment {
+                    Segment::Text(text) => Piece::Text(text),
+                    Segment::Hidden(_) => Piece::Gap,
+                })
+                .collect(),
+        },
+        (Kind::Sheet, None) => Face::Sheet {
             title: front,
             body: back,
         },
-    }
+        (Kind::Sheet, Some(_)) => return Err(StoreError::Unreadable("fiche à trous")),
+    })
 }
 
 fn write_version(
@@ -408,11 +451,11 @@ fn write_version(
     version: i64,
     content: &Content,
 ) -> Result<()> {
-    let (front, back) = sides(content);
+    let (front, back, gaps) = columns(content);
     db.execute(
-        "INSERT INTO support_versions(profile_id, support_id, version, front, back)
-         VALUES (?, ?, ?, ?, ?)",
-        params![owner.as_str(), support, version, front, back],
+        "INSERT INTO support_versions(profile_id, support_id, version, front, back, gaps)
+         VALUES (?, ?, ?, ?, ?, ?)",
+        params![owner.as_str(), support, version, front, back, gaps],
     )?;
     Ok(())
 }
@@ -569,12 +612,13 @@ fn links_of(db: &Connection, owner: &ProfileId, support: &str) -> Result<Vec<Tar
     Ok(links)
 }
 
-/// Le verso d'une carte n'est pas lu.
+/// Le verso d'une carte n'est pas lu, les solutions d'un texte à trous ne sont pas
+/// rendues.
 fn read_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Support>> {
     let row = db
         .query_row(
             "SELECT s.subject_id, s.deck_id, s.kind, s.version, s.created_utc, v.front,
-                 CASE s.kind WHEN 'sheet' THEN v.back ELSE '' END
+                 CASE s.kind WHEN 'sheet' THEN v.back ELSE '' END, v.gaps
              FROM supports s
              JOIN support_versions v ON v.profile_id = s.profile_id AND v.support_id = s.id
                  AND v.version = s.version
@@ -589,11 +633,12 @@ fn read_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<S
                     r.get::<_, i64>(4)?,
                     r.get::<_, String>(5)?,
                     r.get::<_, String>(6)?,
+                    r.get::<_, Option<String>>(7)?,
                 ))
             },
         )
         .optional()?;
-    let Some((subject, deck, kind, version, created_utc, front, back)) = row else {
+    let Some((subject, deck, kind, version, created_utc, front, back, gaps)) = row else {
         return Ok(None);
     };
     let kind = match kind.as_str() {
@@ -607,7 +652,7 @@ fn read_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<S
         deck_id: deck.map(DeckId::new),
         version,
         created_utc,
-        face: face(kind, front, back),
+        face: face(kind, front, back, gaps)?,
         links: links_of(db, owner, id)?,
     }))
 }
@@ -682,7 +727,8 @@ mod tests {
         let failed = supports::edit(&store, &a, &id, 1, content);
         assert!(matches!(failed, Err(Error::Storage(_))));
         assert_eq!(supports::history(&store, &a, &id).unwrap(), before);
-        assert_eq!(supports::reveal(&store, &a, &id).unwrap(), "Verso");
+        let answer = supports::reveal(&store, &a, &id).unwrap();
+        assert_eq!(answer, Answer::Back("Verso".into()));
     }
 
     #[test]
@@ -709,6 +755,67 @@ mod tests {
         let sheets = supports::library(&store, &a, Kind::Sheet, &Filter::default());
         assert_eq!(sheets, Ok(vec![]));
         assert!(supports::support(&store, &a, &id).is_ok());
+    }
+
+    /// Une carte enregistrée avant le texte à trous se lit, se révèle et se corrige.
+    #[test]
+    fn cards_written_before_cloze_texts_are_unchanged() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrations::run_first(&mut db, 13).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('a', 'A');
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('m', 'a', 'Maths', '#000000', 'generic', 100);
+             INSERT INTO supports(id, profile_id, subject_id, kind) VALUES ('k', 'a', 'm', 'card');
+             INSERT INTO support_versions(profile_id, support_id, version, front, back)
+             VALUES ('a', 'k', 1, 'Recto', 'Verso')",
+        )
+        .unwrap();
+        let store = Store::prepare(db).unwrap();
+        let (a, id) = (ProfileId::new("a"), SupportId::new("k"));
+        let card = supports::support(&store, &a, &id).unwrap();
+        let front = Face::Card {
+            front: "Recto".into(),
+        };
+        assert_eq!(card.face, front);
+        let back = Answer::Back("Verso".into());
+        assert_eq!(supports::reveal(&store, &a, &id), Ok(back.clone()));
+        // La rédaction déjà enregistrée n'est pas réécrite en la renvoyant.
+        let same = Content::Card {
+            front: "Recto".into(),
+            back: "Verso".into(),
+        };
+        assert_eq!(supports::edit(&store, &a, &id, 1, same), Ok(card));
+        let segments = vec![Segment::Hidden("Verso".into())];
+        let content = Content::Cloze { segments };
+        assert_eq!(
+            supports::edit(&store, &a, &id, 1, content).unwrap().version,
+            2
+        );
+        assert_eq!(supports::reveal_revision(&store, &a, &id, 1), Ok(back));
+    }
+
+    /// Des bornes abîmées se signalent, sans rien montrer du texte.
+    #[test]
+    fn damaged_gaps_are_refused() {
+        let (store, a, id) = upgraded();
+        for gaps in [
+            "", "x", "0-", "3-1", "0-99", "0-0", "2-3,0-2", "0-3,2-3", "1-2",
+        ] {
+            // « é » occupe deux octets : « 1-2 » le couperait.
+            let damaged = store.0.execute(
+                "UPDATE support_versions SET front = 'été', gaps = ?",
+                [gaps],
+            );
+            if gaps.is_empty() {
+                assert!(damaged.is_err());
+                continue;
+            }
+            damaged.unwrap();
+            let unreadable = Err(Error::Storage(StoreError::Unreadable("texte à trous")));
+            assert_eq!(supports::support(&store, &a, &id), unreadable, "{gaps}");
+            assert!(supports::reveal(&store, &a, &id).is_err(), "{gaps}");
+        }
     }
 
     /// Les contraintes tiennent sans passer par les cas d'usage.
