@@ -347,6 +347,30 @@ fn a_cancelled_test_stays_visible() {
 }
 
 #[test]
+fn every_kind_survives_the_database() {
+    let db = TempDb::new("exam-kind");
+    let store = Store::open(db.path()).unwrap();
+    let pupil = pupil(&store);
+    for kind in [
+        ExamKind::Test,
+        ExamKind::Quiz,
+        ExamKind::Oral,
+        ExamKind::Homework,
+        ExamKind::Mock,
+        ExamKind::Exam,
+        ExamKind::Other,
+    ] {
+        let details = ExamDetails {
+            kind,
+            ..test_on(&pupil, FRIDAY)
+        };
+        let exam = exams::create(&store, &pupil.owner, details).unwrap();
+        let read = exams::exam(&store, &pupil.owner, &exam.id).unwrap();
+        assert_eq!(read.details.kind, kind);
+    }
+}
+
+#[test]
 fn another_profile_reaches_neither_chapters_nor_tests() {
     let db = TempDb::new("exam-owner");
     let store = Store::open(db.path()).unwrap();
@@ -362,7 +386,12 @@ fn another_profile_reaches_neither_chapters_nor_tests() {
         chapters: a.chapters.clone(),
         ..test_on(&b, FRIDAY)
     };
-    for details in [borrowed_chapter, borrowed_subject] {
+    // La matière est contrôlée aussi quand les chapitres sont les siens.
+    let forged_subject = ExamDetails {
+        subject: a.maths.clone(),
+        ..test_on(&b, FRIDAY)
+    };
+    for details in [borrowed_chapter, borrowed_subject, forged_subject] {
         assert_eq!(
             exams::create(&store, &b.owner, details.clone()),
             Err(Error::NotFound)

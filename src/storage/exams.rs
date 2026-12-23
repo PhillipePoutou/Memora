@@ -332,13 +332,6 @@ mod tests {
         assert!(usecases::create(&store, &ProfileId::new("a"), details("c")).is_ok());
     }
 
-    #[test]
-    fn every_kind_keeps_its_stored_name() {
-        for (kind, name) in KINDS {
-            assert_eq!(kind_name(kind), name);
-        }
-    }
-
     /// Les contraintes tiennent sans passer par les cas d'usage.
     #[test]
     fn the_database_refuses_cross_profile_links_and_false_marks() {

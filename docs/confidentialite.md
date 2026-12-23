@@ -16,7 +16,7 @@ Aujourd’hui, seul le stockage local existe : profils, programmes, préférence
 2. Quatre usages séparés, chacun avec son propre accord et son propre retrait. En activer un n’en active aucun autre.
 3. Tout service externe est désactivé au départ, pour tous les âges.
 4. Ni publicité, ni mesure d’audience, ni revente, ni entraînement de modèles avec les données des élèves.
-5. Une donnée qui n’est pas nécessaire n’est pas demandée. Ne sont jamais collectés : adresse postale, photo de l’élève, absences ou sanctions, messagerie, santé.
+5. Une donnée qui n’est pas nécessaire n’est pas demandée. Ne sont jamais collectés : adresse postale, photo de l’élève, absences ou sanctions, messagerie, santé. Seule exception : la mention « absent » portée à la place d’une note, sans motif (#14).
 
 ## Les quatre usages
 
@@ -280,7 +280,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les mati
 
 | Critère | État | Débloqué par |
 |---|---|---|
-| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds et la structure des cours. Documents non vérifiables | #28 (local), #43 (serveur) |
+| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds, la structure des cours et les évaluations. Documents non vérifiables | #28 (local), #43 (serveur) |
 | Révocation sur un second appareil | Non vérifiable. Exigences V4 et N5 | #43 et #44 |
 | Refuser les services externes laisse le parcours manuel | Vérifié dans le cœur : aucun service n’existe ni n’est requis. Écrans non vérifiables | #38 (client), #27, #28, #43 |
 | Conservation des sauvegardes et contrôles avant mise en service | Documentés ici. Valeurs provisoires | Décision, puis #42 et #43 |

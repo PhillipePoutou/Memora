@@ -119,7 +119,7 @@ Options prudentes et réversibles, à confirmer.
 | État | Prévue ou annulée. « Passée » se déduit de la date et n'est pas enregistré |
 | Note reçue | Absente tant que rien n'est reçu. Sinon des points, « absent » ou « non noté », sans motif. Une mention n'est jamais un zéro. Une évaluation annulée n'en a pas |
 | Barème | De 0,01 à 1 000, au centième, facultatif tant qu'il n'y a pas de points. Des points exigent un barème : aucun « sur 20 » n'est supposé |
-| Points | De 0 au barème. Un bonus qui dépasse le barème est refusé |
+| Points | De 0 au barème. Un bonus qui dépasse le barème est refusé. La date prévue n'est pas contrôlée : le cœur n'a pas d'horloge |
 | Coefficient | De 0,01 à 100, facultatif. Absent ne vaut pas 1 : le calcul de la moyenne relève de #21 |
 | Enseignant | Facultatif, saisi à part de celui de la matière, gardé sur l'appareil |
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
