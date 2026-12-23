@@ -17,6 +17,7 @@ pub mod new_course;
 pub mod planning;
 pub mod priority;
 pub mod profiles;
+pub mod redistribution;
 pub mod review;
 pub mod sheets;
 pub mod subjects;

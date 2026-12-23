@@ -129,7 +129,7 @@ fn clean_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
         // Liste des seuls segments utiles au décodage : tout le reste part.
         let wanted = match marker {
             // Trames et tables.
-            0xc0..=0xcf | 0xda..=0xdf => true,
+            0xc0..=0xc7 | 0xc9..=0xcf | 0xda..=0xdf => true,
             // Profil de couleur et transformation Adobe : sans eux, les couleurs changent.
             0xe2 => body.starts_with(b"ICC_PROFILE\0"),
             0xee => body.starts_with(b"Adobe"),

@@ -540,13 +540,12 @@ fn string(value: &Value) -> Result<String, Invalid> {
         .ok_or(Invalid::SheetFormat)
 }
 
-/// `None` si un passage porte une mise en forme inconnue. `left` compte les
-/// passages encore permis à la fiche.
-fn decode_spans(value: &Value, left: &mut usize) -> Result<Option<Rich>, Invalid> {
+/// `None` si un passage porte une mise en forme inconnue.
+fn decode_spans(value: &Value) -> Result<Option<Rich>, Invalid> {
     let spans = value.as_array().ok_or(Invalid::SheetFormat)?;
-    *left = left
-        .checked_sub(spans.len())
-        .ok_or(Invalid::SheetTooLarge)?;
+    if spans.len() > MAX_SPANS {
+        return Err(Invalid::SheetTooLarge);
+    }
     let mut rich = Vec::new();
     for span in spans {
         let object = span.as_object().ok_or(Invalid::SheetFormat)?;
@@ -609,18 +608,18 @@ fn decode_block(
             }
         };
     }
-    Ok(match kind.as_str() {
+    let block = match kind.as_str() {
         "heading" => {
             let [level, text] = known!(fields(&value, ["level", "text"]));
             let level = level.as_u64().and_then(|n| u8::try_from(n).ok());
             Block::Heading {
                 level: level.ok_or(Invalid::SheetFormat)?,
-                text: known!(decode_spans(text, spans)),
+                text: known!(decode_spans(text)),
             }
         }
         "text" | "example" => {
             let [text] = known!(fields(&value, ["text"]));
-            let text = known!(decode_spans(text, spans));
+            let text = known!(decode_spans(text));
             if kind == "text" {
                 Block::Text(text)
             } else {
@@ -630,8 +629,8 @@ fn decode_block(
         "definition" => {
             let [term, text] = known!(fields(&value, ["term", "text"]));
             Block::Definition {
-                term: known!(decode_spans(term, spans)),
-                text: known!(decode_spans(text, spans)),
+                term: known!(decode_spans(term)),
+                text: known!(decode_spans(text)),
             }
         }
         "illustration" | "schema" => {
@@ -654,5 +653,11 @@ fn decode_block(
                 label: string(label)?,
             }
         }
-    })
+    };
+    // Seul un bloc reconnu compte : un bloc gardé tel quel ne pèse pas plus à la
+    // lecture qu'à l'écriture.
+    *spans = spans
+        .checked_sub(block.spans())
+        .ok_or(Invalid::SheetTooLarge)?;
+    Ok(block)
 }

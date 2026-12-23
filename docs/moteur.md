@@ -15,7 +15,7 @@ Leur seule définition est `STAGES_V1`, dans `src/domain/engine.rs`. Les règles
 
 ## Transition pure proposée
 
-État au ticket #12 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les séances supplémentaires (pas encore livrées) et l’arbitrage de charge (#17). `profil` porte les essais réels de l’élève dans la matière, `charge` les révisions prévues de ses autres cycles. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
+État au ticket #12 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les séances supplémentaires (pas encore livrées). L’arbitrage de charge (#17) vient après, sur accord de l’élève. `profil` porte les essais réels de l’élève dans la matière, `charge` les révisions prévues de ses autres cycles. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
 
 Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire ; la courbe et sa projection aussi (`src/domain/planning.rs`, [choix provisoires](decisions.md#choix-provisoires-du-planning-et-de-la-courbe-9)).
 
@@ -60,7 +60,7 @@ Le score trie les J dus, sans modifier leur maîtrise. Proposition non validée,
 
 Les poids sont calculés au centième et restent inactifs jusqu’à arbitrage : le tri actif est le tri de repli. En absence de données, proposer un tri explicable par contrôle imminent, rattrapage, échéance initiale puis identifiant stable. Une révision tardive réussie ne subit aucune pénalité de mémoire.
 
-Sept plafonds indépendants en nombre de J, modifiables dans Réglages, zéro pour un jour indisponible. Sur surcharge, protéger d’abord les plus prioritaires. Pour chaque excédent, chercher une place compatible avec le prochain contrôle, la disponibilité, les choix manuels et la capacité restante. Présenter avant/après, explications et conflits. Aucune redistribution avant accord. Sans place, laisser visible et proposer un arbitrage. Ne jamais abandonner une tâche silencieusement.
+Sept plafonds indépendants en nombre de J, modifiables dans Réglages, zéro pour un jour indisponible. Sur surcharge, protéger d’abord les plus prioritaires. Pour chaque excédent, chercher une place compatible avec le prochain contrôle, la disponibilité, les choix manuels et la capacité restante. Présenter avant/après, explications et conflits. Aucune redistribution avant accord. Sans place, laisser visible et proposer un arbitrage. Ne jamais abandonner une tâche silencieusement. Livré par #17 (`src/domain/redistribution.rs`, [choix provisoires](decisions.md#choix-provisoires-de-la-redistribution-17)), sans changer le calcul des échéances par `next_step`.
 
 Les J à faire un même jour dans un même chapitre partagent une bulle (#16, `src/domain/group.rs`, [choix provisoires](decisions.md#choix-provisoires-du-groupement-par-chapitre-16)). Chacun garde sa séance, son seuil et sa suite, et compte pour une révision dans la charge.
 

@@ -7,8 +7,13 @@
 //! nulle. E vaut 0 sans contrôle connu.
 //!
 //! Les poids sont calculables mais inactifs : voir `Ranking::ACTIVE`.
-use super::{course::ChapterId, engine::Step, history::Ratio, planning::Card};
-use chrono::{Datelike, NaiveDate};
+use super::{
+    course::ChapterId,
+    engine::Step,
+    history::Ratio,
+    planning::{Card, french},
+};
+use chrono::NaiveDate;
 use std::{cmp::Reverse, fmt};
 
 /// Un contrôle à ce nombre de jours ou plus n'est pas imminent : E vaut 0.
@@ -115,8 +120,11 @@ pub struct Item {
     /// Chapitre de ce que suit le cycle, qui sert au groupement.
     pub chapter: ChapterId,
     pub step: Step,
-    /// Date à laquelle la révision était prévue.
+    /// Date à laquelle la révision est prévue, déplacement compris.
     pub due: NaiveDate,
+    /// Date décidée par le moteur, avant tout déplacement. Elle classe le J : un
+    /// report accepté ne lui fait pas perdre son tour.
+    pub initial: NaiveDate,
     /// Rattrapage, au sens de l'historique (#11) : palier déjà tenté dans le cycle,
     /// ou remontée après un zéro. Un simple retard n'en est pas un.
     pub retry: bool,
@@ -140,17 +148,27 @@ impl Ranking {
 /// appliqué. Une liste dont un J n'a pas toutes ses composantes est triée en
 /// repli en entier : une P ne se compare pas à une absence de P.
 pub fn rank(items: &mut [Item], ranking: Ranking) -> Ranking {
+    rank_by(items, |item| item, ranking)
+}
+
+/// Comme `rank`, pour des valeurs qui portent un J.
+pub(super) fn rank_by<T>(
+    values: &mut [T],
+    item: impl Fn(&T) -> &Item,
+    ranking: Ranking,
+) -> Ranking {
     let priority = |item: &Item| item.measures.components().priority();
     let applied = match ranking {
-        Ranking::Weighted if items.iter().all(|item| priority(item).is_some()) => ranking,
+        Ranking::Weighted if values.iter().all(|v| priority(item(v)).is_some()) => ranking,
         _ => Ranking::Fallback,
     };
-    items.sort_by(|a, b| {
+    values.sort_by(|a, b| {
+        let (a, b) = (item(a), item(b));
         let fallback = |item: &Item| {
             (
                 item.measures.imminent_exam().unwrap_or(i64::MAX),
                 !item.retry,
-                item.due,
+                item.initial,
             )
         };
         let weighted = match applied {
@@ -209,7 +227,10 @@ impl fmt::Display for Item {
         if self.retry {
             writeln!(f, "Rattrapage en cours.")?;
         }
-        let (day, month, year) = (self.due.day(), self.due.month(), self.due.year());
-        writeln!(f, "Prévu le {day:02}/{month:02}/{year:04}.")
+        if self.initial != self.due {
+            let initial = french(self.initial);
+            return writeln!(f, "Prévu le {initial}, déplacé au {}.", french(self.due));
+        }
+        writeln!(f, "Prévu le {}.", french(self.due))
     }
 }
