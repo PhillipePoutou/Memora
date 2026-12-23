@@ -238,14 +238,14 @@ async fn it_fits_the_smallest_window(cx: &mut TestAppContext) {
     assert_eq!(place.size.width, place.size.height);
 }
 
-/// Au centre d'Aujourd'hui, elle ne pousse rien sur l'anneau, quelle que soit la fenêtre.
+/// Au centre d'Aujourd'hui, elle ne pousse rien sur l'anneau : la mascotte et le texte tiennent
+/// dans le cercle, coins compris, à toutes les tailles.
 #[gpui::test]
 async fn it_never_overflows_the_centre(cx: &mut TestAppContext) {
-    for prepared in [false, true] {
+    for (prepared, sizes) in [(false, [64, 112]), (true, [64, 64])] {
         let folder = Folder::new();
         with_course(&folder, "2026-12-23", "");
         if prepared {
-            // Le texte le plus long : « Bravo », puis la préparation qui reste.
             prepare_exam(&folder, &folder.session(), "2026-12-24");
         }
         let (_, mut window) = launch(&folder, cx).await;
@@ -253,48 +253,40 @@ async fn it_never_overflows_the_centre(cx: &mut TestAppContext) {
         finish(w);
         land(w);
         sees(w, &["Bravo"]);
-        let drawing = if prepared {
-            "dessin-mascotte-neutre-nuit"
+        let (drawing, spare) = if prepared {
+            sees(w, &["1 préparation reste à faire."]);
+            // Une ligne de réserve : à plusieurs, le texte s'allonge un peu.
+            ("dessin-mascotte-neutre-nuit", 20.)
         } else {
-            REST
+            (REST, 0.)
         };
-        let mut sides = std::collections::BTreeSet::new();
-        for (width, height) in [
-            (420., 700.),
-            (420., 900.),
-            (600., 800.),
-            (760., 760.),
-            (900., 600.),
-            (900., 700.),
-            (1000., 640.),
-            (1180., 620.),
-            (1180., 680.),
-            (1180., 760.),
-            (1600., 1000.),
-        ] {
-            w.simulate_resize(size(px(width), px(height)));
+        let mut seen = std::collections::BTreeSet::new();
+        for step in 0..140 {
+            // Menu à côté ou au-dessus : les diamètres ne se suivent pas pareil.
+            let width = if step % 2 == 0 { 1180. } else { 820. };
+            w.simulate_resize(size(px(width), px(560. + 3. * step as f32)));
             tree(w);
-            let Some(content) = w.debug_bounds("centre-contenu") else {
-                continue; // en liste
+            let (Some(content), Some(mascot)) =
+                (w.debug_bounds("centre-contenu"), w.debug_bounds(drawing))
+            else {
+                continue; // en liste, ou sans elle
             };
             let disc = w.debug_bounds("centre").unwrap();
-            let mascot = w
-                .debug_bounds(drawing)
-                .map(|m| f32::from(m.size.width) as i32);
-            // Sans elle, le texte seul peut remplir un petit centre.
-            let inside = content.top() >= disc.top() + px(20.)
-                && content.bottom() <= disc.bottom() - px(20.);
+            let height = f32::from(content.size.height) + spare;
+            let corner = f32::from(content.size.width).hypot(height) / 2.;
+            // L'anneau fait 9 px.
+            let radius = f32::from(disc.size.width) / 2. - 9.;
             assert!(
-                mascot.is_none() || inside,
-                "{prepared} {width} {height}: {content:?} {disc:?}"
+                corner <= radius,
+                "{prepared} {:?} {:?}",
+                disc.size,
+                content.size
             );
-            sides.insert(mascot);
+            seen.insert(f32::from(mascot.size.width) as i32);
         }
         assert!(
-            [None, Some(64), Some(112)]
-                .iter()
-                .all(|side| sides.contains(side)),
-            "{sides:?}"
+            seen.iter().eq(&std::collections::BTreeSet::from(sizes)),
+            "{seen:?}"
         );
     }
 }

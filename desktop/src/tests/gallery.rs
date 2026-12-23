@@ -315,11 +315,12 @@ mod images {
     ];
 
     /// Où paraît la mascotte (#34), et les gestes pour y arriver.
-    const SCENES: [(&str, &str); 7] = [
+    const SCENES: [(&str, &str); 8] = [
         ("bienvenue", ""),
         ("jour-vide", ""),
         ("fin", ""),
         ("fin-masquee", ""),
+        ("fin-preparation", ""),
         ("restitution", "tab tab enter"),
         ("aide", "tab tab enter shift-right tab enter"),
         ("souci", ""),
@@ -338,8 +339,11 @@ mod images {
         }
         if scene.starts_with("fin") {
             let session = folder.session();
+            if scene == "fin-preparation" {
+                prepare_exam(&folder, &session, "2026-12-24");
+            }
             pass_bubble(&session, 100);
-            session.show_mascot(scene == "fin").unwrap();
+            session.show_mascot(scene != "fin-masquee").unwrap();
         }
         if scene == "souci" {
             let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
@@ -428,7 +432,7 @@ mod images {
                     ("etroit", size(px(420.), px(2400.)), 5),
                     ("haut", size(px(420.), px(900.)), 0),
                     ("moyen", size(px(900.), px(600.)), 0),
-                    ("large", size(px(1180.), px(620.)), 0),
+                    ("large", size(px(1180.), px(730.)), 0),
                 ] {
                     let name = format!("{view}-{theme:?}-mascotte-{scene}").to_lowercase();
                     if !wanted(&name) {

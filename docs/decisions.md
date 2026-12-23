@@ -700,6 +700,6 @@ Options réversibles, à confirmer, surtout les dessins : aucun modèle de réf�
 | Victoire | Tous les J du jour terminés et aucune préparation en attente. Jour vide, ou préparation restante : état neutre |
 | Où elle paraît | Dans Aujourd’hui seulement : accueil sans J, jour sans J, fin de journée, données illisibles, restitution avant le score, aide. Jamais à côté des J à faire |
 | Mouvement | Un seul, de 1,1 seconde, à l’arrivée d’un état. Aucun avec les animations réduites. Fenêtre inactive, il attend s’il n’a pas commencé, sinon il s’arrête et ne reprend pas. Une journée finie ne se fête qu’une fois |
-| Fenêtre moyenne | Au centre d’Aujourd’hui, elle rapetisse, puis s’efface quand le texte prend toute la place |
+| Fenêtre moyenne | Au centre d’Aujourd’hui, elle rapetisse, puis s’efface quand le texte prend toute la place. Plus tôt s’il reste une préparation, car le texte est plus long |
 | Masquer | Réglages, Affichage. Montrée au départ. Par profil, dans une préférence (ADR-001) comme les sons : aucune migration, et la sauvegarde l’emporte |
 | Mobile | Le réglage n’est pas dans le contrat Swift et Kotlin. Les règles et les descriptions sont dans le cœur, prêtes à être exposées |

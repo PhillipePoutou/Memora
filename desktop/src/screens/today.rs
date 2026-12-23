@@ -48,10 +48,11 @@ pub const SECTION: Section = Section {
 /// Prochains J affichés, tous jours confondus.
 const AHEAD: usize = 10;
 
-/// Diamètres du centre qui laissent place, sous l'anneau, à la mascotte et au texte : en
-/// grand, puis en petit.
-const ROOMY: u32 = 320;
-const SNUG: u32 = 265;
+/// Diamètres du centre où la mascotte et le texte tiennent sous l'anneau, courbure comprise :
+/// en grand, puis en petit. Une préparation qui reste allonge le texte.
+const ROOMY: u32 = 330;
+const SNUG: u32 = 285;
+const SNUG_WAITING: u32 = 340;
 
 struct Today {
     state: Entity<AppState>,
@@ -399,14 +400,26 @@ impl Today {
             })
         });
         let mascot = self.mascot(agenda, cx);
-        let mascot = mascot.and_then(|mascot| match surface.brain_diameter {
-            ROOMY.. => Some(mascot),
-            SNUG.. => Some(mascot.small()),
+        let diameter = surface.brain_diameter;
+        let waiting = preparations_left(agenda) > 0;
+        let mascot = mascot.and_then(|mascot| match diameter {
+            ROOMY.. if !waiting => Some(mascot),
+            SNUG.. if !waiting => Some(mascot.small()),
+            SNUG_WAITING.. => Some(mascot.small()),
             // Le texte occupe déjà tout le centre.
             _ => None,
         });
-        let mascot = mascot.map(IntoElement::into_any_element);
-        let centre = mascot.into_iter().chain(self.summary(agenda, colors, cx));
+        // Poussé vers le bas, le texte se resserre pour suivre le cercle.
+        let width = if mascot.is_some() { 0.6 } else { 1. };
+        let centre = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .max_w(rems(diameter as f32 * width / 16.))
+            .debug_selector(|| "centre-contenu".into())
+            .children(mascot)
+            .children(self.summary(agenda, colors, cx));
         let title = match left {
             0 => "Journée".into(),
             left => format!("À faire aujourd’hui ({left})"),

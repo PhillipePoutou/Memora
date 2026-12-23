@@ -189,4 +189,4 @@ Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
 | R34-9 | Choisir « Masquée » dans Affichage, puis refaire R34-1 à R34-5 | Aucune mascotte, aucun vide à sa place, tout s’enregistre pareil. Choix retrouvé après redémarrage, propre au profil |
 | R34-10 | Regarder chaque état en fenêtre de 420 × 420, au zoom de 200 % | Reconnaissable, rien de coupé, textes et boutons atteignables |
 | R34-11 | Parcourir ces écrans avec un lecteur d’écran | Chaque état est décrit une fois, comme une image, sans prendre le clavier |
-| R34-12 | Une fois la journée finie, agrandir et réduire la fenêtre | Au centre, la mascotte rapetisse puis s’efface, sans jamais toucher l’anneau. Le mouvement ne recommence pas |
+| R34-12 | Une fois la journée finie, agrandir et réduire la fenêtre | Au centre, la mascotte rapetisse puis s’efface. Avec elle, ni dessin ni texte ne touche l’anneau. Le mouvement ne recommence pas |
