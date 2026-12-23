@@ -140,7 +140,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Reprise après zéro | Quotidienne jusqu'au palier perdu inclus. Le valider rétablit l'intervalle normal. Un nouveau zéro garde le premier palier perdu |
 | Résultats | Un par séance (date, palier, seuil, version des règles, score), gardé après l'archivage. La séance et sa checklist (#8) s'y rattacheront, les statistiques (#11) le liront |
 | Double validation | Sans séance, la seconde est un conflit de version et n'écrit rien. La séance (#8) rend le premier résultat à qui rejoue la même clé |
-| Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
+| Profil et charge | Sans effet dans les règles version 1. L'adaptation (#12) arrive avec la version 2, l'arbitrage selon les plafonds et les indisponibilités relève de #17 |
 
 ## Choix provisoires de la séance (#8)
 
@@ -219,7 +219,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Retard | Montré aujourd'hui seulement, avec sa date prévue |
 | Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |
 | Courbe | Celle du cycle du J choisi, pas des cycles précédents de la même cible |
-| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle |
+| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle, sauf l'ajustement de l'intervalle, enregistré avec le résultat (#12) |
 | Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
 | Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
 
@@ -293,5 +293,20 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Bibliothèques | Cartes d'un côté, fiches de l'autre, filtrées par matière, paquet, et chapitre, cours ou notion avec ce qu'il contient |
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Limite : pour plusieurs cours d’un chapitre dus ensemble, le cœur ne retient pas les supports communs jusqu’au dernier score, comme le demandent les [parcours](produit.md) ; l’écran (#38) devra recueillir tous les scores avant de les demander |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
+
+## Choix provisoires de l'adaptation (#12)
+
+Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Cycles déjà ouverts | Ils finissent avec les règles version 1, sans adaptation. Seuls les cycles ouverts ensuite suivent la version 2. Leurs essais comptent dans le profil quelle que soit leur version |
+| Essais retenus | Tous ceux du palier dans la matière, reprises et remontées après un zéro comprises, tous chapitres et cycles confondus, y compris ceux déjà enregistrés le même jour. La séance en cours n'en fait pas partie |
+| Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
+| Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
+| Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible peut être choisi tant que #16 et #17 ne sont pas livrés |
+| Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
+| Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

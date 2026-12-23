@@ -6,7 +6,7 @@ use super::{
     color::Color,
     course::NotionId,
     cycle::CycleId,
-    engine::{Attempt, NextReview, Reason, Score, Step},
+    engine::{Adjustment, Attempt, NextReview, Reason, Score, Step},
     new_course::RequestKey,
     subject::IconId,
 };
@@ -105,4 +105,6 @@ pub struct Finished {
     pub reason: Reason,
     /// Absente quand le cycle est fini.
     pub next: Option<NextReview>,
+    /// Pourquoi l'intervalle a cette longueur, pour un palier validé.
+    pub adjustment: Option<Adjustment>,
 }

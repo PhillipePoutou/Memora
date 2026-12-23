@@ -188,7 +188,7 @@ fn the_sheet_falls_back_to_the_chapter_and_reports_lateness_and_recovery() {
     );
 
     l.run(&store, 0, 100);
-    l.run(&store, 1, 100);
+    l.run(&store, 1, 60);
     l.run(&store, 3, 0);
     let sheet = l.open(&store, 4).sheet;
     assert_eq!((sheet.step.day(), sheet.recovering), (1, true));
@@ -444,8 +444,17 @@ fn a_replay_returns_what_was_decided_even_at_the_end_of_the_cycle() {
     let db = TempDb::new("finished");
     let store = Store::open(db.path()).unwrap();
     let l = lesson(&store, "A");
-    for days in [0, 1, 3, 7, 15, 30, 60] {
-        l.run(&store, days, 100);
+    // Au seuil : les intervalles restent nominaux.
+    for (days, percent) in [
+        (0, 0),
+        (1, 50),
+        (3, 60),
+        (7, 70),
+        (15, 80),
+        (30, 90),
+        (60, 95),
+    ] {
+        l.run(&store, days, percent);
     }
     let session = l.open(&store, 100);
     let version = l.confirm(&store, &session, 100).version;
@@ -465,7 +474,7 @@ fn a_recovery_is_replayed_with_its_lost_step() {
     let store = Store::open(db.path()).unwrap();
     let l = lesson(&store, "A");
     l.run(&store, 0, 100);
-    l.run(&store, 1, 100);
+    l.run(&store, 1, 60);
     let session = l.open(&store, 3);
     let version = l.confirm(&store, &session, 0).version;
     let done = l.finish(&store, &session, version, 3).unwrap();

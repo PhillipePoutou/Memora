@@ -7,7 +7,7 @@ use super::{
     cycle::{Cycle, CycleState},
     profile::Invalid,
 };
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 
 /// Part restituée avant de relire le cours, en pourcentage entier de 0 à 100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,7 +40,7 @@ const fn stage(day: u16, threshold: u8) -> Stage {
 }
 
 /// EXPÉRIMENTAL : seuils et intervalles à calibrer, sans valeur scientifique.
-/// Seule définition des paramètres de la règle 1.
+/// Seule définition des paliers des règles 1 et 2.
 const STAGES_V1: &[Stage] = &[
     stage(0, 0),
     stage(1, 50),
@@ -52,34 +52,80 @@ const STAGES_V1: &[Stage] = &[
     stage(100, 97),
 ];
 
+/// Paramètres de l'adaptation des intervalles.
+struct Adaptation {
+    /// Nombre d'essais antérieurs retenus, les plus récents.
+    recent: usize,
+    /// Nombre d'essais sans lequel le profil reste neutre.
+    required: usize,
+    /// Nombre d'essais sous leur seuil qui raccourcit l'intervalle.
+    failures: usize,
+    /// Coefficient de l'intervalle raccourci, en pour cent.
+    shortened: u8,
+    /// Points au-dessus de leur seuil que tous les essais doivent atteindre pour
+    /// allonger l'intervalle.
+    margin: u8,
+    /// Coefficient de l'intervalle allongé, en pour cent.
+    lengthened: u8,
+    /// Points au-dessus du seuil qui ouvrent la fenêtre supplémentaire.
+    bonus: u8,
+    /// La fenêtre est cette fraction du délai nominal, arrondie au supérieur.
+    window_divisor: u16,
+}
+
+/// EXPÉRIMENTAL : coefficients à calibrer, sans valeur scientifique. Seule
+/// définition des paramètres ajoutés par la règle 2.
+const ADAPTATION_V2: Adaptation = Adaptation {
+    recent: 5,
+    required: 3,
+    failures: 2,
+    shortened: 80,
+    margin: 3,
+    lengthened: 110,
+    bonus: 20,
+    window_divisor: 4,
+};
+
 /// Version des règles, fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin.
 /// Changer un seuil, un palier ou `next_step` demande une nouvelle version, en
 /// gardant le calcul et la table des précédentes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleVersion {
+    /// Intervalles nominaux.
     V1,
+    /// Mêmes paliers, intervalles adaptés à l'élève et à la charge.
+    V2,
 }
 
 impl RuleVersion {
     /// Celle des nouveaux cycles.
-    pub const CURRENT: Self = Self::V1;
+    pub const CURRENT: Self = Self::V2;
 
     pub fn number(self) -> i64 {
         match self {
             Self::V1 => 1,
+            Self::V2 => 2,
         }
     }
 
     pub fn from_number(number: i64) -> Option<Self> {
         match number {
             1 => Some(Self::V1),
+            2 => Some(Self::V2),
             _ => None,
         }
     }
 
     fn stages(self) -> &'static [Stage] {
         match self {
-            Self::V1 => STAGES_V1,
+            Self::V1 | Self::V2 => STAGES_V1,
+        }
+    }
+
+    fn adaptation(self) -> Option<&'static Adaptation> {
+        match self {
+            Self::V1 => None,
+            Self::V2 => Some(&ADAPTATION_V2),
         }
     }
 
@@ -129,12 +175,63 @@ impl Step {
     }
 }
 
-/// Profil d'apprentissage dans la matière. Seul le profil neutre existe : il ne
-/// change aucun intervalle. L'adaptation relève de #12.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LearnerProfile {
-    #[default]
-    Neutral,
+/// Profil d'apprentissage dans une matière : les essais réels de l'élève, tous
+/// cycles confondus. Ni simulation, ni essai d'une autre matière.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LearnerProfile {
+    /// Du plus ancien au plus récent.
+    attempts: Vec<Attempt>,
+}
+
+impl LearnerProfile {
+    /// Aucun essai connu : les intervalles restent nominaux.
+    pub const NEUTRAL: Self = Self {
+        attempts: Vec::new(),
+    };
+
+    /// `attempts` va du plus ancien au plus récent.
+    pub fn new(attempts: Vec<Attempt>) -> Self {
+        Self { attempts }
+    }
+
+    /// Nombre d'essais retenus et coefficient, en pour cent, de l'intervalle qui
+    /// va de `step` à `next` après une séance faite à `date`.
+    fn pace(&self, rules: &Adaptation, step: Step, next: Step, date: NaiveDate) -> (usize, u8) {
+        // Aucun intervalle ne part du dernier palier : ses échecs jugent celui qui
+        // y mène.
+        let counts = |a: &Attempt| {
+            a.step.day() == step.day()
+                || (next.next().is_none() && a.step.day() == next.day() && !a.passed())
+        };
+        let attempts = self.attempts.iter().rev();
+        let recent: Vec<_> = attempts
+            .filter(|a| a.date <= date && counts(a))
+            .take(rules.recent)
+            .collect();
+        let failures = recent.iter().filter(|a| !a.passed()).count();
+        let above = |a: &&Attempt| {
+            a.score.percent() >= a.step.threshold().percent().saturating_add(rules.margin)
+        };
+        let percent = if recent.len() < rules.required {
+            100
+        } else if failures >= rules.failures {
+            rules.shortened
+        } else if recent.iter().all(above) {
+            rules.lengthened
+        } else {
+            100
+        };
+        (recent.len(), percent)
+    }
+}
+
+/// Ce dont dépend la date d'un palier validé, en plus du cycle lui-même.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Context {
+    /// Dans la matière du cycle.
+    pub profile: LearnerProfile,
+    /// Révisions des autres cycles du profil.
+    pub load: Vec<DayLoad>,
 }
 
 /// Résultat d'une séance, avec le palier visé alors.
@@ -145,6 +242,27 @@ pub struct Attempt {
     /// Porte aussi le seuil appliqué et la version des règles.
     pub step: Step,
     pub score: Score,
+}
+
+impl Attempt {
+    /// Score au moins égal au seuil appliqué ce jour-là.
+    pub fn passed(&self) -> bool {
+        self.score >= self.step.threshold()
+    }
+}
+
+/// Pourquoi l'intervalle d'un palier validé a cette longueur. La version des
+/// règles est celle du palier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Adjustment {
+    /// Essais antérieurs retenus. Trop peu nombreux, le profil est neutre.
+    pub observed: u8,
+    /// Coefficient appliqué au délai nominal, en pour cent.
+    pub percent: u8,
+    /// Jours possibles après l'intervalle ajusté. Zéro sans très bon score.
+    pub window: u16,
+    /// Jours retenus entre la séance et la suite.
+    pub days: u16,
 }
 
 /// Motif de la suite proposée.
@@ -179,19 +297,22 @@ pub struct Transition {
     pub reason: Reason,
     /// Absente quand le cycle est fini.
     pub next: Option<NextReview>,
+    /// Seulement pour un palier validé par des règles qui adaptent l'intervalle.
+    pub adjustment: Option<Adjustment>,
 }
 
 /// Suite d'un cycle après une séance faite à `date` avec `score`.
 ///
 /// Les intervalles partent de la séance effective, jamais de la date prévue.
-/// `_profile` et `_load` n'ont encore aucun effet : l'adaptation des intervalles
-/// (#12) et la répartition de la charge (#17) les emploieront.
+/// `profile` et `load` ne changent que l'intervalle d'un palier validé, à partir
+/// des règles 2. Un jour absent de `load` est libre. Les plafonds n'ont aucun effet
+/// ici : ils relèvent de #17.
 pub fn next_step(
     cycle: &Cycle,
     date: NaiveDate,
     score: Score,
-    _profile: LearnerProfile,
-    _load: &[DayLoad],
+    profile: &LearnerProfile,
+    load: &[DayLoad],
 ) -> Result<Transition, Invalid> {
     let (CycleState::Active, Some(due)) = (cycle.state, cycle.due) else {
         return Err(Invalid::FinishedCycle);
@@ -206,6 +327,7 @@ pub fn next_step(
         let due = due.ok_or(Invalid::Date)?;
         Ok((reason, Some(NextReview { step, due, lost })))
     };
+    let mut adjustment = None;
     let (reason, next) = match step.next() {
         Some(j1) if step == first => then(Reason::Learned, j1, 1, None),
         _ if score == Score(0) => {
@@ -220,15 +342,63 @@ pub fn next_step(
             then(Reason::Recovering, next, 1, cycle.lost)
         }
         Some(next) => {
-            let interval = u64::from(next.day() - step.day());
-            then(Reason::Passed, next, interval, None)
+            let nominal = next.day() - step.day();
+            adjustment = step
+                .rules
+                .adaptation()
+                .map(|rules| adjust(rules, step, next, date, score, profile, load));
+            let interval = adjustment.map_or(nominal, |a| a.days);
+            then(Reason::Passed, next, interval.into(), None)
         }
     }?;
     Ok(Transition {
         attempt: Attempt { date, step, score },
         reason,
         next,
+        adjustment,
     })
+}
+
+/// Intervalle de `step`, validé, à `next`.
+fn adjust(
+    rules: &Adaptation,
+    step: Step,
+    next: Step,
+    date: NaiveDate,
+    score: Score,
+    profile: &LearnerProfile,
+    load: &[DayLoad],
+) -> Adjustment {
+    let nominal = next.day() - step.day();
+    let (observed, percent) = profile.pace(rules, step, next, date);
+    // Au jour le plus proche, une moitié comptant pour un jour.
+    let base = ((u32::from(nominal) * u32::from(percent) + 50) / 100).max(1);
+    let base = u16::try_from(base).unwrap_or(u16::MAX);
+
+    let excellent = step.threshold().percent().saturating_add(rules.bonus);
+    let window = if score.percent() >= excellent.min(100) {
+        nominal.div_ceil(rules.window_divisor)
+    } else {
+        0
+    };
+    // Une date hors du calendrier enregistrable ne concourt pas.
+    let tasks = |days: u16| {
+        let day = date.checked_add_days(Days::new(days.into()))?;
+        let load = load.iter().find(|load| load.date == day);
+        (day.year() <= 9999).then(|| load.map_or(0, |load| load.tasks.len()))
+    };
+    // `min_by_key` garde le premier à égalité : on part du plus tardif.
+    let days = (base..=base.saturating_add(window))
+        .rev()
+        .filter_map(|days| Some((days, tasks(days)?)))
+        .min_by_key(|(_, tasks)| *tasks)
+        .map_or(base, |(days, _)| days);
+    Adjustment {
+        observed: u8::try_from(observed).unwrap_or(u8::MAX),
+        percent,
+        window,
+        days,
+    }
 }
 
 #[cfg(test)]
@@ -237,9 +407,28 @@ mod tests {
 
     /// Table de docs/moteur.md. La modifier demande une nouvelle version.
     #[test]
-    fn the_first_rules_are_frozen() {
-        let steps: Vec<_> =
-            std::iter::successors(Some(RuleVersion::V1.first()), |s| s.next()).collect();
+    fn delivered_rules_are_frozen() {
+        for rules in [RuleVersion::V1, RuleVersion::V2] {
+            stages_are_frozen(rules);
+        }
+        assert!(RuleVersion::V1.adaptation().is_none());
+        let Adaptation {
+            recent,
+            required,
+            failures,
+            shortened,
+            margin,
+            lengthened,
+            bonus,
+            window_divisor,
+        } = RuleVersion::V2.adaptation().unwrap();
+        assert_eq!((recent, required, failures), (&5, &3, &2));
+        assert_eq!((shortened, margin, lengthened), (&80, &3, &110));
+        assert_eq!((bonus, window_divisor), (&20, &4));
+    }
+
+    fn stages_are_frozen(rules: RuleVersion) {
+        let steps: Vec<_> = std::iter::successors(Some(rules.first()), |s| s.next()).collect();
         let table: Vec<_> = steps
             .iter()
             .map(|s| {
@@ -261,8 +450,37 @@ mod tests {
             ]
         );
         for step in steps {
-            assert_eq!(RuleVersion::V1.step(step.day().into()), Some(step));
+            assert_eq!(rules.step(step.day().into()), Some(step));
         }
+    }
+
+    /// Le calcul ne connaît que les paramètres reçus : une version suivante n'aura
+    /// que sa table à fournir.
+    #[test]
+    fn the_calculation_follows_the_parameters_of_its_version() {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+        let j1 = RuleVersion::V2.step(1).unwrap();
+        let j3 = j1.next().unwrap();
+        let failed = Attempt {
+            date,
+            step: j1,
+            score: Score(10),
+        };
+        let profile = LearnerProfile::new(vec![failed]);
+        let rules = Adaptation {
+            required: 1,
+            failures: 1,
+            shortened: 10,
+            bonus: 0,
+            window_divisor: 1,
+            ..ADAPTATION_V2
+        };
+        let adjusted = |rules| adjust(rules, j1, j3, date, Score(50), &profile, &[]);
+        // 10 % de deux jours : jamais moins d'un jour.
+        let shortest = Adaptation { bonus: 1, ..rules };
+        assert_eq!(adjusted(&shortest).days, 1);
+        assert_eq!((adjusted(&rules).window, adjusted(&rules).days), (2, 3));
+        assert_eq!(adjusted(&ADAPTATION_V2).percent, 100);
     }
 
     #[test]
@@ -270,9 +488,10 @@ mod tests {
         for day in [-1, 2, 101, 160] {
             assert_eq!(RuleVersion::V1.step(day), None);
         }
-        let current = RuleVersion::CURRENT;
-        assert_eq!(RuleVersion::from_number(current.number()), Some(current));
+        for rules in [RuleVersion::V1, RuleVersion::V2] {
+            assert_eq!(RuleVersion::from_number(rules.number()), Some(rules));
+        }
         assert_eq!(RuleVersion::from_number(0), None);
-        assert_eq!(RuleVersion::from_number(2), None);
+        assert_eq!(RuleVersion::from_number(3), None);
     }
 }
