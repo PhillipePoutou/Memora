@@ -38,6 +38,24 @@ def linked(target):
     return found
 
 
+def freetype(folder):
+    """FreeType, que freetype-sys compile dans l'exécutable quand celui du système est
+    trop ancien (Ubuntu 22.04). Retenu sous la licence FTL, et non sous la GPL."""
+    parts = [
+        "FreeType\n--------\n"
+        "Portions of this software are copyright © The FreeType Project "
+        "(www.freetype.org). All rights reserved.\n"
+        "Utilisé sous la licence FreeType (FTL)."
+    ]
+    for name in ("LICENSE.TXT", "docs/FTL.TXT", "src/bdf/README", "src/pcf/README"):
+        text = (folder / "freetype2" / name).read_text(encoding="utf-8", errors="replace")
+        parts.append(f"--- {name}\n{text}")
+    # Le module gzip porte la licence zlib, en tête de son en-tête.
+    header = (folder / "freetype2/src/gzip/zlib.h").read_text(encoding="utf-8")
+    parts.append("--- src/gzip/zlib.h\n" + header[: header.index("*/") + 2])
+    return "\n".join(parts)
+
+
 def main():
     output, targets = pathlib.Path(sys.argv[1]), sys.argv[2:]
     about = ["cargo", "about", "generate", "--locked", "--fail",
@@ -57,7 +75,7 @@ def main():
         sys.exit(f"Licences incomplètes, {len(missing)} composant(s) sans notice : {missing}")
 
     metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1"))
-    sources, notices = [], []
+    sources, notices, bundled = [], [], []
     for package in sorted(metadata["packages"], key=lambda p: (p["name"], p["version"])):
         if (package["name"], package["version"]) not in needed:
             continue
@@ -69,6 +87,8 @@ def main():
             )
         # La licence Apache demande de reproduire les fichiers NOTICE.
         folder = pathlib.Path(package["manifest_path"]).parent
+        if name == "freetype-sys":
+            bundled.append(freetype(folder))
         for notice in sorted(folder.glob("NOTICE*")):
             text = notice.read_text(encoding="utf-8", errors="replace")
             notices.append(f"--- {name} {version} : {notice.name}\n{text}")
@@ -78,6 +98,7 @@ def main():
     if sources:
         parts.append("Sources des composants MPL-2.0\n" + "\n".join(sources) + "\n")
     parts.append(listing)
+    parts.extend(bundled)
     if notices:
         parts.append("\nAvis (NOTICE)\n-------------\n" + "\n".join(notices))
     parts.append("\nChamp de texte, adapté d'un exemple de GPUI\n"

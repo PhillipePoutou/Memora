@@ -19,6 +19,10 @@ SQLite
 Bibliothèque standard de Rust
     MIT ou Apache-2.0 : https://github.com/rust-lang/rust
 
+FreeType, sous Linux
+    Compilé dans l'exécutable par freetype-sys, sous licence FreeType (FTL) : sa mention
+    et ses textes sont plus bas.
+
 Sous Linux, bibliothèques du système
     Memora les charge à l'exécution et ne les livre pas. libasound (ALSA, pour le son)
     est sous LGPL-2.1 ou ultérieure, sources : https://www.alsa-project.org . Sont
