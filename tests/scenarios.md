@@ -208,6 +208,27 @@ Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
 | R34-11 | Parcourir ces écrans avec un lecteur d’écran | Chaque état est décrit une fois, comme une image, sans prendre le clavier |
 | R34-12 | Une fois la journée finie, agrandir et réduire la fenêtre | Au centre, la mascotte rapetisse puis s’efface. Avec elle, ni dessin ni texte ne touche l’anneau. Le mouvement ne recommence pas |
 
+## Lecture de Pronote (#27)
+
+Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base (T18) viendra avec la suite de #27.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| P27-1 | Vecteurs synthétiques du POC : chiffrement, code QR, enveloppes, réponses | Octets identiques |
+| P27-2 | Même cours et même note lus dans deux sessions où Pronote change ses identifiants | Mêmes identifiants pour Memora |
+| P27-3 | Cours maintenu, puis annulé | Même identifiant, annulation visible |
+| P27-4 | Connexion par code QR, puis réouverture | Session rouverte par le dernier jeton. Un autre profil ne voit rien |
+| P27-5 | Connexion par mot de passe, puis session perdue | Rien dans le stockage. Reconnexion demandée, aucun réessai |
+| P27-6 | Session perdue une fois, puis deux fois de suite | Une reconnexion et une reprise, puis échec sans insister |
+| P27-7 | Erreur 25, puis nouvelle connexion | Aucune requête pendant une heure |
+| P27-13 | Jeton refusé, sans clé ou par l’erreur 23 | Jeton effacé, aucun second essai |
+| P27-14 | Lecture toujours refusée, répétée chaque minute | Une seule reconnexion, les autres lectures continuent |
+| P27-8 | Coupure pendant une lecture, puis juste après le renouvellement du jeton | Le nouveau jeton est gardé et la lecture suivante réussit |
+| P27-9 | Déconnexion, y compris pendant une connexion en cours | Stockage vide, plus aucune requête, réponse tardive jetée |
+| P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
+| P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
+| P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
+
 ## Paquets du client ordinateur (#56)
 
 Joués par le workflow `Paquets`, sur une machine jetable et pour chaque système. Voir [livraison](../docs/livraison.md).
@@ -220,4 +241,3 @@ Joués par le workflow `Paquets`, sur une machine jetable et pour chaque systèm
 | R56-4 | Désinstaller | Application retirée, données gardées |
 | R56-5 | Ajouter une dépendance sous licence non admise | La fabrication s’arrête |
 | R56-6 | Installer sur une vraie machine un paquet téléchargé, puis restaurer une sauvegarde | À la main, pas encore fait |
-
