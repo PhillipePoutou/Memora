@@ -14,7 +14,7 @@ use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Subscription, Window, div,
     prelude::*,
 };
-use memora::domain::{course::ChapterId, group::Group, planning::Entry};
+use memora::domain::{color::Color, course::ChapterId, group::Group, planning::Entry};
 
 pub const SECTION: Section = Section {
     id: "ecran-aujourdhui",
@@ -206,14 +206,24 @@ impl Today {
     }
 }
 
-fn plural(count: usize) -> &'static str {
+pub(super) fn plural(count: usize) -> &'static str {
     if count > 1 { "s" } else { "" }
 }
 
-fn line(id: (&'static str, usize), entry: &Entry, text: String, colors: Palette) -> Div {
+pub(super) fn line(id: (&'static str, usize), entry: &Entry, text: String, colors: Palette) -> Div {
+    line_of(id, entry.card.subject_color, text, colors)
+}
+
+/// Un J avec la pastille de sa matière.
+pub(super) fn line_of(
+    id: (&'static str, usize),
+    color: Color,
+    text: String,
+    colors: Palette,
+) -> Div {
     row()
         .flex_nowrap()
-        .child(swatch(entry.card.subject_color, colors))
+        .child(swatch(color, colors))
         .child(paragraph(id, text).min_w_0())
 }
 

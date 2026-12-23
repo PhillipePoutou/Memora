@@ -210,7 +210,11 @@ fn a_simulation_refuses_what_validation_refuses() {
     // La validation date la séance du jour : jamais dans le passé.
     assert_eq!(
         run(Some(date("2026-12-22")), 4),
-        Err(Error::Invalid(Invalid::Date))
+        Err(Error::Invalid(Invalid::PastDate))
+    );
+    assert_eq!(
+        Invalid::PastDate.to_string(),
+        "la date choisie est déjà passée"
     );
     assert!(run(Some(date("2026-12-25")), 4).is_ok());
     // La suite sortirait du calendrier.
