@@ -9,6 +9,7 @@ pub mod engine;
 pub mod exams;
 pub mod new_course;
 pub mod profiles;
+pub mod review;
 pub mod subjects;
 pub mod timetable;
 

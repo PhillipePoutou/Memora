@@ -12,7 +12,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0006_new_course.sql"),
     include_str!("migrations/0007_exams.sql"),
     include_str!("migrations/0008_engine.sql"),
-    include_str!("migrations/0009_timetable.sql"),
+    include_str!("migrations/0009_reviews.sql"),
+    include_str!("migrations/0010_timetable.sql"),
 ];
 
 pub(super) fn run(db: &mut Connection) -> Result<()> {
@@ -58,6 +59,7 @@ mod tests {
         11845510572504032520,
         5776500500913440132,
         10009005262534189419,
+        6220781944861007241,
         4912609628523707062,
     ];
 
