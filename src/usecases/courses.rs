@@ -117,7 +117,7 @@ pub trait Courses {
     ) -> Result<Option<Vec<Cycle>>, Self::Error>;
 }
 
-fn written<T, E>(write: Result<Write<T>, E>) -> Result<T, Error<E>> {
+pub(super) fn written<T, E>(write: Result<Write<T>, E>) -> Result<T, Error<E>> {
     match write.map_err(Error::Storage)? {
         Write::Done(value) => Ok(value),
         Write::Missing => Err(Error::NotFound),
@@ -167,12 +167,25 @@ pub fn update_chapter<S: Courses>(
     written(store.update_chapter(owner, id, version, &details))
 }
 
-fn storable<E>(date: NaiveDate) -> Result<(), Error<E>> {
+pub(super) fn storable<E>(date: NaiveDate) -> Result<(), Error<E>> {
     if (1..=9999).contains(&date.year()) {
         Ok(())
     } else {
         Err(Error::Invalid(Invalid::Date))
     }
+}
+
+/// Dates écrivables, et échéance qui ne précède pas le cours.
+pub(super) fn dated<E>(details: &CourseDetails) -> Result<(), Error<E>> {
+    storable(details.date)?;
+    let Some(deadline) = details.deadline else {
+        return Ok(());
+    };
+    storable(deadline)?;
+    if deadline < details.date {
+        return Err(Error::Invalid(Invalid::Deadline));
+    }
+    Ok(())
 }
 
 /// Ajoute un cours daté, sans ouvrir de cycle.
@@ -182,7 +195,7 @@ pub fn create_course<S: Courses>(
     chapter: &ChapterId,
     details: CourseDetails,
 ) -> Result<Course, Error<S::Error>> {
-    storable(details.date)?;
+    dated(&details)?;
     written(store.insert_course(owner, chapter, &details.normalized()))
 }
 
@@ -210,7 +223,7 @@ pub fn update_course<S: Courses>(
     version: i64,
     details: CourseDetails,
 ) -> Result<Course, Error<S::Error>> {
-    storable(details.date)?;
+    dated(&details)?;
     written(store.update_course(owner, id, version, &details.normalized()))
 }
 

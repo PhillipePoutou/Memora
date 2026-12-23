@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds et indisponibilités. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles et clés de saisie. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 
@@ -23,7 +23,7 @@ Aujourd’hui, seul le stockage local existe : profils, programmes, préférence
 | | Stockage local | Synchronisation des J | Synchronisation des copies | Envoi ponctuel pour analyse |
 |---|---|---|---|---|
 | Finalité | Réviser sur cet appareil | Retrouver ses révisions sur un autre appareil | Retrouver ses pièces sur un autre appareil | Extraire ou expliquer une pièce choisie |
-| Ce qui sort de l’appareil | Rien | Nom de profil, niveau et historique des programmes, préférences, matières, plafonds et indisponibilités, cours, notions, fiches, cartes, cycles, séances, scores et notes, y compris ceux importés de Pronote | Pièces et leurs dérivés | Les pages choisies, recadrées et masquées, ou les passages choisis pour créer des supports |
+| Ce qui sort de l’appareil | Rien | Nom de profil, niveau et historique des programmes, préférences, matières, plafonds et indisponibilités, chapitres, cours, notions, fiches, cartes, cycles, séances, scores et notes, y compris ceux importés de Pronote | Pièces et leurs dérivés | Les pages choisies, recadrées et masquées, ou les passages choisis pour créer des supports |
 | Destinataire | Personne | Serveur Memora et son hébergeur | Les mêmes | Serveur Memora s’il sert de relais, puis fournisseur d’IA |
 | Accord | Aucun service à accepter | Création du compte, puis activation | Activation distincte | À chaque envoi, après aperçu |
 | Retrait | Suppression dans l’application | Désactivation, ou suppression du compte | Désactivation, qui efface les copies du serveur | Annulation avant envoi, puis suppression du résultat |
@@ -47,7 +47,9 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Établissement (facultatif) | Repère de l’élève, connexion Pronote | Appareil seulement | Idem | **Jamais envoyé** | En vidant le champ |
 | Matières, dont nom d’enseignant (facultatif, donnée d’un tiers) | Organiser les cours | Appareil, puis compte. Nom d’enseignant : appareil seulement | Idem | Vie du compte, sans le nom d’enseignant | Avec la matière ou le profil |
 | Plafonds et jours d’indisponibilité (dates seulement, sans motif) | Répartir la charge | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
-| Cours, notions, fiches, cartes | Réviser | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
+| Chapitres (titre, description), cours (titre, description, date, échéance), notions (titre, ordre, signal difficile) | Organiser ce qui est à réviser. Texte libre : il peut citer un tiers ou révéler une difficulté | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
+| Fiches, cartes (à venir) | Réviser | Appareil, puis compte | Idem | Vie du compte | À l’unité ou avec le profil |
+| Clés de saisie : identifiant aléatoire lié au cours et au J0 créés, sans contenu | Ne pas créer deux fois un cours soumis deux fois | Appareil seulement | Tant que le cours existe | **Jamais envoyées** | Avec le cours ou le profil |
 | Cycles, séances, scores, notes | Calculer les J, statistiques | Appareil, puis compte. Équipe : aucun accès courant | Idem | Vie du compte | Avec le cours ou le profil |
 | Pièces : photos de cahier, copies, sujets | Garder et analyser ses documents | Appareil. Compte si copies synchronisées | Jusqu’à suppression par l’élève | Tant que la synchronisation des copies est active | À l’unité, avec tous les dérivés |
 | Dérivés : recadrage, vignette, texte extrait, transcription, analyse, brouillon, index | Comprendre la pièce | Comme la pièce | Comme la pièce. Brouillon abandonné : 30 jours | Comme la pièce | Avec la pièce |
@@ -136,7 +138,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
-**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes ne peuvent être supprimés ([décisions #3 et #4](decisions.md)). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
+**Manque actuel** : ni un profil, ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion ou un cycle ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). La matrice décrit la cible. C’est à résoudre avant toute mise en service. Aucun ticket ne couvre explicitement la suppression d’un profil.
 
 ## Sauvegardes
 
@@ -261,14 +263,14 @@ Rien n’est coché. « Local » : première version distribuée sans service. �
 
 ## Examen du code actuel
 
-Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
+Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
 
 | Point | Constat |
 |---|---|
-| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
+| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`), les chapitres, cours, notions et cycles aussi (`tests/course.rs`), comme les clés de saisie (`tests/new_course.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
 | Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie. Celles du port scolaire (`ReadError`) ne transportent aucun texte |
 | Journaux | Aucun. Clippy refuse désormais les écritures sur les sorties du programme dans le cœur |
-| `Debug` des objets | `Profile`, `Subject` et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
+| `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, brouillons de saisie et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
 | Réseau | Aucune dépendance réseau. `SessionStatus` ne conditionne aucun cas d’usage local |
 
@@ -276,7 +278,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les mati
 
 | Critère | État | Débloqué par |
 |---|---|---|
-| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières et les plafonds. Documents non vérifiables | #28 (local), #43 (serveur) |
+| T16 : aucun lien exploitable depuis un autre profil | Vérifié pour les profils, les matières, les plafonds et la structure des cours. Documents non vérifiables | #28 (local), #43 (serveur) |
 | Révocation sur un second appareil | Non vérifiable. Exigences V4 et N5 | #43 et #44 |
 | Refuser les services externes laisse le parcours manuel | Vérifié dans le cœur : aucun service n’existe ni n’est requis. Écrans non vérifiables | #38 (client), #27, #28, #43 |
 | Conservation des sauvegardes et contrôles avant mise en service | Documentés ici. Valeurs provisoires | Décision, puis #42 et #43 |
