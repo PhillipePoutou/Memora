@@ -59,7 +59,7 @@ pub(super) fn due_until(
 }
 
 /// Notions difficiles sur les notions de la cible.
-fn difficult(db: &Connection, owner: &ProfileId, target: &Target) -> Result<Ratio> {
+pub(super) fn difficult(db: &Connection, owner: &ProfileId, target: &Target) -> Result<Ratio> {
     let (from, id) = match target {
         Target::Notion(id) => (
             "notions n WHERE n.profile_id = ?1 AND n.id = ?2",

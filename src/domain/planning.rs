@@ -10,6 +10,7 @@ use super::{
     engine::{
         Adjustment, Attempt, Context, NextReview, Reason, Score, Step, Transition, next_step,
     },
+    preparation::Scheduled,
     profile::Invalid,
     subject::IconId,
 };
@@ -94,6 +95,31 @@ pub struct Day {
     pub date: NaiveDate,
     /// Vide un jour sans J.
     pub entries: Vec<Entry>,
+    /// Préparations faites ou à faire ce jour. Elles prennent une place sans compter
+    /// parmi les J, ni faits ni à faire.
+    pub preparations: Vec<Scheduled>,
+}
+
+impl Day {
+    /// J du même chapitre ce jour-là : eux seuls font avancer leur cycle, pas la
+    /// préparation.
+    pub fn advancing(&self, preparation: &Scheduled) -> impl Iterator<Item = &Entry> {
+        let cycles = &preparation.cycles;
+        self.entries
+            .iter()
+            .filter(|entry| cycles.contains(&entry.card.cycle_id))
+    }
+}
+
+/// Ajoute à `days` les préparations de leur période. Celles qui n'ont pas été faites
+/// avant leur contrôle n'y sont plus.
+pub fn place(days: &mut [Day], today: NaiveDate, preparations: Vec<Scheduled>) {
+    for scheduled in preparations {
+        let date = scheduled.preparation.day(today);
+        if let Some(day) = days.iter_mut().find(|day| Some(day.date) == date) {
+            day.preparations.push(scheduled);
+        }
+    }
 }
 
 /// Jours de `first` à `last`, avec les séances faites puis les révisions prévues.
@@ -112,6 +138,7 @@ pub fn days(
         .map(|date| Day {
             date,
             entries: Vec::new(),
+            preparations: Vec::new(),
         })
         .collect();
     let mut place = |date: NaiveDate, entry| {

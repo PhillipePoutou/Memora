@@ -6,16 +6,19 @@ use super::{
 use crate::domain::{
     cycle::{Cycle, CycleId},
     engine::{Adjustment, Attempt, Context, NextReview, Score},
-    planning::{Card, Curve, Day, Simulation, View, days, points, projection},
+    planning::{Card, Curve, Day, Simulation, View, days, place, points, projection},
+    preparation::Scheduled,
     profile::ProfileId,
 };
 use chrono::NaiveDate;
 
-/// Séances faites d'une période et cycles actifs d'un profil.
+/// Séances faites d'une période, cycles actifs et préparations d'un profil.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Records {
     pub done: Vec<(Card, Attempt)>,
     pub open: Vec<(Card, Cycle)>,
+    /// Faites dans la période, et toutes celles à faire.
+    pub preparations: Vec<Scheduled>,
 }
 
 /// Un cycle, ses résultats et ce dont dépend sa suite.
@@ -32,7 +35,8 @@ pub struct History {
 pub trait Planning {
     type Error;
 
-    /// Séances faites de `first` à `last` compris, et tous les cycles actifs.
+    /// Séances et préparations faites de `first` à `last` compris, tous les cycles
+    /// actifs et toutes les préparations à faire.
     fn load_records(
         &self,
         owner: &ProfileId,
@@ -65,7 +69,9 @@ where
     let records = store
         .load_records(owner, first, last)
         .map_err(Error::Storage)?;
-    Ok(days(first, last, today, records.done, records.open))
+    let mut days = days(first, last, today, records.done, records.open);
+    place(&mut days, today, records.preparations);
+    Ok(days)
 }
 
 fn history<S: Planning>(
