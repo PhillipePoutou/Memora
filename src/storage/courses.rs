@@ -128,6 +128,25 @@ pub(super) fn step(rules: i64, day: i64) -> Result<Step> {
         .ok_or(StoreError::Unreadable("palier"))
 }
 
+/// Chapitre d'une cible, et son cours si elle en désigne un ou l'une de ses
+/// notions.
+pub(super) fn lineage(
+    db: &Connection,
+    owner: &ProfileId,
+    target: &Target,
+) -> Result<(Chapter, Option<Course>)> {
+    let course: Course = match target {
+        Target::Chapter(id) => return Ok((require(db, owner, id.as_str())?, None)),
+        Target::Course(id) => require(db, owner, id.as_str())?,
+        Target::Notion(id) => {
+            let notion: Notion = require(db, owner, id.as_str())?;
+            require(db, owner, notion.course_id.as_str())?
+        }
+    };
+    let chapter = require(db, owner, course.chapter_id.as_str())?;
+    Ok((chapter, Some(course)))
+}
+
 /// Colonne de `cycles`, table de la cible et identifiant.
 fn target_parts(target: &Target) -> (&'static str, &'static str, &str) {
     match target {

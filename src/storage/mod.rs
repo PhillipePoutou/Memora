@@ -24,6 +24,7 @@ mod engine;
 mod exams;
 mod migrations;
 mod new_course;
+mod planning;
 mod profiles;
 mod review;
 mod subjects;
