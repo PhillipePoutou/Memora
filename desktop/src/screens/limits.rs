@@ -233,11 +233,6 @@ impl Form {
                     el.child(paragraph("sans-effet", text))
                 })
                 .children(days)
-                .children((self.changed && differs).then(|| {
-                    paragraph("change-ailleurs", CHANGED)
-                        .role(Role::Alert)
-                        .text_color(colors.danger)
-                }))
                 .when(more > 0, |el| {
                     let s = plural(more);
                     let text = format!("Et {more} autre{s} jour{s} trop chargé{s} ensuite.");
@@ -291,14 +286,27 @@ impl Render for Form {
                      où tu n’es pas disponible.",
                 ))
                 .children(days)
-                .child(row().child(
-                    Button::new(("enregistrer", round), "Enregistrer les plafonds", colors, save).primary(),
-                )),
+                .children((self.changed && differs).then(|| {
+                    paragraph("change-ailleurs", CHANGED)
+                        .role(Role::Alert)
+                        .text_color(colors.danger)
+                }))
+                .child(
+                    row().child(
+                        Button::new(
+                            ("enregistrer", round),
+                            "Enregistrer les plafonds",
+                            colors,
+                            save,
+                        )
+                        .primary(),
+                    ),
+                ),
         )
         .children(effect)
         .child(invite(
-            "Si aujourd’hui ou l’un des six jours suivants est trop chargé, le planning propose une autre \
-             répartition. Rien ne bouge sans ton accord.",
+            "Si aujourd’hui ou l’un des six jours suivants est trop chargé, le planning \
+             propose une autre répartition. Rien ne bouge sans ton accord.",
             ("vers-planning", "Ouvrir le planning"),
             planning::SECTION.id,
             &self.state,
