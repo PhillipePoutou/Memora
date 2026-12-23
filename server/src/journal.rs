@@ -1,0 +1,46 @@
+//! Journal technique : date, méthode, modèle de route, code et identifiant de compte.
+//! Ni corps, ni adresse demandée, ni jeton, ni adresse réseau.
+use crate::{App, error::Failure};
+use axum::{
+    extract::{MatchedPath, Request, State},
+    middleware::Next,
+    response::Response,
+};
+use std::sync::{Arc, OnceLock};
+use uuid::Uuid;
+
+/// Compte reconnu pendant la requête, déposé par la lecture de la session.
+#[derive(Clone, Default)]
+pub struct Seen(pub Arc<OnceLock<Uuid>>);
+
+pub async fn record(State(app): State<App>, mut request: Request, next: Next) -> Response {
+    // Une méthode ou une adresse inconnue est un texte libre du client.
+    let method = match request.method().as_str() {
+        known @ ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH") => {
+            known.to_string()
+        }
+        _ => "?".into(),
+    };
+    let route = request.extensions().get::<MatchedPath>();
+    let route = route.map_or("?".into(), |path| path.as_str().to_string());
+    let seen = Seen::default();
+    request.extensions_mut().insert(seen.clone());
+    let response = next.run(request).await;
+    let account = seen.0.get().copied();
+    let status = response.status().as_u16() as i16;
+    // Un journal en panne ne change pas la réponse déjà décidée. Le compte peut avoir
+    // disparu pendant la requête.
+    let written = sqlx::query(
+        "INSERT INTO journal (at_utc, method, route, status, account_id)
+         VALUES ($1, $2, $3, $4, (SELECT id FROM accounts WHERE id = $5 FOR KEY SHARE))",
+    )
+    .bind(app.now())
+    .bind(method)
+    .bind(route)
+    .bind(status)
+    .bind(account)
+    .execute(&app.db)
+    .await;
+    let _: Result<_, Failure> = written.map_err(Failure::from);
+    response
+}

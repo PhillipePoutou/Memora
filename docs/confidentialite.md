@@ -236,6 +236,12 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | V10 | Le parcours d’accord par âge est appliqué par le serveur, pas seulement par le client | Test : requête directe refusée sans accord |
 | V11 | L’aperçu avant rattachement d’un profil local liste ce qui part. L’établissement et les enseignants restent locaux | Test du contenu envoyé |
 
+État dans `server` au 23 décembre 2026 ([contrat](serveur.md)), sans mise en service :
+
+- **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
+- **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
+- **À venir** : V2 avec #28, V9 avec l’exploitant, V11 avec le rattachement dans le cœur.
+
 ### #44 — Synchronisation
 
 | ID | Exigence | Vérification |

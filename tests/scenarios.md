@@ -47,6 +47,29 @@ Automatisés, sauf L09. « Trois langages » : Rust, Swift et Kotlin.
 | L11 | Écran SwiftUI qui importe `MemoraCore` | Compile sans préfixer `View` |
 | L09 | À la main : échanger deux champs d’un objet dans `mobile/src/dto.rs`, recompiler la bibliothèque sans régénérer Kotlin, relancer l’ancien programme | `ContractMismatch` à chaque ouverture |
 
+## Service facultatif (#43)
+
+Automatisés dans `server/tests`, sur un vrai PostgreSQL et avec des données fictives.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| V01 | Inscription d’une adresse déjà connue, puis d’une adresse neuve | Même réponse 202. Seul le message reçu diffère |
+| V02 | Connexion : compte absent, non confirmé, mauvais mot de passe | Même réponse 401 |
+| V03 | Inscription avec « moins de 15 ans », ou sans tranche d’âge | 403, rien n’est enregistré |
+| V04 | Inscription avec un champ `universe` | 422 : aucun choix d’univers |
+| V05 | Un tiers inscrit l’adresse de A, A ouvre le message | Sans le mot de passe du tiers, aucun compte. A peut s’inscrire ensuite |
+| V06 | Session de 15 minutes échue, puis renouvelée. 90 jours sans renouvellement | 401, puis nouveaux jetons sans mot de passe. Au-delà, session fermée, compte gardé |
+| V07 | Réponse de renouvellement perdue, redemandée en 60 secondes. Vieux jeton réutilisé plus tard | Nouveaux jetons, puis session fermée |
+| V08 | Révoquer un second appareil | Refusé dès la requête suivante |
+| V09 | Compte B sur chaque route visant un objet de A (T16) | Même réponse qu’un objet absent, y compris avec une version fausse. Objet de A intact |
+| V10 | Deux écritures de la même version, puis des noms vides ou trop longs | Une seule passe, l’autre reçoit 409. 422 sans écriture |
+| V11 | Déconnexion, reconnexion, puis suppression du compte | Données retrouvées, puis absentes de toute la base. Restent la marque et la preuve de l’accord |
+| V12 | Requêtes portant des données marquées | Absentes du journal. Mots de passe et jetons absents de toute la base |
+| V13 | 180 jours, 12 mois, puis 30 jours de préavis | Journal purgé, avertissement, puis compte effacé. Une connexion pendant le préavis l’annule |
+| V14 | Marques rejouées sur une base restaurée, dont une ligne abîmée | Tout ou rien. Compte et profil effacés de nouveau |
+| V15 | Migrations depuis une base vide, depuis le schéma précédent, interrompues, base plus récente | Schéma courant, comptes gardés, reprise possible, refus sans changement |
+| V16 | Service tué pendant des écritures, puis relancé. Connexions coupées par la base | Aucune écriture annoncée perdue, session valable, aucun doublon. Reprise sans relance |
+
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
 Profil fictif avec une matière et un cours du jour.

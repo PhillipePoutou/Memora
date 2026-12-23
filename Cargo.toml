@@ -22,4 +22,10 @@ unicode-segmentation = "1"
 # Le client ordinateur et la liaison Swift et Kotlin (#39) sont des crates à part.
 # `cargo test` seul ne vise que le cœur.
 [workspace]
-members = ["desktop", "mobile"]
+members = ["desktop", "mobile", "server"]
+
+# Empreintes de mots de passe (#43) : trop lentes sans optimisation, même en test.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

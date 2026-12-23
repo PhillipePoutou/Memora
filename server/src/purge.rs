@@ -1,0 +1,145 @@
+//! Durées de conservation, et suppressions rejouées après une restauration.
+use crate::{App, accounts, error::Failure, limits, mail::Message};
+use uuid::Uuid;
+
+const DAY: i64 = 24 * 60 * 60;
+
+/// Efface ce qui a dépassé sa durée. Peut être interrompue et relancée sans risque.
+pub async fn run(app: &App) -> Result<(), Failure> {
+    let now = app.now();
+    let rules = &app.rules;
+    for (sql, oldest) in [
+        (
+            "DELETE FROM journal WHERE at_utc <= $1",
+            now - rules.journal,
+        ),
+        (
+            "DELETE FROM signups WHERE created_utc <= $1",
+            now - rules.signup,
+        ),
+        (
+            "DELETE FROM sessions WHERE last_used_utc <= $1",
+            now - rules.idle_session,
+        ),
+        (
+            "DELETE FROM refresh_tokens WHERE spent_utc <= $1",
+            now - rules.idle_session,
+        ),
+        (
+            "DELETE FROM attempts WHERE started_utc <= $1",
+            now - limits::LONGEST,
+        ),
+        (
+            "DELETE FROM deletions WHERE deleted_utc <= $1",
+            now - rules.deletion_marks,
+        ),
+        // Un accord retiré pendant la vie du compte reste prouvable jusqu'à sa fin.
+        (
+            "DELETE FROM consents c WHERE withdrawn_utc <= $1
+             AND NOT EXISTS (SELECT FROM accounts a WHERE a.id = c.account_id)",
+            now - rules.consent_proof,
+        ),
+    ] {
+        sqlx::query(sql).bind(oldest).execute(&app.db).await?;
+    }
+    erase_inactive(app, now).await?;
+    warn_inactive(app, now).await
+}
+
+/// Efface seulement après un avertissement parti et resté sans connexion.
+async fn erase_inactive(app: &App, now: i64) -> Result<(), Failure> {
+    let warned_before = now - app.rules.notice;
+    let due: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM accounts WHERE warned_utc <= $1")
+        .bind(warned_before)
+        .fetch_all(&app.db)
+        .await?;
+    for id in due {
+        let mut tx = app.db.begin().await?;
+        // Une connexion a pu lever l'avertissement depuis la lecture.
+        let still: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM accounts WHERE id = $1 AND warned_utc <= $2 FOR UPDATE",
+        )
+        .bind(id)
+        .bind(warned_before)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if still.is_some() {
+            accounts::erase(&mut tx, id, now).await?;
+            tx.commit().await?;
+        }
+    }
+    Ok(())
+}
+
+async fn warn_inactive(app: &App, now: i64) -> Result<(), Failure> {
+    let idle_since = now - app.rules.idle_account;
+    let due: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT id, email FROM accounts WHERE warned_utc IS NULL AND last_seen_utc <= $1",
+    )
+    .bind(idle_since)
+    .fetch_all(&app.db)
+    .await?;
+    for (id, email) in due {
+        let days = app.rules.notice / DAY;
+        // Sans message parti, le délai ne commence pas.
+        let message = Message::InactiveAccount { days };
+        if app.mailer.send(&email, message).await.is_err() {
+            crate::report("avertissement d'inactivité", "message non parti");
+            continue;
+        }
+        sqlx::query("UPDATE accounts SET warned_utc = $2 WHERE id = $1 AND last_seen_utc <= $3")
+            .bind(id)
+            .bind(now)
+            .bind(idle_since)
+            .execute(&app.db)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Marques à garder hors des sauvegardes, une par ligne : nature, identifiant, instant.
+pub async fn deletions(app: &App) -> Result<String, Failure> {
+    let marks: Vec<(String, Uuid, i64)> = sqlx::query_as(
+        "SELECT kind, object_id, deleted_utc FROM deletions ORDER BY deleted_utc, object_id",
+    )
+    .fetch_all(&app.db)
+    .await?;
+    Ok(marks
+        .iter()
+        .map(|(kind, id, at)| format!("{kind} {id} {at}\n"))
+        .collect())
+}
+
+/// Rejoue ces marques sur une base restaurée, en entier ou pas du tout. À faire avant
+/// de rouvrir le service.
+pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
+    let mut tx = app.db.begin().await?;
+    for line in marks.lines() {
+        let mut parts = line.split(' ');
+        let (Some(kind), Some(Ok(id)), Some(Ok(at)), None) = (
+            parts.next(),
+            parts.next().map(str::parse::<Uuid>),
+            parts.next().map(str::parse::<i64>),
+            parts.next(),
+        ) else {
+            return Err(Failure::Invalid("marks"));
+        };
+        match kind {
+            "account" => accounts::erase(&mut tx, id, at).await?,
+            "profile" => {
+                sqlx::query(
+                    "WITH gone AS (DELETE FROM profiles WHERE id = $1)
+                     INSERT INTO deletions (kind, object_id, deleted_utc)
+                     VALUES ('profile', $1, $2) ON CONFLICT DO NOTHING",
+                )
+                .bind(id)
+                .bind(at)
+                .execute(&mut *tx)
+                .await?;
+            }
+            _ => return Err(Failure::Invalid("marks")),
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
