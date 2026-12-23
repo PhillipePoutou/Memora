@@ -362,6 +362,27 @@ Options prudentes et réversibles, à confirmer. L'écran, l'animation, le clavi
 | Changer de forme | Corriger une carte peut la faire passer de recto/verso à texte à trous, et l'inverse. Les rédactions passées gardent leur forme |
 | Historique | Chaque rédaction passée se montre masquée selon ses propres trous et sa propre forme. Elle peut donc laisser lire un mot masqué depuis, ou un ancien recto : l’écran (#38) ne doit pas rendre l’historique, lecteur d’écran compris, avec la carte masquée |
 
+## Choix provisoires des fiches en blocs (#48)
+
+Options prudentes et réversibles, à confirmer. L’éditeur et la feuille d’impression relèvent de #38. Format : [format-fiche.md](format-fiche.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Blocs | Titre (3 niveaux), texte, définition (terme facultatif), exemple, illustration, schéma, pictogramme. Pas de liste ni de tableau |
+| Schéma | Une image importée, avec description et légende. Aucun outil de dessin |
+| Pictogramme | Un nom et un libellé obligatoire. Six dessins connus du cœur, les autres noms s’impriment sans dessin |
+| Mise en forme | Gras, une seule couleur de surlignage, trois polices génériques (sans, serif, chasse fixe), par passage. Ni italique ni couleur de texte |
+| Images | PNG ou JPEG, 700 Kio et 4 096 pixels de côté au plus, 12 par fiche : le client réduit les photos. Description obligatoire. Métadonnées retirées, orientation JPEG gardée |
+| Fiches déjà saisies | S’ouvrent en un seul bloc de texte et ne sont réécrites qu’à la première modification |
+| Anciennes fiches très longues | Au-delà des bornes des blocs (titre de 200 caractères, 200 Kio), elles restent lisibles et modifiables en texte simple, mais ne passent pas en blocs ni en fichier tant qu’elles n’ont pas été raccourcies |
+| Libellés | Description, légende et libellé de pictogramme : 300 caractères, pour tenir avec leur image sur une page |
+| Texte simple | La saisie de #25 reste possible pour une fiche sans blocs. Une fiche en blocs la refuse, pour ne pas perdre sa structure |
+| Enregistrement | La fiche entière à chaque fois, avec sa version ; chaque changement ajoute une rédaction. Pas de brouillon ni d’enregistrement automatique |
+| Images retirées | Gardées avec les anciennes rédactions, jusqu’à la suppression de la fiche |
+| Transfert | Un fichier par fiche. L’importer crée une nouvelle fiche, sans liaison, dans la matière choisie ; les doublons ne sont pas détectés |
+| Impression | Document HTML autonome en A4, sans script. Images jamais coupées, réduites à 220 mm de haut |
+| Sauvegarde (#42) | L’archive emporte les fiches, leurs rédactions, images et blocs inconnus, sous ses limites inchangées. Avec des images proches de 700 Kio, quelques dizaines, retirées comprises, dépassent 64 Mio : le profil ne s’exporte alors plus. À revoir avec l’écran |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
