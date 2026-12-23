@@ -276,7 +276,23 @@ Options prudentes et réversibles, à confirmer.
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
 | Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
-| Fiches et cartes | N'existent pas encore (#25). L'archivage n'efface rien |
+| Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
+
+## Choix provisoires des flashcards et fiches (#25)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, la création assistée de #28 et suivants.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Matière | Obligatoire et non modifiable, une seule par support. Les liaisons vers chapitres, cours et notions restent dans cette matière : un support commun à deux matières se saisit deux fois |
+| Liaisons | Aucune n'est obligatoire. Détacher un cours ne retire que cette liaison, pas celles de ses notions ni de son chapitre. Sans liaison, le support reste dans sa bibliothèque |
+| Textes | Texte simple : recto et verso, ou titre et texte de la fiche, tous obligatoires. Doublons et double soumission ne sont pas détectés |
+| Paquets | Cartes seulement, un paquet au plus par carte, dans la même matière. Nom unique par matière. Le paquet n'a pas de liaison propre : ses cartes les portent. Le retirer garde les cartes. Ranger n’a pas de contrôle de version : le dernier rangement l’emporte. Les paquets liés aux erreurs attendent l'analyse de copie |
+| Versions | Chaque modification d'un texte ajoute une rédaction, gardée et lisible, sans retour arrière automatique. Lier ou ranger n'en ajoute pas |
+| Verso | Jamais dans une liste, un détail, un historique ou une séance : seulement sur demande de révélation. Une fiche se lit en entier |
+| Bibliothèques | Cartes d'un côté, fiches de l'autre, filtrées par matière, paquet, et chapitre, cours ou notion avec ce qu'il contient |
+| Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Pour plusieurs J d’un chapitre dus ensemble, aucun support n’est proposé avant le dernier score (#16), même ceux propres au J noté |
+| Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
 ## Choix provisoires du groupement par chapitre (#16)
 
@@ -286,7 +302,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Date du groupe | Le jour où les J sont à faire : un J en retard rejoint ceux du jour, sa date prévue restant affichable |
 | Section | Une par cycle dû. Un cycle sur un chapitre ou une notion a sa propre section, même si la liste d'un cours la recoupe |
-| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible. Le masquage ne vaut que pour l'ouverture et la notation de la bulle : cocher, signaler ou relire une séance rend sa liste, et l'écran doit alors vérifier que tous les scores sont là |
+| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible. Les supports d'un J (#25) attendent eux aussi. Pour les listes, le masquage ne vaut que pour l'ouverture et la notation de la bulle : ouvrir une séance seule, relire, cocher, signaler ou terminer rend sa liste, et l'écran doit alors vérifier que tous les scores sont là |
 | Validation | Séance par séance. Un J terminé quitte la bulle, les autres gardent score et cases. Le cœur ne vérifie pas que la liste a été affichée avant « J terminé » |
 | Ordre | Une bulle prend la place de son J le plus prioritaire (#15), ses sections suivant le même tri |
 | Enregistrement | Aucun : le groupe est recalculé à partir des J dus |

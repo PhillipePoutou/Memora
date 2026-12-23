@@ -4,7 +4,8 @@
 //! font ensuite séance par séance (`usecases::review`). Toutes les fonctions de ce
 //! dernier rendent la checklist d'une séance notée sans attendre les scores des
 //! autres : après elles, un écran de bulle n'affiche les listes que si
-//! `scores_complete` est vrai.
+//! `scores_complete` est vrai. Les supports d'un J (`supports::for_review`)
+//! attendent d'eux-mêmes.
 use super::{
     Error,
     history::Histories,
@@ -86,7 +87,8 @@ where
 /// Confirme le score d'une section de la bulle et rend celle-ci à jour. Sans rien
 /// écrire : `Conflict` si la séance est terminée, ou périmée alors que son J est
 /// encore dans la bulle ; `NotFound` si elle n'y est plus ou a été effacée. Dans
-/// les deux cas, l'écran recharge la bulle.
+/// les deux cas, l'écran recharge la bulle, comme après `ConfirmedScore` (un autre
+/// score a déjà été confirmé).
 pub fn confirm_score<S, E>(
     store: &S,
     owner: &ProfileId,

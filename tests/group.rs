@@ -12,13 +12,14 @@ use memora::{
         planning::Card,
         preferences::Preferences,
         priority::{Item, Measures},
-        profile::{ProfileDetails, ProfileId},
+        profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
         review::Session,
         subject::{IconId, PALETTE, SubjectDetails, SubjectId},
+        support::{Content, Draft},
     },
     storage::Store,
-    usecases::{Error, courses, engine, group, profiles, review, subjects},
+    usecases::{Error, courses, engine, group, profiles, review, subjects, supports},
 };
 
 /// Midi UTC, le 21 décembre 2026.
@@ -168,6 +169,38 @@ fn one_bubble_hides_every_list_until_all_scores_are_in() {
     assert_eq!(titles(section(&full, first)), ["Somme"]);
     assert_eq!(titles(section(&full, second)), ["Produit"]);
     assert!(pair.complete(&store, section(&full, first)));
+}
+
+#[test]
+fn the_supports_of_the_chapter_wait_for_the_last_score() {
+    let db = TempDb::new("group-supports");
+    let store = Store::open(db.path()).unwrap();
+    let pair = pair(&store);
+    let [first, second] = &pair.cycles;
+    let subject = courses::chapter(&store, &pair.owner, &pair.chapter)
+        .unwrap()
+        .subject_id;
+    let draft = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Sheet {
+            title: "Commune".into(),
+            body: "Texte fictif".into(),
+        },
+        links: vec![Target::Chapter(pair.chapter.clone())],
+    };
+    let common = supports::create(&store, &pair.owner, draft).unwrap().id;
+    let opened = pair.open(&store);
+    let id = &section(&opened, first).review.id;
+    let offered = || {
+        supports::for_review(&store, &pair.owner, id, on(3))
+            .map(|found| found.into_iter().map(|s| s.id).collect::<Vec<_>>())
+    };
+
+    pair.confirm(&store, section(&opened, first), 40);
+    assert_eq!(offered(), Err(Error::Invalid(Invalid::MissingRecallScore)));
+    pair.confirm(&store, section(&opened, second), 90);
+    assert_eq!(offered(), Ok(vec![common.clone()]));
 }
 
 #[test]
