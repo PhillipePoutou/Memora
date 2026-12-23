@@ -88,6 +88,7 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
         18 | 19 => Some(SCHEMA_18),
         20 => Some(SCHEMA_20),
+        21 => Some(SCHEMA_21),
         _ => None,
     }
 }
@@ -306,6 +307,36 @@ const SCHEMA_20: &[Spec] = &{
             SCHEMA_18[index]
         } else {
             ADDED[index - SCHEMA_18.len()]
+        };
+        index += 1;
+    }
+    all
+};
+
+/// Correspondances de l'import scolaire (#27). L'accord, la connexion et l'attente
+/// décrivent l'appareil : un profil restauré est déconnecté.
+const SCHEMA_21: &[Spec] = &{
+    let added = [
+        table("schools", "id created_utc source last_success_utc"),
+        keyed("school_subjects", "school_id remote subject_id"),
+        keyed(
+            "school_lessons",
+            "school_id remote subject_id slot_id day start_minute end_minute place cancelled \
+             imposed",
+        ),
+        keyed("school_slots", "school_id slot_id followed"),
+        keyed(
+            "school_grades",
+            "school_id remote subject_id exam_id day out_of coefficient outcome score",
+        ),
+    ];
+    let mut all = [added[0]; SCHEMA_20.len() + 5];
+    let mut index = 0;
+    while index < all.len() {
+        all[index] = if index < SCHEMA_20.len() {
+            SCHEMA_20[index]
+        } else {
+            added[index - SCHEMA_20.len()]
         };
         index += 1;
     }
@@ -1034,6 +1065,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
     for id in ids("timetable_slots")? {
         store.load_slot(owner, &SlotId::new(id))?;
     }
+    store.check_schools(owner)?;
     for id in ids("supports")? {
         let id = SupportId::new(id);
         store.check_support(owner, &id)?;
@@ -1264,6 +1296,10 @@ mod tests {
                 );
                 let mut listed: Vec<String> =
                     spec.columns.split_whitespace().map(str::to_owned).collect();
+                if spec.name == "schools" {
+                    // État de l'appareil, jamais exporté.
+                    listed.extend(["consent_utc", "connected", "retry_utc"].map(str::to_owned));
+                }
                 columns.sort();
                 listed.sort();
                 assert_eq!(listed, columns, "{}", spec.name);
