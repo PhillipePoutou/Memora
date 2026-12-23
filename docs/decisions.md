@@ -294,6 +294,20 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Limite : pour plusieurs cours d’un chapitre dus ensemble, le cœur ne retient pas les supports communs jusqu’au dernier score, comme le demandent les [parcours](produit.md) ; l’écran (#38) devra recueillir tous les scores avant de les demander |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
+## Choix provisoires des textes à trous (#47)
+
+Options prudentes et réversibles, à confirmer. L'écran, l'animation, le clavier et le lecteur d'écran relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Forme | Un texte à trous est une carte : même bibliothèque, mêmes paquets, liaisons, versions et aide après trois échecs. Il n'a ni titre ni consigne à part : la question, s'il en faut une, s'écrit dans le texte |
+| Saisie | Une suite de morceaux, affichés ou masqués, à partir de la sélection dans le texte. Aucune syntaxe de balises : accolades et crochets restent du texte ordinaire. Les morceaux affichés voisins sont réunis |
+| Mise en page | Le texte est gardé tel que saisi : ni retrait des espaces autour, ni recomposition des accents, contrairement au recto et au verso |
+| Trous | Au moins un. Chacun montre au moins un caractère, et ne coupe pas un caractère composé (accent, emoji, drapeau, `\r\n`). Deux trous peuvent se toucher, et le texte peut être masqué en entier. Aucune limite de nombre ni de longueur |
+| Avant la révélation | Un trou ne dit ni le texte caché ni sa longueur. Un mot masqué écrit aussi ailleurs en clair reste lisible : le cœur ne le cherche pas |
+| Révélation | Toute la carte d'un coup, pas trou par trou. Elle n'est pas enregistrée : revenir à la carte la montre de nouveau masquée |
+| Changer de forme | Corriger une carte peut la faire passer de recto/verso à texte à trous, et l'inverse. Les rédactions passées gardent leur forme |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
