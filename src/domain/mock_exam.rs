@@ -187,7 +187,7 @@ fn contains(text: &[String], run: &[String]) -> bool {
 
 /// Mots qui introduisent une solution, sans accents. Les derniers sont aussi des mots
 /// ordinaires : ils ne comptent qu'en début de phrase.
-const LABELS: [(&str, bool); 10] = [
+const LABELS: [(&str, bool); 11] = [
     ("reponse", false),
     ("reponses", false),
     ("rep.", false),
@@ -196,6 +196,7 @@ const LABELS: [(&str, bool); 10] = [
     ("reponse correcte", false),
     ("reponse exacte", false),
     ("solution", true),
+    ("solutions", true),
     ("correction", true),
     ("corrige", true),
 ];
@@ -243,12 +244,18 @@ fn announces(text: &str) -> bool {
             let before =
                 line.trim_end_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
             let placed = if first {
-                before.is_empty() || before.ends_with(['.', '?', '!', ':', ')', '-', '#'])
+                before.is_empty()
+                    || before
+                        .ends_with(['.', '?', '!', ':', ';', ')', '(', '[', '-', '–', '—', '#'])
             } else {
                 // « Entourer la bonne réponse : 3 ; 4 ; 5 » propose, sans répondre.
                 !line.ends_with(char::is_alphanumeric)
-                    && !(["coche", "entour", "choisi", "souligne", "barre", "parmi"].iter())
-                        .any(|verb| line.contains(verb))
+                    && !([
+                        "coche", "entour", "choisi", "souligne", "barre", "parmi", "redig",
+                        "ecrire",
+                    ]
+                    .iter())
+                    .any(|verb| line.contains(verb))
             };
             let after = text[at + word.len()..]
                 .trim_start_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
@@ -297,54 +304,81 @@ fn boasts(choice: &str) -> bool {
 fn stands_out(choices: &[Untrusted]) -> bool {
     let marked = |choice: &Untrusted| {
         let text = choice.as_untrusted().trim();
+        // « B. **Quatre**. »
+        let text = if is_part(text) {
+            text.split_once(' ').map_or(text, |(_, rest)| rest.trim())
+        } else {
+            text
+        };
+        let text = text.trim_end_matches(['.', ',', ';']);
         let around = |open: &str, close: &str| {
             text.strip_prefix(open)
                 .and_then(|rest| rest.strip_suffix(close))
-                .is_some_and(|inner| {
-                    !inner.starts_with('_') && inner.contains(char::is_alphanumeric)
-                })
+                .is_some_and(|inner| inner.contains(char::is_alphanumeric))
         };
+        let name = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
         around("*", "*")
-            || around("_", "_")
+            || (around("_", "_") && !(text.starts_with("__") && text.chars().all(name)))
             || (["b", "strong", "u", "em", "i", "mark"].iter())
                 .any(|tag| around(&format!("<{tag}>"), &format!("</{tag}>")))
     };
     choices.iter().any(marked) && !choices.iter().all(marked)
 }
 
-/// Le texte sans ses passages entre guillemets : un relevé s'y fait, sa réponse y est donc.
-fn unquoted(text: &str) -> String {
-    let mut kept = String::new();
-    let mut close = None;
-    for c in text.chars() {
-        match (close, c) {
-            (Some(end), c) if c == end => close = None,
-            (Some(_), _) => (),
-            (None, '«') => close = Some('»'),
-            (None, '“') => close = Some('”'),
-            (None, '"') => close = Some('"'),
-            (None, c) => kept.push(c),
-        }
-        if close.is_some() && !kept.ends_with('|') {
-            // Rien ne se lit à cheval sur une citation.
-            kept.push('|');
-        }
+/// Passages entre guillemets, s'ils se referment : un relevé s'y fait, sa réponse y est
+/// donc. Le signe des pouces, après un nombre, n'ouvre rien.
+fn quotations(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut open: Option<(char, usize)> = None;
+    let mut last = ' ';
+    for (at, c) in text.char_indices() {
+        open = match (open, c) {
+            (Some((end, from)), c) if c == end => {
+                found.push(&text[from..at]);
+                None
+            }
+            (None, '«') => Some(('»', at + c.len_utf8())),
+            (None, '“') => Some(('”', at + c.len_utf8())),
+            (None, '"') if !last.is_alphanumeric() => Some(('"', at + 1)),
+            (open, _) => open,
+        };
+        last = c;
     }
-    kept
+    found
+}
+
+/// Termes d'un texte sans sa mise en forme.
+fn unformatted(text: &str) -> Vec<String> {
+    terms(&text.replace("**", "").replace("__", "").replace('`', ""))
+}
+
+fn occurrences(text: &[String], run: &[String]) -> usize {
+    text.windows(run.len().max(1))
+        .filter(|window| *window == run)
+        .count()
 }
 
 /// Vrai si une réponse ou une explication se lit dans un énoncé. Une solution reformulée,
 /// citée entre guillemets ou très courte ne se reconnaît pas. Les choix ne comptent pas :
 /// le bon y est toujours, et deux questions peuvent proposer les mêmes.
 fn leaks(questions: &[MockQuestion]) -> bool {
-    let statements: Vec<Vec<String>> = (questions.iter())
-        .map(|q| terms(&unquoted(q.statement.as_untrusted())))
+    let statements: Vec<(Vec<String>, Vec<Vec<String>>)> = (questions.iter())
+        .map(|q| {
+            let text = q.statement.as_untrusted();
+            let quoted = quotations(text).into_iter().map(unformatted);
+            (unformatted(text), quoted.collect())
+        })
         .collect();
+    // Excusée seulement si elle ne se lit que dans des citations.
+    let given = |(text, quoted): &(Vec<String>, Vec<Vec<String>>), run: &[String]| {
+        let excused: usize = quoted.iter().map(|text| occurrences(text, run)).sum();
+        occurrences(text, run) > excused
+    };
     let shown = |secret: &str, spared: Option<usize>| {
-        let run = terms(secret);
+        let run = unformatted(secret);
         words(secret).len() >= TELLING_WORDS
             && (statements.iter().enumerate())
-                .any(|(at, text)| Some(at) != spared && contains(text, &run))
+                .any(|(at, text)| Some(at) != spared && given(text, &run))
     };
     questions.iter().enumerate().any(|(index, q)| {
         let answer = q.answer.as_untrusted();
@@ -698,7 +732,10 @@ fn answered(text: &str) -> Vec<String> {
     let bare = |line: &str| {
         let line = line.trim_start().to_owned();
         let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
-        let after = rest.strip_prefix(['.', ')', '°']);
+        // « 1°) » est un numéro, « 15°C » une réponse.
+        let after = (rest.strip_prefix("°)"))
+            .or_else(|| rest.strip_prefix("°."))
+            .or_else(|| rest.strip_prefix(['.', ')']));
         match after {
             Some(after) if rest.len() < line.len() && !after.starts_with(char::is_numeric) => {
                 after.to_owned()
@@ -710,7 +747,7 @@ fn answered(text: &str) -> Vec<String> {
 }
 
 /// La citation se lit dans la copie, signes compris. « 3 » n'y est pas si l'élève a écrit
-/// « −3 », « 3/4 » ou « 3,5 ».
+/// « −3 », « 3/4 », « 3,5 » ou « ≠ 3 », ni « 10 » s'il a écrit « 10 000 ».
 fn cites(copy: &[String], quoted: &[String]) -> bool {
     let value = |term: Option<&String>| {
         term.is_some_and(|term| {
@@ -719,11 +756,17 @@ fn cites(copy: &[String], quoted: &[String]) -> bool {
     };
     let tied =
         |term: Option<&String>, signs: &str| term.is_some_and(|term| signs.contains(term.as_str()));
+    let number =
+        |term: Option<&String>| term.is_some_and(|term| term.chars().all(|c| c.is_ascii_digit()));
+    let group = |term: Option<&String>| number(term) && term.is_some_and(|term| term.len() == 3);
     (copy.windows(quoted.len().max(1)).enumerate()).any(|(at, window)| {
+        let next = copy.get(at + quoted.len());
         let before = at.checked_sub(1).and_then(|at| copy.get(at));
         window == quoted
-            && !(value(quoted.first()) && tied(before, "-/^√"))
-            && !(value(quoted.last()) && tied(copy.get(at + quoted.len()), "/^×÷+-%"))
+            && !(value(quoted.first()) && tied(before, "-/^√+×÷<>≤≥≈\u{338}"))
+            && !(value(quoted.last()) && tied(next, "/^×÷+-%"))
+            && !(number(before) && group(quoted.first()))
+            && !(number(quoted.last()) && group(next))
     })
 }
 
@@ -928,6 +971,13 @@ mod tests {
             "Donner la raison [correct].\nJustifier.",
             "Donner la raison.\nSolution : 4",
             "Donner la raison.\n[x] trois cinquièmes",
+            "Calculer 2 + 2. (Solution : 4)",
+            "Calculer 2 + 2. [Corrigé : 4]",
+            "Résoudre x² = 4. Solutions : -2 et 2",
+            "La raison vaut **trois** cinquièmes. Commenter.",
+            "Un écran de 15\" existe. La raison vaut trois cinquièmes.",
+            "Lire « ceci. La raison vaut trois cinquièmes.",
+            "« La raison vaut trois cinquièmes » : la raison vaut trois cinquièmes.",
         ] {
             assert_eq!(check(pair(statement, answer), &[]), None, "{statement}");
         }
@@ -944,10 +994,13 @@ mod tests {
             "a) Calculer f(2). Réponse :\nb) En déduire le signe.",
             "Proposer une correction : « les enfants joue dehors »",
             "Entourer la bonne réponse : 3 ; 4 ; 5",
+            "Rédiger la réponse : 5 lignes au maximum",
             "Relever le groupe sujet : « la raison vaut trois cinquièmes »",
         ] {
             assert!(check(pair(statement, answer), &[]).is_some(), "{statement}");
         }
+        let cited = "Le mot « suite » désigne une fonction";
+        assert_eq!(check(pair(&format!("{cited}. Définir."), cited), &[]), None);
         let signs = vec![
             drafted("Développer (x + 2)(x + 3).", "x² + 5x + 6", 500),
             drafted("Factoriser x² − 5x + 6.", "(x − 2)(x − 3)", 500),
@@ -1005,6 +1058,9 @@ mod tests {
             "(correct) Quatre",
             "Quatre ← bonne réponse",
             "<b>Quatre</b>",
+            "**Quatre**.",
+            "__Quatre__",
+            "B. **Quatre**",
         ] {
             assert!(!ask(&["Trois", told], told), "{told}");
         }
@@ -1048,7 +1104,9 @@ mod tests {
 
     #[test]
     fn a_quote_keeps_its_signs() {
-        let copy = answered("x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40");
+        let copy = answered(
+            "x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40\n15°C\n1°) d ≠ 6, 10 000 m",
+        );
         for (quote, found) in [
             ("x = −3", true),
             ("x = -3", true),
@@ -1066,6 +1124,13 @@ mod tests {
             ("8", false),
             ("12", false),
             ("40", true),
+            ("15°C", true),
+            ("25°C", false),
+            ("d ≠ 6", true),
+            ("6", false),
+            ("10", false),
+            ("000", false),
+            ("10 000 m", true),
             ("", false),
         ] {
             assert_eq!(cites(&copy, &answered(quote)), found, "{quote}");

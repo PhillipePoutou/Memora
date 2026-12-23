@@ -304,6 +304,19 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
     found
 }
 
+/// Mots d'un en-tête de contrôle, sans accents.
+const PAPERS: [&str; 9] = [
+    "epreuve",
+    "controle",
+    "devoir",
+    "interrogation",
+    "evaluation",
+    "examen",
+    "test",
+    "ds",
+    "dm",
+];
+
 #[derive(Debug, PartialEq)]
 enum Token {
     /// Au centième.
@@ -346,6 +359,10 @@ fn is_word(token: Option<&Token>, known: &[&str]) -> bool {
     matches!(token, Some(Token::Word(word)) if known.contains(&word.as_str()))
 }
 
+fn has(line: &[Token], known: &[&str]) -> bool {
+    line.iter().any(|token| is_word(Some(token), known))
+}
+
 /// « (4 points) », « …/5 » ou « note sur 20 ». Ni une fraction, ni une date, ni « placer
 /// 3 points ».
 fn marks(line: &[Token]) -> Vec<u32> {
@@ -365,18 +382,7 @@ fn marks(line: &[Token]) -> Vec<u32> {
             None => true,
             // « …/20 », « : /20 », jamais « x²/2 ».
             Some(Token::Sign(sign)) => "….:_-–—([|".contains(*sign),
-            Some(Token::Word(_)) => is_word(
-                token,
-                &[
-                    "note",
-                    "total",
-                    "bareme",
-                    "interrogation",
-                    "controle",
-                    "devoir",
-                    "evaluation",
-                ],
-            ),
+            Some(Token::Word(_)) => is_word(token, &["note", "total", "bareme"]),
             Some(Token::Number(_)) => false,
         };
         let label = |token| is_word(token, &["note", "total", "bareme"]);
@@ -387,8 +393,17 @@ fn marks(line: &[Token]) -> Vec<u32> {
             Some(Token::Number(_)) => before(3) == colon && label(before(4)),
             _ => false,
         };
+        // « Contrôle de maths /20 » et « Exercice 1 /5 », en fin de ligne.
+        let closing = line.len() == at + 1
+            && match before(2) {
+                Some(Token::Word(word)) => word.len() > 1 && has(line, &PAPERS),
+                Some(Token::Number(_)) => {
+                    at == 3 && is_word(line.first(), &["exercice", "ex", "partie", "question"])
+                }
+                _ => false,
+            };
         let slash = before(1) == Some(&Token::Sign('/'))
-            && (blank(before(2)) || filled)
+            && (blank(before(2)) || filled || closing)
             && line.get(at + 1) != Some(&Token::Sign('/'));
         let on = is_word(before(1), &["sur"])
             && is_word(before(2), &["note", "notee", "total", "bareme"]);
@@ -417,13 +432,6 @@ fn labels_total(line: &[Token], started: bool) -> bool {
 
 /// La ligne donne la durée de l'épreuve, et non celle d'un trajet.
 fn labels_time(line: &[Token]) -> bool {
-    let paper = [
-        "epreuve",
-        "controle",
-        "devoir",
-        "interrogation",
-        "evaluation",
-    ];
     line.iter().enumerate().any(|(at, token)| {
         is_word(Some(token), &["duree", "temps"])
             && match line.get(at + 1) {
@@ -431,7 +439,7 @@ fn labels_time(line: &[Token]) -> bool {
                     ["conseill", "imparti", "allou", "total", "maxim", "prevu"]
                         .iter()
                         .any(|start| word.starts_with(start))
-                        || line.iter().any(|token| is_word(Some(token), &paper))
+                        || has(line, &PAPERS)
                 }
                 next => next.is_some(),
             }
@@ -478,7 +486,10 @@ fn start(line: &[Token]) -> Option<Start> {
         return Some(Start::Question);
     }
     let closed = matches!(line.get(1), Some(Token::Sign('.' | ')' | '°' | '-')));
-    (numbered(line.first()) && closed).then_some(Start::Number)
+    // « 15-12-2026 » est une date.
+    let dated =
+        matches!(line.get(2), Some(Token::Number(_))) && line.get(1) == Some(&Token::Sign('-'));
+    (numbered(line.first()) && closed && !dated).then_some(Start::Number)
 }
 
 const HABITS: [(QuestionKind, &[&str]); 5] = [
@@ -522,7 +533,8 @@ impl Sample {
     pub(crate) fn read(document: DocumentId, texts: &[Untrusted]) -> Self {
         let mut starts = Vec::new();
         let (mut heads, mut inside) = (Vec::new(), Vec::new());
-        let mut labelled = None;
+        let mut labelled = Vec::new();
+        let mut loose = false;
         let mut lasts = None;
         let mut prose = String::from(" ");
         for line in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
@@ -545,10 +557,18 @@ impl Sample {
             starts.extend(begins);
             let found = marks(&line);
             if begins.is_none() && labels_total(&line, started) {
-                labelled = labelled.or(found.last().copied());
+                labelled.push(found);
             } else if !started {
-                // « On note M le milieu (2 points) » est déjà une question.
-                heads.extend(found.into_iter().filter(|_| !notation));
+                // « Présentation : 1 point » n'est pas le total. « On note M le milieu
+                // (2 points) » est déjà une question.
+                let titled = has(&line, &PAPERS) || line.contains(&Token::Sign('/'));
+                if titled && !notation {
+                    heads.push(found);
+                } else {
+                    loose |= !found.is_empty();
+                }
+            } else if is_word(line.first(), &["total", "bareme"]) {
+                // « Total exercice 1 : 5 points » répète ce qui est déjà compté.
             } else {
                 inside.extend(found.last().map(|mark| (begins, *mark)));
             }
@@ -566,6 +586,17 @@ impl Sample {
                     .try_fold(0_u32, |sum, mark| sum.checked_add(*mark))
             })
             .flatten();
+        // Un total annoncé doit être seul, et couvrir les points des questions. Sinon la
+        // ligne détaille un barème, ou ne parle que d'une partie : le total manque.
+        labelled.retain(|found: &Vec<u32>| !found.is_empty());
+        let told: Vec<u32> = if labelled.is_empty() { heads } else { labelled }.concat();
+        let total = match told[..] {
+            // Des points hors des questions, pour le soin par exemple, manquent à la somme.
+            [] => sum.filter(|_| !loose),
+            [first, ..] => (told.iter().all(|other| *other == first)
+                && sum.is_none_or(|sum| first >= sum))
+            .then_some(first),
+        };
         let count = |kind| starts.iter().filter(|start| **start == kind).count();
         let questions = [Start::Question, Start::Number, Start::Exercise]
             .into_iter()
@@ -578,8 +609,7 @@ impl Sample {
                 .filter_map(|(kind, habits)| shows(habits).then_some(kind))
                 .collect(),
             questions: questions.filter(|count| *count <= MAX_ASKED),
-            total: (labelled.or(heads.first().copied()).or(sum))
-                .and_then(|total| Scale::from_hundredths(total).ok()),
+            total: total.and_then(|total| Scale::from_hundredths(total).ok()),
             minutes: lasts,
         }
     }
@@ -642,6 +672,26 @@ mod tests {
                 scale(500),
             ),
             ("1. Placer 3 points.\n2. Relier 2 points.", None),
+            (
+                "Barème : Exercice 1 (5 points), Exercice 2 (7 points)\n1. Citer",
+                None,
+            ),
+            ("Barème : 6 pts / 8 pts / 6 pts\n1. Citer", None),
+            (
+                "Soin (2 points)\nExercice 1 (8 points)\nExercice 2 (10 points)",
+                None,
+            ),
+            ("Présentation : 1 point\n1. Citer", None),
+            (
+                "Exercice 1\n1. Un (10 pts)\nTotal : 10 points\nExercice 2\n1. Deux (10 pts)\nTotal : 10 points",
+                None,
+            ),
+            (
+                "1. Un (5 pts)\nTotal exercice 1 : 5 points\n2. Deux (5 pts)",
+                scale(1000),
+            ),
+            ("15-12-2026 Contrôle de maths /20\n1. Citer", scale(2000)),
+            ("Exercice 1 /5\nExercice 2 /15", scale(2000)),
             ("Rien de tout cela", None),
         ] {
             assert_eq!(read(text).total, total, "{text}");
@@ -649,6 +699,7 @@ mod tests {
         for (text, minutes) in [
             ("Durée de l'épreuve : 55 min\n1. Citer", Some(55)),
             ("Temps conseillé : 1 h", Some(60)),
+            ("15-12-2026\nDurée : 1 h\n1. Citer", Some(60)),
             ("Le temps de parcours est de 45 min.", None),
             ("1. Citer\nDurée : 20 min", None),
         ] {
