@@ -6,6 +6,7 @@ use memora::{
     domain::{
         batch::Line,
         course::{ChapterDetails, NotionDetails},
+        engine::RuleVersion,
         new_course::{ChapterChoice, NewCourse},
         preferences::Preferences,
         profile::{Invalid, ProfileDetails, ProfileId},
@@ -15,7 +16,7 @@ use memora::{
     },
     storage::{Store, StoreError},
     usecases::{
-        Error, batch, batch::Problem, courses, new_course, profiles, subjects, suggestions,
+        Error, batch, batch::Problem, courses, group, new_course, profiles, subjects, suggestions,
         timetable,
     },
 };
@@ -432,5 +433,33 @@ fn a_copy_after_an_uncreated_line_needs_its_own_key() {
             [first, Some(Problem::SameKey(0))]
         );
         assert_eq!(rows(&db), [0; 5]);
+    }
+}
+
+/// Un lot ouvre des cycles comme la saisie unitaire : règles courantes (#12), et
+/// les J d'un même chapitre réunis dans une bulle (#16), chacun avec sa section.
+#[test]
+fn lines_of_one_chapter_are_grouped_and_follow_the_current_rules() {
+    let db = TempDb::new("batch-group");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let mut lines = vec![
+        line(&store, &owner, &maths, "Fractions"),
+        line(&store, &owner, &maths, "Fractions"),
+    ];
+    lines[1].form.course.title = Some("Produits".into());
+    assert_eq!(batch::submit(&store, &owner, &mut lines), [None, None]);
+    let created: Vec<_> = lines.iter().map(|l| l.created.clone().unwrap()).collect();
+    for course in &created {
+        assert_eq!(course.cycle.step.rules(), RuleVersion::CURRENT);
+    }
+
+    let groups = group::due(&store, &owner, MONDAY).unwrap().groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].chapter, created[0].course.chapter_id);
+    let cycles: Vec<_> = groups[0].items.iter().map(|i| &i.card.cycle_id).collect();
+    assert_eq!(cycles.len(), 2);
+    for course in &created {
+        assert!(cycles.contains(&&course.cycle.id));
     }
 }

@@ -23,8 +23,17 @@ use std::{sync::Barrier, thread};
 /// Midi UTC, le 21 décembre 2026.
 const J0: i64 = 1_797_854_400;
 
-/// Séances réussies jusqu'au J60 : le J100 est ensuite attendu le jour 100.
-const BEFORE_J100: [i64; 7] = [0, 1, 3, 7, 15, 30, 60];
+/// Séances (jour, score) réussies au seuil jusqu'au J60 : les intervalles restent
+/// nominaux et le J100 est attendu le jour 100.
+const BEFORE_J100: [(i64, i64); 7] = [
+    (0, 0),
+    (1, 50),
+    (3, 60),
+    (7, 70),
+    (15, 80),
+    (30, 90),
+    (60, 95),
+];
 
 /// Le même moment, `days` jours plus tard.
 fn on(days: i64) -> i64 {
@@ -117,8 +126,8 @@ fn run(store: &Store, owner: &ProfileId, id: &CycleId, days: i64, percent: i64) 
 
 /// Mène un cycle jusqu'à l'attente du J100.
 fn up_to_j100(store: &Store, owner: &ProfileId, id: &CycleId) {
-    for days in BEFORE_J100 {
-        run(store, owner, id, days, 100);
+    for (days, percent) in BEFORE_J100 {
+        run(store, owner, id, days, percent);
     }
 }
 
@@ -179,7 +188,7 @@ fn t05_the_final_threshold_archives_without_a_j160_and_keeps_the_history() {
     );
     assert_eq!(archive.attempts, engine::attempts(&store, &a, &id).unwrap());
     let scores: Vec<_> = archive.attempts.iter().map(|t| t.score.percent()).collect();
-    assert_eq!(scores, [100, 100, 100, 100, 100, 100, 100, 85, 97]);
+    assert_eq!(scores, [0, 50, 60, 70, 80, 90, 95, 85, 97]);
     assert_eq!(archive.reviews.len(), 9);
     assert_eq!(archive.reviews.last(), Some(&last.review.id));
     let reread = review::review(&store, &a, &last.review.id).unwrap();

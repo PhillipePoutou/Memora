@@ -4,6 +4,8 @@
 use super::{
     Error,
     courses::{self, Write},
+    group::{self, Groups},
+    profiles::Profiles,
 };
 use crate::domain::{
     cycle::Target,
@@ -241,14 +243,24 @@ pub fn library<S: Supports>(
     found(store.list_supports(owner, kind, filter))
 }
 
-/// Cartes et fiches proposées dans un J, après l'auto-évaluation. La séance n'est
-/// pas modifiée : la reprendre rend son score et ses cases.
-pub fn for_review<S: Supports>(
+/// Cartes et fiches proposées dans un J, après l'auto-évaluation de tous les J de
+/// son chapitre dus au jour du profil à l'instant `now_utc` (#16) : sinon
+/// `MissingRecallScore`. La séance n'est pas modifiée : la reprendre rend son score
+/// et ses cases.
+pub fn for_review<S, E>(
     store: &S,
     owner: &ProfileId,
     review: &ReviewId,
-) -> Result<Vec<Support>, Error<S::Error>> {
-    courses::written(store.review_supports(owner, review))
+    now_utc: i64,
+) -> Result<Vec<Support>, Error<E>>
+where
+    S: Supports<Error = E> + Groups<Error = E> + Profiles<Error = E>,
+{
+    let supports = courses::written(store.review_supports(owner, review))?;
+    if !group::scores_complete(store, owner, review, now_utc)? {
+        return Err(Error::Invalid(Invalid::MissingRecallScore));
+    }
+    Ok(supports)
 }
 
 pub fn history<S: Supports>(

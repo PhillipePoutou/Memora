@@ -8,6 +8,8 @@ pub mod course;
 pub mod cycle;
 pub mod engine;
 pub mod exam;
+pub mod group;
+pub mod help;
 pub mod history;
 pub mod new_course;
 pub mod planning;

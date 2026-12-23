@@ -7,7 +7,9 @@
 use super::{
     color::Color,
     cycle::{Cycle, CycleId, CycleState, Target},
-    engine::{Attempt, LearnerProfile, NextReview, Reason, Score, Step, Transition, next_step},
+    engine::{
+        Adjustment, Attempt, Context, NextReview, Reason, Score, Step, Transition, next_step,
+    },
     profile::Invalid,
     subject::IconId,
 };
@@ -149,6 +151,8 @@ pub fn days(
 pub struct Point {
     pub attempt: Attempt,
     pub reason: Reason,
+    /// Tel qu'enregistré à la séance, jamais recalculé.
+    pub adjustment: Option<Adjustment>,
 }
 
 /// Révision à venir supposée. Elle n'a pas de score.
@@ -179,18 +183,29 @@ pub struct Simulation {
     pub projection: Vec<Projected>,
 }
 
-/// Le calcul de la validation, sans profil ni charge comme elle aujourd'hui.
-fn decide(cycle: &Cycle, date: NaiveDate, score: Score) -> Result<Transition, Invalid> {
-    next_step(cycle, date, score, LearnerProfile::Neutral, &[])
+/// Le calcul de la validation.
+fn decide(
+    cycle: &Cycle,
+    date: NaiveDate,
+    score: Score,
+    context: &Context,
+) -> Result<Transition, Invalid> {
+    next_step(cycle, date, score, &context.profile, &context.load)
 }
 
 /// Motifs des résultats d'un cycle, du plus ancien au plus récent : chacun est
-/// recalculé par le moteur, qui a gardé les règles de sa version.
-pub fn points(cycle: &Cycle, attempts: &[Attempt]) -> Result<Vec<Point>, Invalid> {
+/// recalculé par le moteur, qui a gardé les règles de sa version. L'ajustement de
+/// l'intervalle est celui enregistré : le profil et la charge d'alors ont changé.
+pub fn points(
+    cycle: &Cycle,
+    attempts: &[(Attempt, Option<Adjustment>)],
+) -> Result<Vec<Point>, Invalid> {
     let mut lost = None;
+    // Ni le motif ni le palier perdu ne dépendent du profil ou de la charge.
+    let context = Context::default();
     attempts
         .iter()
-        .map(|&attempt| {
+        .map(|&(attempt, adjustment)| {
             let before = Cycle {
                 state: CycleState::Active,
                 step: attempt.step,
@@ -198,19 +213,26 @@ pub fn points(cycle: &Cycle, attempts: &[Attempt]) -> Result<Vec<Point>, Invalid
                 due: Some(attempt.date),
                 ..cycle.clone()
             };
-            let transition = decide(&before, attempt.date, attempt.score)?;
+            let transition = decide(&before, attempt.date, attempt.score, &context)?;
             lost = transition.next.and_then(|next| next.lost);
             Ok(Point {
                 attempt,
                 reason: transition.reason,
+                adjustment,
             })
         })
         .collect()
 }
 
 /// Suite de `next` si chaque séance est faite à sa date, ou `today` pour une
-/// révision en retard, avec juste le score du seuil.
-pub fn projection(cycle: &Cycle, next: Option<NextReview>, today: NaiveDate) -> Vec<Projected> {
+/// révision en retard, avec juste le score du seuil. Ces séances supposées
+/// n'entrent pas dans le profil de l'élève.
+pub fn projection(
+    cycle: &Cycle,
+    next: Option<NextReview>,
+    today: NaiveDate,
+    context: &Context,
+) -> Vec<Projected> {
     let mut projected = Vec::new();
     let mut current = next;
     while let Some(review) = current {
@@ -223,7 +245,7 @@ pub fn projection(cycle: &Cycle, next: Option<NextReview>, today: NaiveDate) -> 
             ..cycle.clone()
         };
         // Le moteur ne refuse ici que des dates hors du calendrier.
-        current = decide(&assumed, date, review.step.threshold())
+        current = decide(&assumed, date, review.step.threshold(), context)
             .ok()
             .and_then(|t| t.next)
             .filter(|n| n.due.year() <= 9999);
@@ -243,13 +265,14 @@ pub fn simulate(
     today: NaiveDate,
     date: Option<NaiveDate>,
     score: Score,
+    context: &Context,
 ) -> Result<Simulation, Invalid> {
     let date = date.unwrap_or_else(|| cycle.due.map_or(today, |due| due.max(today)));
     if date < today {
         return Err(Invalid::Date);
     }
-    let transition = decide(cycle, date, score)?;
-    let projection = projection(cycle, transition.next, date);
+    let transition = decide(cycle, date, score, context)?;
+    let projection = projection(cycle, transition.next, date, context);
     Ok(Simulation {
         transition,
         projection,
@@ -272,16 +295,52 @@ fn explained(reason: Reason) -> &'static str {
     }
 }
 
-fn attempted(f: &mut fmt::Formatter<'_>, attempt: &Attempt, reason: Reason) -> fmt::Result {
-    writeln!(
+/// Rien à dire d'un intervalle resté nominal.
+fn adapted(f: &mut fmt::Formatter<'_>, step: Step, adjustment: &Adjustment) -> fmt::Result {
+    let Adjustment {
+        observed,
+        percent,
+        window,
+        days,
+    } = adjustment;
+    if (*percent, *window) == (100, 0) {
+        return Ok(());
+    }
+    write!(f, " (règles {}, {days} j", step.rules().number())?;
+    if *percent != 100 {
+        write!(
+            f,
+            ", coefficient {percent} % d’après {observed} essais antérieurs"
+        )?;
+    }
+    if *window > 0 {
+        write!(
+            f,
+            ", très bon score : jour le moins chargé sur {window} j de plus"
+        )?;
+    }
+    write!(f, ")")
+}
+
+fn attempted(
+    f: &mut fmt::Formatter<'_>,
+    attempt: &Attempt,
+    reason: Reason,
+    adjustment: Option<&Adjustment>,
+) -> fmt::Result {
+    write!(
         f,
-        "le {}, J{}, score {} %, seuil {} %, {}.",
+        "le {}, J{}, score {} %, seuil {} %, {}",
         french(attempt.date),
         attempt.step.day(),
         attempt.score.percent(),
         attempt.step.threshold().percent(),
         explained(reason)
-    )
+    )?;
+    if let Some(adjustment) = adjustment {
+        adapted(f, attempt.step, adjustment)?;
+    }
+    writeln!(f, ".")
 }
 
 fn upcoming(f: &mut fmt::Formatter<'_>, label: &str, date: NaiveDate, step: Step) -> fmt::Result {
@@ -311,7 +370,7 @@ impl fmt::Display for Curve {
         }
         for point in &self.points {
             write!(f, "Historique : ")?;
-            attempted(f, &point.attempt, point.reason)?;
+            attempted(f, &point.attempt, point.reason, point.adjustment.as_ref())?;
         }
         match self.next {
             Some(next) => {
@@ -336,8 +395,10 @@ impl fmt::Display for Curve {
 impl fmt::Display for Simulation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Simulation, rien n’est enregistré : ")?;
-        attempted(f, &self.transition.attempt, self.transition.reason)?;
-        match self.transition.next {
+        let transition = &self.transition;
+        let adjustment = transition.adjustment.as_ref();
+        attempted(f, &transition.attempt, transition.reason, adjustment)?;
+        match transition.next {
             Some(next) => upcoming(f, "Simulation", next.due, next.step)?,
             None => writeln!(f, "Simulation : J terminé.")?,
         }

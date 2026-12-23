@@ -314,15 +314,7 @@ impl Supports for Store {
             return Ok(Write::Refused(Invalid::MissingRecallScore));
         }
         let cycle: Cycle = super::courses::require(&tx, owner, &cycle)?;
-        // Ce que le J fait réviser, et ce qui le contient.
-        let mut reached = content_of(&tx, owner, &cycle.target)?;
-        let (chapter, course) = lineage(&tx, owner, &cycle.target)?;
-        reached.push(Target::Chapter(chapter.id));
-        reached.extend(course.map(|c| Target::Course(c.id)));
-        let mut supports = all_of(&tx, owner, Kind::Card)?;
-        supports.extend(all_of(&tx, owner, Kind::Sheet)?);
-        supports.retain(|s| linked_to(s, &reached));
-        Ok(Write::Done(supports))
+        Ok(Write::Done(reachable(&tx, owner, &cycle)?))
     }
 
     fn list_revisions(&self, owner: &ProfileId, id: &SupportId) -> Result<Option<Vec<Revision>>> {
@@ -383,7 +375,7 @@ fn kind_name(kind: Kind) -> &'static str {
     }
 }
 
-fn kind_of(face: &Face) -> Kind {
+pub(super) fn kind_of(face: &Face) -> Kind {
     match face {
         Face::Card { .. } => Kind::Card,
         Face::Sheet { .. } => Kind::Sheet,
@@ -519,6 +511,19 @@ fn link(db: &Connection, owner: &ProfileId, support: &str, target: &Target) -> R
         [owner.as_str(), support, target],
     )?;
     Ok(())
+}
+
+/// Supports proposés pour un cycle : ce qu'il fait réviser et ce qui le
+/// contient, cartes d'abord.
+pub(super) fn reachable(db: &Connection, owner: &ProfileId, cycle: &Cycle) -> Result<Vec<Support>> {
+    let mut reached = content_of(db, owner, &cycle.target)?;
+    let (chapter, course) = lineage(db, owner, &cycle.target)?;
+    reached.push(Target::Chapter(chapter.id));
+    reached.extend(course.map(|c| Target::Course(c.id)));
+    let mut supports = all_of(db, owner, Kind::Card)?;
+    supports.extend(all_of(db, owner, Kind::Sheet)?);
+    supports.retain(|s| linked_to(s, &reached));
+    Ok(supports)
 }
 
 /// La cible et ce qu'elle contient.

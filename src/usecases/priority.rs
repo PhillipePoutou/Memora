@@ -5,6 +5,7 @@ use super::{
     profiles::{self, Profiles},
 };
 use crate::domain::{
+    course::ChapterId,
     cycle::Cycle,
     history::{History, Ratio},
     planning::Card,
@@ -21,6 +22,7 @@ pub struct Due {
     pub card: Card,
     pub cycle: Cycle,
     pub subject: SubjectId,
+    pub chapter: ChapterId,
     /// Notions difficiles sur les notions de ce que suit le cycle.
     pub difficult: Ratio,
     /// Prochain contrôle prévu sur le chapitre, ni annulé ni déjà noté.
@@ -55,6 +57,7 @@ where
         card,
         cycle,
         subject,
+        chapter,
         difficult,
         exam,
     } in due
@@ -73,6 +76,7 @@ where
             .any(|e| e.cycle == cycle.id && e.attempt.step.day() == cycle.step.day());
         items.push(Item {
             card,
+            chapter,
             step: cycle.step,
             due: date,
             retry: tried || cycle.lost.is_some(),

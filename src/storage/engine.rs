@@ -1,17 +1,50 @@
 use super::{
-    Result, Store, StoreError,
-    courses::{read, require},
-    planning,
+    Result, Store, StoreError, capacity,
+    courses::{day, lineage, read, require},
+    history, planning,
 };
 use crate::{
     domain::{
+        capacity::{Task, TaskKind},
         cycle::{Cycle, CycleId, CycleState},
-        engine::{Attempt, Transition},
+        engine::{Attempt, Context, LearnerProfile, Transition},
         profile::ProfileId,
     },
     usecases::{courses::Write, engine::Engine},
 };
+use chrono::NaiveDate;
 use rusqlite::{Connection, params};
+
+/// Ce dont dépend la suite d'un cycle : les essais de sa matière et les révisions
+/// prévues des autres cycles du profil.
+pub(super) fn context(
+    db: &Connection,
+    owner: &ProfileId,
+    cycle: &Cycle,
+    today: NaiveDate,
+) -> Result<Context> {
+    let (chapter, _) = lineage(db, owner, &cycle.target)?;
+    let entries = history::entries(db, owner, &chapter.subject_id, None)?;
+    let mut statement = db.prepare(
+        "SELECT id, due_day FROM cycles
+         WHERE profile_id = ? AND id <> ? AND state = 'active' AND due_day IS NOT NULL
+         ORDER BY created_utc, rowid",
+    )?;
+    let mut rows = statement.query([owner.as_str(), cycle.id.as_str()])?;
+    let mut tasks = Vec::new();
+    while let Some(row) = rows.next()? {
+        tasks.push(Task {
+            id: row.get(0)?,
+            due: day(row.get(1)?)?,
+            kind: TaskKind::Review,
+        });
+    }
+    let settings = capacity::read(db, owner)?.ok_or(StoreError::Unreadable("plafonds"))?;
+    Ok(Context {
+        profile: LearnerProfile::new(entries.into_iter().map(|e| e.attempt).collect()),
+        load: settings.capacity.loads(&tasks, today),
+    })
+}
 
 /// Écrit le résultat d'une séance et place le cycle sur la suite, sans valider la
 /// transaction. `cycle` vient d'être lu dans celle-ci.
@@ -38,6 +71,22 @@ pub(super) fn record(
             cycle.due.map(|d| d.to_string())
         ],
     )?;
+    if let Some(adjustment) = &transition.adjustment {
+        db.execute(
+            "INSERT INTO interval_adjustments(profile_id, cycle_id, cycle_version,
+                 observed, percent, window_days, days)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            params![
+                owner.as_str(),
+                cycle.id.as_str(),
+                cycle.version,
+                adjustment.observed,
+                adjustment.percent,
+                adjustment.window,
+                adjustment.days
+            ],
+        )?;
+    }
     // Un cycle fini garde son dernier palier, sans échéance.
     let (state, step, lost, due) = match &transition.next {
         Some(next) => (CycleState::Active, next.step, next.lost, Some(next.due)),
@@ -90,7 +139,21 @@ impl Engine for Store {
         if read::<Cycle>(&tx, owner, id.as_str())?.is_none() {
             return Ok(None);
         }
-        Ok(Some(planning::attempts(&tx, owner, id)?))
+        let attempts = planning::attempts(&tx, owner, id)?;
+        Ok(Some(attempts.into_iter().map(|(a, _)| a).collect()))
+    }
+
+    fn load_context(
+        &self,
+        owner: &ProfileId,
+        id: &CycleId,
+        today: NaiveDate,
+    ) -> Result<Option<Context>> {
+        let tx = self.reading()?;
+        let Some(cycle) = read::<Cycle>(&tx, owner, id.as_str())? else {
+            return Ok(None);
+        };
+        context(&tx, owner, &cycle, today).map(Some)
     }
 }
 
@@ -98,8 +161,12 @@ impl Engine for Store {
 mod tests {
     use super::{super::migrations, *};
     use crate::{
-        domain::engine::RuleVersion,
-        usecases::{Error, courses::cycle, engine::attempts},
+        domain::engine::{RuleVersion, Score},
+        usecases::{
+            Error,
+            courses::cycle,
+            engine::{attempts, complete_step},
+        },
     };
     use rusqlite::Connection;
 
@@ -108,7 +175,8 @@ mod tests {
         let mut db = Connection::open_in_memory().unwrap();
         migrations::run_first(&mut db, 7).unwrap();
         db.execute_batch(
-            "INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B');
+            "INSERT INTO profiles(id, name, time_zone) VALUES ('a', 'A', 'Europe/Paris'),
+                 ('b', 'B', 'Europe/Paris');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
              VALUES ('m', 'a', 'Maths', '#000000', 'generic', 100);
              INSERT INTO chapters(id, profile_id, subject_id, title)
@@ -129,6 +197,53 @@ mod tests {
         assert_eq!((open.lost, open.due), (None, Some(open.start)));
         let old = cycle(&store, &a, &CycleId::new("old")).unwrap();
         assert_eq!((old.state, old.due), (CycleState::Archived, None));
+    }
+
+    /// Un cycle ouvert avant l'adaptation garde ses intervalles nominaux.
+    #[test]
+    fn cycles_opened_under_the_first_rules_are_never_adapted() {
+        let (store, a) = upgraded();
+        let id = CycleId::new("open");
+        // Midi UTC, le 21 décembre 2026.
+        let mut now = 1_797_854_400;
+        for (days, due) in [(1, "2026-12-22"), (2, "2026-12-24"), (4, "2026-12-28")] {
+            let version = cycle(&store, &a, &id).unwrap().version;
+            let score = Score::new(100).unwrap();
+            let done = complete_step(&store, &a, &id, version, now, score).unwrap();
+            assert_eq!(done.cycle.due, Some(due.parse().unwrap()));
+            assert_eq!(done.cycle.step.rules(), RuleVersion::V1);
+            assert_eq!(done.adjustment, None);
+            now += days * 86_400;
+        }
+    }
+
+    #[test]
+    fn the_database_refuses_impossible_adjustments() {
+        let (store, _) = upgraded();
+        let run = |sql: &str| store.0.execute(sql, []).map_err(|e| e.to_string());
+        run(
+            "INSERT INTO cycle_results(profile_id, cycle_id, cycle_version, day,
+                 rule_version, step, threshold, score)
+             VALUES ('a', 'open', 1, '2026-12-24', 2, 3, 60, 80)",
+        )
+        .unwrap();
+        for (values, constraint) in [
+            ("'a', 'open', 1, -1, 100, 0, 4", "CHECK"),
+            ("'a', 'open', 1, 0, 0, 0, 4", "CHECK"),
+            ("'a', 'open', 1, 0, 100, -1, 4", "CHECK"),
+            ("'a', 'open', 1, 0, 100, 0, 0", "CHECK"),
+            ("'a', 'open', 1, 0, 100, 0, 4.5", "CHECK"),
+            ("'a', 'open', 1, 0, NULL, 0, 4", "NOT NULL"),
+            ("'a', 'open', 2, 0, 100, 0, 4", "FOREIGN KEY"),
+            ("'b', 'open', 1, 0, 100, 0, 4", "FOREIGN KEY"),
+        ] {
+            let error = run(&format!(
+                "INSERT INTO interval_adjustments(profile_id, cycle_id, cycle_version,
+                     observed, percent, window_days, days) VALUES ({values})"
+            ))
+            .expect_err(values);
+            assert!(error.contains(constraint), "{values} : {error}");
+        }
     }
 
     /// Les contraintes tiennent sans passer par les cas d'usage.
@@ -164,7 +279,7 @@ mod tests {
     #[test]
     fn unknown_rules_steps_and_missing_dates_are_unreadable() {
         for (change, what) in [
-            ("rule_version = 2", "version des règles"),
+            ("rule_version = 3", "version des règles"),
             ("step = 2", "palier"),
             ("lost_step = 160", "palier"),
             ("due_day = NULL", "échéance du cycle"),
