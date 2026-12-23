@@ -27,6 +27,8 @@ Facultative et désactivée au départ. Le cœur tient le journal, fusionne et c
 
 Un envoi vise 2 Mio, pour une connexion lente. Les images d’une fiche partent avant elle, en plusieurs envois s’il le faut.
 
+Les documents (#28) n’ont pas de transfert : rien n’en part, même avec l’accord sur les copies. De Pronote (#27) ne partent que les matières et les notes, comme si l’élève les avait saisies. Son jeton est dans le stockage sécurisé du système, hors de la base.
+
 Une nouvelle table ou colonne doit être classée dans `src/storage/sync/tests.rs` : elle part, avec ses déclencheurs, ou elle reste. Rien ne part par défaut.
 
 ## Fusion

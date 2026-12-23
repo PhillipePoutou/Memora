@@ -1022,7 +1022,17 @@ impl Run<'_> {
         let mut rows = self.lost_grades(grade, subject, read)?;
         let mut candidates = self.similar_exams(grade, subject)?;
         candidates.extend(rows.iter().filter_map(|row| row.exam.clone()));
-        match self.choices.grades.get(&grade.remote) {
+        let choice = self.choices.grades.get(&grade.remote);
+        // Déjà importée par un autre appareil du profil, puis synchronisée.
+        if choice.is_none()
+            && rows.is_empty()
+            && let Some(id) = self.same_import(grade, &candidates)?
+        {
+            self.report_grade(&id, None, grade)?;
+            self.report().grades_linked += 1;
+            return self.save_grade(grade, subject, Some(&id), None);
+        }
+        match choice {
             Some(GradeChoice::Same(id)) if candidates.contains(id) => {
                 if let Some(at) = rows.iter().position(|row| row.exam.as_ref() == Some(id)) {
                     return self.refresh_grade(grade, subject, rows.remove(at));
@@ -1091,25 +1101,40 @@ impl Run<'_> {
         Ok(rows)
     }
 
-    /// Évaluations saisies qui peuvent être cette note : même matière, à quelques
-    /// jours près, sans note liée. Un résultat différent un autre jour les écarte.
+    /// Évaluation importée ailleurs, du même jour et de même résultat : la même note.
+    fn same_import(&self, grade: &Grade, candidates: &[ExamId]) -> Result<Option<ExamId>> {
+        for id in candidates {
+            let exam = exams::require_exam(self.db, self.owner, id.as_str())?;
+            if exam.source == ExamSource::School
+                && exam.details.date == grade.day
+                && same_result(&exam.details, grade.received)
+            {
+                return Ok(Some(exam.id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Évaluations qui peuvent être cette note : même matière, à quelques jours près,
+    /// sans note liée. Un résultat différent un autre jour les écarte. Elles sont saisies,
+    /// ou importées par un autre appareil : aucune correspondance d'ici ne les cite.
     fn similar_exams(&self, grade: &Grade, subject: &SubjectId) -> Result<Vec<ExamId>> {
         let (from, to) = around(grade.day);
         let near = exams::between(self.db, self.owner, from, to)?;
         let mut similar = Vec::new();
         for exam in near {
             let details = &exam.details;
+            let imported = exam.source == ExamSource::School;
             let linked = || -> Result<bool> {
                 Ok(self.db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM school_grades
-                     WHERE profile_id = ? AND school_id = ? AND exam_id = ?)",
-                    [self.owner.as_str(), self.school, exam.id.as_str()],
+                     WHERE profile_id = ?1 AND (school_id = ?2 OR ?4) AND exam_id = ?3)",
+                    params![self.owner.as_str(), self.school, exam.id.as_str(), imported],
                     |r| r.get(0),
                 )?)
             };
-            if exam.source == ExamSource::Manual
-                && details.subject == *subject
-                && details.state == ExamState::Planned
+            if details.subject == *subject
+                && (imported || details.state == ExamState::Planned)
                 && (details.outcome.is_none()
                     || details.date == grade.day
                     || same_result(details, grade.received))

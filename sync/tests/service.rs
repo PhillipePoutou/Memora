@@ -9,18 +9,23 @@ use memora::{
     domain::{
         course::NotionDetails,
         cycle::{Cycle, CycleId},
+        document::NewPage,
         engine::Score,
         new_course::{ChapterChoice, NewCourse},
         preferences::Preferences,
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
+        school_import::Choices,
         sheet::{Block, Figure, Picture, Sheet, Span},
         subject::{PALETTE, SubjectDetails, SubjectId},
         sync::Usage,
     },
+    school::{self, FakeSource, Mark, Reading},
     storage::{Store, StoreError},
     usecases::{
-        accounts, courses, disputes, engine, new_course, profiles, review, sheets, subjects,
+        accounts, courses, disputes, documents, engine, exams, new_course, profiles, review,
+        school_import::{self, Import},
+        sheets, subjects,
         sync::{self, Failure, RemoteError, Synced},
     },
 };
@@ -38,6 +43,14 @@ use tokio::runtime::Runtime;
 const J0: i64 = 1_797_854_400;
 const EMAIL: &str = "eleve-a@exemple.test";
 const TEXT: &str = "2026-12";
+/// Vraie image PNG unie, de 8 sur 8.
+const PAGE: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x02, 0x00, 0x00, 0x00, 0x4b, 0x6d, 0x29,
+    0xdc, 0x00, 0x00, 0x00, 0x11, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x60, 0x3c, 0x71, 0x02,
+    0x2b, 0x62, 0x18, 0x5a, 0x12, 0x00, 0xfa, 0x42, 0x64, 0x41, 0x0f, 0x9b, 0x5e, 0x85, 0x00, 0x00,
+    0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
 
 fn on(days: i64) -> i64 {
     J0 + days * 86_400
@@ -423,6 +436,79 @@ fn reviews_alone_send_no_document_and_nothing_withheld() {
     assert_eq!(a.try_sync(), Ok(Synced::Off));
     assert_eq!(running.count("sync_objects"), 0);
     assert_eq!(a.scores(&cycle), [80]);
+    running.end();
+}
+
+/// Documents (#28) et connexion à Pronote (#27) : rien n'arrive au service, copies activées
+/// ou non. La note importée, elle, suit l'accord sur les J.
+#[test]
+fn documents_and_the_school_connection_never_reach_the_service() {
+    let running = Running::new();
+    let (a, b) = (Device::first(&running), Device::other(&running));
+    a.agree(Usage::Reviews);
+    b.agree(Usage::Reviews);
+    let (store, owner) = (&a.store, &a.owner);
+    let pages = [NewPage::new(PAGE).unwrap()];
+    let document = documents::create(store, owner, Some("ZZCOPIE"), &pages).unwrap();
+    let text = [(document.pages[0].id.clone(), "ZZTEXTE".to_owned())];
+    documents::write(store, owner, &document.id, 0, &text).unwrap();
+
+    let school = school_import::declare_consent(store, owner, None, J0).unwrap();
+    school_import::connected(store, owner, &school.id).unwrap();
+    let source = FakeSource {
+        lessons: Ok(Reading::Available(vec![school::Lesson {
+            external_id: "ZZCOURS".into(),
+            subject_id: Some("ZZMATIERE".into()),
+            date: "2026-12-21".into(),
+            start: "08:00".into(),
+            end: "09:00".into(),
+            place: Some("ZZSALLE".into()),
+            cancelled: Some(false),
+        }])),
+        grades: Ok(Reading::Available(vec![school::Grade {
+            external_id: "ZZNOTE".into(),
+            subject_id: Some("ZZMATIERE".into()),
+            date: "2026-12-18".into(),
+            mark: Mark::Points {
+                value: 15.0,
+                out_of: 20.0,
+            },
+            coefficient: None,
+            bonus: false,
+            optional: false,
+        }])),
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "ZZMATIERE".into(),
+            label: "Matière importée".into(),
+        }])),
+        ..FakeSource::demo()
+    };
+    let day = "2026-12-21".parse().unwrap();
+    let batch = school_import::fetch(&source, day).unwrap();
+    let done =
+        school_import::import(store, owner, &school.id, &batch, &Choices::default(), J0).unwrap();
+    assert!(matches!(done, Import::Done(_)));
+
+    for copies in [false, true] {
+        if copies {
+            a.agree(Usage::Documents);
+        }
+        converge(&a, &b);
+        let everything = format!("{}{}", a.line.sent.borrow(), running.dump());
+        for never in ["ZZ", document.id.as_str(), school.id.as_str()] {
+            assert!(!everything.contains(never), "{never}");
+        }
+        assert!(!everything.contains(r#""kind":"document""#));
+    }
+    let (from, to) = ("2026-12-01".parse().unwrap(), day);
+    let exams = exams::agenda(&b.store, &b.owner, from, to).unwrap();
+    assert_eq!(exams.len(), 1);
+    assert!(documents::list(&b.store, &b.owner).unwrap().is_empty());
+    assert!(
+        school_import::schools(&b.store, &b.owner)
+            .unwrap()
+            .is_empty()
+    );
     running.end();
 }
 

@@ -1,6 +1,8 @@
 //! Synchronisation facultative (#44), contre un service fictif en mémoire qui suit le
 //! contrat de `docs/serveur.md`. Données fictives seulement.
 mod common;
+#[path = "common/pictures.rs"]
+mod pictures;
 
 use chrono::NaiveDate;
 use common::TempDb;
@@ -12,11 +14,13 @@ use memora::{
         capacity::Limit,
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
+        document::{Change, NewPage},
         engine::Score,
-        exam::{ExamDetails, ExamKind},
+        exam::{Exam, ExamDetails, ExamKind, Outcome},
         preferences::Preferences,
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
+        school_import::{Choices, GradeChoice, Question, Report, SchoolId},
         sheet::{Block, Figure, Picture, Sheet, Span},
         subject::{PALETTE, SubjectDetails, SubjectId},
         support::{Content, Draft, Filter, Kind, Support},
@@ -25,10 +29,13 @@ use memora::{
             Usage, Verdict,
         },
     },
+    school::{self, FakeSource, Mark, Reading},
     storage::{Store, StoreError},
     usecases::{
-        Error, accounts, backup, capacity, courses, disputes, engine, exams, maintenance,
-        new_course, profiles, reschedule, review, sheets, subjects, supports,
+        Error, accounts, backup, capacity, courses, disputes, documents, engine, exams,
+        maintenance, new_course, profiles, reschedule, review,
+        school_import::{self, Import, Imported},
+        sheets, subjects, supports,
         sync::{self, Failure, Remote, RemoteCopy, RemoteError, Synced},
     },
 };
@@ -1669,4 +1676,191 @@ fn a_restored_service_refuses_what_was_deleted_since() {
     converge(&cloud, &a, &b);
     assert_eq!(cloud.borrow().count("picture"), 1);
     assert!(supports::support(&b.store, &b.owner, &kept.id).is_ok());
+}
+
+/// Ce que Pronote rendrait : une matière, un cours et ces notes, `(rang, note sur 20)`.
+fn pronote(grades: &[(usize, f64)]) -> FakeSource {
+    let subject = || Some("ZZMATIERE".to_owned());
+    let grade = |(rank, value): &(usize, f64)| school::Grade {
+        external_id: format!("ZZNOTE{rank}"),
+        subject_id: subject(),
+        date: "2026-12-18".into(),
+        mark: Mark::Points {
+            value: *value,
+            out_of: 20.0,
+        },
+        coefficient: Some(1.0),
+        bonus: false,
+        optional: false,
+    };
+    FakeSource {
+        lessons: Ok(Reading::Available(vec![school::Lesson {
+            external_id: "ZZCOURS".into(),
+            subject_id: subject(),
+            date: "2026-12-21".into(),
+            start: "08:00".into(),
+            end: "09:00".into(),
+            place: Some("ZZSALLE".into()),
+            cancelled: Some(false),
+        }])),
+        grades: Ok(Reading::Available(grades.iter().map(grade).collect())),
+        subjects: Ok(Reading::Available(vec![school::Subject {
+            external_id: "ZZMATIERE".into(),
+            label: "MATIERE FICTIVE".into(),
+        }])),
+        ..FakeSource::demo()
+    }
+}
+
+impl Device {
+    fn connect_school(&self) -> SchoolId {
+        let (store, owner) = (&self.store, &self.owner);
+        let school = school_import::declare_consent(store, owner, None, J0).unwrap();
+        school_import::connected(store, owner, &school.id).unwrap();
+        school.id
+    }
+
+    fn import(&self, school: &SchoolId, grades: &[(usize, f64)], choices: &Choices) -> Import {
+        let batch = school_import::fetch(&pronote(grades), date("2026-12-21")).unwrap();
+        school_import::import(&self.store, &self.owner, school, &batch, choices, J0).unwrap()
+    }
+
+    fn imported(&self, school: &SchoolId, grades: &[(usize, f64)]) -> Report {
+        match self.import(school, grades, &Choices::default()) {
+            Import::Done(report) => report,
+            Import::ToDecide(trial) => panic!("{:?}", trial.questions),
+        }
+    }
+
+    fn exams(&self) -> Vec<Exam> {
+        let (from, to) = (date("2026-09-01"), date("2027-08-31"));
+        exams::agenda(&self.store, &self.owner, from, to).unwrap()
+    }
+}
+
+/// N2, documents de #28 et import de #27 : ni nom, ni page, ni texte, ni tâche, ni
+/// identifiant de l'établissement ne part, que les copies soient activées ou non.
+#[test]
+fn documents_and_the_school_connection_never_leave() {
+    let (cloud, a, b, _) = pair();
+    let (store, owner) = (&a.store, &a.owner);
+    let page = pictures::page(1);
+    let pages = [NewPage::new(&page).unwrap()];
+    let document = documents::create(store, owner, Some("ZZCOPIE"), &pages).unwrap();
+    let text = [(document.pages[0].id.clone(), "ZZTEXTE".to_owned())];
+    documents::write(store, owner, &document.id, 0, &text).unwrap();
+    a.sql()
+        .execute_batch(&format!(
+            "INSERT INTO extraction_access(profile_id, grant_key, since_utc, notice)
+             VALUES ('{0}', 'ZZACCES', 0, 1);
+             INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                 notice, digest, consented_utc, next_utc)
+             VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'ZZEMPREINTE', 0, 0);
+             INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference,
+                 since_utc, next_utc) VALUES ('{0}', 'ZZCLE', 'ZZSERVICE', 'ZZREFERENCE', 0, 0)",
+            owner.as_str(),
+            document.id.as_str()
+        ))
+        .unwrap();
+    let school = a.connect_school();
+    a.imported(&school, &[(0, 15.0)]);
+    let data: String = a
+        .sql()
+        .query_row("SELECT data FROM document_pages", [], |r| r.get(0))
+        .unwrap();
+
+    for copies in [false, true] {
+        if copies {
+            sync::agree(store, owner, Usage::Documents, TEXT).unwrap();
+        }
+        let version = documents::list(store, owner).unwrap()[0].version;
+        let title = Change::Title(Some(format!("ZZCOPIE {copies}")));
+        documents::change(store, owner, &document.id, version, title, J0).unwrap();
+        converge(&cloud, &a, &b);
+        let cloud = cloud.borrow();
+        let kept = format!("{}{:?}", cloud.sent, cloud.objects);
+        for absent in ["ZZ", document.id.as_str(), school.as_str(), &data] {
+            assert!(!kept.contains(absent), "{absent}");
+        }
+        assert_eq!(cloud.count("document"), 0);
+    }
+    // La note importée, elle, est arrivée comme une note saisie.
+    assert_eq!(b.exams().len(), 1);
+    // Et rien de tout cela n'existe sur l'autre appareil.
+    for table in [
+        "documents",
+        "extractions",
+        "schools",
+        "school_grades",
+        "timetable_slots",
+    ] {
+        let count = format!("SELECT count(*) FROM {table}");
+        let count: i64 = b.sql().query_row(&count, [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+}
+
+/// Pronote connecté sur les deux appareils : la note arrivée par la synchronisation est
+/// reconnue par l'import suivant.
+#[test]
+fn a_grade_imported_on_two_devices_is_counted_once() {
+    let (cloud, a, b, l) = pair();
+    let (here, there) = (a.connect_school(), b.connect_school());
+    // Deux notes égales le même jour sont bien deux notes.
+    let read = [(0, 15.0), (1, 15.0)];
+    a.imported(&here, &read);
+    converge(&cloud, &a, &b);
+    let report = b.imported(&there, &read);
+    assert_eq!((report.grades_added, report.grades_linked), (0, 2));
+    converge(&cloud, &a, &b);
+    assert_eq!((a.exams().len(), b.exams().len()), (2, 2));
+
+    // Une note de plus, lue d'abord par l'autre appareil.
+    let read = [(0, 15.0), (1, 15.0), (2, 8.0)];
+    assert_eq!(b.imported(&there, &read).grades_added, 1);
+    converge(&cloud, &a, &b);
+    // Corrigée par l'élève avant l'import suivant : la question est posée.
+    let exam = b
+        .exams()
+        .into_iter()
+        .find(|e| matches!(e.details.outcome, Some(Outcome::Score(points)) if points == 800));
+    let exam = exam.unwrap();
+    let mut details = exam.details.clone();
+    details.outcome = Some(Outcome::Score(900));
+    details.chapters = vec![l.chapter.clone()];
+    exams::update(&b.store, &b.owner, &exam.id, exam.version, details).unwrap();
+    converge(&cloud, &a, &b);
+    let Import::ToDecide(trial) = a.import(&here, &read, &Choices::default()) else {
+        panic!("question attendue");
+    };
+    let [
+        Question::Grade {
+            remote, candidates, ..
+        },
+    ] = &trial.questions[..]
+    else {
+        panic!("{:?}", trial.questions);
+    };
+    assert_eq!(candidates, std::slice::from_ref(&exam.id));
+    let mut choices = Choices::default();
+    choices
+        .grades
+        .insert(remote.clone(), GradeChoice::Same(exam.id.clone()));
+    assert!(matches!(a.import(&here, &read, &choices), Import::Done(_)));
+    converge(&cloud, &a, &b);
+    assert_eq!((a.exams().len(), b.exams().len()), (3, 3));
+
+    // Retirée d'un côté, elle ne revient par l'import d'aucun des deux.
+    let exam = a.exams().into_iter().find(|e| e.id == exam.id).unwrap();
+    exams::delete(&a.store, &a.owner, &exam.id, exam.version).unwrap();
+    converge(&cloud, &a, &b);
+    a.imported(&here, &read);
+    b.imported(&there, &read);
+    converge(&cloud, &a, &b);
+    assert_eq!(a.exams().len(), 2);
+
+    // La déconnexion avec effacement retire les notes importées partout.
+    school_import::disconnect(&a.store, &a.owner, &here, Imported::Erase).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!((a.exams().len(), b.exams().len()), (0, 0));
 }

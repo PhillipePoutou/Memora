@@ -74,16 +74,20 @@ pub enum Withheld {
     Teachers,
     Timetable,
     Reminders,
+    /// Connexion à l'établissement et correspondances de l'import (#27). Les matières et
+    /// les notes importées partent comme celles que l'élève saisit.
+    SchoolImport,
     /// Elles ont leur propre accord.
     Documents,
 }
 
 impl Withheld {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Establishment,
         Self::Teachers,
         Self::Timetable,
         Self::Reminders,
+        Self::SchoolImport,
         Self::Documents,
     ];
 }
