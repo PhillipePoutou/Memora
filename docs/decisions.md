@@ -160,4 +160,18 @@ Options prudentes et réversibles, à confirmer.
 | Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire. Elle est effacée si une suivante s'ouvre, sinon elle reste (cycle archivé entre-temps) |
 | Révision supplémentaire | Non livrée : une séance avant l'échéance reste refusée |
 
+## Choix provisoires de l'historique (#11)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| J0 | Compté à part : ni score moyen, ni réussite, ni retard |
+| Réussite initiale | Premier essai de chaque palier de chaque cycle, avec le seuil appliqué. Après un zéro, les paliers repassés ne sont plus des premiers essais |
+| Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
+| Retard | Jours entre la date prévue et la séance. Date prévue inconnue (résultat antérieur au schéma 10, sans séance) : hors du compte |
+| Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
+| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
