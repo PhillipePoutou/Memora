@@ -14,8 +14,8 @@ use crate::{
     },
 };
 use gpui::{
-    AppContext, ClickEvent, Context, Div, Entity, Focusable, Role, Subscription, Window, div,
-    prelude::*, rems,
+    AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Role, Subscription,
+    Window, div, prelude::*, rems,
 };
 use memora::{
     domain::capacity::{Capacity, InvalidCapacity, Limit, Weekday, impact},
@@ -26,7 +26,7 @@ pub const SECTION: Section = Section {
     id: "ecran-plafonds",
     title: "Plafonds",
     order: 350,
-    build: |state, _, cx| cx.new(|cx| Form::new(state, cx)).into(),
+    build: |state, window, cx| cx.new(|cx| Form::new(state, window, cx)).into(),
 };
 
 const WEEK: [(Weekday, &str); 7] = [
@@ -39,8 +39,9 @@ const WEEK: [(Weekday, &str); 7] = [
     (Weekday::Sun, "Dimanche"),
 ];
 
-const CHANGED: &str = "Tes plafonds ont changé dans une autre fenêtre. Ta saisie n’est pas \
-                       enregistrée : compare-la à ce qui l’est, puis enregistre de nouveau.";
+const SAVED: &str = "Plafonds enregistrés.";
+const CHANGED: &str = "tes plafonds ont changé dans une autre fenêtre. Ta saisie n’est pas \
+                       enregistrée : compare-la à ce qui l’est, puis enregistre de nouveau";
 
 /// Jours trop chargés affichés, au plus.
 const SHOWN: usize = 10;
@@ -52,6 +53,8 @@ struct Form {
     known: Capacity,
     /// Du lundi au dimanche.
     fields: [Entity<TextField>; 7],
+    /// Le formulaire, où attend le clavier quand la saisie est à comparer.
+    area: FocusHandle,
     revision: u64,
     /// Un jour modifié ici l'a aussi été ailleurs, sans enregistrement depuis.
     changed: bool,
@@ -82,25 +85,27 @@ fn meaning(limit: Option<Limit>) -> String {
 }
 
 impl Form {
-    fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
+    fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let fields = WEEK.map(|(_, name)| cx.new(|cx| TextField::new(name, "", cx)));
-        let mut changes = vec![cx.observe(&state, |this, state, cx| {
+        let mut changes = vec![cx.observe_in(&state, window, |this, state, window, cx| {
             let revision = state.read(cx).revision();
             if this.revision != revision && this.reload(false, cx) {
-                this.warn(cx);
+                this.warn(window, cx);
             }
             cx.notify();
         })];
         // Le sens de chaque valeur et l'effet du changement suivent la saisie.
-        changes.extend(
-            fields
-                .each_ref()
-                .map(|field| cx.observe(field, |_, _, cx| cx.notify())),
-        );
+        changes.extend(fields.each_ref().map(|field| {
+            cx.observe(field, |this, _, cx| {
+                this.changed &= this.differs(cx);
+                cx.notify();
+            })
+        }));
         let mut form = Self {
             limits: Err("".into()),
             known: Capacity::default(),
             fields,
+            area: cx.focus_handle(),
             revision: 0,
             changed: false,
             round: 0,
@@ -111,9 +116,21 @@ impl Form {
         form
     }
 
-    fn warn(&mut self, cx: &mut Context<Self>) {
+    /// La saisie n'est pas ce qui est enregistré.
+    fn differs(&self, cx: &Context<Self>) -> bool {
+        self.proposed(cx).as_ref() != Ok(&self.known)
+    }
+
+    /// Le clavier quitte le champ ou le bouton : Entrée n'enregistre pas ce que l'élève n'a
+    /// pas comparé. Le message du haut reste visible où que soit la page, mais ne s'affiche
+    /// pas sur un autre écran.
+    fn warn(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.changed = true;
         self.round += 1;
+        if self.area.contains_focused(window, cx) {
+            self.area.focus(window, cx);
+            self.state.update(cx, |state, cx| state.refuse(CHANGED, cx));
+        }
         cx.notify();
     }
 
@@ -166,7 +183,7 @@ impl Form {
         let saved = self.state.update(cx, |state, cx| {
             let saved = state.run(cx, |session| session.save_limits(version, &capacity));
             if saved.is_ok() {
-                state.announce("Plafonds enregistrés.".into(), None, cx);
+                state.announce(SAVED.into(), None, cx);
             }
             saved
         });
@@ -178,9 +195,13 @@ impl Form {
             // La saisie reste, à côté de ce qui est enregistré.
             Err(usecases::Error::Conflict) => {
                 self.reload(false, cx);
-                // Le formulaire le dit lui-même, à côté des valeurs à comparer.
-                self.state.update(cx, AppState::dismiss);
-                self.warn(cx);
+                if self.differs(cx) {
+                    self.warn(window, cx);
+                } else {
+                    // L'autre fenêtre a enregistré la même chose.
+                    self.state
+                        .update(cx, |state, cx| state.announce(SAVED.into(), None, cx));
+                }
             }
             Err(_) => {}
         }
@@ -262,7 +283,6 @@ impl Render for Form {
             Err(cause) => return page.child(unreadable(cause.clone(), &self.state, colors)),
         };
         let effect = self.effect(limits, colors, cx);
-        let differs = self.proposed(cx).as_ref() != Ok(&self.known);
         let round = self.round;
         let save = cx.listener(move |this, event: &ClickEvent, window, cx| {
             if is_deliberate(event) && this.round == round {
@@ -273,8 +293,14 @@ impl Render for Form {
         let days: Vec<_> = days.collect();
         page.child(
             panel(colors)
+                .track_focus(&self.area)
                 .key_context(FORM)
                 .on_action(cx.listener(|this, _: &Submit, window, cx| this.submit(window, cx)))
+                .children(self.changed.then(|| {
+                    paragraph("change-ailleurs", labels::sentence(CHANGED))
+                        .role(Role::Alert)
+                        .text_color(colors.danger)
+                }))
                 .child(heading(
                     "titre-plafonds",
                     2,
@@ -286,11 +312,6 @@ impl Render for Form {
                      où tu n’es pas disponible.",
                 ))
                 .children(days)
-                .children((self.changed && differs).then(|| {
-                    paragraph("change-ailleurs", CHANGED)
-                        .role(Role::Alert)
-                        .text_color(colors.danger)
-                }))
                 .child(
                     row().child(
                         Button::new(

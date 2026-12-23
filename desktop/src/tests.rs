@@ -1524,7 +1524,30 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     choose(w, "Enregistrer les plafonds");
     misses(w, compared[0]);
 
-    // De même au retour, même depuis un autre écran.
+    // Au retour, le clavier a quitté le champ : Entrée n'enregistre pas.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 6");
+    set_limits(&session, &[(Weekday::Mon, Some(3))]);
+    come_back(w, 0);
+    press(w, "enter");
+    sees(
+        w,
+        &[
+            compared[0],
+            "Lundi : 6 J au plus. Enregistré : 3 J au plus.",
+        ],
+    );
+    assert_eq!(monday(), Some(Limit::new(3)));
+    // Revenir à la valeur enregistrée clôt la comparaison.
+    reach(w, "Lundi");
+    w.simulate_keystrokes("backspace 3");
+    choose(w, "Fermer");
+    misses(w, compared[0]);
+    reach(w, "Jeudi");
+    w.simulate_keystrokes("2 backspace");
+    misses(w, compared[0]);
+
+    // De même depuis un autre écran, qui ne reçoit pas le message.
     reach(w, "Lundi");
     w.simulate_keystrokes("backspace 5");
     command(w, "1");
@@ -1609,8 +1632,21 @@ async fn an_outdated_proposal_writes_nothing_and_shows_the_new_one(cx: &mut Test
     mouse_down(w, accept, 1);
     set_limits(&session, &[(Weekday::Wed, Some(0))]);
     come_back(w, 0);
+    // Relâché sur le nouveau bouton, où qu'il soit.
+    reach(w, "Accepter les 3 déplacements");
+    let accept = w.debug_bounds("focus").unwrap().center();
     mouse_up(w, accept, 1);
     sees(w, &["Déplacements proposés (3)"]);
+    assert_eq!(due_count(&session), 3);
+    // Ni le clic qui ramène à la fenêtre.
+    w.simulate_event(gpui::MouseDownEvent {
+        position: accept,
+        button: gpui::MouseButton::Left,
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: true,
+    });
+    mouse_up(w, accept, 1);
     assert_eq!(due_count(&session), 3);
 
     // Jusqu'à ne plus rien proposer.
