@@ -211,11 +211,11 @@ pub(super) fn chapters_of(
     children(db, owner, "subject_id", subject, "created_utc, rowid")
 }
 
-fn courses_of(db: &Connection, owner: &ProfileId, chapter: &str) -> Result<Vec<Course>> {
+pub(super) fn courses_of(db: &Connection, owner: &ProfileId, chapter: &str) -> Result<Vec<Course>> {
     children(db, owner, "chapter_id", chapter, "day, created_utc, rowid")
 }
 
-fn notions_of(db: &Connection, owner: &ProfileId, course: &str) -> Result<Vec<Notion>> {
+pub(super) fn notions_of(db: &Connection, owner: &ProfileId, course: &str) -> Result<Vec<Notion>> {
     children(db, owner, "course_id", course, "position, rowid")
 }
 
