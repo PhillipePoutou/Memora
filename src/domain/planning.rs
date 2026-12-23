@@ -290,7 +290,7 @@ pub fn simulate(
 ) -> Result<Simulation, Invalid> {
     let date = date.unwrap_or_else(|| cycle.due.map_or(today, |due| due.max(today)));
     if date < today {
-        return Err(Invalid::Date);
+        return Err(Invalid::PastDate);
     }
     let transition = decide(cycle, date, score, context)?;
     let projection = projection(cycle, transition.next, date, context);

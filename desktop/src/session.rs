@@ -3,6 +3,7 @@
 use chrono::NaiveDate;
 use memora::{
     domain::{
+        capacity::{Capacity, DayLoad, Task, TaskKind},
         course::{Chapter, ChapterId, NotionId},
         engine::Score,
         group::{Group, GroupSession},
@@ -11,13 +12,17 @@ use memora::{
         planning::{Day, Entry, Mark, View},
         preferences::Preferences,
         profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
+        redistribution::Proposal,
         review::{self as reviewing, Finished, Review, ReviewId},
         subject::{Subject, SubjectDetails, SubjectId},
     },
     storage::{Store, StoreError},
     usecases::{
-        self, courses, group, help, new_course, planning,
+        self,
+        capacity::{self, CapacitySettings},
+        courses, group, help, new_course, planning,
         profiles::{self, Profiles},
+        redistribution::{self, Outcome},
         review, subjects,
     },
 };
@@ -47,6 +52,28 @@ pub struct Agenda {
     pub done: Vec<Entry>,
     pub upcoming: Vec<Day>,
     pub has_subject: bool,
+}
+
+/// Une période du planning, vue du jour courant.
+pub struct Calendar {
+    pub today: NaiveDate,
+    pub days: Vec<PlannedDay>,
+    /// Vide sans surcharge dans les prochains jours.
+    pub overload: Proposal,
+}
+
+pub struct PlannedDay {
+    pub day: Day,
+    /// J à faire et plafond. Absent d'un jour passé, qui n'attend plus rien.
+    pub load: Option<DayLoad>,
+}
+
+/// Plafonds enregistrés, et de quoi mesurer l'effet d'un changement.
+pub struct Limits {
+    pub settings: CapacitySettings,
+    /// Prochaine révision de chaque cycle.
+    pub tasks: Vec<Task>,
+    pub today: NaiveDate,
 }
 
 /// Séances des J d'un chapitre. Tant qu'un score manque, aucune n'a sa liste ni son aide.
@@ -215,6 +242,46 @@ impl Session {
         Ok(agenda)
     }
 
+    pub fn calendar(&self, view: View, date: Option<NaiveDate>) -> Result<Calendar, Problem> {
+        let (owner, now, today) = (self.owner()?, self.now(), self.today()?);
+        let days = planning::view(&self.store, owner, view, date.unwrap_or(today), now)?;
+        let capacity = capacity::settings(&self.store, owner)?.capacity;
+        let days = days.into_iter().map(|day| PlannedDay {
+            load: (day.date >= today).then(|| DayLoad {
+                date: day.date,
+                capacity: capacity.on(day.date),
+                tasks: tasks(&day).collect(),
+            }),
+            day,
+        });
+        Ok(Calendar {
+            today,
+            days: days.collect(),
+            overload: redistribution::preview(&self.store, owner, now)?,
+        })
+    }
+
+    /// Rien n'est écrit si la proposition n'est plus d'actualité.
+    pub fn accept(&self, proposal: &Proposal) -> Result<Outcome, Problem> {
+        redistribution::accept(&self.store, self.owner()?, proposal, self.now())
+    }
+
+    pub fn limits(&self) -> Result<Limits, Problem> {
+        let (owner, now, today) = (self.owner()?, self.now(), self.today()?);
+        let mut days = planning::view(&self.store, owner, View::Day, today, now)?;
+        days.extend(planning::upcoming(&self.store, owner, now)?);
+        Ok(Limits {
+            settings: capacity::settings(&self.store, owner)?,
+            tasks: days.iter().flat_map(tasks).collect(),
+            today,
+        })
+    }
+
+    /// `version` est celle des plafonds modifiés.
+    pub fn save_limits(&self, version: i64, capacity: &Capacity) -> Result<(), Problem> {
+        capacity::save(&self.store, self.owner()?, version, capacity).map(drop)
+    }
+
     /// Ouvre ou reprend la séance de chaque J dû du chapitre.
     pub fn open_bubble(&self, chapter: &ChapterId) -> Result<Bubble, Problem> {
         let now = self.now();
@@ -280,6 +347,22 @@ impl Session {
         let (id, version) = (&review.id, review.version);
         review::finish(&self.store, self.owner()?, id, version, key, self.now())
     }
+}
+
+/// J encore à faire d'une journée.
+fn tasks(day: &Day) -> impl Iterator<Item = Task> {
+    day.entries.iter().filter_map(|entry| {
+        let due = match entry.mark {
+            Mark::Done { .. } => return None,
+            Mark::Planned { .. } => day.date,
+            Mark::Late { due, .. } => due,
+        };
+        Some(Task {
+            id: entry.card.cycle_id.as_str().into(),
+            due,
+            kind: TaskKind::Review,
+        })
+    })
 }
 
 /// Dossier fermé aux autres comptes de l'ordinateur. Un dossier existant garde ses

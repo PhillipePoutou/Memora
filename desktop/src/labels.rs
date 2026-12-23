@@ -1,13 +1,18 @@
 //! Libellés français des valeurs du cœur.
-use crate::draft::{Medicine, Stage};
+use crate::{
+    draft::{Medicine, Stage},
+    session::PlannedDay,
+};
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
+    capacity::DayLoad,
     engine::{NextReview, Reason, Step},
     group::Group,
     planning::{Card, Entry, Mark},
     preferences::{CardSize, Theme},
     priority::Item,
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
+    redistribution::{Choice, Conflict, DayPlan, Move},
     review::Finished,
     subject::PALETTE,
 };
@@ -122,24 +127,38 @@ pub fn short_date(date: NaiveDate) -> String {
     format!("{day:02}/{month:02}/{year:04}")
 }
 
+const DAYS: [&str; 7] = [
+    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+];
+
+const MONTHS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+
+/// « Décembre 2026 »
+pub fn month(date: NaiveDate) -> String {
+    let name = capitalized(MONTHS[date.month0() as usize]);
+    format!("{name} {}", date.year())
+}
+
+/// « mer. »
+pub fn short_weekday(date: NaiveDate) -> String {
+    let name = DAYS[date.weekday().num_days_from_monday() as usize];
+    format!("{}.", name.chars().take(3).collect::<String>())
+}
+
 pub fn long_date(date: NaiveDate) -> String {
-    const DAYS: [&str; 7] = [
-        "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
-    ];
-    const MONTHS: [&str; 12] = [
-        "janvier",
-        "février",
-        "mars",
-        "avril",
-        "mai",
-        "juin",
-        "juillet",
-        "août",
-        "septembre",
-        "octobre",
-        "novembre",
-        "décembre",
-    ];
     let weekday = DAYS[date.weekday().num_days_from_monday() as usize];
     let month = MONTHS[date.month0() as usize];
     let day = match date.day() {
@@ -183,7 +202,12 @@ fn chapter(card: &Card) -> String {
 pub fn entry(entry: &Entry) -> String {
     let detail = match entry.mark {
         Mark::Done { score } => format!(" · {}\u{a0}%", score.percent()),
-        Mark::Late { recovering, .. } | Mark::Planned { recovering } => again(recovering).into(),
+        Mark::Planned { recovering } => again(recovering).into(),
+        Mark::Late {
+            due,
+            days: late,
+            recovering,
+        } => format!("{}{}", late_since(due, late), again(recovering)),
     };
     let (step, card) = (entry.step.day(), &entry.card);
     let course = course(card.course_date);
@@ -194,28 +218,29 @@ fn again(retry: bool) -> &'static str {
     if retry { " · reprise" } else { "" }
 }
 
+fn late_since(due: NaiveDate, late: i64) -> String {
+    let (due, late) = (short_date(due), days(late));
+    format!(" · prévu le {due}, en retard de {late}")
+}
+
 fn lateness(item: &Item) -> String {
     let late = match item.measures.days_late {
         0 => String::new(),
-        late => {
-            let (due, late) = (short_date(item.due), days(late));
-            format!(" · prévu le {due}, en retard de {late}")
-        }
+        late => late_since(item.due, late),
     };
     format!("{late}{}", again(item.retry))
+}
+
+fn single(item: &Item) -> String {
+    let (step, course) = (item.step.day(), course(item.card.course_date));
+    let (chapter, late) = (chapter(&item.card), lateness(item));
+    format!("J{step} · {chapter}{course}{late}")
 }
 
 /// Une bulle : son J, ou tous ceux du chapitre.
 pub fn group(group: &Group) -> String {
     match group.items.as_slice() {
-        [item] => {
-            let (step, course) = (item.step.day(), course(item.card.course_date));
-            format!(
-                "J{step} · {}{course}{}",
-                chapter(&item.card),
-                lateness(item)
-            )
-        }
+        [item] => single(item),
         items => {
             let title = items.first().map(|item| chapter(&item.card));
             let each = items.iter().map(|item| {
@@ -233,6 +258,92 @@ pub fn group(group: &Group) -> String {
             )
         }
     }
+}
+
+fn excess(count: usize) -> String {
+    match count {
+        0 => String::new(),
+        count => format!(", {count}\u{a0}J de trop"),
+    }
+}
+
+/// « 3 J à faire, plafond de 2, 1 J de trop ». Sans plafond et plafond nul se
+/// distinguent toujours.
+pub fn load(load: &DayLoad) -> String {
+    let limit = match load.capacity {
+        None => "sans limite".into(),
+        Some(_) if load.is_unavailable() => "jour indisponible".into(),
+        Some(limit) => format!("plafond de {}", limit.revisions()),
+    };
+    let todo = match load.tasks.len() {
+        0 => "aucun J à faire".into(),
+        count => format!("{count}\u{a0}J à faire"),
+    };
+    format!("{todo}, {limit}{}", excess(load.excess()))
+}
+
+/// Charge d'un jour du planning, en toutes lettres.
+pub fn planned(planned: &PlannedDay) -> String {
+    let done = match done(planned) {
+        0 => None,
+        1 => Some("1\u{a0}J terminé".into()),
+        count => Some(format!("{count}\u{a0}J terminés")),
+    };
+    let todo = planned.load.as_ref().map(load);
+    let parts: Vec<_> = done.into_iter().chain(todo).collect();
+    match parts.is_empty() {
+        true => "aucun J terminé".into(),
+        false => parts.join(", "),
+    }
+}
+
+pub fn done(planned: &PlannedDay) -> usize {
+    let entries = planned.day.entries.iter();
+    entries
+        .filter(|entry| matches!(entry.mark, Mark::Done { .. }))
+        .count()
+}
+
+/// Un déplacement proposé : dates avant et après, puis raison.
+pub fn moved(change: &Move) -> String {
+    let (from, to) = (long_date(change.from), long_date(change.to));
+    let cause = sentence(&change.cause.to_string());
+    format!("{} : du {from} au {to}. {cause}", single(&change.item))
+}
+
+/// Un J que la proposition ne déplace pas, et ce qui le retient.
+pub fn choice(choice: &Choice) -> String {
+    let free = match choice.first_free {
+        Some(day) => format!("Premier jour libre : {}.", long_date(day)),
+        None => "Aucun jour libre à proposer.".into(),
+    };
+    format!("{} : {}. {free}", single(&choice.item), choice.blocker)
+}
+
+pub fn conflict(conflict: &Conflict) -> String {
+    let limit = match conflict.limit.revisions() {
+        0 => "jour indisponible".into(),
+        limit => format!("plafond de {limit}"),
+    };
+    let day = capitalized(&long_date(conflict.date));
+    format!("{day} : {limit}{}", excess(conflict.excess))
+}
+
+/// Charge d'un jour avant et après la proposition.
+pub fn day_plan(plan: &DayPlan) -> String {
+    let limit = match plan.limit.map(|limit| limit.revisions()) {
+        None => "sans limite".into(),
+        Some(0) => "jour indisponible".into(),
+        Some(limit) => format!("plafond de {limit}"),
+    };
+    let room = match plan.room() {
+        None => "",
+        Some(0) => ", aucune place restante",
+        Some(1) => ", 1 place restante",
+        Some(count) => &format!(", {count} places restantes"),
+    };
+    let (day, before, after) = (capitalized(&long_date(plan.date)), plan.before, plan.after);
+    format!("{day} : {before}\u{a0}J avant, {after} après, {limit}{room}.")
 }
 
 /// Pourquoi la suite est celle-là.
@@ -269,12 +380,16 @@ pub fn next_review(today: NaiveDate, next: Option<NextReview>) -> String {
     }
 }
 
-/// Une phrase commence par une majuscule et finit par un point.
-pub fn sentence(text: &str) -> String {
+pub fn capitalized(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().map(|c| c.to_uppercase().to_string());
+    format!("{}{}", first.unwrap_or_default(), letters.as_str())
+}
+
+/// Une phrase commence par une majuscule et finit par un point.
+pub fn sentence(text: &str) -> String {
     let end = if text.ends_with('.') { "" } else { "." };
-    format!("{}{}{end}", first.unwrap_or_default(), letters.as_str())
+    format!("{}{end}", capitalized(text))
 }
 
 #[cfg(test)]
