@@ -148,7 +148,12 @@ fn t05_the_final_threshold_archives_without_a_j160_and_keeps_the_history() {
 
     let below = run(&store, &a, &id, 100, 85);
     assert_eq!(below.reason, Reason::BelowThreshold);
-    assert_eq!(below.next.unwrap().step.day(), 100);
+    // J101 : le même palier, le lendemain de la séance.
+    let next = below.next.unwrap();
+    assert_eq!(
+        (next.step.day(), next.due),
+        (100, "2027-04-01".parse().unwrap())
+    );
     assert_eq!(archives::list(&store, &a, &Filter::default()), Ok(vec![]));
     assert_eq!(archives::open(&store, &a, &id), Err(Error::NotFound));
 
@@ -208,6 +213,25 @@ fn a_failure_at_the_final_step_neither_closes_nor_archives() {
     raw.execute_batch("DROP TRIGGER panne").unwrap();
     finish(&store, &a, &session, 100).unwrap();
     assert_eq!(listed(&store, &a, &Filter::default()), [id]);
+}
+
+#[test]
+fn a_session_left_open_is_not_listed_as_finished() {
+    let db = TempDb::new("left-open");
+    let store = Store::open(db.path()).unwrap();
+    let a = profile(&store, "A");
+    let l = lesson(&store, &a, "Maths");
+    let id = start(&store, &a, Target::Course(l.course));
+    up_to_j100(&store, &a, &id);
+    let (session, _) = ready(&store, &a, &id, 100, 100);
+    // Le cycle s'achève sans cette séance, qui reste en base.
+    let version = cycle(&store, &a, &id).version;
+    engine::complete_step(&store, &a, &id, version, on(100), score(100)).unwrap();
+
+    let archive = archives::open(&store, &a, &id).unwrap();
+    assert_eq!((archive.attempts.len(), archive.reviews.len()), (8, 7));
+    assert!(!archive.reviews.contains(&session.review.id));
+    assert!(review::review(&store, &a, &session.review.id).is_ok());
 }
 
 /// Lance deux validations du même J100, chacune sur sa connexion.
