@@ -335,6 +335,8 @@ fn the_preparations_an_update_would_remove_are_told_without_writing() {
     assert_eq!(quiz, Ok(vec![]));
     let cancelled = ask(exam.version, &|d| d.state = ExamState::Cancelled);
     assert_eq!(cancelled, Ok(accepted.clone()));
+    // Décalé d'un jour, il garde sa préparation.
+    assert_eq!(ask(exam.version, &|d| d.date = day(10)), Ok(vec![]));
     let later = ask(exam.version, &|d| d.date = day(40));
     assert_eq!(later, Ok(accepted.clone()));
     // Ni le contrôle ni ses préparations n'ont changé.

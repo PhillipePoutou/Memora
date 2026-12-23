@@ -1,4 +1,4 @@
-//! Contrôles : ceux à venir et leurs préparations, la saisie, la correction et
+//! Contrôles : ceux à venir et leurs préparations, les passés, la saisie, la correction et
 //! l'annulation.
 use super::{
     FORM, Section, Submit, invite, new_course, preparations,
@@ -35,6 +35,9 @@ pub const SECTION: Section = Section {
     order: 170,
     build: |state, window, cx| cx.new(|cx| Exams::new(state, window, cx)).into(),
 };
+
+const CHANGED: &str = "les préparations ont changé entre-temps : rien n’est enregistré. Voici \
+                       la liste à jour";
 
 const OUTDATED: &str = "le contrôle, ta charge, tes plafonds ou le jour ont changé : rien n’est \
                         ajouté. Voici la nouvelle proposition";
@@ -205,6 +208,9 @@ impl Exams {
         match outcome {
             Ok(Saved::Done(saved)) => self.saved(&saved, done, window, cx),
             Ok(Saved::Confirm(removed)) => {
+                if !seen.is_empty() {
+                    self.state.update(cx, |state, cx| state.refuse(CHANGED, cx));
+                }
                 let pending = Pending {
                     exam,
                     details,
@@ -226,7 +232,7 @@ impl Exams {
             .as_ref()
             .is_ok_and(|board| exam.details.date < board.today);
         if past {
-            text += " Sa date est passée : il ne figure pas parmi les prochains contrôles.";
+            text += " Sa date est passée : il figure parmi les contrôles passés.";
         }
         self.state
             .update(cx, |state, cx| state.announce(text, None, cx));
@@ -235,7 +241,13 @@ impl Exams {
             .read(cx)
             .load_with(|session| session.propose_preparations(&exam.id));
         let mode = match proposal {
-            Ok(proposal) if !proposal.is_empty() => Mode::Proposal(proposal),
+            // Des places qui manquent se disent aussi.
+            Ok(proposal)
+                if !proposal.is_empty()
+                    || proposal.chapters.iter().any(|chapter| chapter.missing > 0) =>
+            {
+                Mode::Proposal(proposal)
+            }
             _ => Mode::List,
         };
         self.show(mode, window, cx);
@@ -303,7 +315,7 @@ impl Exams {
             let complete = open.then(|| {
                 let id = preparation.id.clone();
                 let complete = cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    if is_first(event) {
+                    if is_deliberate(event) {
                         this.complete(&id, cx);
                     }
                 });
@@ -328,7 +340,7 @@ impl Exams {
             Button::new(format!("modifier-{id}"), "Modifier", colors, modify)
                 .spoken(format!("Modifier : {title}")),
         );
-        if exam.details.state == ExamState::Planned {
+        if exam.details.state == ExamState::Planned && exam.details.date >= board.today {
             let propose = cx.listener({
                 let exam = exam.id.clone();
                 move |this, event: &ClickEvent, window, cx| {
@@ -394,17 +406,30 @@ impl Exams {
             }
         });
         let cards = board.exams.iter().enumerate();
-        let cards: Vec<_> = cards
+        let (past, next): (Vec<_>, Vec<_>) =
+            cards.partition(|(_, (exam, _))| exam.details.date < board.today);
+        let next: Vec<_> = next
+            .into_iter()
+            .map(|exam| self.card(board, exam, colors, cx))
+            .collect();
+        // Le plus récent en tête : une date mal saisie s'y corrige.
+        let past: Vec<_> = past
+            .into_iter()
+            .rev()
             .map(|exam| self.card(board, exam, colors, cx))
             .collect();
         page.child(
             row().child(Button::new("nouveau-controle", "Nouveau contrôle", colors, add).primary()),
         )
         .child(heading("titre-prochains", 2, "Prochains contrôles"))
-        .when(cards.is_empty(), |el| {
+        .when(next.is_empty(), |el| {
             el.child(paragraph("aucun", "Aucun contrôle à venir."))
         })
-        .children(cards)
+        .children(next)
+        .when(!past.is_empty(), |el| {
+            el.child(heading("titre-passes", 2, "Contrôles passés"))
+                .children(past)
+        })
     }
 
     fn form(&self, board: &ExamBoard, form: &Form, colors: Palette, cx: &mut Context<Self>) -> Div {
@@ -415,8 +440,9 @@ impl Exams {
             .enumerate()
             .map(|(rank, (subject, _))| {
                 let id = subject.id.clone();
-                let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let choose = cx.listener(move |this, event: &ClickEvent, _, cx| {
                     if let Mode::Form(form) = &mut this.mode
+                        && is_first(event)
                         && form.subject.as_ref() != Some(&id)
                     {
                         form.subject = Some(id.clone());
@@ -443,8 +469,10 @@ impl Exams {
         let boxes = boxes.map(|(rank, chapter)| {
             let id = chapter.id.clone();
             let checked = form.chapters.contains(&id);
-            let toggle = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if let Mode::Form(form) = &mut this.mode {
+            let toggle = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if let Mode::Form(form) = &mut this.mode
+                    && is_first(event)
+                {
                     match form.chapters.iter().position(|c| *c == id) {
                         Some(at) => drop(form.chapters.remove(at)),
                         None => form.chapters.push(id.clone()),
@@ -458,8 +486,10 @@ impl Exams {
         let boxes: Vec<_> = boxes.collect();
         let kinds = labels::EXAM_KINDS.into_iter().enumerate();
         let kinds = kinds.map(|(rank, kind)| {
-            let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if let Mode::Form(form) = &mut this.mode {
+            let choose = cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if let Mode::Form(form) = &mut this.mode
+                    && is_first(event)
+                {
                     form.kind = kind;
                     cx.notify();
                 }
@@ -541,6 +571,18 @@ impl Exams {
                 let state = labels::preparation_state(preparation, board.today);
                 paragraph(("retiree", rank), format!("{chapter} : {state}."))
             });
+        let cancels = pending.details.state == ExamState::Cancelled;
+        let (action, label) = if cancels {
+            ("Annulation", "Annuler le contrôle")
+        } else {
+            ("Modification", "Enregistrer la modification")
+        };
+        let (subject, chapters) = names(board, &pending.exam);
+        let target = format!(
+            "{action} de : {}, {}.",
+            labels::exam(&pending.exam, &subject, &chapters),
+            labels::long_date(pending.exam.details.date)
+        );
         let round = self.round;
         let confirm = cx.listener(move |this, event: &ClickEvent, window, cx| {
             if !is_deliberate(event) || this.round != round {
@@ -573,13 +615,12 @@ impl Exams {
             .flex_col()
             .gap_5()
             .child(heading("titre", 1, "Des préparations seront retirées"))
+            .child(paragraph("vise", target))
             .child(paragraph("effets", text))
             .child(panel(colors).children(lines))
             .child(
                 row()
-                    .child(
-                        Button::new(("confirmer", round), "Confirmer", colors, confirm).primary(),
-                    )
+                    .child(Button::new(("confirmer", round), label, colors, confirm).primary())
                     .child(Button::new("renoncer", "Ne rien changer", colors, back)),
             )
     }

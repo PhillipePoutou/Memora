@@ -106,7 +106,8 @@ impl Exams for Store {
         let mut removed = preparations::of_exam(&tx, owner, id)?;
         done!(update(&tx, owner, id, version, details));
         let kept = preparations::of_exam(&tx, owner, id)?;
-        removed.retain(|p| !kept.contains(p));
+        // Par identifiant : la date du contrôle, lue avec chaque préparation, a pu changer.
+        removed.retain(|p| kept.iter().all(|k| k.id != p.id));
         Ok(Write::Done(removed))
     }
 
