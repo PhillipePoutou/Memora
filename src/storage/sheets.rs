@@ -7,66 +7,144 @@ use crate::{
     domain::{
         cycle::Target,
         profile::{Invalid, ProfileId},
-        sheet::{Picture, Sheet, inline_picture},
+        sheet::{MAX_FILE_BYTES, MAX_PICTURES, MAX_SPANS, Picture, Sheet, inline_picture},
         subject::SubjectId,
         support::{Face, Support, SupportId},
     },
     usecases::{courses::Write, sheets::Sheets},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::json;
-use std::{cell::RefCell, collections::HashSet};
+use rusqlite::{Connection, OptionalExtension, Statement, params};
+use serde_json::{Value, json};
+use std::{cell::RefCell, collections::HashMap};
 
 impl Store {
     /// Relit les blocs de toutes les rédactions d'une fiche, pour la sauvegarde
-    /// (#42). Chaque image et chaque bloc gardé à part n'est vérifié qu'une fois :
-    /// une archive peut les citer des milliers de fois.
+    /// (#42). Chaque image et chaque bloc gardé à part n'est vérifié qu'une fois,
+    /// puis compté à chaque citation : une archive peut le citer des milliers de
+    /// fois, et la fiche acceptée doit rester lisible.
     pub(super) fn check_sheet(&self, owner: &ProfileId, id: &SupportId) -> Result<()> {
         let tx = self.reading()?;
         let mut revisions = tx.prepare(
             "SELECT blocks FROM support_versions
              WHERE profile_id = ? AND support_id = ? AND blocks IS NOT NULL",
         )?;
-        let mut part = tx.prepare(
-            "SELECT data FROM support_parts
-             WHERE profile_id = ? AND support_id = ? AND number = ?",
-        )?;
-        let mut read = |number: i64| -> Option<String> {
-            part.query_row(params![owner.as_str(), id.as_str(), number], |r| r.get(0))
-                .ok()
+        let mut check = Check {
+            part: tx.prepare(
+                "SELECT data FROM support_parts
+                 WHERE profile_id = ? AND support_id = ? AND number = ?",
+            )?,
+            owner,
+            support: id,
+            pictures: HashMap::new(),
+            blocks: HashMap::new(),
+            failure: None,
         };
-        // Tient la place d'une image ou d'un bloc déjà vérifié.
-        let mut picture: Option<Picture> = None;
-        let mut pictures = HashSet::new();
-        let mut blocks = HashSet::new();
-        let read = RefCell::new(&mut read);
         let mut rows = revisions.query([owner.as_str(), id.as_str()])?;
         while let Some(row) = rows.next()? {
             let document: String = row.get(0)?;
-            Sheet::decode_with(
-                &document,
-                &mut |value| {
-                    let number = value.as_i64()?;
-                    if !pictures.contains(&number) {
-                        let data = (read.borrow_mut())(number)?;
-                        picture = Some(Picture::new(&STANDARD.decode(data).ok()?)?);
-                        pictures.insert(number);
-                    }
-                    // La dernière image vérifiée suffit : son contenu n'est pas lu.
-                    picture.as_ref().map(Picture::stand_in)
-                },
-                &mut |number| {
-                    if blocks.insert(number) {
-                        (read.borrow_mut())(number)
-                    } else {
-                        Some(r#"{"type":"checked","v":1}"#.into())
-                    }
-                },
-            )
-            .map_err(|_| StoreError::Unreadable("fiche"))?;
+            let readable = check.revision(&document);
+            // Une panne de lecture n'accuse pas l'archive.
+            if let Some(error) = check.failure.take() {
+                return Err(error.into());
+            }
+            if !readable {
+                return Err(StoreError::Unreadable("fiche"));
+            }
         }
         Ok(())
+    }
+}
+
+/// Ce que pèse un bloc gardé à part à chaque citation.
+#[derive(Clone, Copy)]
+struct Weight {
+    bytes: usize,
+    spans: usize,
+    pictures: usize,
+}
+
+/// Vérification en cours d'une fiche, avec ce qui a déjà été vérifié.
+struct Check<'a> {
+    part: Statement<'a>,
+    owner: &'a ProfileId,
+    support: &'a SupportId,
+    /// Image sans contenu tenant la place de chaque image vérifiée.
+    pictures: HashMap<i64, Picture>,
+    blocks: HashMap<i64, Weight>,
+    failure: Option<rusqlite::Error>,
+}
+
+impl Check<'_> {
+    fn read(&mut self, number: i64) -> Option<String> {
+        let data = self
+            .part
+            .query_row(
+                params![self.owner.as_str(), self.support.as_str(), number],
+                |r| r.get(0),
+            )
+            .optional();
+        data.unwrap_or_else(|error| {
+            self.failure = Some(error);
+            None
+        })
+    }
+
+    fn picture(&mut self, value: &Value) -> Option<Picture> {
+        let Some(number) = value.as_i64() else {
+            return inline_picture(value);
+        };
+        if let Some(checked) = self.pictures.get(&number) {
+            return Some(checked.clone());
+        }
+        let checked = Picture::new(&STANDARD.decode(self.read(number)?).ok()?)?.stand_in();
+        self.pictures.insert(number, checked.clone());
+        Some(checked)
+    }
+
+    fn block(&mut self, number: i64) -> Option<Weight> {
+        if let Some(weight) = self.blocks.get(&number) {
+            return Some(*weight);
+        }
+        let raw = self.read(number)?;
+        let alone = Sheet::decode_kept(&raw, &mut |value| self.picture(value)).ok()?;
+        let (spans, pictures) = alone.weight();
+        alone.normalized().ok()?;
+        let weight = Weight {
+            bytes: raw.len(),
+            spans,
+            pictures,
+        };
+        self.blocks.insert(number, weight);
+        Some(weight)
+    }
+
+    /// Faux si la rédaction ne se rouvrirait pas, ou ne s'exporterait pas.
+    fn revision(&mut self, document: &str) -> bool {
+        let mut cited = Weight {
+            bytes: 0,
+            spans: 0,
+            pictures: 0,
+        };
+        let check = RefCell::new(self);
+        let sheet = Sheet::decode_with(
+            document,
+            &mut |value| check.borrow_mut().picture(value),
+            &mut |number| {
+                let weight = check.borrow_mut().block(number)?;
+                cited.bytes += weight.bytes;
+                cited.spans += weight.spans;
+                cited.pictures += weight.pictures;
+                // Tient la place du bloc déjà vérifié.
+                (cited.bytes <= MAX_FILE_BYTES).then(|| r#"{"type":"checked","v":1}"#.into())
+            },
+        );
+        sheet.is_ok_and(|sheet| {
+            let (spans, pictures) = sheet.weight();
+            spans + cited.spans <= MAX_SPANS
+                && pictures + cited.pictures <= MAX_PICTURES
+                && sheet.normalized().is_ok()
+        })
     }
 }
 
@@ -242,6 +320,8 @@ fn restored(db: &Connection, owner: &ProfileId, support: &str, blocks: &str) -> 
     )?;
     let failure = RefCell::new(None);
     let statement = RefCell::new(&mut statement);
+    // Un même bloc cité sans fin ne doit pas remplir la mémoire.
+    let mut cited = 0;
     let part = |number: i64| -> Option<String> {
         statement
             .borrow_mut()
@@ -259,7 +339,11 @@ fn restored(db: &Connection, owner: &ProfileId, support: &str, blocks: &str) -> 
             Some(number) => Picture::new(&STANDARD.decode(part(number)?).ok()?),
             None => inline_picture(value),
         },
-        &mut |number| part(number),
+        &mut |number| {
+            let raw = part(number)?;
+            cited += raw.len();
+            (cited <= MAX_FILE_BYTES).then_some(raw)
+        },
     );
     if let Some(error) = failure.into_inner() {
         return Err(error.into());

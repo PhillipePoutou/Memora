@@ -1019,3 +1019,58 @@ fn write_reference_archive() {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-16.memora.new");
     backup::write::<()>(&exported(&store, &owner), &path).unwrap();
 }
+
+/// Une archive retouchée ne fait accepter aucune rédaction qui ne se rouvrirait
+/// pas, quand bien même chaque élément cité est valable pris une fois.
+#[test]
+fn a_revision_that_would_not_reopen_is_refused() {
+    let db = TempDb::new("backup-repeated");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let target = TempDb::new("backup-repeated-to");
+    let other = Store::open(target.path()).unwrap();
+    let before = dump(&target);
+
+    // La dernière rédaction de la fiche en blocs : un bloc inconnu et deux images.
+    let rewrite = |blocks: String, kept: Option<String>| {
+        forged(&export, |archive| {
+            let table = archive
+                .tables
+                .iter()
+                .find(|t| t.name == "support_versions")
+                .unwrap();
+            let row = table.rows.len() - 1;
+            let document = format!(
+                r#"{{"format":"memora.fiche","version":1,"title":"Fiche en blocs","blocks":[{blocks}]}}"#
+            );
+            set(archive, "support_versions", row, "blocks", text(&document));
+            if let Some(kept) = &kept {
+                set(archive, "support_parts", 0, "data", text(kept));
+            }
+        })
+    };
+    let repeated = |count: usize| vec![r#"{"part":1}"#; count].join(",");
+    let schema = r#"{"type":"schema","v":1,"image":2,"alt":"a","caption":""}"#;
+    let spans = vec![r#"{"t":"x"}"#; 3000].join(",");
+    let long = format!(r#"{{"type":"text","v":1,"text":[{spans}]}}"#);
+    let large = format!(r#"{{"type":"x","v":1,"d":"{}"}}"#, "a".repeat(900 * 1024));
+    let titled = r#"{"type":"heading","v":1,"level":9,"text":[{"t":"x"}]}"#;
+    for (index, bytes) in [
+        rewrite(repeated(13), Some(schema.into())),
+        rewrite(repeated(2), Some(long)),
+        rewrite(repeated(20), Some(large)),
+        rewrite(titled.into(), None),
+        rewrite(repeated(1), Some(titled.into())),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(refusal(&other, bytes), Refusal::Inconsistent, "{index}");
+    }
+    assert_eq!(dump(&target), before);
+    // Deux blocs inconnus identiques partagent un numéro : la citation répétée
+    // reste admise.
+    let twice = rewrite(repeated(2), None);
+    assert!(backup::restore(&other, &twice, OnDuplicate::Refuse).is_ok());
+}

@@ -306,6 +306,26 @@ impl Sheet {
         blocks.join("\n\n")
     }
 
+    /// Passages et images de la fiche, tels que comptés par ses bornes.
+    pub(crate) fn weight(&self) -> (usize, usize) {
+        (
+            self.blocks.iter().map(Block::spans).sum(),
+            self.blocks.iter().filter_map(Block::figure).count(),
+        )
+    }
+
+    /// Bloc gardé à part, lu seul pour être vérifié.
+    pub(crate) fn decode_kept(
+        raw: &str,
+        picture: &mut dyn FnMut(&Value) -> Option<Picture>,
+    ) -> Result<Self, Invalid> {
+        let mut spans = MAX_SPANS;
+        Ok(Self {
+            title: "-".into(),
+            blocks: vec![decode_block(raw, &mut spans, picture)?],
+        })
+    }
+
     /// Déplace un bloc pour qu'il occupe la place `to`. Faux hors de la fiche.
     pub fn move_block(&mut self, from: usize, to: usize) -> bool {
         let inside = from < self.blocks.len() && to < self.blocks.len();
