@@ -267,7 +267,8 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 pub(crate) fn terms(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut joined = false;
-    for c in text.nfd() {
+    let mut chars = text.nfd().peekable();
+    while let Some(c) = chars.next() {
         // La barre de « ≠ » se décompose comme un accent : elle change pourtant le sens.
         if is_combining_mark(c) && c != '\u{338}' {
             continue;
@@ -280,10 +281,21 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
             joined = true;
             continue;
         }
+        // Un nombre décimal reste d'un seul tenant, à la virgule comme au point.
+        let number = |term: &String| term.chars().all(|c| c.is_ascii_digit());
+        if joined
+            && matches!(c, ',' | '.')
+            && chars.peek().is_some_and(char::is_ascii_digit)
+            && found.last().is_some_and(number)
+        {
+            found.last_mut().expect("terme").push('.');
+            continue;
+        }
         joined = false;
         let sign = match c {
             '−' | '–' | '—' | '‐' | '‑' => '-',
             '·' | '⋅' | '*' => '×',
+            '∕' | '⁄' => '/',
             c if c.is_whitespace() || ".,;:!?…'’‘\"“”«»_`".contains(c) => continue,
             other => other,
         };
@@ -351,12 +363,32 @@ fn marks(line: &[Token]) -> Vec<u32> {
             };
         let blank = |token: Option<&Token>| match token {
             None => true,
-            Some(Token::Sign(sign)) => !matches!(sign, '/' | ')' | '?'),
-            Some(Token::Word(word)) => ["note", "total", "bareme"].contains(&word.as_str()),
+            // « …/20 », « : /20 », jamais « x²/2 ».
+            Some(Token::Sign(sign)) => "….:_-–—([|".contains(*sign),
+            Some(Token::Word(_)) => is_word(
+                token,
+                &[
+                    "note",
+                    "total",
+                    "bareme",
+                    "interrogation",
+                    "controle",
+                    "devoir",
+                    "evaluation",
+                ],
+            ),
             Some(Token::Number(_)) => false,
         };
+        let label = |token| is_word(token, &["note", "total", "bareme"]);
+        let colon = Some(&Token::Sign(':'));
+        // « ( )/20 » et « Note : 14/20 ».
+        let filled = match before(2) {
+            Some(Token::Sign(')')) => before(3) == Some(&Token::Sign('(')),
+            Some(Token::Number(_)) => before(3) == colon && label(before(4)),
+            _ => false,
+        };
         let slash = before(1) == Some(&Token::Sign('/'))
-            && blank(before(2))
+            && (blank(before(2)) || filled)
             && line.get(at + 1) != Some(&Token::Sign('/'));
         let on = is_word(before(1), &["sur"])
             && is_word(before(2), &["note", "notee", "total", "bareme"]);
@@ -365,6 +397,45 @@ fn marks(line: &[Token]) -> Vec<u32> {
         }
     }
     found
+}
+
+/// La ligne donne le total ou la note : « Total : 20 », « notée sur 20 », jamais « on note
+/// x la longueur AB ». Une fois les questions commencées, seulement si elle s'ouvre ainsi.
+fn labels_total(line: &[Token], started: bool) -> bool {
+    let known = ["total", "bareme", "note", "notee"];
+    let opens = is_word(line.first(), &known)
+        && match line.get(1) {
+            Some(Token::Word(word)) => ["sur", "finale", "globale"].contains(&word.as_str()),
+            _ => true,
+        };
+    let within = line.iter().enumerate().any(|(at, token)| {
+        let on = at > 0 && is_word(line.get(at - 1), &["on"]);
+        is_word(Some(token), &known) && !on
+    });
+    opens || (!started && within)
+}
+
+/// La ligne donne la durée de l'épreuve, et non celle d'un trajet.
+fn labels_time(line: &[Token]) -> bool {
+    let paper = [
+        "epreuve",
+        "controle",
+        "devoir",
+        "interrogation",
+        "evaluation",
+    ];
+    line.iter().enumerate().any(|(at, token)| {
+        is_word(Some(token), &["duree", "temps"])
+            && match line.get(at + 1) {
+                Some(Token::Word(word)) => {
+                    ["conseill", "imparti", "allou", "total", "maxim", "prevu"]
+                        .iter()
+                        .any(|start| word.starts_with(start))
+                        || line.iter().any(|token| is_word(Some(token), &paper))
+                }
+                next => next.is_some(),
+            }
+    })
 }
 
 /// Durée en minutes : « 1 h 30 », « 2 heures », « 55 min ».
@@ -464,17 +535,20 @@ impl Sample {
                 }
             }
             let line = tokens(&line);
-            let has = |known: &[&str]| line.iter().any(|token| is_word(Some(token), known));
-            if lasts.is_none() && has(&["duree", "temps"]) {
+            let begins = start(&line);
+            let started = begins.is_some() || !starts.is_empty();
+            if lasts.is_none() && !started && labels_time(&line) {
                 lasts = minutes(&line);
             }
-            let begins = start(&line);
+            let notation = (line.windows(2))
+                .any(|pair| is_word(pair.first(), &["on"]) && is_word(pair.get(1), &["note"]));
             starts.extend(begins);
             let found = marks(&line);
-            if has(&["total", "bareme", "note", "notee"]) && begins.is_none() {
+            if begins.is_none() && labels_total(&line, started) {
                 labelled = labelled.or(found.last().copied());
-            } else if starts.is_empty() {
-                heads.extend(found);
+            } else if !started {
+                // « On note M le milieu (2 points) » est déjà une question.
+                heads.extend(found.into_iter().filter(|_| !notation));
             } else {
                 inside.extend(found.last().map(|mark| (begins, *mark)));
             }
@@ -555,10 +629,30 @@ mod tests {
                 "1. Placer 3 points non alignés. (2 pts)\n2. Tracer. (4 pts)",
                 scale(600),
             ),
+            (
+                "Interrogation /20\nExercice 1\nOn note x la longueur AB. Exprimer l'aire. (2 points)",
+                scale(2000),
+            ),
+            ("On note M le milieu. Placer M. (2 points)", None),
+            ("1. Étudier f(x) = x²/2\n2. Étudier g(x) = x³/3", None),
+            ("Note : 14/20\n1. Citer", scale(2000)),
+            ("Contrôle (   )/20\n1. Citer", scale(2000)),
+            (
+                "1. Citer (2 pts)\n2. Tracer (2 pts)\nTotal : …/5",
+                scale(500),
+            ),
             ("1. Placer 3 points.\n2. Relier 2 points.", None),
             ("Rien de tout cela", None),
         ] {
             assert_eq!(read(text).total, total, "{text}");
+        }
+        for (text, minutes) in [
+            ("Durée de l'épreuve : 55 min\n1. Citer", Some(55)),
+            ("Temps conseillé : 1 h", Some(60)),
+            ("Le temps de parcours est de 45 min.", None),
+            ("1. Citer\nDurée : 20 min", None),
+        ] {
+            assert_eq!(read(text).minutes, minutes, "{text}");
         }
         let none = read("Calculatrice autorisée");
         assert_eq!(

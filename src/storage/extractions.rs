@@ -82,8 +82,8 @@ fn ids(about: &About) -> (Option<&str>, Option<&str>) {
 }
 
 /// Tâches d'une cible, ?2 ou ?6, ou de tout le profil ?1. Avec ?7, celles d'un document
-/// comprennent les sujets blancs à composer d'après lui.
-const CONCERNED: &str = "((?2 IS NULL AND ?6 IS NULL) OR document_id = ?2 OR mock_id = ?6
+/// comprennent les sujets blancs à composer d'après lui. ?8 ne garde qu'une demande.
+const CONCERNED: &str = "purpose = coalesce(?8, purpose) AND ((?2 IS NULL AND ?6 IS NULL) OR document_id = ?2 OR mock_id = ?6
     OR ?7 AND mock_id IN (SELECT s.mock_id FROM mock_sources s
         WHERE s.profile_id = ?1 AND s.document_id = ?2))";
 
@@ -106,6 +106,7 @@ fn owe_erasure(
     owner: &ProfileId,
     about: Option<&About>,
     dependents: bool,
+    purpose: Option<Purpose>,
     key: Option<&RequestKey>,
     now_utc: i64,
 ) -> Result<()> {
@@ -128,7 +129,8 @@ fn owe_erasure(
             key.map(RequestKey::as_str),
             LEASE_SECONDS,
             mock,
-            dependents
+            dependents,
+            purpose.map(Purpose::code)
         ],
     )?;
     Ok(())
@@ -141,7 +143,45 @@ pub(super) fn cancel(
     about: Option<&About>,
     now_utc: i64,
 ) -> Result<bool> {
-    cancel_with(db, owner, about, true, now_utc)
+    cancel_with(db, owner, about, true, None, now_utc)
+}
+
+/// Annule les compositions en cours qui enverraient ce document, retiré des exemples.
+pub(super) fn cancel_composing(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    now_utc: i64,
+) -> Result<()> {
+    let about = About::Document(document.clone());
+    cancel_with(
+        db,
+        owner,
+        Some(&about),
+        true,
+        Some(Purpose::Compose),
+        now_utc,
+    )?;
+    Ok(())
+}
+
+/// Annule les corrections en cours d'une copie. Une lecture de la photo continue.
+pub(super) fn cancel_grading(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    now_utc: i64,
+) -> Result<()> {
+    let about = About::Document(document.clone());
+    cancel_with(
+        db,
+        owner,
+        Some(&about),
+        false,
+        Some(Purpose::Grade),
+        now_utc,
+    )?;
+    Ok(())
 }
 
 fn cancel_with(
@@ -149,9 +189,10 @@ fn cancel_with(
     owner: &ProfileId,
     about: Option<&About>,
     dependents: bool,
+    purpose: Option<Purpose>,
     now_utc: i64,
 ) -> Result<bool> {
-    owe_erasure(db, owner, about, dependents, None, now_utc)?;
+    owe_erasure(db, owner, about, dependents, purpose, None, now_utc)?;
     let (document, mock) = about.map_or((None, None), ids);
     let cancelled = db.execute(
         &format!(
@@ -166,7 +207,8 @@ fn cancel_with(
             None::<i64>,
             None::<i64>,
             mock,
-            dependents
+            dependents,
+            purpose.map(Purpose::code)
         ],
     )?;
     Ok(cancelled > 0)
@@ -185,7 +227,15 @@ fn expire_unknown(db: &Connection, owner: &ProfileId, now_utc: i64) -> Result<()
         .query_map(params![owner.as_str(), limit], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for key in keys {
-        owe_erasure(db, owner, None, false, Some(&RequestKey::new(key)), now_utc)?;
+        owe_erasure(
+            db,
+            owner,
+            None,
+            false,
+            None,
+            Some(&RequestKey::new(key)),
+            now_utc,
+        )?;
     }
     db.execute(
         &format!("UPDATE extractions SET state = 'failed', cause = 'expired' WHERE {due}"),
@@ -537,7 +587,7 @@ impl Extractions for Store {
             params![reference, owner.as_str(), task.key.as_str()],
         )?;
         if !state.is_running() {
-            owe_erasure(&tx, owner, None, false, Some(&task.key), now_utc)?;
+            owe_erasure(&tx, owner, None, false, None, Some(&task.key), now_utc)?;
         }
         let cause = match state {
             State::Failed(cause) => Some(cause.code()),
@@ -562,7 +612,7 @@ impl Extractions for Store {
 
     fn cancel_extraction(&self, owner: &ProfileId, about: &About, now_utc: i64) -> Result<bool> {
         let tx = self.writing()?;
-        let cancelled = cancel_with(&tx, owner, Some(about), false, now_utc)?;
+        let cancelled = cancel_with(&tx, owner, Some(about), false, None, now_utc)?;
         tx.commit()?;
         Ok(cancelled)
     }

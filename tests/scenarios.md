@@ -472,10 +472,12 @@ Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention
 | SB19 | Sauvegarde avec les documents (`tests/backup.rs`) | Rien d’un sujet blanc dans l’archive |
 | SB20 | Base déjà passée par la 0027, avec des tâches (`storage::migrations`) | La 0028 garde les tâches et leur ordre. Rien n’est noté au journal de synchronisation |
 | SB22 | Réponse annoncée à la ligne, en gras, abrégée, ou bon choix lu dans l’énoncé (`domain::mock_exam`) | Sujet refusé en entier |
-| SB23 | Questions ou choix qui ne diffèrent que d’un signe, d’un accent ou d’une majuscule | Acceptés |
-| SB24 | Analyse qui cite « 3 » quand la copie porte « −3 » | À vérifier, aucun total |
+| SB23 | Questions ou choix qui ne diffèrent que d’un signe, d’un accent ou d’une majuscule, mêmes choix dans deux questions, blanc à remplir, relevé dans une citation (`domain::mock_exam`) | Acceptés |
+| SB24 | Analyse qui cite « 3 » quand la copie porte « −3 », « 3,5 », « 3/4 » ou le numéro « 3. » (`domain::mock_exam`) | Points non comptés avant vérification |
 | SB25 | Sujet reçu avec un caractère qui ne s’imprime pas | Refusé, avec sa propre cause |
-| SB26 | Exemple retiré après la préparation ou l’accord | Il ne part pas |
+| SB26 | Exemple retiré, ou donné à une autre matière, avant l’envoi ou pendant l’attente | Tâche annulée aussitôt, effacement demandé si besoin |
 | SB27 | Copie corrigée de plus de 30 questions choisie comme exemple | Sujet ramené à 30 questions |
-| SB28 | Annulation de la lecture d’un exemple | Le sujet en cours continue |
+| SB28 | Annulation de la lecture d’un exemple, ou sujet supprimé pendant la lecture d’une copie | L’autre tâche continue |
+| SB29 | Exemple réécrit pendant l’attente | Réponse jetée |
+| SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours » dans un exemple (`domain::exam_format`) | Ni total ni durée inventés |
 | SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |

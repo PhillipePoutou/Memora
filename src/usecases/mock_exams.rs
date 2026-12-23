@@ -33,10 +33,15 @@ pub trait MockExams {
         owner: &ProfileId,
         subject: &SubjectId,
         document: &DocumentId,
+        now_utc: i64,
     ) -> Result<Write<()>, Self::Error>;
     /// Faux si le document n'était pas un exemple.
-    fn delete_example(&self, owner: &ProfileId, document: &DocumentId)
-    -> Result<bool, Self::Error>;
+    fn delete_example(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+        now_utc: i64,
+    ) -> Result<bool, Self::Error>;
     /// Relu des exemples à chaque appel. `None` si la matière n'existe pas.
     fn load_format(
         &self,
@@ -110,24 +115,28 @@ fn found<T, E>(read: Result<Option<T>, E>) -> Result<T, Error<E>> {
 }
 
 /// Choisit un document comme exemple de cette matière : un ancien sujet, ou une copie
-/// corrigée. Il ne compte qu'une fois son texte relu par l'élève.
+/// corrigée. Il ne compte qu'une fois son texte relu par l'élève. Pris à une autre matière,
+/// il en arrête les compositions en cours, comme [`drop_example`].
 pub fn choose_example<S: MockExams>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
     document: &DocumentId,
+    now_utc: i64,
 ) -> Result<(), Error<S::Error>> {
-    written(store.insert_example(owner, subject, document))
+    written(store.insert_example(owner, subject, document, now_utc))
 }
 
-/// Le document reste. Les sujets déjà préparés gardent le format de leur préparation.
+/// Le document reste, mais ne part plus : les compositions en cours d'après lui sont
+/// annulées. Les sujets déjà composés gardent le format de leur préparation.
 pub fn drop_example<S: MockExams>(
     store: &S,
     owner: &ProfileId,
     document: &DocumentId,
+    now_utc: i64,
 ) -> Result<bool, Error<S::Error>> {
     store
-        .delete_example(owner, document)
+        .delete_example(owner, document, now_utc)
         .map_err(Error::Storage)
 }
 

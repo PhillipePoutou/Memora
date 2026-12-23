@@ -145,7 +145,10 @@ const SYMBOL: &[(char, u8, u16)] = &[
 ];
 /// Exposants puis indices, avec le caractère à décaler.
 const RAISED: (&str, &str) = ("⁰⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱˣᵉʳᵈˢᵗᵐ", "0456789+-=()nixerdstm");
-const LOWERED: (&str, &str) = ("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙᵢₓ", "0123456789+-=()nix");
+const LOWERED: (&str, &str) = (
+    "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙᵢₓₐₑₒₕₖₗₘₚₛₜ",
+    "0123456789+-=()nixaeohklmpst",
+);
 
 /// Même signe, écrit autrement.
 fn usual(c: char) -> char {
@@ -154,6 +157,10 @@ fn usual(c: char) -> char {
         '\u{2010}' | '\u{2011}' => '-',
         '\u{2015}' => '—',
         '\u{2bc}' => '’',
+        '⟂' => '⊥',
+        '∘' => '°',
+        // Lettres et chiffres mathématiques : la même lettre, sans son style.
+        '\u{1d400}'..='\u{1d7ff}' => std::iter::once(c).nfkc().next().unwrap_or(c),
         '⩽' => '≤',
         '⩾' => '≥',
         'ϵ' => 'ε',

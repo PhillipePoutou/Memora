@@ -146,7 +146,8 @@ pub struct Brief {
     pub level: Level,
 }
 
-/// Question proposée par une analyse. Jamais crue sur parole : [`composed`] la contrôle.
+/// Question proposée par une analyse. Jamais crue sur parole : [`composed`] la contrôle, et
+/// refuse tout le sujet si un caractère ne s'imprime pas (« ∥ », « ⇌ », flèche de vecteur…).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Drafted {
     pub kind: QuestionKind,
@@ -184,92 +185,181 @@ fn contains(text: &[String], run: &[String]) -> bool {
     !run.is_empty() && text.windows(run.len()).any(|window| window == run)
 }
 
-/// Mots qui introduisent une solution, sans accents.
-const LABELS: [&str; 10] = [
-    "reponse",
-    "reponses",
-    "rep.",
-    "rep",
-    "reponse attendue",
-    "reponse correcte",
-    "reponse exacte",
-    "solution",
-    "corrige",
-    "correction",
+/// Mots qui introduisent une solution, sans accents. Les derniers sont aussi des mots
+/// ordinaires : ils ne comptent qu'en début de phrase.
+const LABELS: [(&str, bool); 10] = [
+    ("reponse", false),
+    ("reponses", false),
+    ("rep.", false),
+    ("rep", false),
+    ("reponse attendue", false),
+    ("reponse correcte", false),
+    ("reponse exacte", false),
+    ("solution", true),
+    ("correction", true),
+    ("corrige", true),
 ];
-/// Entre parenthèses ou crochets à la fin d'une ligne, ces mots désignent le bon choix.
-const VERDICTS: [&str; 7] = [
+/// Entre parenthèses ou crochets, ces mots désignent le bon choix.
+const VERDICTS: [&str; 10] = [
     "vrai",
     "juste",
     "exact",
     "correct",
     "correcte",
-    "bonne reponse",
     "reponse",
+    "bonne reponse",
+    "reponse correcte",
+    "reponse exacte",
+    "reponse attendue",
 ];
 /// Mise en forme qu'une analyse peut laisser dans un texte.
 const EMPHASIS: [char; 3] = ['*', '_', '`'];
 
+fn trimmed(text: &str) -> &str {
+    text.trim_matches(|c: char| !c.is_alphanumeric())
+}
+
+/// Une ligne qui commence une partie, « b) » ou « - », et non une réponse.
+fn is_part(line: &str) -> bool {
+    let line = line.trim_start();
+    let mark = line.trim_start_matches(|c: char| c.is_ascii_alphanumeric());
+    line.starts_with(['-', '•', '–'])
+        || ((1..=2).contains(&(line.len() - mark.len())) && mark.starts_with([')', '.']))
+            && mark[1..].starts_with(' ')
+}
+
+/// Une case cochée au début d'une ligne.
+fn is_ticked(line: &str) -> bool {
+    (["[x] ", "(x) "].iter()).any(|tick| line.trim_start().starts_with(tick))
+}
+
 /// Un texte imprimé qui annonce la solution : « Réponse : 4 », y compris à la ligne ou en
-/// gras, « (correct) », une coche. « Réponse : ____ » n'annonce rien.
+/// gras, « (correct) » en fin de ligne, une coche. Un blanc à remplir n'annonce rien.
 fn announces(text: &str) -> bool {
     let text = plain(text);
-    let label = |word: &str| {
+    let label = |(word, first): (&str, bool)| {
         text.match_indices(word).any(|(at, _)| {
-            let inside = text[..at].ends_with(char::is_alphanumeric);
+            let line = text[..at].rsplit('\n').next().unwrap_or("");
+            let before =
+                line.trim_end_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
+            let placed = if first {
+                before.is_empty() || before.ends_with(['.', '?', '!', ':', ')', '-', '#'])
+            } else {
+                // « Entourer la bonne réponse : 3 ; 4 ; 5 » propose, sans répondre.
+                !line.ends_with(char::is_alphanumeric)
+                    && !(["coche", "entour", "choisi", "souligne", "barre", "parmi"].iter())
+                        .any(|verb| line.contains(verb))
+            };
             let after = text[at + word.len()..]
                 .trim_start_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
-            let given = (after.strip_prefix([':', '=']))
-                .and_then(|rest| rest.lines().find(|line| !line.trim().is_empty()));
-            !inside && given.is_some_and(|line| line.contains(char::is_alphanumeric))
+            let Some(rest) = after.strip_prefix([':', '=']) else {
+                return false;
+            };
+            let here = rest.lines().next().unwrap_or("");
+            let given = if here.trim_matches(EMPHASIS).trim().is_empty() {
+                (rest.lines().skip(1))
+                    .find(|line| !line.trim().is_empty())
+                    .filter(|line| !is_part(line))
+                    .unwrap_or("")
+            } else {
+                here
+            };
+            let blank = ["__", "...", "…", "□"]
+                .iter()
+                .any(|gap| given.contains(gap));
+            placed && !blank && given.contains(char::is_alphanumeric)
         })
     };
     let verdict = |line: &str| {
         let line = line.trim_end_matches(|c: char| !c.is_alphanumeric());
-        VERDICTS.iter().any(|word| {
-            (line.strip_suffix(word))
-                .is_some_and(|before| before.trim_end_matches(EMPHASIS).ends_with(['(', '[']))
-        })
+        (line.rsplit_once(['(', '['])).is_some_and(|(_, last)| VERDICTS.contains(&trimmed(last)))
     };
-    text.contains(['✓', '✔', '☑', '✅'])
-        || text.lines().any(verdict)
+    text.contains(['✓', '✔', '☑', '✅', '☒'])
+        || text.lines().any(|line| verdict(line) || is_ticked(line))
         || LABELS.into_iter().any(label)
 }
 
-/// Un choix mis en forme quand les autres ne le sont pas désigne la réponse.
+/// Un choix qui se dit bon : « (correct) » à n'importe quelle place, « ← bonne réponse ».
+fn boasts(choice: &str) -> bool {
+    let text = plain(choice);
+    let told = (text.split(['(', '[']).skip(1))
+        .filter_map(|rest| rest.split([')', ']']).next())
+        .any(|inner| VERDICTS.contains(&trimmed(inner)));
+    let named = ["bonne reponse", "reponse correcte", "reponse exacte"];
+    // « Aucune bonne réponse » est un choix comme un autre.
+    let denied = ["aucune", "toutes", "pas ", "plusieurs"];
+    let any = |known: &[&str]| known.iter().any(|word| text.contains(word));
+    told || (any(&named) && !any(&denied))
+}
+
+/// Un choix mis en forme quand les autres ne le sont pas désigne la réponse. `__init__` et
+/// l'opérateur `*` ne sont pas de la mise en forme.
 fn stands_out(choices: &[Untrusted]) -> bool {
     let marked = |choice: &Untrusted| {
         let text = choice.as_untrusted().trim();
-        text.starts_with(EMPHASIS) || text.ends_with(EMPHASIS)
+        let around = |open: &str, close: &str| {
+            text.strip_prefix(open)
+                .and_then(|rest| rest.strip_suffix(close))
+                .is_some_and(|inner| {
+                    !inner.starts_with('_') && inner.contains(char::is_alphanumeric)
+                })
+        };
+        around("*", "*")
+            || around("_", "_")
+            || (["b", "strong", "u", "em", "i", "mark"].iter())
+                .any(|tag| around(&format!("<{tag}>"), &format!("</{tag}>")))
     };
     choices.iter().any(marked) && !choices.iter().all(marked)
 }
 
-/// Vrai si une réponse ou une explication se lit dans ce qui est imprimé pour l'élève.
-/// Une solution reformulée ou très courte ne se reconnaît pas.
+/// Le texte sans ses passages entre guillemets : un relevé s'y fait, sa réponse y est donc.
+fn unquoted(text: &str) -> String {
+    let mut kept = String::new();
+    let mut close = None;
+    for c in text.chars() {
+        match (close, c) {
+            (Some(end), c) if c == end => close = None,
+            (Some(_), _) => (),
+            (None, '«') => close = Some('»'),
+            (None, '“') => close = Some('”'),
+            (None, '"') => close = Some('"'),
+            (None, c) => kept.push(c),
+        }
+        if close.is_some() && !kept.ends_with('|') {
+            // Rien ne se lit à cheval sur une citation.
+            kept.push('|');
+        }
+    }
+    kept
+}
+
+/// Vrai si une réponse ou une explication se lit dans un énoncé. Une solution reformulée,
+/// citée entre guillemets ou très courte ne se reconnaît pas. Les choix ne comptent pas :
+/// le bon y est toujours, et deux questions peuvent proposer les mêmes.
 fn leaks(questions: &[MockQuestion]) -> bool {
-    let printed: Vec<Vec<Vec<String>>> = (questions.iter())
-        .map(|q| q.printed().map(words).collect())
+    let statements: Vec<Vec<String>> = (questions.iter())
+        .map(|q| terms(&unquoted(q.statement.as_untrusted())))
         .collect();
-    let shown = |own: usize, secret: &str, choice: bool| {
-        let secret = words(secret);
-        secret.len() >= TELLING_WORDS
-            && (printed.iter().enumerate())
-                // Le bon choix est parmi les siens. Il n'a rien à faire dans l'énoncé.
-                .flat_map(|(at, texts)| &texts[..if choice && at == own { 1 } else { texts.len() }])
-                .any(|text| contains(text, &secret))
+    let shown = |secret: &str, spared: Option<usize>| {
+        let run = terms(secret);
+        words(secret).len() >= TELLING_WORDS
+            && (statements.iter().enumerate())
+                .any(|(at, text)| Some(at) != spared && contains(text, &run))
     };
     questions.iter().enumerate().any(|(index, q)| {
         let answer = q.answer.as_untrusted();
         let given = if q.kind == QuestionKind::Choice {
-            answer.lines().any(|line| shown(index, line, true))
+            answer.lines().any(|line| shown(line, None))
         } else {
-            shown(index, answer, false)
+            shown(answer, None)
         };
+        // Expliquer une affirmation vraie, c'est souvent la redire.
+        let own = (q.kind == QuestionKind::TrueFalse).then_some(index);
         given
             || q.printed().any(announces)
+            || q.choices.iter().any(|choice| boasts(choice.as_untrusted()))
             || stands_out(&q.choices)
-            || shown(index, q.explanation.as_untrusted(), false)
+            || shown(q.explanation.as_untrusted(), own)
     })
 }
 
@@ -602,15 +692,39 @@ impl Mark {
     }
 }
 
+/// Termes d'une copie ou d'une citation, sans les numéros de question en tête de ligne :
+/// « 3. » n'est pas la réponse 3.
+fn answered(text: &str) -> Vec<String> {
+    let bare = |line: &str| {
+        let line = line.trim_start().to_owned();
+        let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+        let after = rest.strip_prefix(['.', ')', '°']);
+        match after {
+            Some(after) if rest.len() < line.len() && !after.starts_with(char::is_numeric) => {
+                after.to_owned()
+            }
+            _ => line,
+        }
+    };
+    text.lines().flat_map(|line| terms(&bare(line))).collect()
+}
+
 /// La citation se lit dans la copie, signes compris. « 3 » n'y est pas si l'élève a écrit
-/// « −3 ».
+/// « −3 », « 3/4 » ou « 3,5 ».
 fn cites(copy: &[String], quoted: &[String]) -> bool {
-    let value =
-        |term: &String| term.starts_with(|c: char| c.is_numeric()) || term.chars().count() == 1;
-    let signed = quoted.first().is_some_and(value);
-    !quoted.is_empty()
-        && (copy.windows(quoted.len()).enumerate())
-            .any(|(at, window)| window == quoted && !(signed && at > 0 && copy[at - 1] == "-"))
+    let value = |term: Option<&String>| {
+        term.is_some_and(|term| {
+            term.starts_with(|c: char| c.is_numeric()) || term.chars().count() == 1
+        })
+    };
+    let tied =
+        |term: Option<&String>, signs: &str| term.is_some_and(|term| signs.contains(term.as_str()));
+    (copy.windows(quoted.len().max(1)).enumerate()).any(|(at, window)| {
+        let before = at.checked_sub(1).and_then(|at| copy.get(at));
+        window == quoted
+            && !(value(quoted.first()) && tied(before, "-/^√"))
+            && !(value(quoted.last()) && tied(copy.get(at + quoted.len()), "/^×÷+-%"))
+    })
 }
 
 /// Une correction par question du sujet, dans l'ordre. `None` si la réponse cite une
@@ -618,7 +732,10 @@ fn cites(copy: &[String], quoted: &[String]) -> bool {
 /// question oubliée, des points au-dessus du barème, une citation absente de la copie,
 /// et des points donnés à une réponse vide.
 pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> Option<Vec<Mark>> {
-    let copy: Vec<String> = copy.iter().flat_map(|t| terms(t.as_untrusted())).collect();
+    let copy: Vec<String> = copy
+        .iter()
+        .flat_map(|t| answered(t.as_untrusted()))
+        .collect();
     let mut marks: Vec<Option<Mark>> = vec![None; asked.len()];
     for item in raw {
         let place = marks.get_mut(item.question)?;
@@ -628,7 +745,7 @@ pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> O
         let limit = asked[item.question].points.hundredths();
         let legible = item.certainty != Certainty::Illegible;
         let points = item.points.filter(|points| legible && *points <= limit);
-        let quoted = terms(item.answer.as_untrusted());
+        let quoted = answered(item.answer.as_untrusted());
         let proven = if item.answer.is_blank() {
             points.is_none_or(|points| points == 0)
         } else {
@@ -809,6 +926,8 @@ mod tests {
             "Donner la raison. Réponse = 4",
             "Donner la raison. Rép. : 4",
             "Donner la raison [correct].\nJustifier.",
+            "Donner la raison.\nSolution : 4",
+            "Donner la raison.\n[x] trois cinquièmes",
         ] {
             assert_eq!(check(pair(statement, answer), &[]), None, "{statement}");
         }
@@ -816,6 +935,24 @@ mod tests {
         let other = pair("Moins par moins donne plus : commenter.", answer);
         assert_eq!(check(other, &[]), None);
         assert!(check(pair("Donner la raison. Réponse : ____", answer), &[]).is_some());
+        // Énoncés ordinaires, qui ne donnent rien.
+        for statement in [
+            "On prépare une solution : on dissout 5 g de sel. Quelle est sa masse ?",
+            "Concentration de la solution : c = 0,1 mol/L. En déduire n.",
+            "Calculer l'aire. Réponse : ____ cm²",
+            "Isoler x. Solution : x = ____",
+            "a) Calculer f(2). Réponse :\nb) En déduire le signe.",
+            "Proposer une correction : « les enfants joue dehors »",
+            "Entourer la bonne réponse : 3 ; 4 ; 5",
+            "Relever le groupe sujet : « la raison vaut trois cinquièmes »",
+        ] {
+            assert!(check(pair(statement, answer), &[]).is_some(), "{statement}");
+        }
+        let signs = vec![
+            drafted("Développer (x + 2)(x + 3).", "x² + 5x + 6", 500),
+            drafted("Factoriser x² − 5x + 6.", "(x − 2)(x − 3)", 500),
+        ];
+        assert!(check(signs, &[]).is_some());
         let mut explained = pair("Diviser deux termes qui se suivent.", answer);
         explained[1].explanation = Untrusted::new("Diviser deux termes qui se suivent");
         assert_eq!(check(explained, &[]), None);
@@ -863,10 +1000,35 @@ mod tests {
             "Quatre [correct]",
             "**Quatre**",
             "Quatre ✓",
+            "[x] Quatre",
+            "Quatre (réponse correcte)",
+            "(correct) Quatre",
+            "Quatre ← bonne réponse",
+            "<b>Quatre</b>",
         ] {
             assert!(!ask(&["Trois", told], told), "{told}");
         }
         assert!(ask(&["**Trois**", "**Quatre**"], "**Quatre**"));
+        assert!(ask(&["*", "+", "/"], "*"));
+        assert!(ask(&["__init__", "init", "new"], "__init__"));
+        assert!(ask(&["Quatre", "Aucune bonne réponse"], "Quatre"));
+        // Deux questions peuvent proposer les mêmes choix.
+        let same = |statement: &str, answer: &str| {
+            let mut raw = drafted(statement, answer, 500);
+            raw.kind = QuestionKind::Choice;
+            raw.choices = [
+                "La suite est strictement croissante",
+                "La suite est strictement décroissante",
+            ]
+            .map(Untrusted::new)
+            .into();
+            raw
+        };
+        let twice = vec![
+            same("Que dire de u ?", "La suite est strictement croissante"),
+            same("Que dire de v ?", "La suite est strictement décroissante"),
+        ];
+        assert!(check(twice, &[]).is_some());
         assert!(!ask(&["Trois", "Quatre (correct)"], "Quatre (correct)"));
         assert!(!ask(&[], "Quatre"));
         // Le bon choix ne se lit pas non plus dans l'énoncé.
@@ -886,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_quote_keeps_its_signs() {
-        let copy = terms("x = −3 et y ≠ 5, soit 7 + 2");
+        let copy = answered("x = −3 et y ≠ 5, soit 7 + 2\n8. a = 3,5\nb = 3/4\n12) c = 12.5 ; 40");
         for (quote, found) in [
             ("x = −3", true),
             ("x = -3", true),
@@ -895,10 +1057,18 @@ mod tests {
             ("y = 5", false),
             ("Y ≠ 5", true),
             ("7 × 2", false),
-            ("soit 7", true),
+            ("soit 7", false),
+            ("soit 7 + 2", true),
+            ("a = 3", false),
+            ("8. a = 3.5", true),
+            ("b = 3", false),
+            ("b = 3/4", true),
+            ("8", false),
+            ("12", false),
+            ("40", true),
             ("", false),
         ] {
-            assert_eq!(cites(&copy, &terms(quote)), found, "{quote}");
+            assert_eq!(cites(&copy, &answered(quote)), found, "{quote}");
         }
     }
 
@@ -911,7 +1081,9 @@ mod tests {
             points: Scale::from_hundredths(400).unwrap(),
         };
         let asked = [asked.clone(), asked];
-        let copy = [Untrusted::new("1. Une suite, c'est une fonction\n2.")];
+        let copy = [Untrusted::new(
+            "1. Une suite, c'est une fonction\n2. x = −3",
+        )];
         let raw = |question, answer: &str, points, certainty| Graded {
             question,
             answer: Untrusted::new(answer),
@@ -924,6 +1096,8 @@ mod tests {
         for (answer, points, certainty, counted) in [
             ("une suite c'est une FONCTION", Some(300), sure, Some(300)),
             ("une limite", Some(300), sure, None),
+            ("x = 3", Some(300), sure, None),
+            ("x = −3", Some(300), sure, Some(300)),
             ("", Some(0), sure, Some(0)),
             ("", Some(100), sure, None),
             ("une suite", Some(500), sure, None),

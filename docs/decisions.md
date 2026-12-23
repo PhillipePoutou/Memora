@@ -928,7 +928,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 
 | Sujet | Choix provisoire |
 |---|---|
-| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une étude de document ou un schéma ne se reconnaît pas |
+| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Une étude de document ou un schéma ne se reconnaît pas |
 | Origine d’une valeur | Observée, dite par l’élève ou supposée. L’observation l’emporte, puis ce que dit l’élève |
 | Exemples en désaccord | **À confirmer.** La valeur la plus fréquente. À égalité, celle de l’exemple choisi en dernier. Tous les types vus sont gardés |
 | Format générique | **À confirmer.** Questions de cours et exercices, 6 questions, 20 points, durée inconnue. Signalé sur le sujet imprimé |
@@ -938,7 +938,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Ce qui part pour composer | **À confirmer.** Le texte relu des exemples choisis, en entier, les noms de la matière et des chapitres, les titres des notions et la consigne. La classe de l’élève ne part pas : sans exemple, le fournisseur ne la connaît donc pas. Une copie corrigée choisie comme exemple part donc avec les réponses et notes qu’elle porte |
 | Sujet qui ne passe pas les contrôles | **À confirmer.** Refusé en entier, sans correction automatique du barème. Recommencer demande un nouvel accord |
 | Originalité | **À confirmer.** Refus si la moitié des suites de 6 mots d’un énoncé vient d’un exemple. Un énoncé reformulé, ou de moins de 6 mots, passe. Deux questions identiques à la lettre sont refusées |
-| Solution dans l’énoncé | Réponse ou explication de 4 mots ou plus, « Réponse : … », « (correct) », coche, choix seul en gras. Une fuite reformulée, ou plus courte et sans annonce, n’est pas vue : à garantir aussi par le fournisseur |
+| Solution dans l’énoncé | Réponse ou explication de 4 mots ou plus, « Réponse : … », « (correct) », coche, choix seul en gras. Une fuite reformulée, plus courte et sans annonce, ou entre guillemets, n’est pas vue : à garantir aussi par le fournisseur |
 | Sujet composé | Ne se modifie pas. L’élève peut le supprimer et en préparer un autre |
 | PDF | Écrit par le cœur, sans nouvelle dépendance. Polices Helvetica et Symbol, non jointes : l’appareil ou l’imprimante fournit les siennes. **À confirmer** : un sujet avec du russe, du grec accentué, de l’arabe, « ∥ » ou une flèche de vecteur est refusé dès sa réception |
 | Espaces de réponse | **À confirmer.** Lignes de 8 mm, selon le type et les points. Essai sur papier à faire |

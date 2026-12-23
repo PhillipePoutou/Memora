@@ -434,7 +434,8 @@ fn exchange<S: Extractions>(
                 (Purpose::Compose, Answer::Subject(raw)) => {
                     let notions: Vec<_> = outgoing.notions.iter().map(|(n, _)| n.clone()).collect();
                     // Notions et exemples doivent être ceux de l'envoi, pour y relier et y
-                    // comparer les questions.
+                    // comparer les questions. L'empreinte couvre toute la demande : un
+                    // chapitre renommé entre-temps demande aussi un nouvel accord.
                     let same = redacted(&outgoing).is_some_and(|sent| {
                         digest(&task.analyst, task.purpose, &sent) == task.digest
                     });

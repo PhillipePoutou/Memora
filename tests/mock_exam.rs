@@ -144,7 +144,7 @@ impl Desk {
 
     fn example(&self, text: &str) -> DocumentId {
         let id = self.document(Some(text));
-        mock_exams::choose_example(&self.store, &self.owner, &self.subject, &id).unwrap();
+        mock_exams::choose_example(&self.store, &self.owner, &self.subject, &id, NOW).unwrap();
         id
     }
 
@@ -476,7 +476,7 @@ fn the_format_keeps_its_sources_and_says_what_it_supposes() {
     let first = desk.example(PAPER);
     let second = desk.example("Contrôle\n1. Citer deux suites. (4 points)\n2. Tracer. (6 points)");
     let blank = desk.document(None);
-    mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, &blank).unwrap();
+    mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, &blank, NOW).unwrap();
     let seen = format();
     assert!(!seen.is_generic());
     assert_eq!(seen.examples, [second.clone(), first.clone()]);
@@ -496,11 +496,11 @@ fn the_format_keeps_its_sources_and_says_what_it_supposes() {
     documents::delete(&desk.store, &desk.owner, &second, NOW).unwrap();
     assert_eq!(format().examples, []);
     assert_eq!(
-        mock_exams::drop_example(&desk.store, &desk.owner, &first),
+        mock_exams::drop_example(&desk.store, &desk.owner, &first, NOW),
         Ok(true)
     );
     assert_eq!(
-        mock_exams::drop_example(&desk.store, &desk.owner, &first),
+        mock_exams::drop_example(&desk.store, &desk.owner, &first, NOW),
         Ok(false)
     );
 }
@@ -910,7 +910,7 @@ fn mock_and_real_copies_never_mix() {
     let refused = Error::Invalid(Invalid::FilledMockCopy);
     let real = |id| marked_copies::attach(&desk.store, &desk.owner, id, &exam.id);
     assert_eq!(real(&filled).unwrap_err(), refused);
-    let example = |id| mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, id);
+    let example = |id| mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, id, NOW);
     assert_eq!(example(&filled).unwrap_err(), refused);
     let marked = desk.document(Some("1. 2/4"));
     real(&marked).unwrap();
@@ -1002,10 +1002,13 @@ fn t16_another_profile_reaches_no_subject() {
         Err(missing())
     );
     assert_eq!(
-        mock_exams::choose_example(store, &other, subject, &example),
+        mock_exams::choose_example(store, &other, subject, &example, NOW),
         Err(missing())
     );
-    assert_eq!(mock_exams::drop_example(store, &other, &example), Ok(false));
+    assert_eq!(
+        mock_exams::drop_example(store, &other, &example, NOW),
+        Ok(false)
+    );
     assert_eq!(
         mock_exams::attach(store, &other, &mock.id, &filled),
         Err(missing())
@@ -1039,7 +1042,7 @@ fn t16_another_profile_reaches_no_subject() {
             .is_generic()
     );
     assert_eq!(
-        mock_exams::choose_example(store, &other, &own, &example),
+        mock_exams::choose_example(store, &other, &own, &example, NOW),
         Err(missing())
     );
     assert_eq!(desk.open(&mock.id), mock);
@@ -1068,7 +1071,8 @@ fn a_page_removed_takes_the_corrections_and_examples_are_bounded() {
         desk.example("1. Citer");
     }
     let one_more = desk.document(None);
-    let chosen = mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, &one_more);
+    let chosen =
+        mock_exams::choose_example(&desk.store, &desk.owner, &desk.subject, &one_more, NOW);
     assert_eq!(chosen, Err(Error::Invalid(Invalid::TooManyExamples)));
 }
 
@@ -1092,20 +1096,74 @@ fn a_subject_that_cannot_be_printed_is_refused() {
     assert!(desk.open(&mock.id).student_pdf().is_ok());
 }
 
-/// Un exemple retiré ne part plus, même d'un sujet préparé ou en attente avant.
+/// Un exemple retiré, ou donné à une autre matière, ne part plus : ce qui courait s'arrête
+/// aussitôt, même déjà chez le fournisseur.
 #[test]
 fn a_dropped_example_does_not_leave() {
-    let desk = Desk::new("mock-dropped");
+    for moved in [false, true] {
+        for sent in [false, true] {
+            let desk = Desk::new("mock-dropped");
+            let example = desk.example(PAPER);
+            let mock = desk.prepare(Settings::default());
+            let fake = FakeAnalyst::new([Script::Later(subject().into())]);
+            desk.request(&fake, &mock.id, Purpose::Compose);
+            if sent {
+                assert_eq!(desk.advance(&fake, NOW), Some(State::Waiting));
+            }
+            let (store, owner) = (&desk.store, &desk.owner);
+            // Le choisir de nouveau pour la même matière ne change rien.
+            mock_exams::choose_example(store, owner, &desk.subject, &example, NOW).unwrap();
+            let state = || {
+                let task = extractions::status(store, owner, &mock.id).unwrap();
+                task.map(|task| task.state)
+            };
+            assert!(state().is_some_and(State::is_running));
+            if moved {
+                let details = SubjectDetails::new("Histoire", PALETTE[1]);
+                let other = subjects::create(store, owner, details).unwrap().id;
+                mock_exams::choose_example(store, owner, &other, &example, NOW).unwrap();
+            } else {
+                mock_exams::drop_example(store, owner, &example, NOW).unwrap();
+            }
+            assert_eq!(state(), Some(State::Cancelled));
+            assert_eq!(desk.advance(&fake, NOW + 3600), None);
+            assert_eq!(fake.sent().len(), usize::from(sent));
+            assert_eq!(fake.erased().len(), usize::from(sent));
+            let again = desk.consent(&fake, &mock.id, Purpose::Compose);
+            assert_eq!(again.unwrap_err(), Error::Invalid(Invalid::MissingExample));
+        }
+    }
+}
+
+/// Une réponse se compare à ce qui est parti. Si un exemple a été réécrit pendant
+/// l'attente, elle est jetée.
+#[test]
+fn an_example_rewritten_while_waiting_throws_the_answer_away() {
+    let desk = Desk::new("mock-rewritten-late");
     let example = desk.example(PAPER);
     let mock = desk.prepare(Settings::default());
-    let fake = FakeAnalyst::default();
+    let fake = FakeAnalyst::new([Script::Later(subject().into())]);
     desk.request(&fake, &mock.id, Purpose::Compose);
-    mock_exams::drop_example(&desk.store, &desk.owner, &example).unwrap();
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Waiting));
+    desk.write(&example, 1, "1. Autre texte");
     let changed = Some(State::Failed(Cause::Changed));
-    assert_eq!(desk.advance(&fake, NOW), changed);
-    assert!(fake.sent().is_empty());
-    let again = desk.consent(&fake, &mock.id, Purpose::Compose);
-    assert_eq!(again.unwrap_err(), Error::Invalid(Invalid::MissingExample));
+    assert_eq!(desk.advance(&fake, NOW + 3600), changed);
+    assert!(desk.open(&mock.id).questions.is_empty());
+    assert!(fake.kept().is_empty());
+}
+
+/// Supprimer un sujet arrête sa correction, pas la lecture de la photo, qui reste.
+#[test]
+fn deleting_a_subject_leaves_the_photo_being_read() {
+    let desk = Desk::new("mock-photo");
+    let mock = desk.composed();
+    let id = desk.document(Some(FILLED));
+    mock_exams::attach(&desk.store, &desk.owner, &mock.id, &id).unwrap();
+    let fake = FakeAnalyst::default();
+    desk.request(&fake, &id, Purpose::Transcribe);
+    mock_exams::delete(&desk.store, &desk.owner, &mock.id, NOW).unwrap();
+    let task = extractions::status(&desk.store, &desk.owner, &id).unwrap();
+    assert_eq!(task.map(|task| task.state), Some(State::Queued));
 }
 
 /// Annuler la lecture d'un exemple n'arrête pas le sujet composé d'après lui.

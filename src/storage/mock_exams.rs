@@ -567,6 +567,7 @@ impl MockExams for Store {
         owner: &ProfileId,
         subject: &SubjectId,
         document: &DocumentId,
+        now_utc: i64,
     ) -> Result<Write<()>> {
         self.committed(|db| {
             if !exists(db, "subjects", owner, subject.as_str())?
@@ -586,6 +587,15 @@ impl MockExams for Store {
             if others >= MAX_EXAMPLES {
                 return Ok(Write::Refused(Invalid::TooManyExamples));
             }
+            let elsewhere: bool = db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM format_examples
+                     WHERE profile_id = ? AND document_id = ? AND subject_id <> ?)",
+                [owner.as_str(), document.as_str(), subject.as_str()],
+                |r| r.get(0),
+            )?;
+            if elsewhere {
+                extractions::cancel_composing(db, owner, document, now_utc)?;
+            }
             db.execute(
                 "INSERT INTO format_examples(profile_id, document_id, subject_id)
                  VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET subject_id = excluded.subject_id",
@@ -595,11 +605,21 @@ impl MockExams for Store {
         })
     }
 
-    fn delete_example(&self, owner: &ProfileId, document: &DocumentId) -> Result<bool> {
-        let removed = self.0.execute(
+    fn delete_example(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+        now_utc: i64,
+    ) -> Result<bool> {
+        let tx = self.writing()?;
+        let removed = tx.execute(
             "DELETE FROM format_examples WHERE profile_id = ? AND document_id = ?",
             [owner.as_str(), document.as_str()],
         )?;
+        if removed > 0 {
+            extractions::cancel_composing(&tx, owner, document, now_utc)?;
+        }
+        tx.commit()?;
         Ok(removed > 0)
     }
 
@@ -730,7 +750,7 @@ impl MockExams for Store {
         // corrections en cours de ses copies.
         extractions::cancel(&tx, owner, Some(&About::Mock(id.clone())), now_utc)?;
         for document in filled_of(&tx, owner, id)? {
-            extractions::cancel(&tx, owner, Some(&About::Document(document)), now_utc)?;
+            extractions::cancel_grading(&tx, owner, &document, now_utc)?;
         }
         let deleted = tx.execute(
             "DELETE FROM mock_exams WHERE profile_id = ? AND id = ?",
