@@ -466,6 +466,30 @@ impl Sheet {
     }
 }
 
+/// Numéros des images que cite une rédaction enregistrée, directement ou par un
+/// bloc gardé à part, que `part` retrouve. Ce qui est illisible ne cite rien.
+pub(crate) fn cited_pictures(
+    document: &str,
+    part: &mut dyn FnMut(i64) -> Option<String>,
+) -> Vec<i64> {
+    type Fields = BTreeMap<String, Box<RawValue>>;
+    let blocks: Option<Vec<Box<RawValue>>> = serde_json::from_str::<Fields>(document)
+        .ok()
+        .and_then(|fields| serde_json::from_str(fields.get("blocks")?.get()).ok());
+    let image = |raw: &str| -> Option<i64> {
+        let fields: Fields = serde_json::from_str(raw).ok()?;
+        serde_json::from_str(fields.get("image")?.get()).ok()
+    };
+    blocks
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|block| match reference(block.get()) {
+            Some(number) => image(&part(number)?),
+            None => image(block.get()),
+        })
+        .collect()
+}
+
 /// Image écrite dans le document lui-même.
 pub(crate) fn inline_picture(value: &Value) -> Option<Picture> {
     let fields = value.as_object().filter(|f| f.len() == 1)?;
@@ -680,4 +704,23 @@ fn decode_block(
         .checked_sub(block.spans())
         .ok_or(Invalid::SheetTooLarge)?;
     Ok(block)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une image citée par un bloc gardé à part compte comme les autres, sinon la
+    /// sauvegarde la croirait retirée de la fiche.
+    #[test]
+    fn finds_the_pictures_cited_directly_or_by_a_kept_block() {
+        let document = r#"{"blocks":[{"type":"schema","image":1},{"part":2},{"part":3},
+            {"type":"text","text":[]}]}"#;
+        let kept = |number| match number {
+            2 => Some(r#"{"type":"schema","image":4}"#.to_owned()),
+            _ => Some(r#"{"type":"video","image":{"data":""}}"#.to_owned()),
+        };
+        assert_eq!(cited_pictures(document, &mut { kept }), [1, 4]);
+        assert!(cited_pictures("abime", &mut { kept }).is_empty());
+    }
 }

@@ -1,23 +1,29 @@
 //! Lecture et recréation d'un profil entier.
 //!
-//! Une archive est d'abord chargée dans une base neuve en mémoire : les
+//! Une archive est d'abord chargée dans une base neuve et provisoire : les
 //! contraintes du schéma, les migrations suivantes et les lecteurs habituels la
 //! jugent. Seul un contenu entièrement relu passe ensuite dans la vraie base.
+//!
+//! Tout passe ligne à ligne : la mémoire ne grandit pas avec les images.
 use super::{Result, Store, StoreError, courses::step, migrations, profiles::PREFERENCE_KEYS};
 use crate::{
     domain::{
-        backup::{Archive, Cell, Duplicate, Export, OnDuplicate, Preview, Refusal, Summary, Table},
+        backup::{
+            self, Broken, Cell, Duplicate, Head, Manifest, OnDuplicate, PARTS, PictureWeight,
+            Pictures, Preview, Refusal, Summary, Tally,
+        },
         course::{ChapterId, CourseId},
         cycle::CycleId,
         exam::ExamId,
         profile::{ProfileId, ProfileSummary},
         review::ReviewId,
+        sheet::{Picture, cited_pictures},
         subject::{SubjectId, name_key},
         support::SupportId,
         timetable::SlotId,
     },
     usecases::{
-        backup::{Backups, Restore},
+        backup::{Backups, Failure, Medium, Restore, Source},
         capacity::Capacities,
         courses::Courses,
         engine::Engine,
@@ -32,8 +38,12 @@ use crate::{
         timetable::Timetables,
     },
 };
-use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
-use std::collections::{HashMap, HashSet};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use rusqlite::{Connection, OptionalExtension, Statement, params_from_iter, types::Value};
+use std::{
+    collections::{HashMap, HashSet},
+    io::{self, BufRead, BufReader, BufWriter, SeekFrom, Write},
+};
 
 /// Au-delà, un compteur ne vient pas de l'application, et le suivant finirait par
 /// ne plus s'exporter.
@@ -333,21 +343,89 @@ fn is_generated(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn read_table(db: &Connection, spec: &Spec, owner: &str) -> Result<Table> {
-    let columns: Vec<String> = spec.columns.split_whitespace().map(str::to_owned).collect();
+/// Ce qui interrompt une lecture ou une écriture d'archive.
+enum Stop {
+    Store(StoreError),
+    Broken(Broken),
+}
+
+impl From<StoreError> for Stop {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<rusqlite::Error> for Stop {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Store(error.into())
+    }
+}
+
+impl From<Broken> for Stop {
+    fn from(broken: Broken) -> Self {
+        Self::Broken(broken)
+    }
+}
+
+impl From<Refusal> for Stop {
+    fn from(refusal: Refusal) -> Self {
+        Self::Broken(refusal.into())
+    }
+}
+
+impl From<io::Error> for Stop {
+    fn from(error: io::Error) -> Self {
+        Self::Broken(error.into())
+    }
+}
+
+/// Sépare le refus de l'archive, qui est une réponse, de la panne.
+fn answer<T>(
+    result: std::result::Result<T, Stop>,
+) -> std::result::Result<std::result::Result<T, Refusal>, Failure<StoreError>> {
+    match result {
+        Ok(value) => Ok(Ok(value)),
+        Err(Stop::Broken(Broken::Refused(refusal))) => Ok(Err(refusal)),
+        Err(Stop::Broken(Broken::File(kind))) => Err(Failure::File(kind)),
+        Err(Stop::Store(error)) => Err(Failure::Storage(error)),
+    }
+}
+
+fn names(spec: &Spec) -> Vec<String> {
+    spec.columns.split_whitespace().map(str::to_owned).collect()
+}
+
+/// Lecture d'une table pour un profil. Les tables ordonnées se parcourent dans leur
+/// ordre, sans index : un tri garderait toutes les images en mémoire.
+fn select(spec: &Spec) -> String {
     let key = if spec.name == "profiles" {
         "id"
     } else {
         "profile_id"
     };
-    let order = if spec.ordered { " ORDER BY rowid" } else { "" };
-    let mut statement = db.prepare(&format!(
-        "SELECT {} FROM {} WHERE {key} = ?{order}",
-        columns.join(", "),
+    let (scan, order) = if spec.ordered {
+        (" NOT INDEXED", " ORDER BY rowid")
+    } else {
+        ("", "")
+    };
+    let columns = names(spec).join(", ");
+    format!(
+        "SELECT {columns} FROM {}{scan} WHERE {key} = ?{order}",
         spec.name
-    ))?;
+    )
+}
+
+/// Passe à `each` les lignes d'un profil, une à une, colonnes dans l'ordre de la
+/// forme.
+fn each_row(
+    db: &Connection,
+    spec: &Spec,
+    owner: &str,
+    mut each: impl FnMut(Vec<Cell>) -> std::result::Result<(), Stop>,
+) -> std::result::Result<(), Stop> {
+    let columns = names(spec);
+    let mut statement = db.prepare(&select(spec))?;
     let mut rows = statement.query([owner])?;
-    let mut read = Vec::new();
     while let Some(row) = rows.next()? {
         let cells = (0..columns.len())
             .map(|index| match row.get::<_, Value>(index)? {
@@ -357,42 +435,169 @@ fn read_table(db: &Connection, spec: &Spec, owner: &str) -> Result<Table> {
                 _ => Err(StoreError::Unreadable("valeur à exporter")),
             })
             .collect::<Result<Vec<_>>>()?;
-        read.push(cells);
+        let ignored = spec.name == "profile_preferences"
+            && !matches!(&cells[0], Cell::Text(key) if PREFERENCE_KEYS.contains(&&**key));
+        if !ignored {
+            each(cells)?;
+        }
     }
-    if spec.name == "profile_preferences" {
-        read.retain(|row| matches!(&row[0], Cell::Text(key) if PREFERENCE_KEYS.contains(&&**key)));
-    }
-    Ok(Table {
-        name: spec.name.to_owned(),
-        columns,
-        rows: read,
-    })
+    Ok(())
 }
 
-/// Insère les lignes au nom de `owner`. Les noms viennent de `TABLES`, jamais de
-/// l'archive sans y avoir été retrouvés.
-fn insert_table(db: &Connection, table: &Table, owner: &str) -> rusqlite::Result<()> {
-    let key = if table.name == "profiles" {
+/// Requête d'ajout au nom d'un propriétaire. Les noms viennent des formes, jamais
+/// de l'archive sans y avoir été retrouvés.
+fn insert<'db>(
+    db: &'db Connection,
+    table: &str,
+    columns: &[String],
+) -> rusqlite::Result<Statement<'db>> {
+    let key = if table == "profiles" {
         "id"
     } else {
         "profile_id"
     };
-    let mut statement = db.prepare(&format!(
-        "INSERT INTO {}({key}, {}) VALUES (?{})",
-        table.name,
-        table.columns.join(", "),
-        ", ?".repeat(table.columns.len())
-    ))?;
-    for row in &table.rows {
-        let owner = Value::Text(owner.to_owned());
-        let values = row.iter().map(|cell| match cell {
-            Cell::Null => Value::Null,
-            Cell::Integer(n) => Value::Integer(*n),
-            Cell::Text(text) => Value::Text(text.clone()),
-        });
-        statement.execute(params_from_iter(std::iter::once(owner).chain(values)))?;
-    }
+    db.prepare(&format!(
+        "INSERT INTO {table}({key}, {}) VALUES (?{})",
+        columns.join(", "),
+        ", ?".repeat(columns.len())
+    ))
+}
+
+fn add(statement: &mut Statement<'_>, owner: &str, row: Vec<Cell>) -> rusqlite::Result<()> {
+    let owner = Value::Text(owner.to_owned());
+    let values = row.into_iter().map(|cell| match cell {
+        Cell::Null => Value::Null,
+        Cell::Integer(n) => Value::Integer(n),
+        Cell::Text(text) => Value::Text(text),
+    });
+    statement.execute(params_from_iter(std::iter::once(owner).chain(values)))?;
     Ok(())
+}
+
+/// Forme enregistrée de la vignette qui remplace une image.
+fn absent() -> String {
+    STANDARD.encode(Picture::absent().bytes())
+}
+
+/// Images que citent les fiches telles qu'elles sont aujourd'hui, par fiche et
+/// numéro, une fois par emplacement. Les autres sont celles que l'élève a
+/// retirées.
+fn current_pictures(db: &Connection, owner: &str) -> Result<Vec<(String, i64)>> {
+    let mut sheets = db.prepare(
+        "SELECT v.support_id, v.blocks FROM supports s
+         JOIN support_versions v ON v.profile_id = s.profile_id AND v.support_id = s.id
+             AND v.version = s.version
+         WHERE s.profile_id = ? AND v.blocks IS NOT NULL",
+    )?;
+    let mut part = db.prepare(
+        "SELECT data FROM support_parts
+         WHERE profile_id = ? AND support_id = ? AND number = ?",
+    )?;
+    let mut rows = sheets.query([owner])?;
+    let mut cited = Vec::new();
+    while let Some(row) = rows.next()? {
+        let (support, blocks): (String, String) = (row.get(0)?, row.get(1)?);
+        let mut failure = None;
+        let numbers = cited_pictures(&blocks, &mut |number| {
+            part.query_row(rusqlite::params![owner, support, number], |r| r.get(0))
+                .optional()
+                .unwrap_or_else(|error| {
+                    failure = Some(error);
+                    None
+                })
+        });
+        if let Some(error) = failure {
+            return Err(error.into());
+        }
+        cited.extend(numbers.into_iter().map(|number| (support.clone(), number)));
+    }
+    Ok(cited)
+}
+
+/// Poids des images courantes, chacune une fois, et nombre d'emplacements qui
+/// montrent une vignette à la place.
+fn census(db: &Connection, owner: &str) -> Result<(PictureWeight, usize)> {
+    let absent = absent();
+    let mut length = db.prepare(
+        "SELECT length(data), data = ?4 FROM support_parts
+         WHERE profile_id = ?1 AND support_id = ?2 AND number = ?3",
+    )?;
+    let (mut weight, mut missing) = (PictureWeight::default(), 0);
+    let mut counted = HashSet::new();
+    for cited in current_pictures(db, owner)? {
+        let (support, number) = &cited;
+        let found: Option<(u64, bool)> = length
+            .query_row(rusqlite::params![owner, support, number, absent], |r| {
+                Ok((r.get::<_, i64>(0)?.unsigned_abs(), r.get(1)?))
+            })
+            .optional()?;
+        match found {
+            Some((_, true)) => missing += 1,
+            Some((bytes, false)) if counted.insert(cited) => {
+                weight.count += 1;
+                weight.bytes += bytes;
+            }
+            _ => {}
+        }
+    }
+    Ok((weight, missing))
+}
+
+/// Écrit le profil en deux passes sur la même lecture : le manifeste, qui précède
+/// les données, demande leurs tailles et leurs sommes. `false` s'il n'existe pas.
+fn write_archive(
+    db: &Connection,
+    owner: &str,
+    now_utc: i64,
+    pictures: Pictures,
+    out: &mut dyn Medium,
+) -> std::result::Result<bool, Stop> {
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
+        [owner],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Ok(false);
+    }
+    let schema = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let kept = match pictures {
+        Pictures::Included => current_pictures(db, owner)?
+            .into_iter()
+            .collect::<HashSet<_>>(),
+        Pictures::Omitted => HashSet::new(),
+    };
+    let absent = absent();
+    // Images non emportées remplacées ; un bloc inconnu, du JSON, reste entier.
+    let carried = |spec: &Spec, mut row: Vec<Cell>| {
+        if spec.name == PARTS
+            && let [Cell::Text(support), Cell::Integer(number), Cell::Text(data)] = &mut row[..]
+            && !data.starts_with('{')
+            && !kept.contains(&(support.clone(), *number))
+        {
+            data.clone_from(&absent);
+        }
+        backup::record(&row)
+    };
+    let mut tallies = Vec::new();
+    for spec in current()? {
+        let mut tally = Tally::new(spec.name, names(spec));
+        each_row(db, spec, owner, |row| {
+            tally.add(&carried(spec, row)?);
+            Ok(())
+        })?;
+        tallies.push(tally);
+    }
+    let header = backup::header(schema, now_utc, tallies)?;
+    let mut out = BufWriter::new(out);
+    out.write_all(&header)?;
+    for spec in current()? {
+        each_row(db, spec, owner, |row| {
+            Ok(out.write_all(carried(spec, row)?.as_bytes())?)
+        })?;
+    }
+    out.flush()?;
+    Ok(true)
 }
 
 /// Forme que cette version écrit.
@@ -419,62 +624,149 @@ struct Staged {
     owner: ProfileId,
     name: String,
     created_utc: i64,
+    bytes: u64,
+}
+
+/// Lit tout le fichier, et refuse ce qui est abîmé avant d'en rien charger.
+fn verify(input: &mut impl BufRead) -> std::result::Result<Manifest, Broken> {
+    let manifest = backup::manifest(input)?;
+    for head in &manifest.tables {
+        backup::section(input, head, |_| Ok::<_, Broken>(()))?;
+    }
+    backup::end(input)?;
+    Ok(manifest)
+}
+
+/// Ajoute les lignes d'une table à la base provisoire, au nom de `owner`.
+fn load_table(
+    db: &Connection,
+    input: &mut impl BufRead,
+    head: &Head,
+    owner: &str,
+) -> std::result::Result<(), Stop> {
+    let mut statement = insert(db, &head.name, &head.columns)?;
+    backup::section(input, head, |row| {
+        if !generated(&head.columns, &row) {
+            return Err(Stop::from(Refusal::Inconsistent));
+        }
+        Ok(add(&mut statement, owner, row)?)
+    })
 }
 
 impl Staged {
-    fn load(bytes: &[u8]) -> Result<std::result::Result<Self, Refusal>> {
-        let archive = match Archive::decode(bytes) {
-            Ok(archive) => archive,
-            Err(refusal) => return Ok(Err(refusal)),
+    fn load(input: &mut dyn Source) -> std::result::Result<Self, Stop> {
+        let bytes = input.seek(SeekFrom::End(0))?;
+        input.rewind()?;
+        let manifest = verify(&mut BufReader::new(&mut *input))?;
+        let Some(specs) = shape(manifest.schema) else {
+            return Err(Refusal::UnknownVersion.into());
         };
-        let Some(specs) = shape(archive.schema) else {
-            return Ok(Err(Refusal::UnknownVersion));
-        };
-        if !expected_shape(&archive, specs) {
-            return Ok(Err(Refusal::Inconsistent));
+        if !expected_shape(&manifest, specs) {
+            return Err(Refusal::Inconsistent.into());
         }
-        let mut db = Connection::open_in_memory()?;
+        // Base sur disque que SQLite efface à sa fermeture : la mémoire ne
+        // grandit pas avec les images.
+        let mut db = Connection::open("")?;
         db.pragma_update(None, "foreign_keys", true)?;
-        migrations::run_first(&mut db, archive.schema as usize)?;
+        migrations::run_first(&mut db, manifest.schema as usize)?;
         // Le profil ne vient jamais de l'archive.
         let owner = new_id(&db)?;
-        let filled = (|| -> Result<()> {
+        input.rewind()?;
+        let mut input = BufReader::new(input);
+        let filled = (|| -> std::result::Result<(), Stop> {
+            let again = backup::manifest(&mut input)?;
             let tx = db.unchecked_transaction()?;
-            for table in &archive.tables {
-                insert_table(&tx, table, &owner)?;
+            for head in &again.tables {
+                load_table(&tx, &mut input, head, &owner)?;
             }
-            Ok(tx.commit()?)
+            tx.commit()?;
+            Ok(migrations::run(&mut db)?)
         })();
-        if let Err(error) = filled.and_then(|()| migrations::run(&mut db)) {
-            return refused(error);
+        match filled {
+            Err(Stop::Store(error)) => return Err(rejected(error)),
+            other => other?,
         }
         let store = Store(db);
         let owner = ProfileId::new(owner);
         match check(&store, &owner) {
-            Ok(Some(name)) => Ok(Ok(Self {
+            Ok(Some(name)) => Ok(Self {
                 store,
                 owner,
                 name,
-                created_utc: archive.created_utc,
-            })),
-            Ok(None) => Ok(Err(Refusal::Inconsistent)),
-            Err(error) => refused(error),
+                created_utc: manifest.created_utc,
+                bytes,
+            }),
+            Ok(None) => Err(Refusal::Inconsistent.into()),
+            Err(error) => Err(rejected(error)),
         }
     }
 
-    fn tables(&self) -> Result<Vec<Table>> {
-        current()?
-            .iter()
-            .map(|spec| read_table(&self.store.0, spec, self.owner.as_str()))
-            .collect()
+    fn summary(&self) -> Result<Summary> {
+        let db = &self.store.0;
+        let count = |table: &str| -> Result<usize> {
+            let query = format!("SELECT count(*) FROM {table}");
+            let count: i64 = db.query_row(&query, [], |r| r.get(0))?;
+            Ok(usize::try_from(count).unwrap_or_default())
+        };
+        let (pictures, absent_pictures) = census(db, self.owner.as_str())?;
+        Ok(Summary {
+            profile_name: self.name.clone(),
+            created_utc: self.created_utc,
+            bytes: self.bytes,
+            subjects: count("subjects")?,
+            chapters: count("chapters")?,
+            courses: count("courses")?,
+            cycles: count("cycles")?,
+            results: count("cycle_results")?,
+            exams: count("exams")?,
+            supports: count("supports")?,
+            pictures,
+            absent_pictures,
+        })
+    }
+
+    /// Passe à `each` chaque valeur d'une colonne `id`, avec sa table.
+    fn identifiers(&self, mut each: impl FnMut(&str, &str) -> Result<()>) -> Result<()> {
+        for spec in current()? {
+            if spec.columns.split_whitespace().any(|column| column == "id") {
+                let mut statement = self.store.0.prepare(&format!(
+                    "SELECT id FROM {} WHERE id IS NOT NULL",
+                    spec.name
+                ))?;
+                let mut rows = statement.query([])?;
+                while let Some(row) = rows.next()? {
+                    each(spec.name, &row.get::<_, String>(0)?)?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 
-/// Exactement les tables et colonnes de son schéma, un seul profil, identifiants
-/// bien formés.
-fn expected_shape(archive: &Archive, specs: &[Spec]) -> bool {
+/// Identifiants bien formés.
+fn generated(columns: &[String], row: &[Cell]) -> bool {
+    columns.iter().zip(row).all(|(column, cell)| {
+        !is_identifier(column)
+            || match cell {
+                Cell::Null => true,
+                Cell::Text(id) => is_generated(id),
+                Cell::Integer(_) => false,
+            }
+    })
+}
+
+/// Une panne reste une panne ; le reste accuse l'archive.
+fn rejected(error: StoreError) -> Stop {
+    match refused::<()>(error) {
+        Ok(_) => Refusal::Inconsistent.into(),
+        Err(error) => error.into(),
+    }
+}
+
+/// Exactement les tables et colonnes de son schéma, et un seul profil.
+fn expected_shape(manifest: &Manifest, specs: &[Spec]) -> bool {
     let mut seen = HashSet::new();
-    let known = archive.tables.iter().all(|table| {
+    let known = manifest.tables.iter().all(|table| {
         let Some(spec) = specs.iter().find(|spec| spec.name == table.name) else {
             return false;
         };
@@ -486,17 +778,7 @@ fn expected_shape(archive: &Archive, specs: &[Spec]) -> bool {
                 .iter()
                 .all(|c| allowed.contains(&c.as_str()) && columns.insert(c.as_str()))
             && columns.len() == allowed.len()
-            && (spec.name != "profiles" || table.rows.len() == 1)
-            && table.rows.iter().all(|row| {
-                table.columns.iter().zip(row).all(|(column, cell)| {
-                    !is_identifier(column)
-                        || match cell {
-                            Cell::Null => true,
-                            Cell::Text(id) => is_generated(id),
-                            Cell::Integer(_) => false,
-                        }
-                })
-            })
+            && (spec.name != "profiles" || table.rows == 1)
     });
     known && seen.len() == specs.len()
 }
@@ -616,45 +898,10 @@ fn new_id(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?)
 }
 
-fn summary(name: &str, created_utc: i64, bytes: usize, tables: &[Table]) -> Summary {
-    let count = |name: &str| {
-        tables
-            .iter()
-            .find(|table| table.name == name)
-            .map_or(0, |table| table.rows.len())
-    };
-    Summary {
-        profile_name: name.to_owned(),
-        created_utc,
-        bytes,
-        subjects: count("subjects"),
-        chapters: count("chapters"),
-        courses: count("courses"),
-        cycles: count("cycles"),
-        results: count("cycle_results"),
-        exams: count("exams"),
-        supports: count("supports"),
-    }
-}
-
-/// Valeurs de la colonne `id`, avec leur table.
-fn identifiers(tables: &[Table]) -> impl Iterator<Item = (&str, &str)> {
-    tables.iter().flat_map(|table| {
-        let column = table.columns.iter().position(|c| c == "id");
-        table
-            .rows
-            .iter()
-            .filter_map(move |row| match &row[column?] {
-                Cell::Text(id) => Some((table.name.as_str(), id.as_str())),
-                _ => None,
-            })
-    })
-}
-
 /// Profils de même nom ou possédant déjà des objets de l'archive.
-fn duplicates(db: &Connection, name: &str, tables: &[Table]) -> Result<Vec<Duplicate>> {
+fn duplicates(db: &Connection, staged: &Staged) -> Result<Vec<Duplicate>> {
     let mut shared: HashMap<String, usize> = HashMap::new();
-    for (table, id) in identifiers(tables) {
+    staged.identifiers(|table, id| {
         let owner: Option<String> = db
             .prepare_cached(&format!("SELECT profile_id FROM {table} WHERE id = ?"))?
             .query_row([id], |r| r.get(0))
@@ -662,14 +909,15 @@ fn duplicates(db: &Connection, name: &str, tables: &[Table]) -> Result<Vec<Dupli
         if let Some(owner) = owner {
             *shared.entry(owner).or_default() += 1;
         }
-    }
+        Ok(())
+    })?;
     let mut statement = db.prepare("SELECT id, name FROM profiles ORDER BY created_utc, rowid")?;
     let mut rows = statement.query([])?;
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         let existing: String = row.get(1)?;
-        let same_name = name_key(&existing) == name_key(name);
+        let same_name = name_key(&existing) == name_key(&staged.name);
         let shared = shared.get(&id).copied().unwrap_or(0);
         if same_name || shared > 0 {
             found.push(Duplicate {
@@ -683,15 +931,26 @@ fn duplicates(db: &Connection, name: &str, tables: &[Table]) -> Result<Vec<Dupli
     Ok(found)
 }
 
-/// Donne un nouvel identifiant à chaque objet, et le reporte sur ses liens.
-fn renumber(db: &Connection, tables: &mut [Table]) -> Result<()> {
+/// Recopie le profil vérifié sous un nouveau propriétaire. Avec `renumber`, chaque
+/// objet reçoit un nouvel identifiant, reporté sur ses liens.
+fn copy(
+    db: &Connection,
+    staged: &Staged,
+    owner: &str,
+    renumber: bool,
+) -> std::result::Result<(), Stop> {
     let mut renamed = HashMap::new();
-    for (_, id) in identifiers(tables) {
-        renamed.insert(id.to_owned(), new_id(db)?);
+    if renumber {
+        staged.identifiers(|_, id| {
+            renamed.insert(id.to_owned(), new_id(db)?);
+            Ok(())
+        })?;
     }
-    for table in tables {
-        for row in &mut table.rows {
-            for (column, cell) in table.columns.iter().zip(row) {
+    for spec in current()? {
+        let columns = names(spec);
+        let mut statement = insert(db, spec.name, &columns)?;
+        each_row(&staged.store.0, spec, staged.owner.as_str(), |mut row| {
+            for (column, cell) in columns.iter().zip(&mut row) {
                 if let Cell::Text(id) = cell
                     && is_identifier(column)
                     && let Some(new) = renamed.get(id)
@@ -699,87 +958,93 @@ fn renumber(db: &Connection, tables: &mut [Table]) -> Result<()> {
                     id.clone_from(new);
                 }
             }
-        }
+            Ok(add(&mut statement, owner, row)?)
+        })?;
     }
     Ok(())
 }
 
-impl Backups for Store {
-    type Error = StoreError;
-
-    fn export_profile(
-        &self,
-        owner: &ProfileId,
-        now_utc: i64,
-    ) -> Result<Option<std::result::Result<Export, Refusal>>> {
-        let tx = self.reading()?;
-        let schema = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        let tables = current()?
-            .iter()
-            .map(|spec| read_table(&tx, spec, owner.as_str()))
-            .collect::<Result<Vec<_>>>()?;
-        drop(tx);
-        if tables[0].rows.is_empty() {
-            return Ok(None);
-        }
-        let archive = Archive {
-            schema,
-            created_utc: now_utc,
-            tables,
-        };
-        let bytes = match archive.encode() {
-            Ok(bytes) => bytes,
-            Err(refusal) => return Ok(Some(Err(refusal))),
-        };
-        // Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
-        Ok(Some(Staged::load(&bytes)?.map(|staged| Export {
-            summary: summary(&staged.name, now_utc, bytes.len(), &archive.tables),
-            bytes,
-        })))
-    }
-
-    fn inspect_archive(&self, bytes: &[u8]) -> Result<std::result::Result<Preview, Refusal>> {
-        let staged = match Staged::load(bytes)? {
-            Ok(staged) => staged,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
-        let tables = staged.tables()?;
-        let tx = self.reading()?;
-        Ok(Ok(Preview {
-            duplicates: duplicates(&tx, &staged.name, &tables)?,
-            summary: summary(&staged.name, staged.created_utc, bytes.len(), &tables),
-        }))
-    }
-
-    fn restore_archive(&self, bytes: &[u8], choice: OnDuplicate) -> Result<Restore> {
-        let staged = match Staged::load(bytes)? {
-            Ok(staged) => staged,
-            Err(refusal) => return Ok(Restore::Refused(refusal)),
-        };
-        let mut tables = staged.tables()?;
+impl Store {
+    /// Ajoute le profil vérifié à la base, sauf doublons à montrer d'abord.
+    fn adopt(&self, staged: Staged, choice: OnDuplicate) -> std::result::Result<Restore, Stop> {
         // Recherche des doublons et écriture sous le même verrou.
         let tx = self.writing()?;
-        let found = duplicates(&tx, &staged.name, &tables)?;
-        if !found.is_empty() {
-            if choice == OnDuplicate::Refuse {
-                return Ok(Restore::Duplicates(Preview {
-                    summary: summary(&staged.name, staged.created_utc, bytes.len(), &tables),
-                    duplicates: found,
-                }));
-            }
-            if found.iter().any(|duplicate| duplicate.shared > 0) {
-                renumber(&tx, &mut tables)?;
-            }
+        let found = duplicates(&tx, &staged)?;
+        if !found.is_empty() && choice == OnDuplicate::Refuse {
+            return Ok(Restore::Duplicates(Box::new(Preview {
+                summary: staged.summary()?,
+                duplicates: found,
+            })));
         }
         let owner = new_id(&tx)?;
-        for table in &tables {
-            insert_table(&tx, table, &owner)?;
-        }
+        let renumber = found.iter().any(|duplicate| duplicate.shared > 0);
+        copy(&tx, &staged, &owner, renumber)?;
         tx.commit()?;
         Ok(Restore::Done(ProfileSummary {
             id: ProfileId::new(owner),
             name: staged.name,
         }))
+    }
+}
+
+impl Backups for Store {
+    type Error = StoreError;
+
+    fn picture_weight(&self, owner: &ProfileId) -> Result<Option<PictureWeight>> {
+        let tx = self.reading()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
+            [owner.as_str()],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        Ok(Some(census(&tx, owner.as_str())?.0))
+    }
+
+    fn export_profile(
+        &self,
+        owner: &ProfileId,
+        now_utc: i64,
+        pictures: Pictures,
+        out: &mut dyn Medium,
+    ) -> std::result::Result<Option<std::result::Result<Summary, Refusal>>, Failure<StoreError>>
+    {
+        let written = (|| {
+            let tx = self.reading()?;
+            write_archive(&tx, owner.as_str(), now_utc, pictures, out)
+        })();
+        match answer(written)? {
+            Ok(false) => return Ok(None),
+            Err(refusal) => return Ok(Some(Err(refusal))),
+            Ok(true) => {}
+        }
+        // Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
+        let read = Staged::load(out).and_then(|staged| Ok(staged.summary()?));
+        answer(read).map(Some)
+    }
+
+    fn inspect_archive(
+        &self,
+        input: &mut dyn Source,
+    ) -> std::result::Result<std::result::Result<Preview, Refusal>, Failure<StoreError>> {
+        answer(Staged::load(input).and_then(|staged| {
+            let tx = self.reading()?;
+            Ok(Preview {
+                duplicates: duplicates(&tx, &staged)?,
+                summary: staged.summary()?,
+            })
+        }))
+    }
+
+    fn restore_archive(
+        &self,
+        input: &mut dyn Source,
+        choice: OnDuplicate,
+    ) -> std::result::Result<Restore, Failure<StoreError>> {
+        let restored = Staged::load(input).and_then(|staged| self.adopt(staged, choice));
+        Ok(answer(restored)?.unwrap_or_else(Restore::Refused))
     }
 }
 
@@ -827,6 +1092,24 @@ mod tests {
                 listed.sort();
                 assert_eq!(listed, columns, "{}", spec.name);
             }
+        }
+    }
+
+    #[test]
+    fn no_table_is_sorted_in_memory_to_be_read() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrations::run(&mut db).unwrap();
+        for spec in current().unwrap() {
+            let query = format!("EXPLAIN QUERY PLAN {}", select(spec));
+            let mut statement = db.prepare(&query).unwrap();
+            let rows = statement
+                .query_map(["a"], |r| r.get::<_, String>(3))
+                .unwrap();
+            let plan: Vec<String> = rows.map(|row| row.unwrap()).collect();
+            assert!(
+                !plan.iter().any(|step| step.contains("TEMP B-TREE")),
+                "{plan:?}"
+            );
         }
     }
 }
