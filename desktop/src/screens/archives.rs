@@ -255,6 +255,7 @@ impl Archives {
             });
             actions.push(
                 Button::new((key, rank * 2), "Ouvrir", colors, read)
+                    .quiet()
                     .spoken(format!("Ouvrir : {name}")),
             );
         }
@@ -272,6 +273,7 @@ impl Archives {
         };
         actions.push(
             Button::new((key, rank * 2 + 1), "Réactiver", colors, prepare)
+                .quiet()
                 .spoken(format!("{verb} : {name}")),
         );
         div()

@@ -1,13 +1,17 @@
 //! Un fichier par écran. Pour en ajouter un : créer son fichier avec une constante
-//! `SECTION`, puis ajouter une ligne dans chacune des deux listes ci-dessous.
+//! `SECTION`, ajouter une ligne dans chacune des deux listes ci-dessous, puis le ranger dans
+//! une rubrique du menu (`TOPICS`).
 use crate::{
     state::AppState,
     ui::{
         controls::{Button, panel, paragraph},
+        drawing::{self, Drawing, colored},
         palette::Palette,
     },
 };
-use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
+use gpui::{
+    AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*, rems,
+};
 
 pub mod archives;
 pub mod backup;
@@ -75,9 +79,128 @@ fn invite(
     let go = move |_: &_, _: &mut Window, cx: &mut App| {
         state.update(cx, |state, cx| state.visit(section, cx));
     };
+    let drawing = topic_of(section).map(|topic| colored(topic.drawing, 3.));
     panel(colors)
-        .child(paragraph("invitation", text))
-        .child(row().child(Button::new(id, label, colors, go).primary()))
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_4()
+        .children(drawing)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                // Trop étroit, le texte passe sous le dessin, sans déborder au zoom.
+                .flex_basis(rems(12.))
+                .min_w_0()
+                .gap_3()
+                .child(paragraph("invitation", text))
+                .child(row().child(Button::new(id, label, colors, go).primary())),
+        )
+}
+
+/// Rubrique du menu. Elle réunit un ou plusieurs écrans, affichés alors par des onglets.
+pub struct Topic {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub drawing: Drawing,
+    /// Identifiants de ses écrans. Le premier s'ouvre depuis le menu.
+    pub sections: &'static [&'static str],
+}
+
+/// Le menu, par groupes. Agenda et Écho n'ont pas encore d'écran : leurs icônes attendent
+/// dans `assets/navigation`, mais rien ne s'affiche.
+pub const TOPICS: [(&str, &[Topic]); 4] = [
+    (
+        "Réviser",
+        &[
+            Topic {
+                id: "menu-aujourdhui",
+                title: "Aujourd’hui",
+                drawing: drawing::TODAY,
+                sections: &[today::SECTION.id],
+            },
+            Topic {
+                id: "menu-planning",
+                title: "Planning",
+                drawing: drawing::PLANNING,
+                sections: &[planning::SECTION.id],
+            },
+            Topic {
+                id: "menu-j-finis",
+                title: "J finis",
+                drawing: drawing::ARCHIVES,
+                sections: &[archives::SECTION.id],
+            },
+            Topic {
+                id: "menu-statistiques",
+                title: "Statistiques",
+                drawing: drawing::STATISTICS,
+                sections: &[statistics::SECTION.id],
+            },
+        ],
+    ),
+    (
+        "Cours",
+        &[
+            Topic {
+                id: "menu-mes-cours",
+                title: "Mes cours",
+                drawing: drawing::COURSES,
+                sections: &[subjects::SECTION.id, new_course::SECTION.id],
+            },
+            Topic {
+                id: "menu-emploi-du-temps",
+                title: "Emploi du temps",
+                drawing: drawing::TIMETABLE,
+                sections: &[timetable::SECTION.id],
+            },
+            Topic {
+                id: "menu-evaluations",
+                title: "Évaluations",
+                drawing: drawing::EXAMS,
+                sections: &[exams::SECTION.id],
+            },
+        ],
+    ),
+    (
+        "Mémoriser",
+        &[
+            Topic {
+                id: "menu-flashcards",
+                title: "Flashcards",
+                drawing: drawing::CARDS,
+                sections: &[supports::CARDS.id],
+            },
+            Topic {
+                id: "menu-fiches-memo",
+                title: "Fiches mémo",
+                drawing: drawing::SHEETS,
+                sections: &[supports::SHEETS.id],
+            },
+        ],
+    ),
+    (
+        "Application",
+        &[Topic {
+            id: "menu-reglages",
+            title: "Réglages",
+            drawing: drawing::SETTINGS,
+            sections: &[
+                display::SECTION.id,
+                profiles::SECTION.id,
+                limits::SECTION.id,
+                reminders::SECTION.id,
+                backup::SECTION.id,
+            ],
+        }],
+    ),
+];
+
+pub fn topic_of(section: &str) -> Option<&'static Topic> {
+    let mut topics = TOPICS.iter().flat_map(|(_, topics)| topics.iter());
+    topics.find(|topic| topic.sections.contains(&section))
 }
 
 /// Écran proposé dans le menu.
@@ -85,13 +208,14 @@ pub struct Section {
     /// Identifiant stable et unique.
     pub id: &'static str,
     pub title: &'static str,
-    /// Place dans le menu, par ordre croissant. Le premier s'ouvre au lancement.
+    /// Rang, par ordre croissant : les neuf premiers ont un raccourci à chiffre. Le premier
+    /// s'ouvre au lancement. La place dans le menu vient de `TOPICS`.
     pub order: u16,
     /// Appelée une fois par profil ouvert. La vue ne survit pas à son profil.
     pub build: fn(Entity<AppState>, &mut Window, &mut App) -> AnyView,
 }
 
-/// Écrans dans l'ordre du menu.
+/// Écrans dans l'ordre de leurs raccourcis.
 pub fn sections() -> Vec<Section> {
     let mut all = vec![
         today::SECTION,
@@ -100,7 +224,8 @@ pub fn sections() -> Vec<Section> {
         timetable::SECTION,
         new_course::SECTION,
         subjects::SECTION,
-        supports::SECTION,
+        supports::CARDS,
+        supports::SHEETS,
         limits::SECTION,
         archives::SECTION,
         statistics::SECTION,
@@ -124,6 +249,28 @@ mod tests {
             for b in &all[..i] {
                 assert!(a.id != b.id && a.title != b.title && a.order != b.order);
             }
+        }
+    }
+
+    /// Aucun écran inaccessible, aucune rubrique vide, aucun écran rangé deux fois.
+    #[test]
+    fn every_section_belongs_to_one_topic() {
+        let topics = || TOPICS.iter().flat_map(|(_, topics)| topics.iter());
+        let mut placed: Vec<_> = topics().flat_map(|t| t.sections).copied().collect();
+        let mut known: Vec<_> = sections().iter().map(|section| section.id).collect();
+        placed.sort_unstable();
+        known.sort_unstable();
+        assert_eq!(placed, known);
+        for topic in topics() {
+            assert!(!topic.sections.is_empty(), "{}", topic.title);
+            // Une rubrique d'un seul écran porte le même nom que lui.
+            if let [only] = topic.sections {
+                let section = sections().into_iter().find(|s| s.id == *only).unwrap();
+                assert_eq!(section.title, topic.title);
+            }
+        }
+        for absent in ["Agenda", "Écho"] {
+            assert!(topics().all(|topic| topic.title != absent));
         }
     }
 }

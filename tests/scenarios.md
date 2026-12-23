@@ -138,3 +138,19 @@ Profil fictif avec deux matières, un J et une note.
 | R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que rien n’est envoyé, et aucune notification ne part |
 | R38-49 | Refaire R38-45 et R38-48 au clavier, petite fenêtre, zoom 200 %, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, icônes et états annoncés |
 
+## Recette à l’écran, client ordinateur : navigation et thèmes (#51)
+
+Profil fictif avec deux matières, un J en retard, une note, une carte et une fiche.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R51-1 | Ouvrir chaque rubrique du menu, puis chaque onglet de Mes cours et de Réglages | Rubrique et onglet affichés repérables sans la couleur : fond, graisse, trait à gauche. Aucune entrée Agenda ni Écho |
+| R51-2 | Regarder le menu à 100 %, 150 % et 200 %, dans les deux thèmes | Icônes nettes et distinctes, logo reconnaissable |
+| R51-3 | Cliquer sur le soleil, fermer Memora, le rouvrir | Thème clair retrouvé. La lune ramène au sombre. Affichage montre le même choix |
+| R51-4 | Basculer le thème pendant la saisie d’un contrôle et d’une fiche | Saisie intacte, champs lisibles |
+| R51-5 | Survoler, presser, puis atteindre au clavier un bouton de chaque sorte, dans les deux thèmes | États distincts, focus toujours visible |
+| R51-6 | Dans Statistiques, aller jusqu’à aujourd’hui, puis activer « Période suivante » | Bouton grisé, sans effet, le clavier y reste |
+| R51-7 | Commencer une carte, passer à Fiches mémo, commencer une fiche, revenir aux Flashcards | Les deux saisies sont retrouvées |
+| R51-10 | Filtrer les Flashcards par matière, passer aux Fiches mémo, revenir, puis passer par Planning | Filtre gardé entre les deux, oublié après Planning |
+| R51-8 | Réduire la fenêtre à 420 × 420, zoom 200 %, et parcourir le menu et chaque écran au clavier | Menu au-dessus, noms gardés, rien de coupé ni hors de l’écran |
+| R51-9 | Parcourir le menu, les onglets et une journée du planning avec un lecteur d’écran | Rubriques et onglets annoncés avec leur état. Chaque J lu en une phrase complète, icônes de rubrique muettes |

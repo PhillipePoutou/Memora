@@ -17,6 +17,7 @@ use memora::{
         preferences::{Preferences, Theme},
         profile::{Profile, ProfileDetails, ProfileId},
         review::ReviewId,
+        support::Filter,
     },
     storage::StoreError,
 };
@@ -82,6 +83,8 @@ pub struct AppState {
     held: HashSet<&'static str>,
     landing: Option<Landing>,
     on_screen: &'static str,
+    /// Filtre commun aux deux bibliothèques, tant qu'on reste entre elles.
+    pub shelf: Filter,
     desk: Desk,
 }
 
@@ -100,6 +103,7 @@ impl AppState {
             held: HashSet::new(),
             landing: None,
             on_screen: "",
+            shelf: Filter::default(),
             desk: Desk::default(),
         };
         state.load();
@@ -228,6 +232,7 @@ impl AppState {
         let result = session.create(details);
         if result.is_ok() {
             self.landing = None;
+            self.shelf = Filter::default();
         }
         self.revision += 1;
         self.notice = match &result {
@@ -246,6 +251,7 @@ impl AppState {
     pub fn switch(&mut self, id: &ProfileId, cx: &mut Context<Self>) {
         if self.run(cx, |session| session.switch(id)).is_ok() {
             self.landing = None;
+            self.shelf = Filter::default();
         }
     }
 

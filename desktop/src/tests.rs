@@ -39,6 +39,8 @@ use std::{
 mod backup;
 mod cards;
 mod exams_and_moves;
+mod gallery;
+mod navigation;
 mod records;
 mod reminders;
 mod school;
@@ -213,6 +215,13 @@ fn choose(cx: &mut VisualTestContext, name: &str) {
     press(cx, "enter");
 }
 
+/// Ouvre une rubrique du menu, puis un de ses écrans.
+#[track_caller]
+fn open_in(cx: &mut VisualTestContext, topic: &str, screen: &str) {
+    choose(cx, topic);
+    choose(cx, screen);
+}
+
 #[track_caller]
 fn write(cx: &mut VisualTestContext, field: &str, text: &str) {
     reach(cx, field);
@@ -285,7 +294,7 @@ async fn preferences_follow_their_profile(cx: &mut TestAppContext) {
 
     let (state, mut window) = launch(&folder, cx).await;
     assert_eq!(name(&state, &window).as_deref(), Some("Noé"));
-    choose(&mut window, "Affichage");
+    open_in(&mut window, "Réglages", "Affichage");
     choose(&mut window, "Clair");
     choose(&mut window, "Grande");
     let preferences = state.read_with(&window, |s, _| s.preferences());
@@ -328,7 +337,7 @@ async fn opening_the_form_brings_its_first_field_on_screen(cx: &mut TestAppConte
     folder.session().create(details("Alix")).unwrap();
     let (_, mut window) = launch(&folder, cx).await;
     window.simulate_resize(size(px(420.), px(300.)));
-    choose(&mut window, "Profils");
+    open_in(&mut window, "Réglages", "Profils");
     choose(&mut window, "Nouveau profil");
     window.run_until_parked();
     let focused = window.debug_bounds("focus").expect("champ du nom");
@@ -1985,7 +1994,7 @@ async fn reduced_motion_updates_the_day_at_once(cx: &mut TestAppContext) {
     with_chapters(&folder, 5);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Affichage");
+    open_in(w, "Réglages", "Affichage");
     sees(w, &["Complètes = True", "Réduites = False"]);
     choose(w, "Réduites");
     sees(w, &["Réduites = True"]);
@@ -2183,7 +2192,7 @@ async fn an_empty_day_rests(cx: &mut TestAppContext) {
     for text in ["terminé", "Commencer", "Bravo"] {
         misses(w, text);
     }
-    choose(w, "Nouveau J");
+    open_in(w, "Mes cours", "Nouveau J");
     sees(w, &["Date du cours (JJ/MM/AAAA)"]);
 }
 
@@ -2222,7 +2231,7 @@ async fn the_size_of_bubbles_changes_neither_the_total_nor_the_order(cx: &mut Te
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
     for (size, last) in [("Compacte", 7), ("Standard", 5), ("Grande", 4)] {
-        choose(w, "Affichage");
+        open_in(w, "Réglages", "Affichage");
         choose(w, size);
         sees(w, &[&format!("{} J visibles à la fois", last - 1)]);
         command(w, "1");

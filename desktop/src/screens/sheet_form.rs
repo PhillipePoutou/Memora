@@ -360,7 +360,7 @@ impl SheetEditor {
                 let schema = matches!(wanted, Wanted::Schema);
                 let part = Self::figure(schema, picture, ("", ""), cx);
                 self.push(part);
-                if self.state.read(cx).on_screen() == supports::SECTION.id {
+                if self.state.read(cx).on_screen() == supports::SHEETS.id {
                     self.focus_block(self.blocks.len() - 1, window, cx);
                 }
             }

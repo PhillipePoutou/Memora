@@ -436,7 +436,7 @@ async fn the_whole_menu_stays_on_screen_in_a_low_window(cx: &mut TestAppContext)
     for height in [580., 500.] {
         window.simulate_resize(size(px(1180.), px(height)));
         window.run_until_parked();
-        reach(&mut window, "Affichage");
+        reach(&mut window, "Réglages");
         window.run_until_parked();
         let focused = window.debug_bounds("focus").expect("dernière entrée");
         assert!(focused.bottom() <= px(height), "{height}: {focused:?}");

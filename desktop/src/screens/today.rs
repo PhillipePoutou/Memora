@@ -12,7 +12,10 @@ use crate::{
     session::{Agenda, DayPreparation},
     state::{AppState, Landing, Loaded},
     ui::{
-        controls::{Button, back_to_top, focus_on, heading, named_icon, panel, paragraph},
+        controls::{
+            Button, FIGURE, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel,
+            paragraph, tag, tile,
+        },
         palette::Palette,
     },
     window::page_size,
@@ -26,7 +29,7 @@ use memora::domain::{
     color::Color,
     course::ChapterId,
     group::Group,
-    planning::{Day, Entry},
+    planning::{Day, Entry, Mark},
     preferences::CardSize,
     preparation::PreparationId,
     subject::IconId,
@@ -237,7 +240,9 @@ impl Today {
     ) -> Option<Div> {
         let buttons = groups.iter().enumerate().map(|(rank, group)| {
             let open = Self::opener(&group.chapter, cx);
+            let (title, detail) = labels::group_lines(group);
             Button::new(("a-faire", rank), labels::group(group), colors, open)
+                .lines(title, detail)
                 .when_some(group.items.first(), |button, item| {
                     button.icon(item.card.subject_icon.clone(), item.card.subject_color)
                 })
@@ -268,8 +273,8 @@ impl Today {
                     .line_height(relative(1.2))
                     .child(
                         div()
-                            .text_size(rems(1.6))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_size(rems(FIGURE))
+                            .font_weight(gpui::FontWeight::BOLD)
                             .child(gpui::Text::new_inaccessible(
                                 format!("{done}/{total}").into(),
                             )),
@@ -423,13 +428,12 @@ impl Today {
                         }
                     });
                     let key = format!("faire-{}", preparation.id.as_str());
-                    Button::new(key, "Marquer faite", colors, complete).spoken(name)
+                    Button::new(key, "Marquer faite", colors, complete)
+                        .quiet()
+                        .spoken(name)
                 });
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap_1()
+                row()
+                    .justify_between()
                     .child(preparation_line(("preparation", rank), found, colors))
                     .children(complete)
             });
@@ -499,14 +503,21 @@ impl Today {
                 panel(colors)
                     .child(heading("titre-faits", 2, title))
                     .children(done.iter().enumerate().map(|(rank, entry)| {
-                        line(("fait", rank), entry, labels::entry(entry), colors)
+                        row().child(line(
+                            ("fait", rank),
+                            entry,
+                            None,
+                            labels::entry(entry),
+                            colors,
+                        ))
                     }))
             }))
             .children((!shown.is_empty()).then(|| {
                 let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
                     let day = labels::day_from(*today, date);
                     let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
-                    line(("prochain", rank), entry, text, colors)
+                    let lead = Some(labels::capitalized(&day));
+                    row().child(line(("prochain", rank), entry, lead, text, colors))
                 });
                 panel(colors)
                     .child(heading("titre-prochains", 2, "Prochaines échéances"))
@@ -538,7 +549,7 @@ fn preparations_left(agenda: &Agenda) -> usize {
         .count()
 }
 
-/// Une préparation avec la pastille de sa matière.
+/// Une préparation, avec le pictogramme de sa matière.
 pub(super) fn preparation_line(
     id: (&'static str, usize),
     found: &DayPreparation,
@@ -546,16 +557,115 @@ pub(super) fn preparation_line(
 ) -> Div {
     let scheduled = &found.scheduled;
     let mark = (&scheduled.subject_icon, scheduled.subject_color);
-    line_of(id, mark, labels::preparation(found), colors)
+    let shown = Shown {
+        title: scheduled.chapter_title.clone(),
+        detail: labels::preparation_detail(found),
+        late: false,
+        step: "Préparation".into(),
+    };
+    rich_line(id, mark, labels::preparation(found), shown, colors)
 }
 
 pub(super) fn plural(count: usize) -> &'static str {
     if count > 1 { "s" } else { "" }
 }
 
-pub(super) fn line(id: (&'static str, usize), entry: &Entry, text: String, colors: Palette) -> Div {
-    let mark = (&entry.card.subject_icon, entry.card.subject_color);
-    line_of(id, mark, text, colors)
+/// À poser dans une rangée (`row`), dont elle prend la largeur.
+///
+/// Un J : le chapitre d'abord, puis `lead` et ses précisions, et son étape au bout. `text`
+/// le dit en entier aux lecteurs d'écran.
+pub(super) fn line(
+    id: (&'static str, usize),
+    entry: &Entry,
+    lead: Option<String>,
+    text: String,
+    colors: Palette,
+) -> Div {
+    let card = &entry.card;
+    let detail = labels::entry_detail(entry);
+    let shown = Shown {
+        title: card.chapter_title.clone(),
+        detail: match lead {
+            Some(lead) => format!("{lead} · {detail}"),
+            None => detail,
+        },
+        late: matches!(entry.mark, Mark::Late { .. }),
+        step: labels::step(entry.step),
+    };
+    let mark = (&card.subject_icon, card.subject_color);
+    rich_line(id, mark, text, shown, colors)
+}
+
+/// Ce qu'une ligne montre, quand son texte complet est dit autrement.
+struct Shown {
+    title: String,
+    detail: String,
+    late: bool,
+    step: String,
+}
+
+fn rich_line(
+    id: (&'static str, usize),
+    (icon, color): (&IconId, Color),
+    text: String,
+    shown: Shown,
+    colors: Palette,
+) -> Div {
+    let written = |text: String| gpui::Text::new_inaccessible(text.into());
+    let (soft, strong) = if shown.late {
+        (colors.danger, colors.danger)
+    } else {
+        (colors.muted, colors.text)
+    };
+    let image = SharedString::from(format!("image-{}-{}", id.0, id.1));
+    div()
+        .flex()
+        .flex_1()
+        .items_center()
+        .gap_3()
+        // En fenêtre étroite, les actions passent dessous plutôt que d'écraser le texte.
+        .flex_basis(rems(14.))
+        .min_w_0()
+        .debug_selector(move || format!("ligne-{}-{}", id.0, id.1))
+        .child(tile(
+            named_icon(image, icon, color, colors),
+            icon,
+            color,
+            colors,
+        ))
+        .child(
+            // Trop étroit, l'étape passe sous le texte au lieu de l'écraser.
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x_3()
+                .gap_y_1()
+                .child(
+                    div()
+                        .id(id)
+                        .role(Role::Paragraph)
+                        .placed(&text)
+                        .aria_label(text)
+                        .flex_grow_1()
+                        .flex_basis(rems(10.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child(written(shown.title)),
+                        )
+                        .child(
+                            div()
+                                .text_size(rems(SMALL))
+                                .text_color(soft)
+                                .child(written(shown.detail)),
+                        ),
+                )
+                .child(tag(shown.step, strong, colors)),
+        )
 }
 
 /// Un J avec le pictogramme de sa matière.
@@ -613,10 +723,13 @@ impl Render for Today {
                                 .gap_1()
                                 .min_w_0()
                                 .child(title)
-                                .child(paragraph(
-                                    "date",
-                                    labels::sentence(&labels::long_date(agenda.today)),
-                                )),
+                                .child(
+                                    paragraph(
+                                        "date",
+                                        labels::sentence(&labels::long_date(agenda.today)),
+                                    )
+                                    .text_color(colors.muted),
+                                ),
                         )
                         .when(agenda.has_subject, |el| {
                             el.child(Button::new("nouveau", "Nouveau J", colors, add))

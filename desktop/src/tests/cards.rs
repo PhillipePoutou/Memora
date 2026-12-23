@@ -57,7 +57,7 @@ async fn a_back_is_hidden_until_the_card_is_turned(cx: &mut TestAppContext) {
     add(&folder.session(), card("Allemagne", "Berlin"), Vec::new());
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     sees(w, &["Carte : Allemagne"]);
     misses(w, "Berlin");
     choose(w, "Carte : Allemagne");
@@ -75,7 +75,7 @@ async fn a_back_is_hidden_until_the_card_is_turned(cx: &mut TestAppContext) {
     // Quittée retournée, elle ne se retrouve pas ainsi.
     press(w, "enter");
     command(w, "1");
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     sees(w, &["Carte : Allemagne"]);
     misses(w, "Berlin");
 
@@ -93,7 +93,7 @@ async fn a_card_is_written_and_corrected_with_the_keyboard(cx: &mut TestAppConte
     with_course(&folder, "2026-12-23", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Nouvelle carte");
     // Le clavier attend sur le recto, où Entrée passe à la ligne sans valider.
     assert_eq!(focused(w).as_deref(), Some("Recto = "));
@@ -138,7 +138,7 @@ async fn a_long_text_keeps_its_layout_and_gaps(cx: &mut TestAppContext) {
     let (middle, end) = (".\nSon fleuve est la ", ".");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Nouvelle carte");
     choose(w, "Texte à trous");
     write(
@@ -270,7 +270,7 @@ async fn a_detached_card_stays_in_its_library(cx: &mut TestAppContext) {
     add(&session, card("Ailleurs", "Non"), Vec::new());
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Maths");
     choose(w, "Fractions, cours du 23/12/2026");
     sees(w, &["Carte : Partagée"]);
@@ -304,16 +304,16 @@ async fn an_unfinished_card_survives_another_screen(cx: &mut TestAppContext) {
     with_course(&folder, "2026-12-23", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Nouvelle carte");
     w.simulate_input("Commencée");
     command(w, "1");
     misses(w, "Commencée");
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     sees(w, &["Recto = Commencée"]);
     choose(w, "Annuler");
     command(w, "1");
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     sees(w, &["Aucune carte ici."]);
 }
 
@@ -325,7 +325,7 @@ async fn a_card_changed_elsewhere_is_not_silently_overwritten(cx: &mut TestAppCo
     let saved = add(&session, card("Allemagne", "Bonn"), Vec::new());
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Carte : Allemagne");
     choose(w, "Modifier la carte");
     w.simulate_input(" !");
@@ -349,7 +349,7 @@ async fn the_card_form_stays_on_screen_when_zoomed(cx: &mut TestAppContext) {
     for _ in 0..20 {
         command(&mut window, "=");
     }
-    choose(&mut window, "Cartes et fiches");
+    choose(&mut window, "Flashcards");
     choose(&mut window, "Nouvelle carte");
     for _ in 0..16 {
         tabs(&mut window, 1);
@@ -377,7 +377,7 @@ async fn a_notion_filters_cards_and_the_list_is_found_again(cx: &mut TestAppCont
     add(&session, card("Autre", "Non"), Vec::new());
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    choose(w, "Cartes et fiches");
+    choose(w, "Flashcards");
     choose(w, "Maths");
     choose(w, "Notion : Somme");
     sees(w, &["Carte : Additionner"]);

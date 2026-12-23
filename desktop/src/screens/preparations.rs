@@ -1,5 +1,5 @@
 //! Proposition de préparations avant un contrôle : ce qui serait ajouté, gardé ou retiré.
-//! Affichée par l'écran Contrôles, qui porte l'accord et le refus.
+//! Affichée par l'écran Évaluations, qui porte l'accord et le refus.
 use crate::{
     labels,
     ui::{

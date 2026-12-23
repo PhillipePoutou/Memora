@@ -22,7 +22,7 @@ use crate::{
 use chrono::{Days, NaiveDate};
 use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful, Subscription,
-    Window, div, prelude::*,
+    Window, div, prelude::*, rems,
 };
 use memora::domain::{
     exam::ExamId,
@@ -280,18 +280,25 @@ impl Timetable {
             None => "Aucune lettre : les cours d’une semaine sur deux n’apparaissent pas.",
         };
         panel(colors)
-            .child(options("vues", "Afficher", colors, views))
             .child(
                 row()
-                    .child(Button::new("avant", before, colors, back))
-                    .child(Button::new("maintenant", now, colors, reset))
-                    .child(Button::new("apres", after, colors, forward)),
+                    .items_end()
+                    .justify_between()
+                    .gap_3()
+                    .child(options("vues", "Afficher", colors, views))
+                    .child(
+                        row()
+                            .min_w_0()
+                            .child(Button::new("avant", before, colors, back))
+                            .child(Button::new("maintenant", now, colors, reset))
+                            .child(Button::new("apres", after, colors, forward)),
+                    ),
             )
             .child(div().child(options("lettres", "Cette semaine est une", colors, letters)))
-            .child(paragraph("alternance", explained))
-            .children(unmark.map(|button| row().child(button)))
+            .child(paragraph("alternance", explained).text_color(colors.muted))
             .child(
                 row()
+                    .children(unmark)
                     .child(Button::new("ajouter-cours", "Ajouter un cours", colors, add).primary()),
             )
     }
@@ -327,6 +334,7 @@ impl Timetable {
             let cancel = Self::toggle(entry, date, true, cx);
             actions.push(
                 Button::new(format!("annuler-{key}"), "Annuler ce cours", colors, cancel)
+                    .quiet()
                     .spoken(format!("Annuler ce cours : {name}")),
             );
             let id = entry.slot.clone();
@@ -345,6 +353,7 @@ impl Timetable {
                     colors,
                     shift,
                 )
+                .quiet()
                 .spoken(format!("Déplacer ce cours : {name}")),
             );
         }
@@ -352,6 +361,7 @@ impl Timetable {
             let restore = Self::toggle(entry, date, false, cx);
             actions.push(
                 Button::new(format!("retablir-{key}"), "Rétablir", colors, restore)
+                    .quiet()
                     .spoken(format!("Rétablir : {name}")),
             );
         }
@@ -370,6 +380,7 @@ impl Timetable {
                 colors,
                 edit,
             )
+            .quiet()
             .spoken(format!("Modifier le créneau : {name}")),
         );
         let chosen = self.chosen.as_ref().is_some_and(|(day, slot, occurrence)| {
@@ -381,13 +392,13 @@ impl Timetable {
             .aria_label(text.clone())
             .flex()
             .flex_col()
-            .gap_2()
-            .p_2()
-            .rounded_lg()
+            .gap_1()
+            .p_3()
+            .rounded(rems(0.75))
             .border_1()
-            .border_color(colors.border)
+            .border_color(colors.line)
             // Un trait discontinu et « Annulé » ou « Reporté » en toutes lettres.
-            .when(off, |el| el.border_2().border_dashed())
+            .when(off, |el| el.border_color(colors.border).border_dashed())
             .child(
                 row()
                     .flex_nowrap()
@@ -398,7 +409,7 @@ impl Timetable {
                             .when(off, |el| el.text_color(colors.muted)),
                     ),
             )
-            .child(row().children(actions))
+            .child(row().gap_1().children(actions))
             .when(chosen, |el| {
                 el.relative()
                     .track_focus(&self.landing)
@@ -530,7 +541,9 @@ impl Timetable {
             .aria_label(title.clone())
             .child(heading("titre-jour", 2, title))
             .children(markers)
-            .when(empty, |el| el.child(paragraph("libre", "Aucun cours.")))
+            .when(empty, |el| {
+                el.child(paragraph("libre", "Aucun cours.").text_color(colors.muted))
+            })
             .children(entries)
             .children(suggest)
     }

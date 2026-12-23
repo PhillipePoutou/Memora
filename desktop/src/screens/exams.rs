@@ -1,4 +1,4 @@
-//! Contrôles : ceux à venir et leurs préparations, les passés, la saisie, la correction et
+//! Évaluations : les contrôles à venir et leurs préparations, les passés, la saisie, la correction et
 //! l'annulation.
 use super::{
     FORM, Section, Submit, invite, new_course, preparations,
@@ -17,7 +17,7 @@ use crate::{
 };
 use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful, Subscription,
-    Window, div, prelude::*,
+    Window, div, prelude::*, rems,
 };
 use memora::{
     domain::{
@@ -31,7 +31,7 @@ use memora::{
 
 pub const SECTION: Section = Section {
     id: "ecran-controles",
-    title: "Contrôles",
+    title: "Évaluations",
     order: 170,
     build: |state, window, cx| cx.new(|cx| Exams::new(state, window, cx)).into(),
 };
@@ -427,6 +427,7 @@ impl Exams {
                 });
                 let key = format!("faire-{}", preparation.id.as_str());
                 Button::new(key, "Marquer faite", colors, complete)
+                    .quiet()
                     .spoken(format!("Marquer faite : {chapter}, {state}, pour {name}"))
             });
             row()
@@ -444,6 +445,7 @@ impl Exams {
         });
         actions.push(
             Button::new(format!("modifier-{id}"), "Modifier", colors, modify)
+                .quiet()
                 .spoken(format!("Modifier : {name}")),
         );
         if exam.details.state == ExamState::Planned && exam.details.date >= board.today {
@@ -457,6 +459,7 @@ impl Exams {
             });
             actions.push(
                 Button::new(format!("preparer-{id}"), "Préparations", colors, propose)
+                    .quiet()
                     .spoken(format!("Préparations proposées : {name}")),
             );
         }
@@ -478,6 +481,7 @@ impl Exams {
         });
         actions.push(
             Button::new(format!("{key}-{id}"), label, colors, toggle)
+                .quiet()
                 .spoken(format!("{label} : {name}")),
         );
         panel(colors)
@@ -485,21 +489,17 @@ impl Exams {
             .role(Role::Group)
             .aria_label(title.clone())
             .child(heading("titre-controle", 3, title))
-            .child(paragraph("jour", labels::sentence(&day)))
+            .child(paragraph("jour", labels::sentence(&day)).text_color(colors.muted))
             .children((!marks.is_empty()).then(|| paragraph("notes", marks)))
             .children(lines)
-            .child(row().children(actions))
+            .child(row().gap_1().ml(rems(-0.5)).children(actions))
     }
 
     fn list(&self, board: &ExamBoard, colors: Palette, cx: &mut Context<Self>) -> Div {
-        let page = div()
-            .flex()
-            .flex_col()
-            .gap_5()
-            .track_focus(&self.landing)
-            .child(heading("titre", 1, SECTION.title));
+        let page = div().flex().flex_col().gap_5().track_focus(&self.landing);
+        let title = heading("titre", 1, SECTION.title);
         if board.subjects.is_empty() {
-            return page.child(invite(
+            return page.child(title).child(invite(
                 "Un contrôle porte sur une matière. Ajoutes-en une d’abord.",
                 ("vers-matieres", "Ajouter une matière"),
                 subjects::SECTION.id,
@@ -533,7 +533,10 @@ impl Exams {
             .map(|exam| self.card(board, exam, &spoken[exam.0], colors, cx))
             .collect();
         page.child(
-            row().child(Button::new("nouveau-controle", "Nouveau contrôle", colors, add).primary()),
+            row()
+                .justify_between()
+                .child(title)
+                .child(Button::new("nouveau-controle", "Nouveau contrôle", colors, add).primary()),
         )
         .child(heading("titre-prochains", 2, "Prochains contrôles"))
         .when(next.is_empty(), |el| {

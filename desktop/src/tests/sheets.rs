@@ -29,8 +29,7 @@ fn sheet(session: &Session, rank: usize) -> Sheet {
 
 async fn fiches(folder: &Folder, cx: &mut TestAppContext) -> (Entity<AppState>, VisualTestContext) {
     let (state, mut window) = launch(folder, cx).await;
-    choose(&mut window, "Cartes et fiches");
-    choose(&mut window, "Fiches");
+    choose(&mut window, "Fiches mémo");
     (state, window)
 }
 
@@ -74,12 +73,11 @@ async fn a_long_sheet_and_a_long_back_open_at_their_start(cx: &mut TestAppContex
     assert_eq!(offset(w), px(0.));
     choose(w, "Revenir à la séance");
 
-    choose(w, "Cartes et fiches");
-    choose(w, "Fiches");
+    choose(w, "Fiches mémo");
     choose(w, "Fiche : Longue");
     assert_eq!(offset(w), px(0.));
     choose(w, "Revenir à la liste");
-    choose(w, "Cartes");
+    choose(w, "Flashcards");
     choose(w, "Carte : Longue carte");
     press(w, "enter");
     sees(w, &["Verso"]);
@@ -430,7 +428,7 @@ async fn an_unfinished_sheet_survives_another_screen(cx: &mut TestAppContext) {
     write(w, "Texte", " deux");
     command(w, "1");
     misses(w, "Un deux");
-    choose(w, "Cartes et fiches");
+    choose(w, "Fiches mémo");
     sees(w, &["Texte = Un deux"]);
     choose(w, "Annuler");
     sees(w, &["Modifier la fiche", "Un"]);

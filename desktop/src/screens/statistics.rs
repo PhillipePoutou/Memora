@@ -6,8 +6,8 @@ use crate::{
     session::Statistics,
     state::{AppState, Loaded},
     ui::{
-        controls::{Button, heading, named_icon, options, panel, paragraph},
-        palette::Palette,
+        controls::{Button, FIGURE, caption, heading, named_icon, options, panel, paragraph},
+        palette::{Palette, paint},
     },
 };
 use chrono::{Months, NaiveDate};
@@ -102,19 +102,27 @@ impl StatisticsScreen {
         self.reload(cx);
     }
 
-    /// Fait glisser d'une durée. Jamais après aujourd'hui, ni avant la première note.
-    fn slide(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let Ok(found) = &self.statistics else { return };
-        let from = found.averages.window.from;
-        let first = found.averages.noted_days.map(|(first, _)| first);
-        let back = if forward {
-            self.back.checked_sub(1)
-        } else {
-            first
-                .is_some_and(|first| first < from)
-                .then_some(self.back + 1)
+    /// Jamais après aujourd'hui, ni avant la première note.
+    fn can_slide(&self, forward: bool) -> bool {
+        let Ok(found) = &self.statistics else {
+            return false;
         };
-        if let Some(back) = back {
+        let first = found.averages.noted_days.map(|(first, _)| first);
+        if forward {
+            self.back > 0
+        } else {
+            first.is_some_and(|first| first < found.averages.window.from)
+        }
+    }
+
+    /// Fait glisser d'une durée.
+    fn slide(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if self.can_slide(forward) {
+            let back = if forward {
+                self.back - 1
+            } else {
+                self.back + 1
+            };
             self.display(self.period, back, cx);
         }
     }
@@ -147,8 +155,14 @@ impl StatisticsScreen {
             .child(div().child(options("durees", "Durée", colors, periods)))
             .child(
                 row()
-                    .child(Button::new("avant", "Période précédente", colors, back))
-                    .child(Button::new("apres", "Période suivante", colors, forward))
+                    .child(
+                        Button::new("avant", "Période précédente", colors, back)
+                            .disabled(!self.can_slide(false)),
+                    )
+                    .child(
+                        Button::new("apres", "Période suivante", colors, forward)
+                            .disabled(!self.can_slide(true)),
+                    )
                     .child(Button::new(
                         "maintenant",
                         "Jusqu’à aujourd’hui",
@@ -167,8 +181,25 @@ impl StatisticsScreen {
             labels::long_date(window.to)
         );
         let general = match averages.general {
-            Some(value) => format!("Moyenne générale : {}.", labels::on_twenty(value)),
-            None => "Pas de moyenne sur cette durée : aucune note ne compte.".into(),
+            Some(value) => {
+                let value = labels::on_twenty(value);
+                div()
+                    .id("generale")
+                    .role(Role::Paragraph)
+                    .aria_label(format!("Moyenne générale : {value}."))
+                    .child(caption("Moyenne générale", colors))
+                    .child(
+                        div()
+                            .text_size(rems(FIGURE))
+                            .line_height(relative(1.2))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .child(gpui::Text::new_inaccessible(value.into())),
+                    )
+            }
+            None => paragraph(
+                "generale",
+                "Pas de moyenne sur cette durée : aucune note ne compte.",
+            ),
         };
         let subjects = averages.subjects.iter().enumerate().map(|(rank, subject)| {
             let known = found.subjects.iter().find(|s| s.id == subject.subject);
@@ -178,17 +209,50 @@ impl StatisticsScreen {
                 let id = ("icone-matiere", rank);
                 named_icon(id, &s.details.icon, s.details.color, colors)
             });
-            row()
-                .flex_nowrap()
-                .children(icon)
-                .child(paragraph(("matiere", rank), format!("{name} : {value}.")).min_w_0())
+            let share = subject.average.hundredths() as f32 / TOP;
+            let tint = known.map_or(colors.accent, |s| {
+                paint(s.details.color.readable_on(colors.theme))
+            });
+            let line = div()
+                .id(("matiere", rank))
+                .role(Role::Paragraph)
+                .aria_label(format!("{name} : {value}."))
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_between()
+                        .gap_x_3()
+                        .child(gpui::Text::new_inaccessible(name.to_owned().into()))
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child(gpui::Text::new_inaccessible(value.into())),
+                        ),
+                )
+                // La barre redit la valeur écrite.
+                .child(
+                    div().h(rems(0.375)).rounded_full().bg(colors.raised).child(
+                        div()
+                            .h_full()
+                            .w(relative(share.clamp(0., 1.)))
+                            .rounded_full()
+                            .bg(tint),
+                    ),
+                );
+            row().gap_3().flex_nowrap().children(icon).child(line)
         });
         let left = averages.without_coefficient.iter().enumerate();
         let left = left.map(|(rank, id)| {
             let exam = exam_name(found, id);
             paragraph(
                 ("sans-coefficient", rank),
-                format!("Sans coefficient, laissée de côté : {exam}. Ajoute-le dans Contrôles."),
+                format!("Sans coefficient, laissée de côté : {exam}. Ajoute-le dans Évaluations."),
             )
             .text_color(colors.danger)
         });
@@ -200,13 +264,14 @@ impl StatisticsScreen {
             .child(
                 panel(colors)
                     .child(heading("titre-moyenne", 2, "Moyenne des notes"))
-                    .child(paragraph("periode", period))
-                    .child(paragraph("generale", general).text_size(rems(1.3)))
+                    .child(paragraph("periode", period).text_color(colors.muted))
+                    .child(general)
                     .children(subjects)
                     .children(left),
             );
         let rules = labels::AVERAGE_RULES.into_iter().enumerate();
-        let rules = rules.map(|(rank, rule)| paragraph(("regle", rank), rule));
+        let rules =
+            rules.map(|(rank, rule)| paragraph(("regle", rank), rule).text_color(colors.muted));
         let rules = panel(colors)
             .child(heading("titre-regles", 2, "Comment c’est calculé"))
             .children(rules);
@@ -240,7 +305,7 @@ impl StatisticsScreen {
         let selected = selected.or(averages.points.last());
         let readout = selected.map(|p| described(found, p)).unwrap_or_default();
         let line = places.clone();
-        let (grid, curve) = (colors.border, colors.accent);
+        let (grid, curve) = (colors.line, colors.accent);
         let lines = canvas(
             |_, _, _| {},
             move |bounds, (), window, _| {

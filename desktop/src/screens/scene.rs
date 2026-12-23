@@ -160,7 +160,7 @@ fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette)
                     .map(|turn| place((x + radius * turn.sin(), y - radius * turn.cos())))
                     .collect()
             };
-            stroke(&arc(1.), scale * 2., colors.border, window);
+            stroke(&arc(1.), scale * 9., colors.line, window);
             if progress > 0. {
                 stroke(&arc(progress.min(1.)), scale * 9., colors.accent, window);
             }
@@ -169,7 +169,11 @@ fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette)
     div()
         .absolute()
         .size_full()
-        .child(at(disc).rounded_full().bg(colors.accent.opacity(0.18)))
+        .child(at(disc).rounded_full().bg(gpui::linear_gradient(
+            160.,
+            gpui::linear_color_stop(colors.soft, 0.),
+            gpui::linear_color_stop(colors.raised, 1.),
+        )))
         .child(lines.absolute().size_full())
 }
 
@@ -268,15 +272,16 @@ impl RenderOnce for Bubble {
             .flex()
             .flex_col()
             .justify_center()
-            .px_2()
-            .rounded_xl()
-            .border_2()
+            .px_3()
+            .rounded(rems(0.9))
+            .border_1()
             .border_color(if self.late { c.danger } else { c.border })
             .bg(c.panel)
             .text_size(rems(text))
             .line_height(rems(text * 1.25))
             .cursor_pointer()
-            .hover(|style| style.border_color(c.text))
+            .hover(|style| style.bg(c.raised))
+            .active(|style| style.opacity(0.8))
             .focus(|style| style.border_color(c.focus).shadow(ring(c)))
             .on_hover(move |hovered, _, cx| {
                 own.update(cx, |own, cx| {
@@ -291,12 +296,18 @@ impl RenderOnce for Bubble {
                     .items_center()
                     .gap_1()
                     .child(subject_icon(&self.icon, self.color, c))
-                    .child(div().min_w_0().truncate().child(written(self.subject))),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(written(self.subject)),
+                    ),
             )
             .child(
                 div()
                     .truncate()
-                    .when(self.late, |el| el.text_color(c.danger))
+                    .text_color(if self.late { c.danger } else { c.muted })
                     .child(written(self.step)),
             )
             .children(chapter.map(|title| {

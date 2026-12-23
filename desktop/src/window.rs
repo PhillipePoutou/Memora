@@ -5,7 +5,10 @@ use crate::{
     session::Clock,
     state::{AppState, Notice},
     ui::{
-        controls::{Button, PageScroll, back_to_top, heading, paragraph, scroll_page},
+        controls::{
+            BODY, Button, PageScroll, back_to_top, caption, heading, paragraph, scroll_page,
+        },
+        drawing::{LOGO, colored, sky},
         palette::Palette,
         slider, text_field,
     },
@@ -13,9 +16,9 @@ use crate::{
 use gpui::{
     Action, AnyView, App, Bounds, Context, Div, Entity, FocusHandle, KeyBinding, Menu, MenuItem,
     Pixels, QuitMode, Rems, Role, Size, Stateful, Subscription, Window, WindowBounds,
-    WindowOptions, actions, canvas, div, prelude::*, px, rems, size,
+    WindowOptions, actions, canvas, div, prelude::*, px, relative, rems, size,
 };
-use memora::domain::profile::ProfileId;
+use memora::domain::{preferences::Theme, profile::ProfileId, support::Filter};
 use std::path::PathBuf;
 
 actions!(
@@ -44,6 +47,8 @@ const SMALLEST: Size<Pixels> = size(px(420.), px(420.));
 const MENU: f32 = 14.;
 /// En dessous, en rem, le menu passe au-dessus de l'écran et défile avec lui.
 const ROOMY: Size<f32> = size(46., 46.);
+/// Largeur d'une page, marges comprises, en rem.
+const WIDEST: f32 = 60.;
 const BASE: f32 = 16.;
 
 pub fn run(folder: Option<PathBuf>, clock: Clock) {
@@ -237,11 +242,17 @@ impl Shell {
         let section = self.sections[rank].id;
         self.state
             .update(cx, |state, _| state.set_on_screen(section));
+        // Le filtre passe des cartes aux fiches et retour, et s'oublie ailleurs.
+        if ![screens::supports::CARDS.id, screens::supports::SHEETS.id].contains(&section) {
+            self.state
+                .update(cx, |state, _| state.shelf = Filter::default());
+        }
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
-        // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa
-        // liste, comme J finis, les supports et l'emploi du temps : une carte retournée ou un accord laissé sans réponse ne reste
-        // pas. Une saisie en cours, elle, est retrouvée.
+        // semaine en cours, pas sur une proposition laissée sans réponse, et Évaluations sur
+        // sa liste, comme J finis, les cartes, les fiches et l'emploi du temps : une carte
+        // retournée ou un accord laissé sans réponse ne reste pas. Une saisie en cours, elle,
+        // est retrouvée.
         let state = self.state.read(cx);
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {
             let reopened = [
@@ -250,7 +261,8 @@ impl Shell {
                 screens::exams::SECTION.id,
                 screens::archives::SECTION.id,
                 screens::timetable::SECTION.id,
-                screens::supports::SECTION.id,
+                screens::supports::CARDS.id,
+                screens::supports::SHEETS.id,
             ];
             if reopened.contains(&section.id) && !state.holds(section.id) {
                 *screen = None;
@@ -279,31 +291,147 @@ impl Shell {
             .clone()
     }
 
-    fn menu(&self, compact: bool, colors: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let links = self.sections.iter().enumerate().map(|(rank, section)| {
-            let show = cx.listener(move |this, _, window, cx| this.browse(rank, window, cx));
-            Button::new(section.id, section.title, colors, show)
-                .link(rank == self.shown)
-                .pinned(!compact)
+    /// Le thème de l'autre bout du ciel : soleil en sombre, lune en clair. Retenu dans le
+    /// profil, comme depuis l'écran Affichage.
+    fn sky(&self, compact: bool, colors: Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let dark = colors.theme == Theme::Dark;
+        let other = if dark { Theme::Light } else { Theme::Dark };
+        let turn = cx.listener(move |this, _, _, cx| {
+            this.state.update(cx, |state, cx| {
+                let mut preferences = state.preferences();
+                preferences.theme = other;
+                state.set_preferences(preferences, cx);
+            });
         });
-        div()
-            .id("menu")
-            .role(Role::TabList)
-            .aria_label("Écrans")
+        let name = if dark {
+            "Passer au thème clair"
+        } else {
+            "Passer au thème sombre"
+        };
+        Button::new("ciel", "", colors, turn)
+            .quiet()
+            .spoken(name)
+            .before(sky(dark, colors))
+            .pinned(!compact)
+    }
+
+    fn menu(&self, compact: bool, colors: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let shown = screens::topic_of(self.sections[self.shown].id).map(|topic| topic.id);
+        let rank_of = |id: &str| self.sections.iter().position(|section| section.id == id);
+        let mut groups = Vec::new();
+        for (name, topics) in &screens::TOPICS {
+            let mut links = Vec::new();
+            for topic in topics.iter() {
+                let Some(rank) = topic.sections.first().and_then(|id| rank_of(id)) else {
+                    continue;
+                };
+                let show = cx.listener(move |this, _, window, cx| this.browse(rank, window, cx));
+                links.push(
+                    Button::new(topic.id, topic.title, colors, show)
+                        .link(shown == Some(topic.id))
+                        .drawing(topic.drawing)
+                        .pinned(!compact),
+                );
+            }
+            groups.push((name, links));
+        }
+        let brand = div()
             .flex()
             .flex_none()
-            .gap_1()
-            .p_2()
+            .items_center()
+            .gap_2()
+            .child(colored(LOGO, if compact { 1.75 } else { 2.25 }))
+            .when(!compact, |el| {
+                el.child(
+                    div()
+                        .text_size(rems(1.25))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .child(gpui::Text::new_inaccessible(TITLE.into())),
+                )
+            });
+        let menu = div()
+            .id("menu")
+            .role(Role::TabList)
+            .aria_label("Rubriques")
+            .flex()
+            .flex_none()
             .bg(colors.panel)
-            .border_color(colors.border)
-            .map(|el| {
-                if compact {
-                    el.flex_wrap().w_full().border_b_1()
-                } else {
-                    el.flex_col().w(rems(MENU)).h_full().border_r_1()
-                }
-            })
-            .children(links)
+            .border_color(colors.line);
+        if compact {
+            // À la suite, en rangées : le menu défile avec la page.
+            let links = groups.into_iter().flat_map(|(_, links)| links);
+            return menu
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .p_2()
+                .w_full()
+                .border_b_1()
+                .child(brand)
+                .child(self.sky(compact, colors, cx))
+                .children(links);
+        }
+        let last = groups.len() - 1;
+        let groups = groups.into_iter().enumerate().map(|(rank, (name, links))| {
+            div()
+                .id(*name)
+                .role(Role::Group)
+                .aria_label(*name)
+                .flex()
+                .flex_col()
+                .gap(rems(0.125))
+                // Les réglages, moins fréquents, restent en bas.
+                .when(rank == last, |el| el.mt_auto())
+                .when(rank != last, |el| {
+                    el.child(caption(*name, colors).px_2().pb(rems(0.125)))
+                })
+                .children(links)
+        });
+        menu.flex_col()
+            .gap_4()
+            .px_3()
+            .py_4()
+            .w(rems(MENU))
+            .h_full()
+            .border_r_1()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .pl_2()
+                    .child(brand)
+                    .child(self.sky(compact, colors, cx)),
+            )
+            .children(groups)
+    }
+
+    /// Écrans de la rubrique affichée, quand elle en a plusieurs.
+    fn siblings(&self, colors: Palette, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let shown = self.sections[self.shown].id;
+        let topic = screens::topic_of(shown).filter(|topic| topic.sections.len() > 1)?;
+        let mut tabs = Vec::new();
+        for id in topic.sections {
+            let Some(rank) = self.sections.iter().position(|section| section.id == *id) else {
+                continue;
+            };
+            let show = cx.listener(move |this, _, window, cx| this.browse(rank, window, cx));
+            tabs.push(Button::new(*id, self.sections[rank].title, colors, show).tab(*id == shown));
+        }
+        Some(
+            div()
+                .id("onglets")
+                .role(Role::TabList)
+                .aria_label(topic.title)
+                .flex()
+                .flex_wrap()
+                .gap_1()
+                .mb_4()
+                .pb_3()
+                .border_b_1()
+                .border_color(colors.line)
+                .children(tabs),
+        )
     }
 
     fn notice(
@@ -329,7 +457,8 @@ impl Shell {
             .items_center()
             .justify_between()
             .gap_2()
-            .p_2()
+            .px_4()
+            .py_2()
             .border_b_2()
             .border_color(line)
             .bg(colors.panel)
@@ -341,7 +470,11 @@ impl Shell {
                     .max_h(tallest)
                     .overflow_y_scroll(),
             )
-            .child(Button::new("fermer-message", "Fermer", colors, close).pinned(true));
+            .child(
+                Button::new("fermer-message", "Fermer", colors, close)
+                    .quiet()
+                    .pinned(true),
+            );
         Some(notice)
     }
 
@@ -377,6 +510,7 @@ impl Render for Shell {
             None => self.screen(window, cx).into_any_element(),
         };
         let title = self.sections[self.shown].title;
+        let siblings = menu.then(|| self.siblings(colors, cx)).flatten();
         let scroll = cx.global::<PageScroll>().handle.clone();
         div()
             .id("memora")
@@ -414,7 +548,8 @@ impl Render for Shell {
             .flex_col()
             .bg(colors.background)
             .text_color(colors.text)
-            .text_size(rems(1.))
+            .text_size(rems(BODY))
+            .line_height(relative(1.5))
             .children(self.notice(window.viewport_size().height * 0.3, colors, cx))
             .child(
                 div()
@@ -441,8 +576,11 @@ impl Render for Shell {
                                     .aria_label(title)
                                     .track_focus(&self.content)
                                     .p(margin)
-                                    .max_w(rems(60.))
+                                    .w_full()
+                                    .max_w(rems(WIDEST))
+                                    .mx_auto()
                                     .child(measure(menu && compact, margin))
+                                    .children(siblings)
                                     .child(page),
                             ),
                     ),

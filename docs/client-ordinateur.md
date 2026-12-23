@@ -6,11 +6,11 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 |---|---|
 | Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les préparations du jour, les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
 | Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher. Chaque J peut être déplacé, après l’aperçu des conflits, et le déplacement annulé |
-| Contrôles | Contrôles à venir et passés : saisie, modification, annulation, enseignant, barème, coefficient, note, absence ou rendu sans note. Préparations proposées, acceptées en bloc, puis marquées faites |
+| Évaluations | Contrôles à venir et passés : saisie, modification, annulation, enseignant, barème, coefficient, note, absence ou rendu sans note. Préparations proposées, acceptées en bloc, puis marquées faites |
 | Emploi du temps | Cours du jour ou de la semaine, semaines A et B, à part des J. Créneaux, annulation, déplacement et retrait d’un cours. Contrôles du jour, avec leur détail |
 | J finis | Dossier filtré par année, matière et chapitre, lecture seule des essais et des cases. Réactivation en entretien après un aperçu et un accord. Anciens cours proposés les jours légers, ou pendant des vacances déclarées à la demande |
 | Statistiques | Moyenne générale et par matière sur 1 mois, 3 mois ou 1 an glissants, courbe et valeurs écrites, règles de calcul. À part, historique des J d’une matière ou d’un chapitre |
-| Cartes et fiches | Bibliothèques filtrées par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche mise en forme. Saisie et correction des cartes et des fiches, images, export, import et impression d’une fiche, liaisons aux cours |
+| Flashcards, Fiches mémo | Un écran pour chaque bibliothèque, filtrée par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche mise en forme. Saisie et correction des cartes et des fiches, images, export, import et impression d’une fiche, liaisons aux cours |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur. Pictogramme de chacune, choisi avec un aperçu, repris dans Aujourd’hui, Planning et Statistiques |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
@@ -19,6 +19,20 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
 Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, envoi des rappels, suppression des cartes et des fiches, renommage des paquets. D’une matière enregistrée, seul le pictogramme se change à l’écran ; un cours ne s’y corrige pas encore.
+
+## Navigation
+
+Un menu vertical, avec le logo, la bascule du thème et une icône en couleur par rubrique. Une rubrique à plusieurs écrans les montre en onglets, en haut de la page.
+
+| Groupe | Rubrique | Écrans |
+|---|---|---|
+| Réviser | Aujourd’hui, Planning, J finis, Statistiques | Un chacune |
+| Cours | Mes cours | Matières, Nouveau J |
+| Cours | Emploi du temps, Évaluations | Un chacune |
+| Mémoriser | Flashcards, Fiches mémo | Un chacune |
+| En bas | Réglages | Affichage, Profils, Plafonds, Rappels, Sauvegarde |
+
+Deux rubriques du produit n’ont pas encore d’écran et ne s’affichent pas : Agenda et Écho. « Mes cours » ne montre pas encore la liste des cours par matière et chapitre. Dans une petite fenêtre, le menu passe au-dessus de la page, icônes et noms gardés.
 
 ## Lancer
 
@@ -36,7 +50,7 @@ Pour un essai, choisir un dossier à part avec `MEMORA_DATA_DIR=/chemin/du/dossi
 
 Sur macOS et Linux, le dossier est créé en 0700 et la base reste en 0600. Un dossier existant garde ses droits. Sous Windows, la protection est celle du dossier de l’utilisateur : un autre emplacement choisi avec `MEMORA_DATA_DIR` n’est pas protégé. La base n’est pas chiffrée, et les sauvegardes du système comme Time Machine la copient. L’élève n’en est pas encore informé dans l’application.
 
-Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (les écrans au-delà du neuvième, dont Sauvegarde, n’ont pas de chiffre), `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
+Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, Entrée pour valider le formulaire. Sur le score, flèches pour changer de 1 %, Maj + flèche ou Page haut et bas pour 10 %, Début et Fin pour 0 et 100 %. Page haut et bas font défiler l’écran, sauf sur le score. Après un changement d’écran, Tab part du contenu, en commençant par les onglets de la rubrique s’il y en a, Maj+Tab revient au menu. Avec Cmd sur macOS et Ctrl ailleurs : 1 à 9 pour changer d’écran (les écrans au-delà du neuvième, dont Sauvegarde, n’ont pas de chiffre). Leur ordre est celui des écrans, pas celui du menu : Aujourd’hui, Planning, Évaluations, Emploi du temps, Nouveau J, Matières, Plafonds, J finis, Statistiques. Même touche avec `+`, `-` et 0 pour le zoom, Q ou W pour quitter.
 
 ## Organisation
 
@@ -47,17 +61,26 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 | `files.rs`, `pictures.rs` | Fichiers choisis par l’élève, page à imprimer et réduction des images. Appelés hors du fil d’affichage, sans dépendance à GPUI. Avec les deux précédents, seuls à toucher le disque |
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
-| `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, `history.rs`, l’historique, dans Statistiques, `redistribution.rs`, la proposition, et `reschedule.rs`, le déplacement d’un J, dans Planning, et `preparations.rs`, la proposition de préparations, dans Contrôles |
+| `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, `history.rs`, l’historique, dans Statistiques, `redistribution.rs`, la proposition, et `reschedule.rs`, le déplacement d’un J, dans Planning, et `preparations.rs`, la proposition de préparations, dans Évaluations |
 | `screens/batch.rs`, `screens/timetable_forms.rs` | La saisie groupée, dans Nouveau J, et les formulaires de l’emploi du temps |
-| `screens/card.rs` | Lecture d’une carte ou d’une fiche, dans Cartes et fiches et dans la séance |
+| `screens/card.rs` | Lecture d’une carte ou d’une fiche, dans les deux bibliothèques et dans la séance |
 | `screens/sheet_view.rs`, `screens/sheet_form.rs` | Affichage des blocs d’une fiche, et son éditeur |
 | `screens/scene.rs` | Dessin d’Aujourd’hui : liaisons, disque, anneau, bulles et arrivée d’un J terminé |
 | `motion.rs` | Réglage système de réduction des animations |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte, d’une ou plusieurs lignes, et le curseur |
+| `ui/drawing.rs` | Icônes de rubriques et logo, calculés à la taille exacte de l’écran |
+| `ui/palette.rs` | Couleurs des deux thèmes. Un texte ou une icône se pose sur l’un des quatre fonds, et les tests calculent chaque contraste |
+| `tests/gallery.rs` | Écrans rendus en images, à la demande, sur macOS |
 | `tests.rs` | Parcours au clavier sur une vraie base, l’écran étant lu par son arbre d’accessibilité |
 | `orbit.rs` | Emplacements des bulles. Leur nombre vient de `visible_capacity`, dans le cœur. `stage` est commun à Aujourd’hui et à l’aperçu |
 
-Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu. Le premier écran s’ouvre au lancement, ou Profils si aucun profil n’est ouvert. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
+Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, une ligne dans chacune des deux listes de `screens/mod.rs`, puis son identifiant dans une rubrique de `TOPICS`, qui fixe sa place dans le menu. Le champ `order` ne sert qu’aux raccourcis à chiffre. Le premier écran s’ouvre au lancement, ou Profils si aucun profil n’est ouvert. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
+
+Pour voir les écrans sans ouvrir de fenêtre, avec un profil fictif, sur macOS. `MEMORA_ECRANS` ne garde que les noms qui contiennent l’un de ces mots, séparés par des virgules :
+
+```sh
+MEMORA_IMAGES=/un/dossier MEMORA_ECRANS=grand,petit cargo test -p memora-desktop galerie -- --ignored
+```
 
 Le jour courant est relu à chaque changement d’écran, à chaque action et au retour dans la fenêtre. Une fenêtre laissée active à minuit garde la liste de la veille jusque-là. Dans une petite fenêtre, un long message défile à la souris.
 
