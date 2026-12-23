@@ -5,7 +5,7 @@
 //! dernier rendent la checklist d'une séance notée sans attendre les scores des
 //! autres : après elles, un écran de bulle n'affiche les listes que si
 //! `scores_complete` est vrai. Les supports d'un J (`supports::for_review`)
-//! attendent d'eux-mêmes.
+//! et l'aide après trois échecs (`help::for_review`) attendent d'eux-mêmes.
 use super::{
     Error,
     history::Histories,
