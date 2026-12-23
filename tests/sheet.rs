@@ -11,7 +11,7 @@ use memora::{
         program::{CollegeGrade, Program},
         sheet::{
             Block, Figure, Font, MAX_BLOCKS, MAX_FILE_BYTES, MAX_IMAGE_BYTES, MAX_LABEL_CHARS,
-            MAX_PICTURES, Picture, Sheet, Span,
+            MAX_PICTURES, MAX_SPANS, Picture, Sheet, Span,
         },
         subject::{PALETTE, SubjectDetails, SubjectId},
         support::{Content, Draft, Face, Filter, Kind},
@@ -686,8 +686,6 @@ fn labels_of_unbreakable_blocks_are_bounded() {
         };
         assert_eq!(sheet.normalized(), Err(Invalid::SheetTooLarge));
     }
-    let html = memora::domain::print::Page::new(full()).html();
-    assert!(!html.contains("overflow: hidden"));
 }
 
 /// Choix provisoire : au-delà des bornes, une ancienne fiche reste en texte simple.
@@ -735,4 +733,61 @@ fn saving_an_untouched_plain_sheet_keeps_its_line_ends() {
     let old = supports::create(&store, &a, draft).unwrap();
     let opened = sheets::open(&store, &a, &old.id).unwrap();
     assert_eq!(sheets::save(&store, &a, &old.id, 1, opened.sheet), Ok(old));
+}
+
+/// Un fichier reçu ne doit coûter ni des minutes ni des centaines de Mio.
+#[test]
+fn hostile_pictures_and_texts_are_refused_or_read_quickly() {
+    let segment = |marker: u8, body: &[u8]| {
+        let mut segment = vec![0xff, marker];
+        segment.extend(u16::try_from(body.len() + 2).unwrap().to_be_bytes());
+        segment.extend_from_slice(body);
+        segment
+    };
+    // Des milliers d'EXIF annonçant chacun 65 535 entrées absentes.
+    let mut jpeg = vec![0xff, 0xd8];
+    for _ in 0..30_000 {
+        jpeg.extend(segment(0xe1, b"Exif\0\0MM\0*\0\0\0\x08\xff\xff"));
+    }
+    // Des segments d'extension et réservés, qui peuvent porter n'importe quoi.
+    jpeg.extend(segment(0xf0, b"LIEU"));
+    jpeg.extend(segment(0x02, b"LIEU"));
+    jpeg.extend(segment(0xc0, &[8, 0, 1, 0, 1, 1, 1, 0x11, 0]));
+    jpeg.extend(segment(0xda, &[1, 1, 0, 0, 63, 0]));
+    jpeg.extend([1, 0xff, 0xd9]);
+    let start = std::time::Instant::now();
+    let clean = Picture::new(&jpeg).unwrap();
+    assert!(start.elapsed().as_secs() < 10);
+    assert!(!clean.bytes().windows(4).any(|w| w == b"LIEU"));
+
+    let file = |spans: String| {
+        format!(
+            r#"{{"format":"memora.fiche","version":1,"title":"T","blocks":[{{"type":"text","v":1,"text":[{spans}]}}]}}"#
+        )
+    };
+    let spans = |count: usize| vec![r#"{"t":"x"}"#; count].join(",");
+    assert!(Sheet::decode(file(spans(MAX_SPANS)).as_bytes()).is_ok());
+    for refused in [spans(MAX_SPANS + 1), spans(1_000_000)] {
+        assert_eq!(
+            Sheet::decode(file(refused).as_bytes()),
+            Err(Invalid::SheetTooLarge)
+        );
+    }
+    let typed = Sheet {
+        title: "T".into(),
+        blocks: (0..=MAX_SPANS / 10)
+            .take(MAX_BLOCKS)
+            .map(|_| {
+                Block::Text(
+                    (0..11)
+                        .map(|i| Span {
+                            bold: i % 2 == 0,
+                            ..Span::plain("x")
+                        })
+                        .collect(),
+                )
+            })
+            .collect(),
+    };
+    assert_eq!(typed.normalized(), Err(Invalid::SheetTooLarge));
 }

@@ -13,11 +13,23 @@ use std::collections::BTreeMap;
 
 const FORMAT: &str = "memora.fiche";
 const VERSION: u64 = 1;
-/// Version des blocs que celle-ci sait lire. Tout ajout à un bloc l'augmente.
-const BLOCK_VERSION: u64 = 1;
+/// Version écrite, et la plus récente lue, de chaque bloc connu. Tout ajout à un
+/// bloc augmente la sienne seule ; la lecture des précédentes reste.
+fn block_version(kind: &str) -> Option<u64> {
+    match kind {
+        "heading" | "text" | "definition" | "example" | "illustration" | "schema" | "pictogram" => {
+            Some(1)
+        }
+        _ => None,
+    }
+}
 
 pub const MAX_TITLE_CHARS: usize = 200;
 pub const MAX_BLOCKS: usize = 500;
+/// Passages de mise en forme d'une fiche entière.
+pub const MAX_SPANS: usize = 5000;
+/// Bloc tel qu'il est écrit dans un fichier, vérifié avant d'être analysé.
+const MAX_BLOCK_BYTES: usize = 1024 * 1024;
 /// Images d'une fiche, répétitions comprises.
 pub const MAX_PICTURES: usize = 12;
 /// Description, légende et libellé d'un pictogramme : ce qu'ils accompagnent doit
@@ -246,6 +258,14 @@ impl Block {
         })
     }
 
+    fn spans(&self) -> usize {
+        match self {
+            Self::Heading { text, .. } | Self::Text(text) | Self::Example(text) => text.len(),
+            Self::Definition { term, text } => term.len() + text.len(),
+            _ => 0,
+        }
+    }
+
     fn figure(&self) -> Option<&Figure> {
         match self {
             Self::Illustration(figure) | Self::Schema(figure) => Some(figure),
@@ -312,11 +332,14 @@ impl Sheet {
         {
             return Err(Invalid::SheetTooLarge);
         }
-        let blocks = self
+        let blocks: Vec<Block> = self
             .blocks
             .into_iter()
             .map(Block::normalized)
             .collect::<Result<_, _>>()?;
+        if blocks.iter().map(Block::spans).sum::<usize>() > MAX_SPANS {
+            return Err(Invalid::SheetTooLarge);
+        }
         let sheet = Self { title, blocks };
         let known = sheet.encode_with(&mut |_| json!(u32::MAX), &mut |_| {
             json!({ "part": u32::MAX }).to_string()
@@ -384,7 +407,7 @@ impl Sheet {
         picture: &mut dyn FnMut(&Value) -> Option<Picture>,
         part: &mut dyn FnMut(i64) -> Option<String>,
     ) -> Result<Self, Invalid> {
-        let envelope: BTreeMap<String, Box<RawValue>> =
+        let envelope: BTreeMap<String, &RawValue> =
             serde_json::from_str(text).map_err(|_| Invalid::SheetFormat)?;
         let field = |key: &str| envelope.get(key).map(|raw| raw.get());
         let format: Option<String> = field("format").and_then(|r| serde_json::from_str(r).ok());
@@ -398,20 +421,22 @@ impl Sheet {
         let title: String = field("title")
             .and_then(|r| serde_json::from_str(r).ok())
             .ok_or(Invalid::SheetFormat)?;
-        let blocks: Vec<Box<RawValue>> = field("blocks")
+        let blocks: Vec<&RawValue> = field("blocks")
             .and_then(|r| serde_json::from_str(r).ok())
             .ok_or(Invalid::SheetFormat)?;
         if blocks.len() > MAX_BLOCKS {
             return Err(Invalid::SheetTooLarge);
         }
         let mut pictures = 0;
+        let mut spans = MAX_SPANS;
         let blocks = blocks
             .iter()
             .map(|raw| {
                 let kept = reference(raw.get())
                     .map(|number| part(number).ok_or(Invalid::SheetFormat))
                     .transpose()?;
-                decode_block(kept.as_deref().unwrap_or(raw.get()), &mut |value| {
+                let raw = kept.as_deref().unwrap_or(raw.get());
+                decode_block(raw, &mut spans, &mut |value| {
                     pictures += 1;
                     (pictures <= MAX_PICTURES).then(|| picture(value)).flatten()
                 })
@@ -458,7 +483,7 @@ fn encode_block(block: &Block, picture: &mut dyn FnMut(&Picture) -> Value) -> St
     let mut figure = |kind: &str, figure: &Figure| {
         json!({
             "type": kind,
-            "v": BLOCK_VERSION,
+            "v": block_version(kind),
             "image": picture(&figure.picture),
             "alt": figure.alt,
             "caption": figure.caption,
@@ -466,24 +491,24 @@ fn encode_block(block: &Block, picture: &mut dyn FnMut(&Picture) -> Value) -> St
     };
     let value = match block {
         Block::Heading { level, text } => {
-            json!({ "type": "heading", "v": BLOCK_VERSION, "level": level, "text": encode_spans(text) })
+            json!({ "type": "heading", "v": block_version("heading"), "level": level, "text": encode_spans(text) })
         }
         Block::Text(text) => {
-            json!({ "type": "text", "v": BLOCK_VERSION, "text": encode_spans(text) })
+            json!({ "type": "text", "v": block_version("text"), "text": encode_spans(text) })
         }
         Block::Definition { term, text } => json!({
             "type": "definition",
-            "v": BLOCK_VERSION,
+            "v": block_version("definition"),
             "term": encode_spans(term),
             "text": encode_spans(text),
         }),
         Block::Example(text) => {
-            json!({ "type": "example", "v": BLOCK_VERSION, "text": encode_spans(text) })
+            json!({ "type": "example", "v": block_version("example"), "text": encode_spans(text) })
         }
         Block::Illustration(value) => figure("illustration", value),
         Block::Schema(value) => figure("schema", value),
         Block::Pictogram { name, label } => {
-            json!({ "type": "pictogram", "v": BLOCK_VERSION, "name": name, "label": label })
+            json!({ "type": "pictogram", "v": block_version("pictogram"), "name": name, "label": label })
         }
         Block::Unknown(unknown) => return unknown.raw.clone(),
     };
@@ -515,9 +540,13 @@ fn string(value: &Value) -> Result<String, Invalid> {
         .ok_or(Invalid::SheetFormat)
 }
 
-/// `None` si un passage porte une mise en forme inconnue.
-fn decode_spans(value: &Value) -> Result<Option<Rich>, Invalid> {
+/// `None` si un passage porte une mise en forme inconnue. `left` compte les
+/// passages encore permis à la fiche.
+fn decode_spans(value: &Value, left: &mut usize) -> Result<Option<Rich>, Invalid> {
     let spans = value.as_array().ok_or(Invalid::SheetFormat)?;
+    *left = left
+        .checked_sub(spans.len())
+        .ok_or(Invalid::SheetTooLarge)?;
     let mut rich = Vec::new();
     for span in spans {
         let object = span.as_object().ok_or(Invalid::SheetFormat)?;
@@ -544,8 +573,12 @@ fn decode_spans(value: &Value) -> Result<Option<Rich>, Invalid> {
 
 fn decode_block(
     raw: &str,
+    spans: &mut usize,
     picture: &mut dyn FnMut(&Value) -> Option<Picture>,
 ) -> Result<Block, Invalid> {
+    if raw.len() > MAX_BLOCK_BYTES {
+        return Err(Invalid::SheetTooLarge);
+    }
     let unknown = || Ok(Block::Unknown(Unknown { raw: raw.into() }));
     // Seuls le genre et la version sont lus avant de savoir le bloc connu : un bloc
     // plus récent peut être imbriqué à l'infini.
@@ -558,18 +591,9 @@ fn decode_block(
     let version: u64 = head
         .get("v")
         .and_then(|r| serde_json::from_str(r.get()).ok())
-        .filter(|v| *v >= BLOCK_VERSION)
+        .filter(|v| *v >= 1)
         .ok_or(Invalid::SheetFormat)?;
-    let known = [
-        "heading",
-        "text",
-        "definition",
-        "example",
-        "illustration",
-        "schema",
-        "pictogram",
-    ];
-    if version > BLOCK_VERSION || !known.contains(&kind.as_str()) {
+    if block_version(&kind).is_none_or(|known| version > known) {
         return unknown();
     }
     // JSON valide mais illisible ici (imbrication, nombre hors plage) : un ajout
@@ -591,12 +615,12 @@ fn decode_block(
             let level = level.as_u64().and_then(|n| u8::try_from(n).ok());
             Block::Heading {
                 level: level.ok_or(Invalid::SheetFormat)?,
-                text: known!(decode_spans(text)),
+                text: known!(decode_spans(text, spans)),
             }
         }
         "text" | "example" => {
             let [text] = known!(fields(&value, ["text"]));
-            let text = known!(decode_spans(text));
+            let text = known!(decode_spans(text, spans));
             if kind == "text" {
                 Block::Text(text)
             } else {
@@ -606,8 +630,8 @@ fn decode_block(
         "definition" => {
             let [term, text] = known!(fields(&value, ["term", "text"]));
             Block::Definition {
-                term: known!(decode_spans(term)),
-                text: known!(decode_spans(text)),
+                term: known!(decode_spans(term, spans)),
+                text: known!(decode_spans(text, spans)),
             }
         }
         "illustration" | "schema" => {

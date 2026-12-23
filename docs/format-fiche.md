@@ -31,13 +31,13 @@ Pictogrammes dessinés par le cœur à l’impression : `attention`, `important`
 ## Versions
 
 - `version` est celle de l’enveloppe. Une version plus grande, ou un champ d’enveloppe inconnu, fait refuser le fichier entier : il n’est pas touché.
-- `v` est la version d’un bloc. **Tout ajout à un bloc (champ, mise en forme, police) augmente son `v`.**
+- `v` est la version d’un bloc, propre à chaque `type` ; une version antérieure reste lue. **Tout ajout à un bloc (champ, mise en forme, police) augmente son `v`.**
 - Un bloc d’un `type` inconnu, d’un `v` plus grand, ou portant un champ, une mise en forme ou une police inconnus est gardé **au caractère près** : il se déplace, se supprime et repart à l’export, sans se modifier. À l’écran et à l’impression, il est signalé comme non pris en charge.
 - Un bloc connu en `v` 1 mais mal formé, vide ou avec une image inutilisable fait refuser le fichier.
 
 ## Bornes
 
-Titre de 200 caractères ; description, légende et libellé de 300 ; 500 blocs, 12 images, fiche de 200 Kio hors images et blocs inconnus ; un bloc inconnu de 1 000 Kio (échappé en chaîne JSON) ; fichier de 12 Mio. Une image : 700 Kio et 4 096 pixels de côté au plus. **Le client réduit une photo avant de l’ajouter.** Seule la structure du fichier est vérifiée, pas les pixels.
+Titre de 200 caractères ; description, légende et libellé de 300 ; 500 blocs, 5 000 passages, 1 Mio par bloc connu tel qu’écrit dans le fichier, 12 images, fiche de 200 Kio hors images et blocs inconnus ; un bloc inconnu de 1 000 Kio (échappé en chaîne JSON) ; fichier de 12 Mio. Une image : 700 Kio et 4 096 pixels de côté au plus. **Le client réduit une photo avant de l’ajouter.** Seule la structure du fichier est vérifiée, pas les pixels.
 
 À l’ajout comme à la lecture, les métadonnées d’une image (lieu, appareil, date, commentaires, vignette, données après la fin) sont retirées. L’orientation d’une photo JPEG est gardée. **Exception :** le contenu d’un bloc inconnu n’est pas interprété, donc une image qu’il porte garde ses métadonnées telles que la version qui l’a écrite les a laissées.
 

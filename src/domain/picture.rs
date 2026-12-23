@@ -101,6 +101,7 @@ fn clean_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut rest = bytes.strip_prefix(b"\xff\xd8")?;
     let mut kept = Vec::new();
     let mut orientation = None;
+    let mut exif = false;
     let (mut frame, mut scan) = (false, false);
     loop {
         if *rest.first()? != 0xff {
@@ -120,16 +121,19 @@ fn clean_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
         let segment = rest.get(..length).filter(|s| s.len() >= 2)?;
         rest = &rest[length..];
         let body = &segment[2..];
+        // Seul le premier EXIF compte : les relire tous coûterait sans limite.
+        if marker == 0xe1 && !exif && body.starts_with(b"Exif\0\0") {
+            exif = true;
+            orientation = exif_orientation(body);
+        }
+        // Liste des seuls segments utiles au décodage : tout le reste part.
         let wanted = match marker {
-            0xe1 => {
-                orientation = orientation.or_else(|| exif_orientation(body));
-                false
-            }
+            // Trames et tables.
+            0xc0..=0xcf | 0xda..=0xdf => true,
             // Profil de couleur et transformation Adobe : sans eux, les couleurs changent.
             0xe2 => body.starts_with(b"ICC_PROFILE\0"),
             0xee => body.starts_with(b"Adobe"),
-            0xe0..=0xef | 0xfe => false,
-            _ => true,
+            _ => false,
         };
         if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
             let size = body.get(1..5)?;
@@ -183,8 +187,12 @@ fn exif_orientation(body: &[u8]) -> Option<u8> {
     };
     let directory = usize::try_from(read(4, 4)?).ok()?;
     let entries = usize::try_from(read(directory, 2)?).ok()?;
+    // Un nombre d'entrées menteur s'arrête à la fin du segment.
     (0..entries)
-        .filter_map(|index| directory.checked_add(2 + 12 * index))
-        .find(|at| read(*at, 2) == Some(0x0112))
-        .and_then(|at| u8::try_from(read(at + 8, 2)?).ok())
+        .map_while(|index| {
+            let at = directory.checked_add(2 + 12 * index)?;
+            Some((at, read(at, 2)?))
+        })
+        .find(|(_, tag)| *tag == 0x0112)
+        .and_then(|(at, _)| u8::try_from(read(at + 8, 2)?).ok())
 }

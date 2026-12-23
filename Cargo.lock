@@ -3225,6 +3225,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "unicode-normalization",
+ "unicode-segmentation",
 ]
 
 [[package]]
