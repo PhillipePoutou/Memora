@@ -207,7 +207,7 @@ Options réversibles, à confirmer.
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
-| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) et l’ordre de priorité (#15) viendront ensuite. Dans chaque liste, ordre de création des cycles |
+| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite, avec le tri des priorités (#15), déjà dans le cœur mais pas encore branché. D’ici là, ordre de création des cycles dans chaque liste |
 | Échéances d’un même chapitre | Un J par cours, sans regroupement (T10) |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
 | Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
