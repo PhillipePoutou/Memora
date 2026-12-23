@@ -294,6 +294,21 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Pour plusieurs J d’un chapitre dus ensemble, aucun support n’est proposé avant le dernier score (#16), même ceux propres au J noté |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
+## Choix provisoires des textes à trous (#47)
+
+Options prudentes et réversibles, à confirmer. L'écran, l'animation, le clavier et le lecteur d'écran relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Forme | Un texte à trous est une carte : même bibliothèque, mêmes paquets, liaisons, versions et aide après trois échecs. Il n'a ni titre ni consigne à part : la question, s'il en faut une, s'écrit dans le texte |
+| Saisie | Une suite de morceaux, affichés ou masqués, à partir de la sélection dans le texte. Aucune syntaxe de balises : accolades et crochets restent du texte ordinaire. Les morceaux affichés voisins sont réunis |
+| Mise en page | Le texte est gardé tel que saisi : ni retrait des espaces autour, ni recomposition des accents, contrairement au recto et au verso |
+| Trous | Au moins un. Chacun montre au moins un caractère, et ne coupe pas un caractère composé (accent, emoji, drapeau, `\r\n`). Deux trous peuvent se toucher, et le texte peut être masqué en entier. Aucune limite de nombre ni de longueur |
+| Avant la révélation | Un trou ne dit ni le texte caché ni sa longueur. Un mot masqué écrit aussi ailleurs en clair reste lisible : le cœur ne le cherche pas |
+| Révélation | Toute la carte d'un coup, pas trou par trou. Elle n'est pas enregistrée : revenir à la carte la montre de nouveau masquée |
+| Changer de forme | Corriger une carte peut la faire passer de recto/verso à texte à trous, et l'inverse. Les rédactions passées gardent leur forme |
+| Historique | Chaque rédaction passée se montre masquée selon ses propres trous et sa propre forme. Elle peut donc laisser lire un mot masqué depuis, ou un ancien recto : l’écran (#38) ne doit pas rendre l’historique, lecteur d’écran compris, avec la carte masquée |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
@@ -322,7 +337,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
 | Validation sans séance | Un résultat écrit par `engine::complete_step` compte dans la série, mais aucune aide ne s’y propose : si c’est le troisième échec, la série n’en a pas. Aucun écran n’appelle encore `complete_step` ; l’écran (#38) devra passer par les séances |
 | Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
-| Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
+| Cartes | Celles proposées dans le J (#25), recto ou texte troué seuls. La piste n'apparaît que s'il y en a |
 | Découpage | Un conseil seulement : rien n'est découpé ni créé |
 
 ## Choix provisoires du groupement par chapitre (#16)
