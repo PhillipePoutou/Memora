@@ -113,11 +113,16 @@ const APART: &[Sorted] = &[
         "request_key copy_key document_version text_version notions",
     ),
     // Sujets blancs (#31) : exemples, sujets, copies et corrections restent ici.
-    ("format_examples", "", "document_id subject_id"),
-    ("format_hints", "", "subject_id content"),
+    (
+        "format_examples",
+        "",
+        "document_id subject_id teacher school_year",
+    ),
+    ("format_hints", "", "subject_id teacher school_year content"),
     ("mock_exams", "", "id subject_id created_utc plan questions"),
     ("mock_sources", "", "mock_id document_id"),
     ("mock_copies", "", "document_id mock_id copy_key"),
+    ("mock_papers", "", "document_id"),
     (
         "mock_gradings",
         "",

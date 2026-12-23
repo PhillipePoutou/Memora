@@ -93,8 +93,8 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
         21 | 22 => Some(SCHEMA_21),
         // Le schéma 24 n'ajoute que les copies corrigées, et le 25 que les sujets blancs,
-        // qui restent sur l'appareil aussi.
-        23..=25 => Some(SCHEMA_23),
+        // puis leur rangement par enseignant et année. Ils restent sur l'appareil aussi.
+        23..=26 => Some(SCHEMA_23),
         _ => None,
     }
 }

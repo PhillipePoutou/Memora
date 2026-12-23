@@ -466,6 +466,29 @@ fn copied(statement: &Untrusted, examples: &HashSet<&[String]>) -> bool {
     count > 0 && found.count() * 2 >= count
 }
 
+/// Mots retrouvés sans lesquels un texte n'est pas attribué à un sujet blanc.
+const RECOGNIZED: usize = 12;
+
+/// Le texte reprend ce sujet : au moins la moitié de ses énoncés, en mots. Un énoncé de moins
+/// de six mots ne prouve rien. Les exemples d'un sujet n'y ressemblent jamais autant : il
+/// aurait été refusé.
+pub(crate) fn reprints(questions: &[MockQuestion], text: &[String]) -> bool {
+    let runs: HashSet<&[String]> = text.windows(RUN).collect();
+    let (mut found, mut all) = (0, 0);
+    for question in questions {
+        let length = words(question.statement.as_untrusted()).len();
+        if length >= RUN {
+            all += length;
+            found += if copied(&question.statement, &runs) {
+                length
+            } else {
+                0
+            };
+        }
+    }
+    found >= RECOGNIZED && found * 2 >= all
+}
+
 /// Contrôle un sujet reçu, en entier ou pas du tout. Le total est recompté ici : la
 /// somme des points doit faire celui du barème demandé, au centième près. Un sujet accepté
 /// s'imprime toujours.

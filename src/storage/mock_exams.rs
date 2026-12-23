@@ -6,15 +6,19 @@ use super::{
 };
 use crate::{
     domain::{
+        comparison::Comparison,
         course::{ChapterId, NotionId},
         document::{Certainty, DocumentId, Transcript, Untrusted},
         exam::Scale,
-        exam_format::{Feature, Format, Hints, MAX_EXAMPLES, Origin, QuestionKind, Sample},
+        exam_format::{
+            Feature, Format, Hints, MAX_EXAMPLES, Origin, QuestionKind, Sample, SchoolYear, Scope,
+            is_printed, words,
+        },
         extraction::{About, Purpose},
-        marked_copy::{Author, Fault, Seen},
+        marked_copy::{Author, Fault, MarkedCopy, Seen},
         mock_exam::{
-            Asked, FilledCopy, Grading, Level, Mark, MockExam, MockExamId, MockQuestion, Plan,
-            Settings, corrected,
+            Asked, FilledCopy, Grading, Indicative, Level, Mark, MockExam, MockExamId,
+            MockQuestion, Plan, Settings, corrected, reprints,
         },
         profile::{Invalid, ProfileId},
         subject::SubjectId,
@@ -50,6 +54,12 @@ enum OriginRow {
 type Features<T> = Vec<(T, OriginRow)>;
 
 #[derive(Serialize, Deserialize)]
+struct ScopeRow {
+    teacher: Option<String>,
+    year: i32,
+}
+
+#[derive(Serialize, Deserialize)]
 struct PlanRow {
     chapters: Vec<String>,
     notions: Vec<String>,
@@ -59,6 +69,13 @@ struct PlanRow {
     minutes: Option<u32>,
     examples: Vec<String>,
     unread: Vec<String>,
+    /// Absents d'un sujet préparé avant la 0030.
+    #[serde(default)]
+    aside: Vec<String>,
+    #[serde(default)]
+    generated: Vec<String>,
+    #[serde(default)]
+    scope: Option<ScopeRow>,
     seen_kinds: Features<String>,
     seen_questions: Features<usize>,
     seen_total: Features<u32>,
@@ -148,6 +165,12 @@ fn plan_row(plan: &Plan) -> PlanRow {
         minutes: plan.minutes,
         examples: names(&format.examples),
         unread: names(&format.unread),
+        aside: names(&format.aside),
+        generated: names(&format.generated),
+        scope: format.scope.as_ref().map(|scope| ScopeRow {
+            teacher: scope.teacher.clone(),
+            year: scope.year.start(),
+        }),
         seen_kinds: pack(&format.kinds, |kind| kind.code().into()),
         seen_questions: pack(&format.questions, |count| *count),
         seen_total: pack(&format.total, |total| total.hundredths()),
@@ -168,6 +191,12 @@ fn plan(subject: String, row: PlanRow) -> Result<Plan> {
         format: Format {
             examples: documents(row.examples),
             unread: documents(row.unread),
+            aside: documents(row.aside),
+            generated: documents(row.generated),
+            scope: row.scope.map(|scope| Scope {
+                teacher: scope.teacher,
+                year: SchoolYear::stored(scope.year),
+            }),
             kinds: unpack(row.seen_kinds, |code| kind(&code))?,
             questions: unpack(row.seen_questions, Ok)?,
             total: unpack(row.seen_total, scale)?,
@@ -254,15 +283,146 @@ pub(super) fn is_filled(db: &Connection, owner: &ProfileId, document: &DocumentI
     holds(db, "mock_copies", owner, document)
 }
 
-fn hints(db: &Connection, owner: &ProfileId, subject: &SubjectId) -> Result<Hints> {
-    let raw: Option<String> = db
+/// Enseignant actuel de la matière, pour cette année. `None` si elle n'existe pas.
+fn scope(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    year: SchoolYear,
+) -> Result<Option<Scope>> {
+    let teacher = db
         .query_row(
-            "SELECT content FROM format_hints WHERE profile_id = ? AND subject_id = ?",
+            "SELECT teacher FROM subjects WHERE profile_id = ? AND id = ?",
             [owner.as_str(), subject.as_str()],
             |r| r.get(0),
         )
         .optional()?;
-    let Some(raw) = raw else {
+    Ok(teacher.map(|teacher| Scope { teacher, year }))
+}
+
+/// Une copie corrigée suit son évaluation, même modifiée depuis. Sans enseignant sur
+/// celle-ci, celui de `chosen` reste.
+fn scoped(copy: Option<&MarkedCopy>, chosen: Scope) -> Scope {
+    match copy {
+        None => chosen,
+        Some(copy) => Scope {
+            teacher: copy.exam.details.teacher.clone().or(chosen.teacher),
+            year: SchoolYear::of(copy.exam.details.date),
+        },
+    }
+}
+
+/// Exemples de la matière, du dernier choisi au premier, et où chacun a été rangé.
+fn examples(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+) -> Result<Vec<(DocumentId, Scope)>> {
+    let mut statement = db.prepare(
+        "SELECT document_id, teacher, school_year FROM format_examples
+         WHERE profile_id = ? AND subject_id = ? ORDER BY rowid DESC",
+    )?;
+    let rows = statement.query_map([owner.as_str(), subject.as_str()], |r| {
+        let scope = Scope {
+            teacher: r.get(1)?,
+            year: SchoolYear::stored(r.get(2)?),
+        };
+        Ok((DocumentId::new(r.get::<_, String>(0)?), scope))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Questions de tous les sujets blancs de l'élève, toutes matières comprises.
+fn own_papers(db: &Connection, owner: &ProfileId) -> Result<Vec<Vec<MockQuestion>>> {
+    let mut statement = db.prepare(
+        "SELECT questions FROM mock_exams WHERE profile_id = ? AND questions IS NOT NULL",
+    )?;
+    let rows = statement
+        .query_map([owner.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    (rows.iter())
+        .map(|raw| {
+            decode::<Vec<QuestionRow>>(raw)?
+                .into_iter()
+                .map(question)
+                .collect()
+        })
+        .collect()
+}
+
+fn all_words(texts: &[Untrusted]) -> Vec<String> {
+    (texts.iter())
+        .flat_map(|text| words(text.as_untrusted()))
+        .collect()
+}
+
+/// Le document est un sujet de Memora, rempli ou non : photo déjà rattachée à l'un d'eux,
+/// phrase que Memora imprime, ou texte qui en reprend un.
+fn is_generated(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    texts: &[Untrusted],
+    papers: &[Vec<MockQuestion>],
+) -> Result<bool> {
+    if holds(db, "mock_papers", owner, document)? {
+        return Ok(true);
+    }
+    let text = all_words(texts);
+    Ok(is_printed(&text) || papers.iter().any(|paper| reprints(paper, &text)))
+}
+
+/// Retient les documents qui reprennent ce sujet, avant qu'il ne disparaisse.
+fn remember_papers(db: &Connection, owner: &ProfileId, mock: &MockExam) -> Result<()> {
+    let mut statement = db.prepare("SELECT id FROM documents WHERE profile_id = ?")?;
+    let ids = statement
+        .query_map([owner.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    for id in documents(ids) {
+        let text = read_text(db, owner, &id, STUDENT)?.map(passages);
+        if text.is_some_and(|text| reprints(&mock.questions, &all_words(&text))) {
+            remember(db, owner, &id)?;
+        }
+    }
+    Ok(())
+}
+
+fn remember(db: &Connection, owner: &ProfileId, document: &DocumentId) -> Result<()> {
+    db.execute(
+        "INSERT INTO mock_papers(profile_id, document_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+        [owner.as_str(), document.as_str()],
+    )?;
+    Ok(())
+}
+
+/// Indications enregistrées pour cet enseignant et cette année, et leur clé.
+fn hints_row(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    scope: &Scope,
+) -> Result<Option<(String, String)>> {
+    let mut statement = db.prepare(
+        "SELECT teacher, content FROM format_hints
+         WHERE profile_id = ? AND subject_id = ? AND school_year = ?",
+    )?;
+    let rows = statement
+        .query_map(
+            params![owner.as_str(), subject.as_str(), scope.year.start()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?
+        .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+    Ok(rows.into_iter().find(|(teacher, _)| {
+        let known = Scope {
+            teacher: Some(teacher.clone()),
+            year: scope.year,
+        };
+        known.matches(scope)
+    }))
+}
+
+fn hints(db: &Connection, owner: &ProfileId, subject: &SubjectId, scope: &Scope) -> Result<Hints> {
+    let Some((_, raw)) = hints_row(db, owner, subject, scope)? else {
         return Ok(Hints::default());
     };
     let row: HintsRow = decode(&raw)?;
@@ -274,33 +434,70 @@ fn hints(db: &Connection, owner: &ProfileId, subject: &SubjectId) -> Result<Hint
     })
 }
 
-/// Relit les exemples de la matière, du dernier ajouté au premier.
-fn format(db: &Connection, owner: &ProfileId, subject: &SubjectId) -> Result<Format> {
-    let mut statement = db.prepare(
-        "SELECT document_id FROM format_examples WHERE profile_id = ? AND subject_id = ?
-         ORDER BY rowid DESC",
-    )?;
-    let ids = statement
-        .query_map([owner.as_str(), subject.as_str()], |r| r.get(0))?
-        .collect::<rusqlite::Result<Vec<String>>>()?;
-    let (mut samples, mut unread) = (Vec::new(), Vec::new());
-    for id in documents(ids) {
-        let Some(text) = verified(db, owner, &id)? else {
-            unread.push(id);
-            continue;
-        };
-        let mut sample = Sample::read(id.clone(), &passages(text));
-        // Une copie corrigée (#30) en dit plus que son texte.
-        if let Some(copy) = marked_copies::read_copy(db, owner, &id)? {
-            let asked = copy.current().len();
-            if asked > 0 {
-                sample.questions = Some(asked);
-            }
-            sample.total = copy.exam.details.scale.or(sample.total);
+/// Ce que montre un exemple. Une copie corrigée (#30) en dit plus que son texte : son
+/// barème, et ses questions une fois relues par l'élève.
+fn sample(document: &DocumentId, texts: &[Untrusted], copy: Option<&MarkedCopy>) -> Sample {
+    let mut sample = Sample::read(document.clone(), texts);
+    if let Some(copy) = copy {
+        if copy.is_validated() {
+            sample.questions = Some(copy.current().len());
         }
-        samples.push(sample);
+        sample.total = copy.exam.details.scale.or(sample.total);
     }
-    Ok(Format::new(&samples, unread, &hints(db, owner, subject)?))
+    sample
+}
+
+/// Relit les exemples de la matière pour cet enseignant et cette année, du dernier ajouté
+/// au premier. Un exemple retiré n'y laisse donc rien.
+fn format(db: &Connection, owner: &ProfileId, subject: &SubjectId, scope: Scope) -> Result<Format> {
+    let papers = own_papers(db, owner)?;
+    let (mut samples, mut unread) = (Vec::new(), Vec::new());
+    let (mut aside, mut generated) = (Vec::new(), Vec::new());
+    for (id, chosen) in examples(db, owner, subject)? {
+        let copy = marked_copies::read_copy(db, owner, &id)?;
+        if !scoped(copy.as_ref(), chosen).matches(&scope) {
+            aside.push(id);
+            continue;
+        }
+        let texts = verified(db, owner, &id)?.map(passages);
+        if is_generated(db, owner, &id, texts.as_deref().unwrap_or(&[]), &papers)? {
+            generated.push(id);
+            continue;
+        }
+        match texts {
+            None => unread.push(id),
+            Some(texts) => samples.push(sample(&id, &texts, copy.as_ref())),
+        }
+    }
+    let hints = hints(db, owner, subject, &scope)?;
+    Ok(Format {
+        scope: Some(scope),
+        aside,
+        generated,
+        ..Format::new(&samples, unread, &hints)
+    })
+}
+
+/// Dernier sujet blanc composé pour cette matière, cet enseignant et cette année.
+fn last_composed(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    scope: &Scope,
+) -> Result<Option<MockExam>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {COLUMNS} WHERE m.profile_id = ? AND m.subject_id = ?
+             AND m.questions IS NOT NULL
+         ORDER BY m.created_utc DESC, m.rowid DESC"
+    ))?;
+    let mut rows = statement.query([owner.as_str(), subject.as_str()])?;
+    while let Some(found) = rows.next()? {
+        let found = mock(row(found)?)?;
+        if (found.plan.format.scope.as_ref()).is_some_and(|known| known.matches(scope)) {
+            return Ok(Some(found));
+        }
+    }
+    Ok(None)
 }
 
 const COLUMNS: &str = "m.id, m.created_utc, m.subject_id, s.name, m.plan, m.questions
@@ -567,23 +764,30 @@ impl MockExams for Store {
         owner: &ProfileId,
         subject: &SubjectId,
         document: &DocumentId,
+        year: SchoolYear,
         now_utc: i64,
     ) -> Result<Write<()>> {
         self.committed(|db| {
-            if !exists(db, "subjects", owner, subject.as_str())?
-                || !exists(db, "documents", owner, document.as_str())?
-            {
+            let Some(chosen) = scope(db, owner, subject, year)? else {
+                return Ok(Write::Missing);
+            };
+            if !exists(db, "documents", owner, document.as_str())? {
                 return Ok(Write::Missing);
             }
-            if is_filled(db, owner, document)? {
+            // Même un texte dépassé suffit à reconnaître un sujet de Memora.
+            let text = read_text(db, owner, document, STUDENT)?.map(passages);
+            let papers = own_papers(db, owner)?;
+            if is_generated(db, owner, document, &text.unwrap_or_default(), &papers)? {
                 return Ok(Write::Refused(Invalid::FilledMockCopy));
             }
-            let others: usize = db.query_row(
-                "SELECT count(*) FROM format_examples
-                 WHERE profile_id = ? AND subject_id = ? AND document_id <> ?",
-                [owner.as_str(), subject.as_str(), document.as_str()],
-                |r| r.get(0),
-            )?;
+            let copy = marked_copies::read_copy(db, owner, document)?;
+            let place = scoped(copy.as_ref(), chosen.clone());
+            let mut others = 0;
+            for (id, chosen) in examples(db, owner, subject)? {
+                let copy = marked_copies::read_copy(db, owner, &id)?;
+                let same = scoped(copy.as_ref(), chosen).matches(&place);
+                others += usize::from(same && id != *document);
+            }
             if others >= MAX_EXAMPLES {
                 return Ok(Write::Refused(Invalid::TooManyExamples));
             }
@@ -602,9 +806,18 @@ impl MockExams for Store {
                 )?;
             }
             db.execute(
-                "INSERT INTO format_examples(profile_id, document_id, subject_id)
-                 VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-                [owner.as_str(), document.as_str(), subject.as_str()],
+                "INSERT INTO format_examples(profile_id, document_id, subject_id, teacher,
+                     school_year)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON CONFLICT DO UPDATE SET teacher = excluded.teacher,
+                     school_year = excluded.school_year",
+                params![
+                    owner.as_str(),
+                    document.as_str(),
+                    subject.as_str(),
+                    chosen.teacher,
+                    chosen.year.start()
+                ],
             )?;
             Ok(Write::Done(()))
         })
@@ -632,22 +845,32 @@ impl MockExams for Store {
         &self,
         owner: &ProfileId,
         subject: &SubjectId,
+        year: SchoolYear,
     ) -> Result<Option<(Format, Hints)>> {
         let tx = self.reading()?;
-        if !exists(&tx, "subjects", owner, subject.as_str())? {
+        let Some(scope) = scope(&tx, owner, subject, year)? else {
             return Ok(None);
-        }
-        Ok(Some((
-            format(&tx, owner, subject)?,
-            hints(&tx, owner, subject)?,
-        )))
+        };
+        let hints = hints(&tx, owner, subject, &scope)?;
+        Ok(Some((format(&tx, owner, subject, scope)?, hints)))
     }
 
-    fn save_hints(&self, owner: &ProfileId, subject: &SubjectId, hints: &Hints) -> Result<bool> {
+    fn save_hints(
+        &self,
+        owner: &ProfileId,
+        subject: &SubjectId,
+        year: SchoolYear,
+        hints: &Hints,
+    ) -> Result<bool> {
         let tx = self.writing()?;
-        if !exists(&tx, "subjects", owner, subject.as_str())? {
+        let Some(scope) = scope(&tx, owner, subject, year)? else {
             return Ok(false);
-        }
+        };
+        // Le même enseignant, écrit autrement depuis, garde sa ligne.
+        let teacher = match hints_row(&tx, owner, subject, &scope)? {
+            Some((teacher, _)) => teacher,
+            None => scope.teacher.unwrap_or_default(),
+        };
         let row = HintsRow {
             kinds: hints.kinds.iter().map(|k| k.code().into()).collect(),
             questions: hints.questions,
@@ -655,9 +878,16 @@ impl MockExams for Store {
             minutes: hints.minutes,
         };
         tx.execute(
-            "INSERT INTO format_hints(profile_id, subject_id, content) VALUES (?, ?, ?)
+            "INSERT INTO format_hints(profile_id, subject_id, teacher, school_year, content)
+             VALUES (?, ?, ?, ?, ?)
              ON CONFLICT DO UPDATE SET content = excluded.content",
-            [owner.as_str(), subject.as_str(), &encode(&row)?],
+            params![
+                owner.as_str(),
+                subject.as_str(),
+                teacher,
+                year.start(),
+                encode(&row)?
+            ],
         )?;
         tx.commit()?;
         Ok(true)
@@ -669,12 +899,13 @@ impl MockExams for Store {
         subject: &SubjectId,
         chapters: &[ChapterId],
         settings: Settings,
+        year: SchoolYear,
         now_utc: i64,
     ) -> Result<Write<MockExam>> {
         self.committed(|db| {
-            if !exists(db, "subjects", owner, subject.as_str())? {
+            let Some(scope) = scope(db, owner, subject, year)? else {
                 return Ok(Write::Missing);
-            }
+            };
             let mut notions = Vec::new();
             for chapter in chapters {
                 let of: Option<String> = db
@@ -696,7 +927,7 @@ impl MockExams for Store {
                     notions.extend(found.into_iter().map(|notion| notion.id));
                 }
             }
-            let format = format(db, owner, subject)?;
+            let format = format(db, owner, subject, scope)?;
             let made = Plan::new(
                 subject.clone(),
                 chapters.to_vec(),
@@ -730,6 +961,53 @@ impl MockExams for Store {
         })
     }
 
+    fn compare_copy(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+    ) -> Result<Write<Option<Comparison>>> {
+        let tx = self.reading()?;
+        // Le document d'un autre est introuvable, pas seulement sans évaluation.
+        if !exists(&tx, "documents", owner, document.as_str())? {
+            return Ok(Write::Missing);
+        }
+        let texts = verified(&tx, owner, document)?.map(passages);
+        let texts = texts.unwrap_or_default();
+        if is_generated(&tx, owner, document, &texts, &own_papers(&tx, owner)?)? {
+            return Ok(Write::Refused(Invalid::FilledMockCopy));
+        }
+        let Some(copy) = marked_copies::read_copy(&tx, owner, document)? else {
+            return Ok(Write::Refused(Invalid::NoMarkedCopy));
+        };
+        if !copy.is_validated() {
+            return Ok(Write::Refused(Invalid::UnvalidatedCopy));
+        }
+        let subject = &copy.exam.details.subject;
+        let year = SchoolYear::of(copy.exam.details.date);
+        let chosen = (examples(&tx, owner, subject)?.into_iter())
+            .find_map(|(id, chosen)| (id == *document).then_some(chosen));
+        let chosen = match chosen {
+            Some(chosen) => chosen,
+            None => scope(&tx, owner, subject, year)?.ok_or(PLAN)?,
+        };
+        let place = scoped(Some(&copy), chosen);
+        let Some(mock) = last_composed(&tx, owner, subject, &place)? else {
+            return Ok(Write::Done(None));
+        };
+        // La dernière copie remplie dont la note ne reste pas à vérifier.
+        let mut filled = None;
+        for id in filled_of(&tx, owner, &mock.id)?.iter().rev() {
+            filled = read_filled(&tx, owner, id)?
+                .filter(|copy| matches!(copy.total(), Indicative::Complete { .. }));
+            if filled.is_some() {
+                break;
+            }
+        }
+        let sample = sample(document, &texts, Some(&copy));
+        let found = Comparison::new(&copy, sample, &mock, filled.as_ref());
+        Ok(Write::Done(Some(found)))
+    }
+
     fn load_mock(&self, owner: &ProfileId, id: &MockExamId) -> Result<Option<MockExam>> {
         read_mock(&self.0, owner, id)
     }
@@ -756,6 +1034,9 @@ impl MockExams for Store {
         extractions::cancel(&tx, owner, Some(&About::Mock(id.clone())), now_utc)?;
         for document in filled_of(&tx, owner, id)? {
             extractions::cancel_grading(&tx, owner, &document, now_utc)?;
+        }
+        if let Some(mock) = read_mock(&tx, owner, id)? {
+            remember_papers(&tx, owner, &mock)?;
         }
         let deleted = tx.execute(
             "DELETE FROM mock_exams WHERE profile_id = ? AND id = ?",
@@ -797,6 +1078,7 @@ impl MockExams for Store {
                     "INSERT INTO mock_copies(profile_id, document_id, mock_id) VALUES (?, ?, ?)",
                     [owner.as_str(), document.as_str(), id.as_str()],
                 )?;
+                remember(db, owner, document)?;
             }
             Ok(read_filled(db, owner, document)?.map_or(Write::Missing, Write::Done))
         })

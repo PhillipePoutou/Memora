@@ -316,6 +316,14 @@ impl MarkedCopy {
         }
     }
 
+    /// L'élève a enregistré ces questions, à jour, et aucune lecture n'y reste douteuse.
+    pub fn is_validated(&self) -> bool {
+        let read = |q: &Question| q.confirmed || q.certainty == Certainty::Sure;
+        (self.breakdown.as_ref()).is_some_and(|found| found.author == Author::Student)
+            && !self.current().is_empty()
+            && self.current().iter().all(read)
+    }
+
     /// Certain seulement si chaque question l'est, que leurs barèmes font celui de
     /// l'évaluation, et que rien ne contredit la note déjà reçue.
     pub fn total(&self) -> Total {

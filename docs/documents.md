@@ -85,7 +85,16 @@ Retirer une page efface les questions. Supprimer le document ou l’évaluation 
 
 **Note indicative.** `FilledCopy::total` refait la somme des points montrés. Il n’y a de total que si chaque question est sûre ou confirmée par l’élève ; sinon `ToVerify` liste celles à vérifier. Une correction n’est sûre que si la réponse citée se lit dans la copie, signes compris. Rien ne relie ce total à une évaluation, une moyenne ou un J. Un même document n’est jamais à la fois copie d’un sujet blanc et vraie copie ou exemple.
 
-Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, annule la composition en cours. Supprimer un sujet efface ses corrections et annule ses tâches ; les photos restent des documents. Pour #49 : les exemples restent choisis par matière et le format se recalcule à chaque lecture, donc une nouvelle copie l’affine sans rien perdre de ses sources.
+Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, annule la composition en cours. Supprimer un sujet efface ses corrections et annule ses tâches ; les photos restent des documents.
+
+## Affiner le format (#49)
+
+`usecases::mock_exams`, sans écran.
+
+- **Rangement.** Chaque exemple a une matière, un enseignant et une année scolaire (`Scope`). `format`, `hints`, `set_hints` et `prepare` portent sur l’enseignant actuel de la matière et l’année en cours. `Format::aside` liste les exemples rangés ailleurs ; `choose_example` les range de nouveau.
+- **Calcul.** Le format se relit des exemples à chaque appel. En ajouter ou en retirer un change le suivant. Un sujet déjà préparé garde le sien. Sans exemple, `is_generic`.
+- **Comparaison.** `compare` met une vraie copie validée face au dernier sujet blanc composé pour le même enseignant et la même année : types, nombre de questions, barème de chacune, total, durée, part des points obtenus. Elle n’écrit rien.
+- **Sujets de Memora.** `choose_example` les refuse. Reconnus après coup, quand l’élève en relit le texte, ils passent dans `Format::generated` et ne comptent pas. La table `mock_papers` retient les documents reconnus, sans leur texte, même leur sujet supprimé.
 
 ## Ajouter un fournisseur, ou une demande
 

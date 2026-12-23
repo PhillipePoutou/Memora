@@ -8,6 +8,7 @@ use super::{
     exam::Scale,
     profile::Invalid,
 };
+use chrono::{Datelike, NaiveDate};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// Bornes provisoires (docs/decisions.md).
@@ -16,6 +17,8 @@ pub const MAX_ASKED: usize = 30;
 pub const MAX_MINUTES: u32 = 300;
 /// À montrer avec tout format et tout sujet.
 pub const DISCLAIMER: &str = "Sujet d'entraînement : il ne prédit pas le vrai contrôle.";
+/// Mots de [`DISCLAIMER`] qui suffisent à reconnaître un sujet imprimé par Memora.
+const PRINTED: &str = " ne predit pas le vrai controle ";
 /// À montrer quand aucun exemple n'a rien appris ([`Format::is_generic`]).
 pub const GENERIC: &str = "Format générique : aucun exemple ne le confirme.";
 
@@ -85,6 +88,41 @@ impl Hints {
     }
 }
 
+/// Année scolaire, nommée par l'année civile de sa rentrée. Elle commence le 1er août.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchoolYear(i32);
+
+impl SchoolYear {
+    pub fn of(day: NaiveDate) -> Self {
+        Self(day.year() - i32::from(day.month() < 8))
+    }
+    /// 2026 pour 2026-2027.
+    pub fn start(self) -> i32 {
+        self.0
+    }
+    pub(crate) fn stored(start: i32) -> Self {
+        Self(start)
+    }
+}
+
+/// De qui et de quand sont des contrôles. Un format ne mélange jamais deux enseignants ni
+/// deux années, dans une matière d'un élève.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    /// Absent s'il n'est pas renseigné : c'est alors un enseignant à part, jamais supposé
+    /// être un autre.
+    pub teacher: Option<String>,
+    pub year: SchoolYear,
+}
+
+impl Scope {
+    /// Même année, et même nom sans tenir compte des accents, majuscules et signes.
+    pub fn matches(&self, other: &Self) -> bool {
+        let name = |scope: &Self| scope.teacher.as_deref().map(words).unwrap_or_default();
+        self.year == other.year && name(self) == name(other)
+    }
+}
+
 /// Ce qu'un exemple montre. Rien n'y est supposé.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sample {
@@ -124,10 +162,17 @@ pub enum Ask {
 /// types de questions, toutes le sont.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Format {
+    /// Absent d'un sujet préparé avant cette distinction (#49).
+    pub scope: Option<Scope>,
     /// Exemples lus. Une fréquence se compte sur leur nombre.
     pub examples: Vec<DocumentId>,
     /// Exemples dont le texte n'est pas relu, ou plus à jour : ils ne comptent pas.
     pub unread: Vec<DocumentId>,
+    /// Exemples de la matière rangés sous un autre enseignant ou une autre année : ils ne
+    /// comptent pas ici.
+    pub aside: Vec<DocumentId>,
+    /// Exemples reconnus comme un sujet blanc de Memora : ils ne comptent jamais.
+    pub generated: Vec<DocumentId>,
     pub kinds: Vec<Feature<QuestionKind>>,
     pub questions: Vec<Feature<usize>>,
     pub total: Vec<Feature<Scale>>,
@@ -148,6 +193,9 @@ impl Format {
         };
         let total = Scale::from_hundredths(USUAL_TOTAL).expect("barème valide");
         Self {
+            scope: None,
+            aside: Vec::new(),
+            generated: Vec::new(),
             examples: samples.iter().map(|s| s.document.clone()).collect(),
             unread,
             kinds: features(samples, |s| s.kinds.clone(), usual(&hints.kinds)),
@@ -253,6 +301,11 @@ fn features<T: PartialEq>(
 pub(crate) fn plain(text: &str) -> String {
     let bare: String = text.nfd().filter(|c| !is_combining_mark(*c)).collect();
     bare.to_lowercase()
+}
+
+/// Le texte porte la phrase que Memora imprime sur ses sujets.
+pub(crate) fn is_printed(text: &[String]) -> bool {
+    format!(" {} ", text.join(" ")).contains(PRINTED)
 }
 
 /// Suite de mots et de nombres, sans rien d'autre.

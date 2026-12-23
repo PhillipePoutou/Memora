@@ -482,3 +482,21 @@ Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention
 | SB29 | Exemple réécrit pendant l’attente | Réponse jetée |
 | SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours », barème détaillé ou points de soin dans un exemple (`domain::exam_format`) | Ni total ni durée inventés |
 | SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |
+
+## Affiner les sujets blancs (#49)
+
+Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| AF1 | Exercice sans numéro, avec ou sans ses points, avant ou après les autres, titre sur deux lignes, « B. » ou « II. » (`domain::exam_format`) | Aucun total ni nombre de questions deviné. Un total annoncé reste lu |
+| AF2 | Compétence seule « …/10 », total annoncé plus petit que ses parties, « Contrôle n°3 /20 » (`domain::exam_format`) | Aucun total, aucun total, puis 20 |
+| AF3 | Contrôle réel ajouté après un sujet composé | Le format et le sujet suivants changent, avec fréquences et sources. L’ancien sujet est identique |
+| AF4 | Exemple retiré, puis dernier exemple retiré | Il disparaît des observations, puis format générique |
+| AF5 | Autre enseignant, enseignant effacé, nom écrit autrement, 31 juillet puis 1er août | Profils séparés, indications comprises. Même nom, même profil. Les autres exemples sont signalés |
+| AF6 | Copie corrigée d’une évaluation de l’an dernier, ou d’un remplaçant | Rangée selon son évaluation |
+| AF7 | Dix exemples d’un enseignant, puis un autre enseignant | Place pour dix autres |
+| AF8 | Sujet de Memora : photo rattachée, détachée, jamais rattachée, choisie avant relecture, sujet supprimé | Refusé, ou écarté dès que le texte le montre |
+| AF9 | Copie validée, puis non validée, sans sujet blanc, autre enseignant ou autre année | Comparaison juste, refus, ou aucune. Ni sujet, ni format, ni évaluation, ni J changé |
+| AF10 | Autre élève, même matière et même enseignant (T16, I11) | Rien de visible : format vide, copie introuvable |
+| AF11 | Base déjà passée par la 0028 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |

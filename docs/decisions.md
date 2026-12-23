@@ -928,12 +928,12 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 
 | Sujet | Choix provisoire |
 |---|---|
-| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Un total annoncé plus petit que la somme des points lus, ou un barème détaillé sur une ligne, ne donne aucun total. Une seule compétence « …/10 » en tête peut encore passer pour le total. Une somme n’est donnée que si tous les exercices, ou toutes les questions, portent leurs points. Une étude de document ou un schéma ne se reconnaît pas |
+| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Un total annoncé plus petit que les points lus, ou un barème détaillé sur une ligne, ne donne aucun total. « …/10 » en tête ne donne le total que sur une ligne de titre : nom, classe, matière, « Contrôle », « Note ». Une somme n’est donnée que si tous les exercices, ou toutes les questions, portent leurs points, et si aucun point ne se lit ailleurs : « Problème (10 points) », sans numéro, fait manquer le total et le nombre de questions. Limite : un exercice sans numéro, sans points et au titre inhabituel ne se voit pas. Une étude de document ou un schéma ne se reconnaît pas |
 | Origine d’une valeur | Observée, dite par l’élève ou supposée. L’observation l’emporte, puis ce que dit l’élève |
 | Exemples en désaccord | **À confirmer.** La valeur la plus fréquente. À égalité, celle de l’exemple choisi en dernier. Tous les types vus sont gardés |
 | Format générique | **À confirmer.** Questions de cours et exercices, 6 questions, 20 points, durée inconnue. Signalé sur le sujet imprimé |
 | Questions sur le professeur | Types, nombre de questions, total et durée. Aucun texte libre, pour qu’aucun nom n’y entre |
-| Exemples | **À confirmer.** 10 par matière. Un document sert à une seule matière |
+| Exemples | **À confirmer.** 10 par matière, enseignant et année (#49). Un document sert à une seule matière |
 | Réglages | Difficulté (plus facile, pareille, plus difficile), et nombre de questions (1 à 30) ou densité (un quart de moins, pareil, un quart de plus) |
 | Ce qui part pour composer | **À confirmer.** Le texte relu des exemples choisis, en entier, les noms de la matière et des chapitres, les titres des notions et la consigne. La classe de l’élève ne part pas : sans exemple, le fournisseur ne la connaît donc pas. Une copie corrigée choisie comme exemple part donc avec les réponses et notes qu’elle porte |
 | Sujet qui ne passe pas les contrôles | **À confirmer.** Refusé en entier, sans correction automatique du barème. Recommencer demande un nouvel accord |
@@ -946,3 +946,21 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Exemple retiré ou supprimé | Il ne part plus, même d’un sujet préparé avant : en préparer un autre. Le sujet déjà composé reste, avec la fréquence observée ce jour-là |
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, comme pour les copies (#30) : ni dans l’archive (schéma 25, sans table de plus que le 23), ni vers le service (#44). Un sujet blanc se perd avec l’appareil. Raison : il cite ses exemples, qui n’ont pas de transfert non plus |
 | Information avant envoi | Version 3, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
+
+## Choix provisoires de l’affinage des sujets blancs (#49)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#affiner-le-format-49). Aucun écran n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Profil de format | Un par élève, matière, enseignant et année. Recalculé des exemples à chaque lecture, jamais enregistré : un exemple retiré n’y laisse rien |
+| Année scolaire | **À confirmer.** Du 1er août au 31 juillet, dans le fuseau du profil |
+| Rangement d’un exemple | **À confirmer.** L’enseignant de la matière et l’année au moment du choix. Une copie corrigée suit l’enseignant et la date de son évaluation, même modifiés ensuite |
+| Changement d’enseignant | **À confirmer.** Même nom sans tenir compte des accents, majuscules et signes. Tout autre nom, y compris renseigné pour la première fois ou corrigé d’une faute, ouvre un profil vide. Les anciens exemples restent, signalés à part. Les choisir de nouveau les range sous le nom actuel. Les indications sur le professeur sont à redonner |
+| Nouvelle copie réelle | **À confirmer.** Elle n’entre dans le profil que si l’élève la choisit, car son texte partirait ensuite à la composition. Le nombre de questions vient de sa correction une fois validée, sinon de son texte |
+| Copie validée | **À confirmer.** L’élève a enregistré les questions, à jour, et aucune lecture n’y reste douteuse |
+| Comparaison | **À confirmer.** Avec le dernier sujet blanc composé pour la même matière, le même enseignant et la même année, même postérieur au contrôle. Calculée à la demande, jamais enregistrée. Elle ne change aucun réglage |
+| Difficulté observée | **À confirmer.** Part des points obtenus par l’élève, sur la copie et sur le sujet blanc rempli. Absente tant qu’un total reste à vérifier. C’est la réussite d’un seul élève, pas la difficulté pour la classe |
+| Sujets de Memora | Jamais dans le profil. Reconnus à leur rattachement, même défait, à la phrase imprimée, ou à la moitié de leurs énoncés. **À confirmer** : une vraie copie rattachée par erreur à un sujet blanc doit être importée de nouveau pour servir d’exemple. Limite : une photo jamais rattachée, sans cette phrase et dont les énoncés sont courts, réécrits ou mal lus, ne se reconnaît pas |
+| Données d’avant | Rangées sous l’enseignant de la matière et l’année en cours. Un sujet blanc plus ancien n’a pas ce rangement : il ne sert pas aux comparaisons |
+| Sauvegarde et synchronisation (#44) | **À confirmer.** N’y entrent pas : exemples, enseignant et année de leur rangement, indications, sujets de Memora reconnus, comparaisons. L’archive passe au schéma suivant sans table ni colonne de plus. Y entrent, comme avant : les matières et les évaluations, avec le nom de l’enseignant, et les documents dans une sauvegarde qui les demande. Un profil restauré repart donc du format générique, et ne sait plus qu’une photo venait d’un sujet blanc, sauf à la phrase imprimée |

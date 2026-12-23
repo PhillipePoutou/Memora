@@ -2160,8 +2160,9 @@ fn documents_leave_only_when_asked() {
              INSERT INTO copy_questions(profile_id, document_id, origin, version,
                  document_version, content)
              VALUES ('{0}', '{1}', 'student', 1, 1, '[\"ZZQUESTION\"]');
-             INSERT INTO format_examples VALUES ('{0}', '{1}', '{2}');
-             INSERT INTO format_hints VALUES ('{0}', '{2}', '\"ZZINDICE\"');
+             INSERT INTO format_examples VALUES ('{0}', '{1}', '{2}', 'ZZENSEIGNANT', 2026);
+             INSERT INTO format_hints VALUES ('{0}', '{2}', 'ZZENSEIGNANT', 2026, '\"ZZINDICE\"');
+             INSERT INTO mock_papers VALUES ('{0}', '{1}');
              INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan, questions)
              VALUES ('{2}', '{0}', '{2}', 0, '\"ZZCOMMANDE\"', '\"ZZSUJET\"');
              INSERT INTO mock_copies VALUES ('{0}', '{1}', '{2}', 'ZZBLANC');
@@ -2182,6 +2183,7 @@ fn documents_leave_only_when_asked() {
         "ZZRATTACHEMENT",
         "ZZQUESTION",
         "ZZINDICE",
+        "ZZENSEIGNANT",
         "ZZCOMMANDE",
         "ZZSUJET",
         "ZZBLANC",
