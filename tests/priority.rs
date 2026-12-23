@@ -193,7 +193,7 @@ fn every_component_is_explained_even_when_it_is_missing() {
         "Contrôle : aucun prévu, 0 sur 100.\n\
          Difficulté du cours : non mesurée, aucune notion.\n\
          Retard : 0 j, 0 sur 100.\n\
-         Difficulté historique de la matière : non mesuré, moins de 3 restitutions enregistrées.\n\
+         Difficulté historique de la matière : non mesurée, moins de 3 restitutions enregistrées.\n\
          Prévu le 21/12/2026.\n"
     );
 }
