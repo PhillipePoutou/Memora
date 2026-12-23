@@ -151,7 +151,8 @@ Profil fictif avec un J du jour. Un type déjà parti ne repart pas le même jou
 | R33-05 | Couper les notifications dans les réglages du système | Windows : l’écran dit qu’elles sont coupées. macOS et Linux : rien ne s’affiche, Memora reste utilisable |
 | R33-06 | Linux sans service de notification | L’écran dit qu’un rappel n’est pas parti, le reste fonctionne |
 | R33-07 | Aucun rappel activé, premier lancement | Aucune demande d’autorisation du système |
-| R33-08 | Memora ouverte sans rappel proche, observer le moniteur d’activité | Pas de processeur consommé en continu |
+| R33-08 | Memora ouverte sans rappel proche, réorganisation activée, observer le moniteur d’activité | Pas de processeur consommé en continu |
+| R33-09 | Sous Windows, cliquer sur la notification | Noter ce qui s’ouvre : le nom emprunté à PowerShell peut ouvrir une console |
 
 ## Recette à l’écran, client ordinateur : navigation et thèmes (#51)
 

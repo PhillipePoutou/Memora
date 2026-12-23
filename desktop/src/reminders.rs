@@ -116,10 +116,7 @@ impl Service {
         // Puis la file à venir, une fois ces envois notés : un rappel dû encore en
         // attente passerait sinon pour parti, et retiendrait la nouvelle heure du jour.
         for sending in [true, false] {
-            let mut known = match journal.sent() {
-                Ok(known) => known,
-                Err(cause) => return Some(Status::Failed(cause.to_string())),
-            };
+            let mut known = journal.sent().ok()?;
             known.extend(self.pending.iter().map(|r| r.id.clone()));
             let changes = plan(&store, permission, &known, now).ok()?;
             self.pending.retain(|r| !changes.cancel.contains(&r.id));
@@ -140,18 +137,25 @@ impl Service {
         let (due, later) = self.pending.drain(..).partition(|r| r.at_utc <= now);
         self.pending = later;
         let due: Vec<Reminder> = due;
+        // Un envoi réussi n'efface pas l'échec d'un autre du même passage.
+        let mut outcome: Option<Option<String>> = None;
         // Après une veille, deux heures passées d'un même type ne font qu'un envoi.
         let mut said: Vec<Kind> = Vec::new();
         for reminder in due {
             // Noté avant l'envoi : au pire un rappel manque, jamais deux.
-            match journal.claim(&reminder.id) {
+            let result = match journal.claim(&reminder.id) {
                 Ok(true) if !said.contains(&reminder.kind) => {
                     said.push(reminder.kind);
-                    self.failure = self.send(reminder.kind.message()).err();
+                    self.send(reminder.kind.message())
                 }
-                Ok(_) => {}
-                Err(cause) => self.failure = Some(cause.to_string()),
-            }
+                Ok(_) => continue,
+                Err(cause) => Err(cause.to_string()),
+            };
+            let failure = outcome.get_or_insert(None);
+            *failure = failure.take().or(result.err());
+        }
+        if let Some(failure) = outcome {
+            self.failure = failure;
         }
     }
 

@@ -554,6 +554,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envo
 | Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
 | Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu en principe après une minute d'éveil ; macOS peut ralentir une application masquée |
 | Système muet ou données illisibles | Un envoi est abandonné après 10 secondes. L'écran le dit dans les deux cas, et les données sont relues chaque minute |
+| Fuseau sur ordinateur | Le client ne corrige pas encore le fuseau d'un profil : il reste celui choisi à la création. Un élève qui change de fuseau est rappelé à l'heure de l'ancien |
 | Fuseau changé, jour voisin | Le jour d'un envoi passé se relit dans le fuseau actuel du profil : après un grand décalage, le rappel du lendemain peut manquer |
 
 ## Choix provisoires des préparations ciblées (#19)

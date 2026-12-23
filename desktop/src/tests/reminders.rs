@@ -287,6 +287,17 @@ fn unreadable_data_is_said_and_read_again_without_haste() {
 }
 
 #[test]
+fn an_unreadable_journal_sends_nothing_and_does_not_spin() {
+    let folder = due_at_five();
+    let (mut running, fake) = service(&folder);
+    at(&mut running, FIVE - 30);
+    // Un dossier à la place du fichier : illisible sur chaque système.
+    fs::create_dir(folder.0.join(journal::FILE)).unwrap();
+    assert_eq!(at(&mut running, FIVE), (Status::Unreadable, 60));
+    assert_eq!(fake.sent(), [""; 0]);
+}
+
+#[test]
 fn a_damaged_journal_stops_nothing() {
     let folder = due_at_five();
     fs::write(folder.0.join(journal::FILE), b"\xff\xfe").unwrap();
