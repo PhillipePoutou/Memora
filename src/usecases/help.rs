@@ -19,7 +19,8 @@ pub trait Helps {
 }
 
 /// Aide à proposer dans cette séance, à demander après l'auto-évaluation. La
-/// réponse reste la même si la séance est reprise, ou terminée.
+/// proposition reste due à la même séance, reprise ou terminée ; les notions et
+/// les cartes sont lues à leur état actuel.
 pub fn for_review<S: Helps>(
     store: &S,
     owner: &ProfileId,
