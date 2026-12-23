@@ -217,12 +217,12 @@ Options réversibles, à confirmer.
 |---|---|
 | Version de GPUI | 0.3.0, depuis crates.io, sans correctif Git. Version antérieure à 1.0 : chaque mise à jour peut casser l’interface de programmation |
 | Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
-| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
+| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Resserré jusqu’à 160 pixels si d’autres bulles y gagnent une place. Un simple disque en attendant #52 |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
-| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite. J à faire dans l’ordre des priorités (#15) |
-| Échéances d’un même chapitre | Une seule ligne et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la ligne entière passe dans « En retard ». Les nombres affichés comptent les J |
+| Aujourd’hui | Accueil décrit [plus bas](#choix-provisoires-de-laccueil-20). J à faire dans l’ordre des priorités (#15) |
+| Échéances d’un même chapitre | Une seule bulle et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la bulle entière est marquée en retard. Les nombres affichés comptent les J |
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
@@ -241,6 +241,26 @@ Options réversibles, à confirmer.
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. En attendant le déplacement volontaire (#18), l’élève peut les garder ainsi ou modifier ses plafonds |
+
+## Choix provisoires de l’accueil (#20)
+
+Options réversibles, à confirmer. Sur ordinateur seulement.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Boutons absents | « Orbite », « Cerveau » et « Cristaux », les boutons de comparaison de la maquette, d’après l’historique du ticket |
+| Place des bulles | Écran moins le titre et la date, 912 × 720 pixels logiques au plus. Même calcul dans l’aperçu d’Affichage. Bulles fixes, sans rotation |
+| Sans place pour une bulle | Petite fenêtre ou fort zoom : progression et « Commencer » en haut, puis tous les J en liste |
+| J au-delà des places | En liste sous les bulles, « Ensuite », ouvrables directement |
+| Place libérée | Le J suivant la prend, les autres bulles ne bougent pas. Passer par un autre écran sans séance ouverte les range de nouveau par priorité. Tab suit les priorités, pas les places |
+| Bulle | Matière, étape et retard. Le chapitre s’ajoute au survol et au focus. Son nom accessible dit tout |
+| Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total. Les préparations (#19) n’y comptent pas |
+| Préparations (#19) | Sans écran pour l’instant. Le planning et les plafonds les comptent à part des J, « 1 J et 1 préparation ». L’accueil ne les montre pas, et un jour à venir sans J n’y figure pas |
+| Enchaînement | Après une séance, retour à l’accueil, le clavier sur « Commencer ». La séance suivante ne s’ouvre pas d’elle-même |
+| Animation | 1,65 s au retour à l’accueil, après lecture du résultat, y compris par le menu. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
+| Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise, comme un changement du nombre de places. Le J est déjà enregistré |
+| Mouvement réduit | Réglage système lu au lancement (macOS, Windows). Choix dans Affichage, oublié à la fermeture comme le zoom |
+| Fin de journée | « Bravo ! » après l’arrivée du dernier J, une seule fois. La célébration (#53) partira de là. Retrouvée plus tard, la journée est seulement dite terminée |
 
 ## Choix provisoires du planning et de la courbe (#9)
 

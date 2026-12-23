@@ -349,9 +349,9 @@ impl Session {
     }
 }
 
-/// J encore à faire d'une journée.
+/// J et préparations encore à faire d'une journée : chacun y prend une place.
 fn tasks(day: &Day) -> impl Iterator<Item = Task> {
-    day.entries.iter().filter_map(|entry| {
+    let reviews = day.entries.iter().filter_map(|entry| {
         let due = match entry.mark {
             Mark::Done { .. } => return None,
             Mark::Planned { .. } => day.date,
@@ -362,7 +362,17 @@ fn tasks(day: &Day) -> impl Iterator<Item = Task> {
             due,
             kind: TaskKind::Review,
         })
-    })
+    });
+    let preparations = day
+        .preparations
+        .iter()
+        .map(|scheduled| &scheduled.preparation);
+    let preparations = preparations.filter(|p| p.done.is_none()).map(|p| Task {
+        id: p.id.as_str().into(),
+        due: p.date,
+        kind: TaskKind::Preparation,
+    });
+    reviews.chain(preparations)
 }
 
 /// Dossier fermé aux autres comptes de l'ordinateur. Un dossier existant garde ses
