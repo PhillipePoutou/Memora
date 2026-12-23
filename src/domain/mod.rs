@@ -9,6 +9,7 @@ pub mod new_course;
 pub mod preferences;
 pub mod profile;
 pub mod program;
+pub mod review;
 pub mod session;
 pub mod subject;
 pub mod time_zone;
