@@ -13,6 +13,7 @@ pub mod program;
 pub mod review;
 pub mod session;
 pub mod subject;
+pub mod suggestion;
 pub mod time_zone;
 pub mod timetable;
 pub mod today;
