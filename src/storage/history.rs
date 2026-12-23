@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn results_from_the_previous_schema_get_the_due_date_that_is_known() {
         let mut db = rusqlite::Connection::open_in_memory().unwrap();
-        migrations::run_first(&mut db, 9).unwrap();
+        migrations::run_first(&mut db, 10).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('a', 'A');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)

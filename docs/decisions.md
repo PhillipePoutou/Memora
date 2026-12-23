@@ -176,6 +176,25 @@ Options prudentes et réversibles, à confirmer. La formule est à confronter à
 | Moyenne de la source scolaire | Distincte de la moyenne calculée, qui ne la remplace ni ne la complète. Son import et son affichage relèvent de #27 |
 | Emplacement | « Statistiques » seulement, comme le dit le ticket, et non « Aujourd'hui » comme l'indiquent encore les [parcours](produit.md) |
 
+## Choix provisoires de l’emploi du temps (#22)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Cours scolaire | Créneau hebdomadaire distinct des cours à réviser. Rien ne passe de l’un à l’autre, et annuler ne touche ni cours, ni cycle, ni évaluation |
+| Matière | Obligatoire, pour le nom et la couleur. Une heure sans matière (vie de classe, pause) ne se saisit pas |
+| Cours ponctuel | Créneau dont le premier et le dernier jour sont identiques |
+| Heures | Horloge du profil, à la minute, début et fin le même jour. Aucune conversion : un changement d’heure ou de fuseau ne déplace rien |
+| Semaines A et B | L’élève déclare la lettre d’une semaine, du lundi au dimanche. On alterne ensuite à chaque semaine civile, vacances comprises, sans les numéros de semaine (l’alternance casserait après une année à 53 semaines). Le premier repère vaut aussi pour les semaines qui le précèdent. Un repère postérieur recale à partir de sa semaine sans réécrire les précédentes. Poser un repère avant le premier, remplacer celui-ci ou retirer un repère peut changer la lettre de semaines passées. Sans repère, aucune lettre et aucun créneau A ou B |
+| Vacances et jours fériés | Inconnus : le cours reste affiché. L’élève annule la date, ou donne une fin au créneau et en crée un autre |
+| Modification d’un créneau | Vaut pour toutes ses semaines, passées comprises. Refusée, comme un changement de repère, si une annulation ou un déplacement ne tombait plus sur une date de la récurrence |
+| Déplacement | Une seule date, vers un autre jour, d’autres heures ou un autre lieu. Le jour quitté garde la mention du report. Annuler ensuite ce cours remplace le déplacement : l’annulation s’affiche à la date prévue, et le jour d’arrivée ne montre plus rien |
+| Chevauchements et doublons | Acceptés sans avertissement |
+| Pictogramme | Calculé à l’affichage sur le jour prévu de l’évaluation, pour tous les types : rien n’est recopié. Une évaluation annulée n’en a pas. Il est porté par le jour avec sa matière, pas par un créneau. [Produit](produit.md) le prévoit « sur le cours concerné » : ce rapprochement reste à l’écran (#38) |
+| Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
+| Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
+
 ## Choix provisoires de l'historique (#11)
 
 Options prudentes et réversibles, à confirmer.
@@ -185,7 +204,7 @@ Options prudentes et réversibles, à confirmer.
 | J0 | Compté à part : ni score moyen, ni réussite, ni retard |
 | Réussite initiale | Premier essai de chaque palier de chaque cycle, avec le seuil appliqué. Après un zéro, les paliers repassés ne sont plus des premiers essais |
 | Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
-| Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 10 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
+| Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
 | Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
 | Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
