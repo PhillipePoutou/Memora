@@ -1,0 +1,551 @@
+//! Sauvegarde et transfert sans compte (MJ-BACKUP-001). Données fictives seulement.
+mod common;
+
+use chrono::{NaiveDate, Weekday};
+use common::TempDb;
+use memora::{
+    domain::{
+        backup::{Archive, Cell, Export, MAX_BYTES, OnDuplicate, Refusal},
+        capacity::{Capacity, Limit},
+        course::{ChapterDetails, CourseDetails, NotionDetails},
+        cycle::Target,
+        engine::Score,
+        exam::{ExamDetails, ExamKind, Outcome, Scale},
+        new_course::{ChapterChoice, NewCourse, RequestKey},
+        preferences::{CardSize, Preferences, Theme},
+        profile::{ProfileDetails, ProfileId},
+        program::{LyceeGrade, Program},
+        subject::{PALETTE, SubjectDetails},
+        support::{Content, Draft, Filter, Kind},
+        timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
+    },
+    storage::Store,
+    usecases::{
+        backup::{self, Error},
+        capacity, courses, engine, exams, new_course, profiles, review, subjects, supports,
+        timetable,
+    },
+};
+use rusqlite::{Connection, types::Value};
+
+/// Midi UTC, le 21 décembre 2026, un lundi.
+const J0: i64 = 1_797_854_400;
+const SECOND: i64 = 86_400;
+
+fn date(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+
+fn details(name: &str) -> ProfileDetails {
+    ProfileDetails {
+        name: name.into(),
+        program: Some(Program::Lycee {
+            grade: LyceeGrade::Terminale,
+            track: None,
+            specialties: vec!["Spécialité fictive".into()],
+        }),
+        establishment: Some("Lycée fictif".into()),
+        time_zone: "Indian/Reunion".parse().unwrap(),
+        preferences: Preferences {
+            card_size: CardSize::Large,
+            theme: Theme::Light,
+        },
+    }
+}
+
+/// Un profil qui remplit toutes les tables, par les cas d'usage.
+fn pupil(store: &Store, name: &str) -> ProfileId {
+    let owner = profiles::create(store, details(name)).unwrap().id;
+    let subject = SubjectDetails {
+        teacher: Some("Enseignant fictif".into()),
+        ..SubjectDetails::new("Mathématiques", PALETTE[0])
+    };
+    let maths = subjects::create(store, &owner, subject).unwrap().id;
+
+    let form = NewCourse {
+        key: RequestKey::new("saisie-1"),
+        subject: Some(maths.clone()),
+        chapter: ChapterChoice::Titled("Suites".into()),
+        course: CourseDetails::new(date("2026-12-21")),
+        notions: vec![NotionDetails::new("Récurrence")],
+    };
+    let created = new_course::submit(store, &owner, form).unwrap();
+    let course = created.course.id.clone();
+    let chapter = created.course.chapter_id.clone();
+    let notion = courses::notions(store, &owner, &course).unwrap()[0]
+        .id
+        .clone();
+    courses::create_chapter(store, &owner, &maths, ChapterDetails::new("Limites")).unwrap();
+
+    // Trois séances, pour des résultats, des scores et un ajustement d'intervalle.
+    for (number, day) in [0, 1, 4].into_iter().enumerate() {
+        let now = J0 + day * SECOND;
+        let session = review::open(store, &owner, &created.cycle.id, now).unwrap();
+        let id = session.review.id.clone();
+        let score = Score::new(100).unwrap();
+        review::confirm_score(store, &owner, &id, score).unwrap();
+        let checked = review::check(store, &owner, &id, &notion, true).unwrap();
+        let key = RequestKey::new(format!("validation-{number}"));
+        review::finish(store, &owner, &id, checked.version, &key, now).unwrap();
+    }
+
+    let mut limits = Capacity::default();
+    limits.set_weekly(Weekday::Mon, Some(Limit::new(4)));
+    limits
+        .add_leave(date("2027-01-02"), date("2027-01-03"))
+        .unwrap();
+    capacity::save(store, &owner, 0, &limits).unwrap();
+
+    let mut exam = ExamDetails::new(
+        maths.clone(),
+        vec![chapter.clone()],
+        ExamKind::Test,
+        date("2026-12-18"),
+    );
+    exam.scale = Some(Scale::from_hundredths(2000).unwrap());
+    exam.outcome = Some(Outcome::Score(1550));
+    exams::create(store, &owner, exam).unwrap();
+
+    timetable::set_week(store, &owner, date("2026-12-21"), Some(WeekLetter::A)).unwrap();
+    let hours = Hours::new(
+        ClockTime::from_minutes(480).unwrap(),
+        ClockTime::from_minutes(540).unwrap(),
+    )
+    .unwrap();
+    let slot = SlotDetails::new(maths.clone(), Weekday::Mon, hours, date("2026-12-21"));
+    let slot = timetable::create_slot(store, &owner, slot).unwrap();
+    let occurrence = date("2026-12-28");
+    timetable::change(
+        store,
+        &owner,
+        &slot.id,
+        slot.version,
+        occurrence,
+        Change::Cancelled,
+    )
+    .unwrap();
+
+    let deck = supports::create_deck(store, &owner, &maths, "Paquet").unwrap();
+    let card = Draft {
+        subject_id: maths.clone(),
+        deck_id: Some(deck.id),
+        content: Content::Card {
+            front: "Recto".into(),
+            back: "Verso\nsur deux lignes".into(),
+        },
+        links: vec![Target::Notion(notion)],
+    };
+    let card = supports::create(store, &owner, card).unwrap();
+    let edited = Content::Card {
+        front: "Recto corrigé".into(),
+        back: "Verso".into(),
+    };
+    supports::edit(store, &owner, &card.id, card.version, edited).unwrap();
+    let sheet = Draft {
+        subject_id: maths,
+        deck_id: None,
+        content: Content::Sheet {
+            title: "Fiche".into(),
+            body: "Texte".into(),
+        },
+        links: vec![Target::Chapter(chapter), Target::Course(course)],
+    };
+    supports::create(store, &owner, sheet).unwrap();
+    owner
+}
+
+/// Tout le contenu de la base, profil actif compris, pour comparer avant et après.
+fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
+    let db = Connection::open(db.path()).unwrap();
+    let mut tables = db
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+        .unwrap();
+    let tables: Vec<String> = tables
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    tables
+        .into_iter()
+        .map(|table| {
+            let mut statement = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
+            let width = statement.column_count();
+            let rows = statement
+                .query_map([], |r| (0..width).map(|i| r.get(i)).collect())
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            (table, rows)
+        })
+        .collect()
+}
+
+/// Lignes d'un profil, sans son identifiant, qui seul change à la restauration.
+fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
+    let owner = Value::Text(owner.as_str().to_owned());
+    dump(db)
+        .into_iter()
+        .filter(|(table, _)| table != "active_profile")
+        .map(|(table, rows)| {
+            let rows = rows
+                .into_iter()
+                .filter(|row| row.contains(&owner))
+                .map(|row| row.into_iter().filter(|v| *v != owner).collect())
+                .collect();
+            (table, rows)
+        })
+        .collect()
+}
+
+fn exported(store: &Store, owner: &ProfileId) -> Export {
+    backup::export(store, owner, J0).unwrap()
+}
+
+/// Archive dont les sommes sont justes mais le contenu modifié.
+fn forged(export: &Export, change: impl FnOnce(&mut Archive)) -> Vec<u8> {
+    let mut archive = Archive::decode(&export.bytes).unwrap();
+    change(&mut archive);
+    archive.encode().unwrap()
+}
+
+fn set(archive: &mut Archive, table: &str, row: usize, column: &str, value: Cell) {
+    let table = archive.tables.iter_mut().find(|t| t.name == table).unwrap();
+    let column = table.columns.iter().position(|c| c == column).unwrap();
+    table.rows[row][column] = value;
+}
+
+fn text(value: &str) -> Cell {
+    Cell::Text(value.into())
+}
+
+fn refusal(store: &Store, bytes: &[u8]) -> Refusal {
+    let inspected = backup::inspect(store, bytes);
+    let Err(Error::Refused(seen)) = inspected else {
+        panic!("archive acceptée à l'examen");
+    };
+    for choice in [OnDuplicate::Refuse, OnDuplicate::KeepBoth] {
+        let Err(Error::Refused(cause)) = backup::restore(store, bytes, choice) else {
+            panic!("archive restaurée");
+        };
+        assert_eq!(cause, seen);
+    }
+    seen
+}
+
+#[test]
+fn another_computer_gets_the_same_dates_scores_texts_and_links() {
+    let (first, second, usb) = (
+        TempDb::new("export"),
+        TempDb::new("import"),
+        TempDb::new("usb"),
+    );
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let original = content(&first, &owner);
+    for (table, rows) in &original {
+        assert!(!rows.is_empty(), "{table} absente du jeu d'essai");
+    }
+
+    let export = exported(&source, &owner);
+    assert_eq!(export.summary.profile_name, "Élève");
+    assert_eq!(
+        (export.summary.results, export.summary.supports),
+        (3, 2),
+        "{:?}",
+        export.summary
+    );
+    let file = usb.path().with_file_name(export.summary.file_name());
+    backup::write::<()>(&export, &file).unwrap();
+
+    let target = Store::open(second.path()).unwrap();
+    let bytes = backup::read::<()>(&file).unwrap();
+    assert!(bytes == export.bytes);
+    let preview = backup::inspect(&target, &bytes).unwrap();
+    assert_eq!(preview.summary, export.summary);
+    assert_eq!(preview.duplicates, []);
+    let restored = backup::restore(&target, &bytes, OnDuplicate::Refuse).unwrap();
+
+    assert_eq!(content(&second, &restored.id), original);
+    assert_eq!(
+        profiles::program_history(&target, &restored.id),
+        profiles::program_history(&source, &owner)
+    );
+    let maths = subjects::list(&source, &owner).unwrap();
+    assert_eq!(subjects::list(&target, &restored.id).unwrap(), maths);
+    for kind in [Kind::Card, Kind::Sheet] {
+        let library = |store, owner| supports::library(store, owner, kind, &Filter::default());
+        let cards = library(&source, &owner).unwrap();
+        assert_eq!(library(&target, &restored.id).unwrap(), cards);
+        for card in cards {
+            assert_eq!(
+                supports::history(&target, &restored.id, &card.id),
+                supports::history(&source, &owner, &card.id)
+            );
+        }
+    }
+    let chapters = courses::chapters(&source, &owner, &maths[0].id).unwrap();
+    let course = courses::courses(&source, &owner, &chapters[0].id).unwrap()[0].clone();
+    let followed = Target::Course(course.id);
+    let cycles = courses::cycles(&source, &owner, &followed).unwrap();
+    assert_eq!(
+        courses::cycles(&target, &restored.id, &followed).unwrap(),
+        cycles
+    );
+    assert_eq!(
+        engine::attempts(&target, &restored.id, &cycles[0].id),
+        engine::attempts(&source, &owner, &cycles[0].id)
+    );
+    // La saisie rejouée rend le même cours, et la révision suivante se fait.
+    let due = cycles[0].due.unwrap();
+    let days = (due - date("2026-12-21")).num_days();
+    review::open(&target, &restored.id, &cycles[0].id, J0 + days * SECOND).unwrap();
+    // Le profil actif reste celui de l'appareil.
+    assert_eq!(profiles::Profiles::active(&target), Ok(None));
+}
+
+#[test]
+fn a_damaged_or_unknown_archive_leaves_the_base_untouched() {
+    let (first, second) = (TempDb::new("good"), TempDb::new("kept"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    pupil(&target, "Autre");
+    let before = dump(&second);
+    let bytes = &export.bytes;
+
+    let mut flipped = bytes.clone();
+    flipped[bytes.len() / 2] ^= 1;
+    let mut newer = bytes.clone();
+    newer[b"MEMORA-ARCHIVE ".len()] = b'2';
+    let cases = [
+        (Vec::new(), Refusal::NotAnArchive),
+        (b"{}".to_vec(), Refusal::NotAnArchive),
+        (flipped, Refusal::Corrupted),
+        (bytes[..bytes.len() - 1].to_vec(), Refusal::Corrupted),
+        (bytes[..bytes.len() / 2].to_vec(), Refusal::Corrupted),
+        (vec![b'x'; MAX_BYTES + 1], Refusal::TooLarge),
+        (newer, Refusal::UnknownVersion),
+        (forged(&export, |a| a.schema += 1), Refusal::UnknownVersion),
+        (forged(&export, |a| a.schema = 12), Refusal::UnknownVersion),
+    ];
+    for (bytes, expected) in cases {
+        assert_eq!(refusal(&target, &bytes), expected);
+    }
+    assert_eq!(dump(&second), before);
+}
+
+#[test]
+fn inconsistent_content_is_refused_even_with_valid_checksums() {
+    let (first, second) = (TempDb::new("source"), TempDb::new("hostile"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let other = pupil(&target, "Autre");
+    let before = dump(&second);
+    // Une matière bien réelle, d'un autre profil de l'appareil.
+    let foreign = subjects::list(&target, &other).unwrap()[0].id.clone();
+    let absent = "0".repeat(32);
+
+    type Change<'a> = Box<dyn FnOnce(&mut Archive) + 'a>;
+    fn cell<'a>(table: &'a str, column: &'a str, value: Cell) -> Change<'a> {
+        Box::new(move |a| set(a, table, 0, column, value))
+    }
+    let cases: Vec<Change> = vec![
+        // Liens rompus, ou vers un autre profil.
+        cell("chapters", "subject_id", text(&absent)),
+        cell("chapters", "subject_id", text(foreign.as_str())),
+        // Identifiants mal formés.
+        cell("subjects", "id", text("../../etc/passwd")),
+        cell("subjects", "id", Cell::Integer(1)),
+        // Valeurs que les lecteurs ne comprendraient pas.
+        cell("subjects", "color", text("rouge")),
+        cell("subjects", "coefficient", text("beaucoup")),
+        cell("profiles", "time_zone", text("Ailleurs")),
+        cell("profile_programs", "kind", text("inconnu")),
+        cell("cycles", "step", Cell::Integer(2)),
+        cell("cycles", "due_day", Cell::Null),
+        cell("cycles", "version", Cell::Integer(1)),
+        cell("courses", "day", text("2026-02-30")),
+        cell("support_versions", "version", Cell::Integer(9)),
+        cell("cycle_results", "created_utc", text("hier")),
+        // Forme du contenu.
+        Box::new(|a| {
+            let row = a.tables[0].rows[0].clone();
+            a.tables[0].rows.push(row);
+        }),
+        Box::new(|a| a.tables[0].rows.clear()),
+        Box::new(|a| a.tables[1].name = "active_profile".into()),
+        Box::new(|a| a.tables[1].name = "sqlite_schema".into()),
+        Box::new(|a| a.tables[0].columns[0] = "id".into()),
+        Box::new(|a| {
+            a.tables.pop();
+        }),
+        Box::new(|a| {
+            let table = a.tables[0].clone();
+            a.tables.push(table);
+        }),
+        // Un doublon de ligne heurte la clé primaire.
+        Box::new(|a| {
+            let row = a.tables[4].rows[0].clone();
+            a.tables[4].rows.push(row);
+        }),
+    ];
+    for (number, change) in cases.into_iter().enumerate() {
+        let bytes = forged(&export, change);
+        assert_eq!(refusal(&target, &bytes), Refusal::Inconsistent, "{number}");
+    }
+    assert_eq!(dump(&second), before);
+}
+
+#[test]
+fn a_failure_in_the_middle_of_a_restore_writes_nothing() {
+    let (first, second) = (TempDb::new("full"), TempDb::new("failing"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    // La dernière table écrite échoue, après toutes les autres.
+    Connection::open(second.path())
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER panne BEFORE INSERT ON support_links
+             BEGIN SELECT RAISE(ABORT, 'panne'); END",
+        )
+        .unwrap();
+    let before = dump(&second);
+    let failed = backup::restore(&target, &export.bytes, OnDuplicate::Refuse);
+    assert!(matches!(failed, Err(Error::Storage(_))));
+    assert_eq!(dump(&second), before);
+}
+
+#[test]
+fn duplicates_are_shown_and_never_merged() {
+    let db = TempDb::new("duplicates");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let before = dump(&db);
+
+    let preview = backup::inspect(&store, &export.bytes).unwrap();
+    let [duplicate] = &preview.duplicates[..] else {
+        panic!("{preview:?}");
+    };
+    assert_eq!(duplicate.profile, owner);
+    assert!(duplicate.same_name);
+    assert!(duplicate.shared > 10);
+    let refused = backup::restore(&store, &export.bytes, OnDuplicate::Refuse);
+    assert!(!format!("{refused:?}").contains("Élève"));
+    assert!(matches!(refused, Err(Error::Duplicates(seen)) if seen == preview));
+    assert_eq!(dump(&db), before);
+
+    // À côté : identifiants neufs, mêmes liens, et l'original intact.
+    let kept = content(&db, &owner);
+    let copy = backup::restore(&store, &export.bytes, OnDuplicate::KeepBoth).unwrap();
+    assert_ne!(copy.id, owner);
+    assert_eq!(content(&db, &owner), kept);
+    let again = backup::export(&store, &copy.id, J0).unwrap();
+    let (a, b) = (
+        Archive::decode(&export.bytes).unwrap(),
+        Archive::decode(&again.bytes).unwrap(),
+    );
+    for (a, b) in a.tables.iter().zip(&b.tables) {
+        assert_eq!(a.rows.len(), b.rows.len(), "{}", a.name);
+        for (a_row, b_row) in a.rows.iter().zip(&b.rows) {
+            for (column, (x, y)) in a.columns.iter().zip(a_row.iter().zip(b_row)) {
+                let identifier = column == "id" || column.ends_with("_id");
+                if identifier && *x != Cell::Null {
+                    assert!(x != y, "{}.{column} partagé", a.name);
+                } else {
+                    assert!(x == y, "{}.{column} changé", a.name);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn only_the_chosen_profile_leaves_and_no_secret_with_it() {
+    let db = TempDb::new("alone");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let other = profiles::create(&store, details("ZZAUTRE")).unwrap().id;
+    let subject = SubjectDetails::new("ZZAUTRE matière", PALETTE[1]);
+    subjects::create(&store, &other, subject).unwrap();
+    Connection::open(db.path())
+        .unwrap()
+        .execute(
+            "INSERT INTO profile_preferences VALUES (?, 'jeton', 'ZZSECRET')",
+            [owner.as_str()],
+        )
+        .unwrap();
+    let export = exported(&store, &owner);
+    let written = String::from_utf8(export.bytes).unwrap();
+    for absent in ["ZZAUTRE", "ZZSECRET", owner.as_str(), other.as_str()] {
+        assert!(!written.contains(absent), "{absent}");
+    }
+    let unknown = backup::export(&store, &ProfileId::new("inconnu"), J0);
+    assert!(matches!(unknown, Err(Error::NotFound)));
+}
+
+#[test]
+fn a_profile_without_content_travels_too() {
+    let (first, second) = (TempDb::new("empty"), TempDb::new("empty-target"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = profiles::create(&source, details("Neuf")).unwrap().id;
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&second, &restored.id), content(&first, &owner));
+}
+
+#[test]
+fn a_text_too_long_to_be_read_back_is_not_exported() {
+    let db = TempDb::new("long");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details(&"x".repeat(2 << 20)))
+        .unwrap()
+        .id;
+    let refused = backup::export(&store, &owner, J0);
+    assert!(matches!(refused, Err(Error::Refused(Refusal::TooLarge))));
+}
+
+#[test]
+fn files_are_never_replaced_nor_followed() {
+    let db = TempDb::new("files");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    let export = exported(&store, &owner);
+    let folder = db.path().parent().unwrap().to_owned();
+    let existing = folder.join("notes.txt");
+    std::fs::write(&existing, "gardé").unwrap();
+    let replaced = backup::write::<()>(&export, &existing);
+    assert!(matches!(replaced, Err(Error::File(_))));
+    assert_eq!(std::fs::read_to_string(&existing).unwrap(), "gardé");
+    assert!(matches!(backup::read::<()>(&folder), Err(Error::File(_))));
+    let big = folder.join("grosse.memora");
+    let file = std::fs::File::create(&big).unwrap();
+    file.set_len(MAX_BYTES as u64 + 1).unwrap();
+    assert!(matches!(
+        backup::read::<()>(&big),
+        Err(Error::Refused(Refusal::TooLarge))
+    ));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let link = folder.join("lien.memora");
+        symlink(&existing, &link).unwrap();
+        assert!(matches!(backup::read::<()>(&link), Err(Error::File(_))));
+        let dangling = folder.join("pendant.memora");
+        symlink(folder.join("ailleurs"), &dangling).unwrap();
+        let followed = backup::write::<()>(&export, &dangling);
+        assert!(matches!(followed, Err(Error::File(_))));
+        assert!(!folder.join("ailleurs").exists());
+        let private = folder.join("privee.memora");
+        backup::write::<()>(&export, &private).unwrap();
+        let mode = std::fs::metadata(&private).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}

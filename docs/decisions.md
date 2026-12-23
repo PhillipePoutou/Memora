@@ -309,4 +309,22 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
+## Choix provisoires de la sauvegarde (#42)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
+| Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
+| Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
+| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, séances, résultats, évaluations, emploi du temps, cartes, fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
+| Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
+| Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
+| Limites | 64 Mio par archive, 500 000 enregistrements, 1 Mio par enregistrement. Un profil qui les dépasse n'est pas exporté |
+| Export | L'archive est relue comme à l'import avant d'être remise : un profil aux données incohérentes n'est pas exporté |
+| Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
+| Versions | Les archives des schémas 13 et suivants sont mises à niveau par les migrations. Une version plus récente est refusée |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
