@@ -104,7 +104,7 @@ impl Record for Cycle {
     }
 }
 
-fn day(text: String) -> Result<NaiveDate> {
+pub(super) fn day(text: String) -> Result<NaiveDate> {
     text.parse().map_err(|_| StoreError::Unreadable("date"))
 }
 
@@ -117,7 +117,7 @@ fn target_parts(target: &Target) -> (&'static str, &'static str, &str) {
     }
 }
 
-fn exists(db: &Connection, table: &str, owner: &ProfileId, id: &str) -> Result<bool> {
+pub(super) fn exists(db: &Connection, table: &str, owner: &ProfileId, id: &str) -> Result<bool> {
     Ok(db.query_row(
         &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE profile_id = ? AND id = ?)"),
         [owner.as_str(), id],
