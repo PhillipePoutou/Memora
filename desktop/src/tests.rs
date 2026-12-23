@@ -4,11 +4,13 @@ use crate::{
     draft,
     session::{FILE, Problem, Session},
     state::AppState,
+    ui::controls::PageScroll,
     window::{self, Shell, page_size},
 };
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
     course::{CourseDetails, NotionDetails},
+    engine::Score,
     new_course::ChapterChoice,
     preferences::{CardSize, Theme},
     profile::ProfileDetails,
@@ -155,6 +157,13 @@ fn sees(cx: &mut VisualTestContext, texts: &[&str]) {
 fn misses(cx: &mut VisualTestContext, text: &str) {
     let shown = shown(cx);
     assert!(!shown.iter().any(|s| s.contains(text)), "{shown:#?}");
+}
+
+/// Vérifie un nom et sa valeur en entier, par exemple un champ vidé.
+#[track_caller]
+fn sees_exactly(cx: &mut VisualTestContext, text: &str) {
+    let shown = shown(cx);
+    assert!(shown.iter().any(|s| s == text), "{shown:#?}");
 }
 
 fn focused(cx: &mut VisualTestContext) -> Option<String> {
@@ -466,11 +475,15 @@ async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &m
     choose(w, "Ajouter une matière");
     sees(w, &["Aucune matière pour l’instant."]);
     choose(w, "Ajouter Mathématiques");
+    // Un second appui n'ajoute pas la proposition suivante.
+    press(w, "enter");
+    assert_eq!(folder.session().subjects().unwrap().len(), 1);
     sees(w, &["Matière ajoutée : Mathématiques."]);
     write(w, "Nom de la matière", "Latin");
     choose(w, "Vert");
     choose(w, "Ajouter cette matière");
-    sees(w, &["Matière ajoutée : Latin.", "Nom de la matière = "]);
+    sees(w, &["Matière ajoutée : Latin."]);
+    sees_exactly(w, "Nom de la matière = ");
 
     choose(w, "Saisir un cours");
     sees(w, &["Date du cours (JJ/MM/AAAA) = 23/12/2026"]);
@@ -669,7 +682,7 @@ async fn an_unusable_course_is_explained_and_not_written(cx: &mut TestAppContext
     // Le même cours une seconde fois, par le chapitre proposé.
     command(w, "2");
     choose(w, "Maths");
-    sees(w, &["Chapitre = "]);
+    sees_exactly(w, "Chapitre = ");
     choose(w, "Fractions");
     sees(w, &["Chapitre = Fractions"]);
     choose(w, "Créer le J0");
@@ -797,6 +810,12 @@ async fn every_step_stays_visible_when_zoomed_in_a_small_window(cx: &mut TestApp
     command(w, "1");
     choose(w, "J0 · Maths");
     on_screen(w);
+    // Un message laisse de la place à l'écran.
+    choose(w, "Confirmer mon score");
+    sees(w, &["Choisis d’abord ton score"]);
+    on_screen(w);
+    let page = w.update(|_, cx| cx.global::<PageScroll>().handle.bounds());
+    assert!(page.size.height >= px(140.), "{page:?}");
     tour(w, 9);
     reach(w, "Part du cours");
     w.simulate_keystrokes("end");
@@ -821,4 +840,118 @@ fn on_screen(cx: &mut VisualTestContext) {
         bounds.bottom() <= height || bounds.size.height > height - px(100.),
         "{name:?} {bounds:?}"
     );
+}
+
+#[gpui::test]
+async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    let finish = |w: &mut VisualTestContext, review: &str| {
+        choose(w, review);
+        w.simulate_keystrokes("end");
+        choose(w, "Confirmer 100 %");
+        choose(w, "J terminé");
+        sees(w, &["Prochaine échéance : J1, demain"]);
+    };
+    finish(w, "J0 · Maths");
+    command(w, "2");
+    choose(w, "Maths");
+    write(w, "Chapitre", "Aires");
+    choose(w, "Créer le J0");
+    sees(w, &["Cours enregistré.", "À faire aujourd’hui (1)"]);
+    misses(w, "J0 terminé");
+
+    // Resté affiché jusqu'au lendemain.
+    finish(w, "J0 · Maths · Aires");
+    come_back(w, 1);
+    sees(w, &["À faire aujourd’hui (2)"]);
+    misses(w, "J0 terminé");
+}
+
+/// Quitte la fenêtre et y revient quelques jours plus tard.
+fn come_back(cx: &mut VisualTestContext, days: i64) {
+    cx.deactivate_window();
+    pass_days(days);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+async fn an_unfinished_session_follows_the_day(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    come_back(w, 1);
+    sees(w, &["J0 · en retard de 1 jour", "Confirmer 100 %"]);
+}
+
+#[gpui::test]
+async fn a_score_confirmed_elsewhere_is_shown_instead_of_refused_forever(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "Somme");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    let other = folder.session();
+    let cycle = other.agenda().unwrap().due[0].card.cycle_id.clone();
+    let same = other.open_review(&cycle).unwrap();
+    let score = Score::new(60).unwrap();
+    other.confirm_score(&same.review.id, score).unwrap();
+
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    sees(
+        w,
+        &["Le score est déjà confirmé.", "Score confirmé : 60 %."],
+    );
+    assert_eq!(focused(w).as_deref(), Some("Somme = False"));
+}
+
+#[gpui::test]
+async fn a_score_never_slips_to_the_next_review(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "J0 · Maths");
+    w.simulate_keystrokes("end");
+    let other = folder.session();
+    let cycle = other.agenda().unwrap().due[0].card.cycle_id.clone();
+    let mut same = other.open_review(&cycle).unwrap();
+    let score = Score::new(60).unwrap();
+    same.review = other.confirm_score(&same.review.id, score).unwrap();
+    other.finish_review(&same).unwrap();
+    pass_days(1);
+
+    choose(w, "Confirmer 100 %");
+    sees(w, &["Modifié entre-temps", "J1 · Maths"]);
+    assert_eq!(other.open_review(&cycle).unwrap().review.score, None);
+}
+
+#[gpui::test]
+async fn a_passing_failure_keeps_the_date_already_typed(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "2");
+    reach(w, "Date du cours");
+    for _ in 0..10 {
+        w.simulate_keystrokes("backspace");
+    }
+    w.simulate_input("20/12/2026");
+    let db = rusqlite::Connection::open(folder.0.join(FILE)).unwrap();
+    db.execute_batch("ALTER TABLE profiles RENAME TO ailleurs")
+        .unwrap();
+    come_back(w, 0);
+    sees(w, &["Memora n’a pas pu"]);
+    db.execute_batch("ALTER TABLE ailleurs RENAME TO profiles")
+        .unwrap();
+    come_back(w, 0);
+    sees_exactly(w, "Date du cours (JJ/MM/AAAA) = 20/12/2026");
 }

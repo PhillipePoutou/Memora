@@ -206,6 +206,12 @@ impl Shell {
             return false;
         }
         self.shown = rank;
+        // Aujourd'hui rouvre sur ses listes, pas sur une séance quittée en chemin : son
+        // score confirmé et ses cases sont enregistrés.
+        let today = |section: &Section| section.id == screens::today::SECTION.id;
+        if let Some(today) = self.sections.iter().position(today) {
+            self.screens[today] = None;
+        }
         self.content.focus(window, cx);
         back_to_top(cx);
         cx.notify();
@@ -256,7 +262,12 @@ impl Shell {
             .children(links)
     }
 
-    fn notice(&self, colors: Palette, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    fn notice(
+        &self,
+        tallest: Pixels,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
         let Notice { text, good } = self.state.read(cx).notice()?.clone();
         let (ink, line) = if good {
             (colors.text, colors.accent)
@@ -273,13 +284,19 @@ impl Shell {
             .flex_wrap()
             .items_center()
             .justify_between()
-            .gap_3()
-            .p_3()
+            .gap_2()
+            .p_2()
             .border_b_2()
             .border_color(line)
             .bg(colors.panel)
             .text_color(ink)
-            .child(paragraph("texte-message", text).min_w_0())
+            .child(
+                // Un long message défile au lieu de couvrir une petite fenêtre.
+                paragraph("texte-message", text)
+                    .min_w_0()
+                    .max_h(tallest)
+                    .overflow_y_scroll(),
+            )
             .child(Button::new("fermer-message", "Fermer", colors, close).pinned(true));
         Some(notice)
     }
@@ -346,7 +363,7 @@ impl Render for Shell {
             .bg(colors.background)
             .text_color(colors.text)
             .text_size(rems(1.))
-            .children(self.notice(colors, cx))
+            .children(self.notice(window.viewport_size().height * 0.3, colors, cx))
             .child(
                 div()
                     .flex()

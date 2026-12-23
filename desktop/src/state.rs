@@ -132,6 +132,7 @@ impl AppState {
     pub fn visit(&mut self, section: &'static str, cx: &mut Context<Self>) {
         self.notice = None;
         self.destination = Some(section);
+        self.revision += 1;
         cx.notify();
     }
 

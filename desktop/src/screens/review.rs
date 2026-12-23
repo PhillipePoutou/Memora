@@ -11,6 +11,7 @@ use crate::{
         slider::Slider,
     },
 };
+use chrono::NaiveDate;
 use gpui::{
     AppContext, ClickEvent, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
     Subscription, Window, div, prelude::*,
@@ -18,6 +19,7 @@ use gpui::{
 use memora::domain::{
     course::NotionId,
     engine::Score,
+    profile::Invalid,
     review::{Finished, Item, Review, Session, Status},
 };
 
@@ -58,17 +60,45 @@ impl ReviewView {
         focus_on(&control, window, cx);
     }
 
-    /// Après un conflit, repart de ce qui est enregistré. Si le J a été terminé ailleurs,
-    /// il n'y a plus rien à montrer ici : le message reste affiché sur la liste.
+    /// Met la fiche au jour `today`. Faux si la séance n'a plus lieu d'être affichée : son
+    /// résultat date d'un autre jour, ou le J a avancé dans une autre fenêtre.
+    pub fn follow(&mut self, today: NaiveDate, cx: &mut Context<Self>) -> bool {
+        if let Some(finished) = &self.finished {
+            return finished.attempt.date == today;
+        }
+        let review = &self.session.review;
+        let current = self
+            .state
+            .read(cx)
+            .load_with(|s| s.open_review(&review.cycle_id));
+        // Illisible pour l'instant : la séance affichée reste utilisable.
+        let Ok(current) = current else { return true };
+        let same = current.review.id == review.id;
+        if same {
+            self.session.sheet = current.sheet;
+            cx.notify();
+        }
+        same
+    }
+
+    /// Après un conflit, repart de ce qui est enregistré. Si le J a avancé ailleurs, il n'y
+    /// a plus rien à montrer ici : le message reste affiché sur la liste, et le score choisi
+    /// pour ce J ne passe pas au suivant.
     fn recover(&mut self, problem: &Problem, cx: &mut Context<Self>) {
-        if !matches!(problem, Problem::Conflict | Problem::NotFound) {
+        let outdated = matches!(
+            problem,
+            Problem::Conflict | Problem::NotFound | Problem::Invalid(Invalid::ConfirmedScore)
+        );
+        if !outdated {
             return;
         }
         let cycle = &self.session.review.cycle_id;
         let current = self.state.read(cx).load_with(|s| s.open_review(cycle));
         match current {
-            Ok(session) => self.session = session,
-            Err(_) => cx.emit(Closed),
+            Ok(session) if session.review.id == self.session.review.id => {
+                self.session = session;
+            }
+            _ => cx.emit(Closed),
         }
         cx.notify();
     }
@@ -77,18 +107,14 @@ impl ReviewView {
         &mut self,
         action: impl FnOnce(&crate::session::Session) -> Result<Review, Problem>,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let state = &self.state;
         match state.update(cx, |state, cx| state.run(cx, |session| action(session))) {
             Ok(review) => {
                 self.session.review = review;
                 cx.notify();
-                true
             }
-            Err(problem) => {
-                self.recover(&problem, cx);
-                false
-            }
+            Err(problem) => self.recover(&problem, cx),
         }
     }
 
@@ -101,7 +127,9 @@ impl ReviewView {
             return self.focus(window, cx);
         };
         let id = self.session.review.id.clone();
-        if self.change(|session| session.confirm_score(&id, score), cx) {
+        self.change(|session| session.confirm_score(&id, score), cx);
+        // Confirmé ici ou dans une autre fenêtre : la suite est la checklist.
+        if self.session.review.score.is_some() {
             self.focus(window, cx);
         }
     }

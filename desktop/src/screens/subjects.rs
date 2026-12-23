@@ -9,7 +9,10 @@ use crate::{
         text_field::TextField,
     },
 };
-use gpui::{AppContext, ClickEvent, Context, Div, Entity, Subscription, Window, div, prelude::*};
+use gpui::{
+    AnyElement, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, Subscription,
+    Window, div, prelude::*,
+};
 use memora::domain::subject::{PALETTE, Subject, SubjectDetails};
 
 pub const SECTION: Section = Section {
@@ -31,6 +34,8 @@ struct Subjects {
     name: Entity<TextField>,
     /// Rang dans `PALETTE`. Sans choix, les couleurs viennent à tour de rôle.
     color: Option<usize>,
+    /// Les propositions, où le clavier revient après un ajout.
+    suggestions: FocusHandle,
     _changes: Subscription,
 }
 
@@ -58,6 +63,7 @@ impl Subjects {
             revision: state.read(cx).revision(),
             name: cx.new(|cx| TextField::new("Nom de la matière", "", cx)),
             color: None,
+            suggestions: cx.focus_handle(),
             _changes: changes,
             state,
         }
@@ -87,22 +93,33 @@ impl Subjects {
         }
     }
 
-    fn suggestions(&self, lists: &Lists, colors: Palette, cx: &mut Context<Self>) -> Option<Div> {
-        // Repérées par leur rang : après un ajout, le clavier reste sur la suivante.
-        let buttons = lists.suggested.iter().cloned().enumerate();
-        let buttons: Vec<_> = buttons
-            .map(|(rank, details)| {
-                let (name, color) = (details.name.clone(), details.color);
-                let add = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.add(details.clone(), cx);
-                });
-                Button::new(("proposition", rank), name.clone(), colors, add)
+    fn suggestions(
+        &self,
+        lists: &Lists,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let mut buttons = Vec::new();
+        for details in lists.suggested.iter().cloned() {
+            let (name, color) = (details.name.clone(), details.color);
+            let add = cx.listener(move |this, _: &ClickEvent, window, cx| {
+                if this.add(details.clone(), cx) {
+                    this.suggestions.focus(window, cx);
+                }
+            });
+            // Repérée par son nom : un second appui n'ajoute pas la suivante.
+            buttons.push(
+                Button::new(format!("proposition-{name}"), name.clone(), colors, add)
                     .spoken(format!("Ajouter {name}"))
-                    .swatch(color)
-            })
-            .collect();
+                    .swatch(color),
+            );
+        }
         (!buttons.is_empty()).then(|| {
             panel(colors)
+                .id("propositions")
+                .role(Role::Group)
+                .aria_label("Propositions")
+                .track_focus(&self.suggestions)
                 .child(heading(
                     "titre-propositions",
                     2,
@@ -113,6 +130,7 @@ impl Subjects {
                     "Choisis-en une pour l’ajouter.",
                 ))
                 .child(row().children(buttons))
+                .into_any_element()
         })
     }
 

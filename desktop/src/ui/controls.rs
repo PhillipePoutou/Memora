@@ -45,7 +45,8 @@ fn reveal(control: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
     let page = cx.global_mut::<PageScroll>();
     page.follow_focus = false;
     let (view, offset) = (page.handle.bounds(), page.handle.offset());
-    let margin = px(24.);
+    let spare = (view.size.height - control.size.height) / 2.;
+    let margin = px(24.).min(spare).max(px(0.));
     let shift = if control.top() < view.top() + margin {
         view.top() + margin - control.top()
     } else if control.bottom() > view.bottom() - margin {

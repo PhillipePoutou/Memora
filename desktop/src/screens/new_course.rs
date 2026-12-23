@@ -111,6 +111,8 @@ impl Form {
         let untouched = proposed.is_none_or(|d| written == labels::short_date(d.course.date));
         match (&mut self.draft, fresh) {
             (Ok(draft), Ok(fresh)) => draft.course.date = fresh.course.date,
+            // Échec passager : la saisie et sa clé restent, avec la date corrigée.
+            (Ok(_), Err(_)) => {}
             (draft, fresh) => *draft = fresh,
         }
         if let (true, Ok(draft)) = (untouched, &self.draft) {
