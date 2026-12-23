@@ -16,6 +16,7 @@ use memora::{
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
         redistribution::Origin,
+        reminder::{Kind as ReminderKind, Setting},
         sheet::{Block, Figure, Picture},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
@@ -25,7 +26,7 @@ use memora::{
     usecases::{
         backup::{self, Error},
         capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
-        reschedule, review,
+        reminders, reschedule, review,
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -208,6 +209,11 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
     };
     supports::create(store, &owner, cloze).unwrap();
     block_sheet(store, &owner);
+    let setting = Setting {
+        enabled: true,
+        at: "18:45".parse().unwrap(),
+    };
+    reminders::set(store, &owner, ReminderKind::Exams, setting).unwrap();
     owner
 }
 
@@ -962,6 +968,29 @@ fn every_preference_travels() {
 }
 
 #[test]
+fn reminder_settings_travel() {
+    let (first, second) = (TempDb::new("reminders"), TempDb::new("reminders-target"));
+    let source = Store::open(first.path()).unwrap();
+    let owner = profiles::create(&source, details("Élève")).unwrap().id;
+    for (kind, enabled, at) in [
+        (ReminderKind::DueReviews, true, "07:15"),
+        (ReminderKind::Exams, false, "00:00"),
+        (ReminderKind::Reorganisation, true, "23:59"),
+    ] {
+        let at = at.parse().unwrap();
+        reminders::set(&source, &owner, kind, Setting { enabled, at }).unwrap();
+    }
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(
+        reminders::settings(&target, &restored.id),
+        reminders::settings(&source, &owner)
+    );
+    assert_eq!(content(&second, &restored.id), content(&first, &owner));
+}
+
+#[test]
 fn a_profile_without_content_travels_too() {
     let (first, second) = (TempDb::new("empty"), TempDb::new("empty-target"));
     let source = Store::open(first.path()).unwrap();
@@ -1022,13 +1051,15 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Archives écrites par le premier schéma, par celui des fiches en blocs et par celui
-/// des préparations, que toute version suivante doit savoir restaurer. Données fictives.
+/// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
+/// des préparations et par celui des rappels, que toute version suivante doit savoir
+/// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(15, include_bytes!("data/schema-15.memora"));
     still_restored(16, include_bytes!("data/schema-16.memora"));
     still_restored(17, include_bytes!("data/schema-17.memora"));
+    still_restored(18, include_bytes!("data/schema-18.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1061,7 +1092,7 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-17.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-18.memora.new");
     backup::write::<()>(&exported(&store, &owner), &path).unwrap();
 }
 

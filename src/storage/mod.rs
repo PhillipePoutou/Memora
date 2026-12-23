@@ -35,6 +35,7 @@ mod preparations;
 mod priority;
 mod profiles;
 mod redistribution;
+mod reminders;
 mod reschedule;
 mod review;
 mod sheets;

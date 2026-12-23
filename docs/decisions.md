@@ -484,6 +484,28 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
 
+## Choix provisoires des rappels (#33)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38 ; l'envoi réel reste à faire sur chaque plateforme.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
+| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
+| J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
+| Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
+| Réorganisation | Seulement la redistribution (#17) avec au moins un déplacement à accepter. Un jour en conflit sans déplacement possible, et les préparations à reproposer, ne rappellent rien. Un seul rappel à venir par profil, à la prochaine heure choisie : ni répétition programmée, ni insistance tant que l'application reste fermée |
+| Refus d'une proposition | Comme pour #17, rien n'est écrit : tant que la surcharge dure, le prochain recalcul reprogramme un rappel. Couper ce type l'arrête |
+| Avance | 14 jours, aujourd'hui compris, et 60 rappels au plus (iOS en garde 64). Application fermée plus longtemps : plus aucun rappel |
+| Plusieurs profils | Une seule file pour l'appareil, tous les profils. Même type à la même heure : un seul rappel, qui ne nomme personne |
+| Changement d'heure | Une heure qui n'existe pas part une heure plus tard, une heure répétée à sa première occurrence |
+| File de l'appareil | Jamais enregistrée par le cœur. L'identifiant dit le type et l'instant : le client donne ceux en attente, le cœur rend ceux à annuler et à programmer. Seuls les identifiants `memora.rappel.` sont annulés |
+| Autorisation | État donné par le client à chaque calcul, jamais enregistré. Demandée quand un rappel est activé et qu'elle ne l'a jamais été. Refusée : tout est annulé, les réglages restent |
+| Texte | Fixe, un par type, sans détail scolaire : « Tes J t’attendent. », « Un contrôle se prépare. », « Une réorganisation attend ta réponse. » |
+| Heure ou fuseau changé après l'envoi | Pas de second rappel du même type ce jour, si le client redonne les identifiants partis depuis la veille. Entre profils réglés à des heures différentes, celui qui n'était pas encore programmé est aussi retenu |
+| Heure passée, pas encore délivré | Gardé tant qu'il reste utile, annulé sinon |
+| Horloge reculée | Un rappel déjà parti dont l'heure redevient future est reprogrammé |
+
 ## Choix provisoires des préparations ciblées (#19)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38, les rappels de #33.
