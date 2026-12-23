@@ -32,6 +32,7 @@ mod priority;
 mod profiles;
 mod review;
 mod subjects;
+mod supports;
 mod timetable;
 
 pub struct Store(Connection);
