@@ -59,13 +59,14 @@ BEGIN
     DELETE FROM support_drafts WHERE profile_id = OLD.profile_id AND id = OLD.draft_id;
 END;
 
--- Une analyse porte désormais sur un document ou sur un brouillon de supports. SQLite ne
--- sait pas rendre une colonne facultative : la table est refaite, à l'identique pour le
--- reste. Celle qui en dépend l'est avec elle, sinon ses lignes partiraient aussi.
+-- Une analyse porte aussi sur un brouillon de supports. SQLite ne sait pas changer une
+-- contrainte : la table de la 0028 est refaite, à l'identique pour le reste. Celle qui en
+-- dépend l'est avec elle, sinon ses lignes partiraient aussi.
 CREATE TABLE extractions_next (
     profile_id TEXT NOT NULL,
     request_key TEXT NOT NULL,
     document_id TEXT,
+    mock_id TEXT,
     draft_id TEXT,
     purpose TEXT NOT NULL,
     analyst TEXT NOT NULL,
@@ -79,17 +80,18 @@ CREATE TABLE extractions_next (
     reference TEXT,
     attempts INTEGER NOT NULL DEFAULT 0,
     next_utc INTEGER NOT NULL,
-    CHECK((document_id IS NULL) <> (draft_id IS NULL)),
+    CHECK((document_id IS NOT NULL) + (mock_id IS NOT NULL) + (draft_id IS NOT NULL) = 1),
     CHECK((state = 'failed') = (cause IS NOT NULL)),
     PRIMARY KEY (profile_id, request_key),
     FOREIGN KEY (profile_id, document_id) REFERENCES documents(profile_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (profile_id, mock_id) REFERENCES mock_exams(profile_id, id) ON DELETE CASCADE,
     FOREIGN KEY (profile_id, draft_id) REFERENCES support_drafts(profile_id, id)
         ON DELETE CASCADE
 );
 -- L'ordre des tâches est celui des rowid.
-INSERT INTO extractions_next(rowid, profile_id, request_key, document_id, purpose, analyst,
-    notice, digest, consented_utc, state, cause, reference, attempts, next_utc)
-SELECT rowid, profile_id, request_key, document_id, purpose, analyst,
+INSERT INTO extractions_next(rowid, profile_id, request_key, document_id, mock_id, purpose,
+    analyst, notice, digest, consented_utc, state, cause, reference, attempts, next_utc)
+SELECT rowid, profile_id, request_key, document_id, mock_id, purpose, analyst,
     notice, digest, consented_utc, state, cause, reference, attempts, next_utc
 FROM extractions;
 
@@ -116,17 +118,22 @@ ALTER TABLE extractions_next RENAME TO extractions;
 ALTER TABLE extraction_copies_next RENAME TO extraction_copies;
 
 CREATE UNIQUE INDEX extractions_running ON extractions(profile_id, document_id, purpose)
-    WHERE state IN ('queued', 'sending', 'waiting');
+    WHERE state IN ('queued', 'sending', 'waiting') AND document_id IS NOT NULL;
 CREATE UNIQUE INDEX extractions_drafting ON extractions(profile_id, draft_id, purpose)
-    WHERE state IN ('queued', 'sending', 'waiting');
+    WHERE state IN ('queued', 'sending', 'waiting') AND draft_id IS NOT NULL;
+CREATE UNIQUE INDEX extractions_composing ON extractions(profile_id, mock_id, purpose)
+    WHERE state IN ('queued', 'sending', 'waiting') AND mock_id IS NOT NULL;
 
--- Une tâche peut disparaître avec son brouillon, son cours ou son document. Ce que le
--- fournisseur a peut-être reçu reste à effacer, une fois passé le délai de l'envoi.
+-- Partis avec l'ancienne table. Une tâche emportée par cascade, avec sa matière, son
+-- brouillon ou son document, laisse à effacer ce que le fournisseur a peut-être reçu. Un
+-- envoi commencé peut encore arriver : son effacement attend la fin de son délai, 5 minutes
+-- au plus.
 CREATE TRIGGER extraction_lost BEFORE DELETE ON extractions
-WHEN OLD.state IN ('sending', 'waiting')
+WHEN old.state IN ('sending', 'waiting')
 BEGIN
-    INSERT OR IGNORE INTO extraction_erasures(profile_id, request_key, analyst, reference,
-        since_utc, next_utc)
-    VALUES (OLD.profile_id, OLD.request_key, OLD.analyst, OLD.reference, OLD.consented_utc,
-        iif(OLD.state = 'sending', OLD.next_utc, OLD.consented_utc));
+    INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
+        next_utc)
+    VALUES (old.profile_id, old.request_key, old.analyst, old.reference, unixepoch(),
+        iif(old.state = 'sending', min(max(unixepoch(), old.next_utc), unixepoch() + 300), 0))
+    ON CONFLICT DO NOTHING;
 END;

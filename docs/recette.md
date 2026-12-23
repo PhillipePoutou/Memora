@@ -57,6 +57,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T16 | Copie corrigée d'un autre profil de l'appareil | #30 | stockage | automatisé | `tests/marked_copy.rs::t16_another_profile_reaches_no_copy` |
 | T16 | Brouillon de supports d'un autre profil de l'appareil | #32 | stockage | automatisé | `tests/support_draft.rs::t16_another_profile_reaches_no_draft` |
 | T16 | Document d'un autre compte | #43, #44 | intégration | en attente | Aucun document n’est envoyé au service. L’isolation des comptes et des profils est vérifiée par le job « serveur » |
+| T16 | Sujet blanc d'un autre profil de l'appareil | #31 | stockage | automatisé | `tests/mock_exam.rs::t16_another_profile_reaches_no_subject` |
 | T17 | Note très basse après une auto-évaluation élevée, avec un fournisseur fictif | #30 | stockage | automatisé | `tests/marked_copy.rs::t17_a_low_copy_after_a_high_self_assessment_is_explained_and_can_be_refused` |
 | T17 | Même situation, avec un vrai fournisseur et un écran | #30 | IA | en attente | Aucun fournisseur choisi, aucun écran |
 | T18 | Import Pronote répété, puis cours annulé | #27 | stockage | automatisé | `tests/school_import.rs::t18_a_repeated_import_adds_nothing_and_shows_a_cancellation`, `tests/school_import.rs::a_correction_by_the_student_survives_the_next_imports` |
@@ -66,6 +67,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T19 | J fait au changement d'heure | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t19_tomorrow_stays_the_next_civil_date_across_clock_changes` |
 | T20 | Copie peu lisible, avec un fournisseur fictif | #28 | stockage | automatisé | `tests/extraction.rs::t20_an_unreadable_copy_stays_to_verify` |
 | T20 | Note incertaine, avec un fournisseur fictif | #30 | stockage | automatisé | `tests/marked_copy.rs::t20_an_unreadable_copy_asks_for_a_check_and_gives_no_mark` |
+| T20 | Correction incertaine d'un sujet blanc, avec un fournisseur fictif | #31 | stockage | automatisé | `tests/mock_exam.rs::t20_a_doubtful_mark_gives_no_total_until_the_student_confirms` |
 | T20 | Note incertaine lue par un vrai fournisseur | #28, #30 | IA | en attente | Aucun fournisseur choisi |
 | T21 | Aucun J prévu | #20, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t21_without_any_review_the_day_rests` |
 | T21 | Aucun J prévu | #20, #38 | interface | automatisé | `desktop/src/tests.rs::an_empty_day_rests` |

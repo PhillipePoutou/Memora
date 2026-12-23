@@ -81,7 +81,7 @@ const APART: &[Sorted] = &[
     (
         "extractions",
         "",
-        "request_key document_id draft_id purpose analyst notice digest consented_utc state cause \
+        "request_key document_id mock_id draft_id purpose analyst notice digest consented_utc state cause \
          reference attempts next_utc",
     ),
     (
@@ -111,6 +111,17 @@ const APART: &[Sorted] = &[
         "extraction_copies",
         "",
         "request_key copy_key document_version text_version notions",
+    ),
+    // Sujets blancs (#31) : exemples, sujets, copies et corrections restent ici.
+    ("format_examples", "", "document_id subject_id"),
+    ("format_hints", "", "subject_id content"),
+    ("mock_exams", "", "id subject_id created_utc plan questions"),
+    ("mock_sources", "", "mock_id document_id"),
+    ("mock_copies", "", "document_id mock_id copy_key"),
+    (
+        "mock_gradings",
+        "",
+        "document_id origin version document_version text_version content",
     ),
     // Brouillons de supports (#32) : seuls les supports validés partent, comme saisis.
     (

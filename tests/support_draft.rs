@@ -366,7 +366,7 @@ fn two_edited_suggestions_out_of_five_make_exactly_two_supports() {
     assert_eq!(desk.supports().len(), 1);
     // Abandonner le reste garde ce qui est créé.
     assert_eq!(
-        support_drafts::discard(&desk.store, &desk.owner, &draft.id),
+        support_drafts::discard(&desk.store, &desk.owner, &draft.id, NOW),
         Ok(true)
     );
     assert_eq!(desk.supports().len(), 1);
@@ -737,7 +737,7 @@ fn removing_a_source_removes_its_drafts_and_what_was_sent() {
                     .unwrap();
             }
             1 => documents::delete(store, owner, &document.id, NOW).unwrap(),
-            2 => assert_eq!(support_drafts::discard(store, owner, &id), Ok(true)),
+            2 => assert_eq!(support_drafts::discard(store, owner, &id, NOW), Ok(true)),
             // Aucun écran ni échange ne supprime un cours aujourd'hui : la base est prête.
             _ => desk.sql(&format!(
                 "PRAGMA foreign_keys = ON;
@@ -821,7 +821,7 @@ fn t16_another_profile_reaches_no_draft() {
     let chosen = std::slice::from_ref(one);
     let accepted = support_drafts::accept(store, &other, id, &draft.seen, chosen, true, NOW);
     assert_eq!(accepted, Err(Error::NotFound));
-    assert_eq!(support_drafts::discard(store, &other, id), Ok(false));
+    assert_eq!(support_drafts::discard(store, &other, id, NOW), Ok(false));
     let fake = FakeAnalyst::default();
     let shown = extractions::preview(store, Some(&fake), &other, id, Purpose::Propose);
     assert_eq!(shown.unwrap_err(), Error::NotFound);
@@ -918,7 +918,7 @@ impl Analyst for Abandoned<'_> {
     }
     fn submit(&self, request: &Request) -> Result<Progress, Failure> {
         let other = Store::open(self.desk.db.path()).unwrap();
-        let gone = support_drafts::discard(&other, &self.desk.owner, &self.draft);
+        let gone = support_drafts::discard(&other, &self.desk.owner, &self.draft, NOW);
         assert_eq!(gone, Ok(true));
         self.fake.submit(request)
     }

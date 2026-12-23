@@ -221,6 +221,8 @@ fn what_leaves_is_exactly_what_was_shown() {
             pages,
             texts,
             notions,
+            brief,
+            paper,
             formats,
         },
     ] = &fake.sent()[..]
@@ -229,6 +231,7 @@ fn what_leaves_is_exactly_what_was_shown() {
     };
     assert_eq!((pages, *purpose), (&shown, Purpose::Transcribe));
     assert!(texts.is_empty() && notions.is_empty() && formats.is_empty());
+    assert!(brief.is_none() && paper.is_empty());
     assert_eq!(key.len(), 32);
     for known in [desk.owner.as_str(), desk.document.id.as_str()] {
         assert_ne!(key, known);

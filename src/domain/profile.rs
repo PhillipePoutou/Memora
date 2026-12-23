@@ -209,6 +209,22 @@ pub enum Invalid {
     SuggestionDecided,
     /// L'écart n'est accompagné d'aucune date à avancer.
     NothingToAdapt,
+    /// Nombre de questions ou durée hors bornes.
+    MockSettings,
+    /// Trop de sujets d'exemple pour une matière.
+    TooManyExamples,
+    /// La copie d'un sujet blanc n'est ni un exemple, ni une vraie copie.
+    FilledMockCopy,
+    /// Le document est déjà un exemple, ou la copie d'une vraie évaluation.
+    DocumentInUse,
+    /// Le document n'est la copie d'aucun sujet blanc.
+    NoFilledCopy,
+    /// Ce sujet a déjà ses questions.
+    MockComposed,
+    /// Un exemple a été supprimé depuis la préparation du sujet.
+    MissingExample,
+    /// Un caractère manque aux polices du PDF.
+    Unprintable,
     /// Supports assistés sans aucun passage choisi.
     NoExcerpt,
     /// Trop de passages choisis, ou trop longs.
@@ -326,6 +342,16 @@ impl fmt::Display for Invalid {
             Self::QuestionNotion => "une notion n'est pas au programme de l'évaluation",
             Self::SuggestionDecided => "tu as déjà répondu à cette proposition",
             Self::NothingToAdapt => "aucune révision n'est à avancer",
+            Self::MockSettings => {
+                "le nombre de questions va de 1 à 30, et la durée de 1 à 300 minutes"
+            }
+            Self::TooManyExamples => "cette matière a déjà dix exemples",
+            Self::FilledMockCopy => "ce document est la copie d'un sujet blanc",
+            Self::DocumentInUse => "ce document sert déjà d'exemple ou de copie d'une évaluation",
+            Self::NoFilledCopy => "le document n'est rattaché à aucun sujet blanc",
+            Self::MockComposed => "ce sujet blanc est déjà prêt",
+            Self::MissingExample => "un exemple a été supprimé : prépare un nouveau sujet",
+            Self::Unprintable => "le sujet contient un caractère qui ne s'imprime pas",
             Self::NoExcerpt => "aucun passage n'est choisi",
             Self::TooManyExcerpts => "les passages choisis sont trop longs ou trop nombreux",
             Self::NoFormat => "aucun format n'est choisi",

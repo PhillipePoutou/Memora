@@ -70,6 +70,7 @@ pub trait SupportDrafts {
         &self,
         owner: &ProfileId,
         id: &SupportDraftId,
+        now_utc: i64,
     ) -> Result<bool, Self::Error>;
 }
 
@@ -169,8 +170,9 @@ pub fn discard<S: SupportDrafts>(
     store: &S,
     owner: &ProfileId,
     id: &SupportDraftId,
+    now_utc: i64,
 ) -> Result<bool, Error<S::Error>> {
     store
-        .delete_support_draft(owner, id)
+        .delete_support_draft(owner, id, now_utc)
         .map_err(Error::Storage)
 }

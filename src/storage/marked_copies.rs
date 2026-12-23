@@ -4,6 +4,7 @@ use super::{
     documents::{ANALYSIS, STUDENT, read_document, read_text},
     exams::{read_exam, require_exam},
     history,
+    mock_exams::is_filled,
     redistribution::shift,
     reschedule::looked,
 };
@@ -169,6 +170,8 @@ pub(super) fn assessable(
         notions: (notions(db, owner, &copy)?.into_iter())
             .map(|(notion, _)| (notion.id, notion.details.title))
             .collect(),
+        brief: None,
+        paper: Vec::new(),
         formats: Vec::new(),
     }))
 }
@@ -201,7 +204,7 @@ pub(super) fn replace_questions(
     Ok(())
 }
 
-fn read_copy(
+pub(super) fn read_copy(
     db: &Connection,
     owner: &ProfileId,
     document: &DocumentId,
@@ -440,6 +443,10 @@ impl MarkedCopies for Store {
             }
             if found.details.state == ExamState::Cancelled {
                 return Ok(Write::Refused(Invalid::CancelledExam));
+            }
+            // La copie d'un sujet blanc ne devient jamais une vraie copie.
+            if is_filled(db, owner, document)? {
+                return Ok(Write::Refused(Invalid::FilledMockCopy));
             }
             if link(db, owner, document)?.is_none_or(|(_, current)| current != *exam) {
                 // Les questions de l'ancienne évaluation partent avec le rattachement.

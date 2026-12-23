@@ -319,7 +319,7 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 
 ## Synchronisation entre appareils (#44)
 
-Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. Deux appareils partagent un profil.
+Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tests/service.rs` avec le vrai service sur PostgreSQL pour S44-1 à S44-6, S44-23 et le premier envoi de S44-18. S44-30 est dans `server/tests/restart.rs`. Deux appareils partagent un profil.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -352,6 +352,7 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-27 | Limite d’usage atteinte pendant un échange | L’appareil n’insiste pas avant le délai donné. L’élève continue, rien n’est perdu, la suite part ensuite. Un retrait d’accord et une déconnexion passent sans attendre |
 | S44-28 | Compte plein, tous profils confondus | Envoi refusé en entier, rien ne change sur l’appareil. Supprimer passe et rend la place aux autres profils |
 | S44-29 | Beaucoup de demandes d’un même compte à la fois | Les autres comptes sont servis sans attendre. Les demandes en trop reçoivent un délai |
+| S44-30 | Service tué pendant une écriture, avant puis pendant sa validation par la base | Toute écriture confirmée reste. L’écriture interrompue est absente si la validation n’était pas partie, entière sinon |
 
 ## Import de Pronote (#27)
 
@@ -445,6 +446,43 @@ Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écr
 | CC24 | Copie relue, analysée, corrigée et tranchée, puis synchronisation, copies activées ou non (`tests/sync.rs`) | Rien n’en part. Seul le J avancé arrive sur l’autre appareil |
 | CC25 | Base déjà passée par la 0024, synchronisation active (`storage::migrations`) | La 0027 s’ajoute, rien n’est perdu ni noté au journal |
 
+## Sujets blancs (#31)
+
+Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| SB1 | PDF élève relu en entier, textes et métadonnées, avec des réponses marquées | Aucune réponse, explication ni nom. Changer les réponses ne change pas un octet du fichier |
+| SB2 | Sujet et corrigé | Deux fichiers A4 séparés, imprimés sans mise à l’échelle. Lignes et cases dans le sujet seulement |
+| SB3 | Caractère absent des polices | Export refusé, rien n’est retiré de la question |
+| SB4 | Exemples relus, non relus, masqués puis supprimés | Fréquences justes, reliées à leurs documents. Un exemple non relu ne compte pas |
+| SB5 | Aucun exemple | Questions sur le professeur, format générique signalé, y compris sur le sujet imprimé |
+| SB6 | Difficulté, nombre de questions ou densité. Nombre hors bornes, chapitre d’une autre matière | Commande conforme, ou refus |
+| SB7 | Somme des points fausse d’un centième, question en moins, type non demandé, notion inconnue | Sujet refusé en entier |
+| SB8 | Énoncé recopié d’un exemple, ou qui donne la réponse | Sujet refusé en entier |
+| SB9 | Aperçu accepté | Seuls partent les exemples figés, les titres des notions et la consigne, comme montrés |
+| SB10 | Exemple masqué ou supprimé pendant la composition, ou réécrit avant l’envoi | Tâche arrêtée, réponse effacée chez le fournisseur |
+| SB11 | Réponse perdue, puis arrêt | Retrouvée sans second envoi |
+| SB12 | Sujet rempli, relu puis corrigé | Correction par question, total refait par le code. Évaluations, moyennes et J inchangés |
+| SB13 | Question oubliée, citation absente de la copie, points changés par l’élève (T20) | Aucun total avant confirmation. Ancien écran refusé |
+| SB14 | Aucune analyse | L’élève se corrige à la main |
+| SB15 | Copie détachée puis rattachée pendant la correction | Réponse jetée |
+| SB16 | Vraie copie, exemple et copie de sujet blanc | Un document n’est jamais deux de ces choses, sauf une vraie copie choisie comme exemple |
+| SB17 | Autre profil, sur chaque opération (T16, I11) | Introuvable. Ses exemples ne servent jamais ailleurs |
+| SB18 | Sujet, matière ou page supprimés | Corrections effacées, tâches annulées, effacement demandé au fournisseur |
+| SB19 | Sauvegarde avec les documents (`tests/backup.rs`) | Rien d’un sujet blanc dans l’archive |
+| SB20 | Base déjà passée par la 0027, avec des tâches (`storage::migrations`) | La 0028 garde les tâches et leur ordre. Rien n’est noté au journal de synchronisation |
+| SB22 | Réponse annoncée à la ligne, en gras, abrégée, ou bon choix lu dans l’énoncé (`domain::mock_exam`) | Sujet refusé en entier |
+| SB23 | Questions ou choix qui ne diffèrent que d’un signe, d’un accent ou d’une majuscule, mêmes choix dans deux questions, blanc à remplir, relevé dans une citation (`domain::mock_exam`) | Acceptés |
+| SB24 | Analyse qui cite « 3 » quand la copie porte « −3 », « 3,5 », « 3/4 », « ≠ 3 » ou le numéro « 3. », ou « 25°C » pour « 15°C » (`domain::mock_exam`) | Points non comptés avant vérification |
+| SB25 | Sujet reçu avec un caractère qui ne s’imprime pas | Refusé, avec sa propre cause |
+| SB26 | Exemple retiré, ou donné à une autre matière, avant l’envoi ou pendant l’attente | Tâche annulée aussitôt, effacement demandé si besoin |
+| SB27 | Copie corrigée de plus de 30 questions choisie comme exemple | Sujet ramené à 30 questions |
+| SB28 | Annulation de la lecture d’un exemple, ou sujet supprimé pendant la lecture d’une copie | L’autre tâche continue |
+| SB29 | Exemple réécrit pendant l’attente | Réponse jetée |
+| SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours », barème détaillé ou points de soin dans un exemple (`domain::exam_format`) | Ni total ni durée inventés |
+| SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |
+
 ## Supports assistés (#32)
 
 Automatisés dans `tests/support_draft.rs`, avec un fournisseur fictif. Aucun écran n’existe.
@@ -468,4 +506,4 @@ Automatisés dans `tests/support_draft.rs`, avec un fournisseur fictif. Aucun é
 | SA15 | 30 jours sans changement | Brouillon effacé |
 | SA16 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
 | SA17 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
-| SA18 | Base déjà passée par la 0027, avec des analyses | Tâches, ordre et copies gardés (`storage::migrations`) |
+| SA18 | Base déjà passée par la 0028, avec des analyses et un sujet blanc | Tâches, ordre, copies et sujets gardés (`storage::migrations`) |

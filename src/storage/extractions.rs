@@ -3,7 +3,7 @@ use super::{
     courses::exists,
     documents::{ANALYSIS, picture, read_document, replace_text},
     marked_copies::{assessable, replace_questions, stamp_of},
-    support_drafts,
+    mock_exams, support_drafts,
 };
 use crate::{
     domain::{
@@ -13,6 +13,7 @@ use crate::{
             About, Cause, Consent, ERASURE_SECONDS, LEASE_SECONDS, LIFETIME_SECONDS, LONGEST_WAIT,
             NOTICE, Purpose, State, Task,
         },
+        mock_exam::MockExamId,
         new_course::RequestKey,
         profile::{Invalid, ProfileId},
         support_draft::SupportDraftId,
@@ -24,9 +25,8 @@ use crate::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-const COLUMNS: &str =
-    "request_key, document_id, draft_id, purpose, analyst, consented_utc, state, cause,
-    next_utc, digest, reference, attempts";
+const COLUMNS: &str = "request_key, document_id, purpose, analyst, consented_utc, state, cause,
+    next_utc, digest, reference, attempts, mock_id, draft_id";
 const RUNNING: &str = "state IN ('queued', 'sending', 'waiting')";
 
 /// Demandes que cette version sait mener. Une autre reste en base, sans retenir les
@@ -37,12 +37,8 @@ fn known_purposes() -> String {
 }
 
 fn task(row: &Row<'_>) -> rusqlite::Result<Result<Task>> {
-    let (purpose, state): (String, String) = (row.get(3)?, row.get(6)?);
-    let cause: Option<String> = row.get(7)?;
-    let (document, draft): (Option<String>, Option<String>) = (row.get(1)?, row.get(2)?);
-    let about = document
-        .map(|id| About::Document(DocumentId::new(id)))
-        .or(draft.map(|id| About::Supports(SupportDraftId::new(id))));
+    let (purpose, state): (String, String) = (row.get(2)?, row.get(5)?);
+    let cause: Option<String> = row.get(6)?;
     let state = match state.as_str() {
         "queued" => Some(State::Queued),
         "sending" => Some(State::Sending),
@@ -54,39 +50,47 @@ fn task(row: &Row<'_>) -> rusqlite::Result<Result<Task>> {
             .map(State::Failed),
     };
     let purpose = (Purpose::ALL.into_iter()).find(|known| known.code() == purpose);
-    let (Some(state), Some(purpose), Some(about)) = (state, purpose, about) else {
+    let (Some(state), Some(purpose)) = (state, purpose) else {
         return Ok(Err(StoreError::Unreadable("tâche d'analyse")));
+    };
+    let document: Option<String> = row.get(1)?;
+    let mock: Option<String> = row.get(11)?;
+    let draft: Option<String> = row.get(12)?;
+    let about = match (document, mock, draft) {
+        (Some(id), None, None) => About::Document(DocumentId::new(id)),
+        (None, Some(id), None) => About::Mock(MockExamId::new(id)),
+        (None, None, Some(id)) => About::Supports(SupportDraftId::new(id)),
+        _ => return Ok(Err(StoreError::Unreadable("tâche d'analyse"))),
     };
     Ok(Ok(Task {
         key: RequestKey::new(row.get::<_, String>(0)?),
         about,
         purpose,
-        analyst: row.get(4)?,
-        consented_utc: row.get(5)?,
+        analyst: row.get(3)?,
+        consented_utc: row.get(4)?,
         state,
-        next_utc: row.get(8)?,
-        digest: row.get(9)?,
-        reference: row.get(10)?,
-        attempts: row.get(11)?,
+        next_utc: row.get(7)?,
+        digest: row.get(8)?,
+        reference: row.get(9)?,
+        attempts: row.get(10)?,
     }))
 }
 
-/// Colonne d'`extractions`, table visée et identifiant.
-fn about_parts(about: &About) -> (&'static str, &'static str, &str) {
+/// Colonnes d'une cible : le document, le sujet blanc ou le brouillon de supports.
+fn ids(about: &About) -> [Option<&str>; 3] {
     match about {
-        About::Document(id) => ("document_id", "documents", id.as_str()),
-        About::Supports(id) => ("draft_id", "support_drafts", id.as_str()),
+        About::Document(id) => [Some(id.as_str()), None, None],
+        About::Mock(id) => [None, Some(id.as_str()), None],
+        About::Supports(id) => [None, None, Some(id.as_str())],
     }
 }
 
-/// Document et brouillon visés, dont un seul est présent. Aucun : tout le profil.
-fn about_ids(about: Option<&About>) -> (Option<&str>, Option<&str>) {
-    match about {
-        Some(About::Document(id)) => (Some(id.as_str()), None),
-        Some(About::Supports(id)) => (None, Some(id.as_str())),
-        None => (None, None),
-    }
-}
+/// Tâches d'une cible, ?2, ?6 ou ?9, ou de tout le profil ?1. Avec ?7, celles d'un document
+/// comprennent les sujets blancs à composer d'après lui. ?8 ne garde qu'une demande.
+const CONCERNED: &str = "purpose = coalesce(?8, purpose) AND (coalesce(?2, ?6, ?9) IS NULL
+    OR document_id = ?2 OR mock_id = ?6 OR draft_id = ?9
+    OR ?7 AND mock_id IN (SELECT s.mock_id FROM mock_sources s
+        WHERE s.profile_id = ?1 AND s.document_id = ?2))";
 
 fn by_key(db: &Connection, owner: &ProfileId, key: &RequestKey) -> Result<Option<Task>> {
     db.query_row(
@@ -106,48 +110,113 @@ fn owe_erasure(
     db: &Connection,
     owner: &ProfileId,
     about: Option<&About>,
+    dependents: bool,
+    purpose: Option<Purpose>,
     key: Option<&RequestKey>,
     now_utc: i64,
 ) -> Result<()> {
-    let (document, draft) = about_ids(about);
+    let [document, mock, draft] = about.map_or([None; 3], ids);
     db.execute(
-        "INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
-             next_utc)
+        &format!(
+            "INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference,
+             since_utc, next_utc)
          SELECT profile_id, request_key, analyst, reference, ?3,
              iif(?4 IS NULL AND state = 'sending', min(max(?3, next_utc), ?3 + ?5), ?3)
          FROM extractions
-         WHERE profile_id = ?1 AND (?2 IS NULL OR document_id = ?2)
-             AND (?6 IS NULL OR draft_id = ?6)
+         WHERE profile_id = ?1 AND {CONCERNED}
              AND request_key = coalesce(?4, request_key) AND state IN ('sending', 'waiting')
-         ON CONFLICT DO NOTHING",
+         ON CONFLICT DO NOTHING"
+        ),
         params![
             owner.as_str(),
             document,
             now_utc,
             key.map(RequestKey::as_str),
             LEASE_SECONDS,
+            mock,
+            dependents,
+            purpose.map(Purpose::code),
             draft
         ],
     )?;
     Ok(())
 }
 
-/// Annule les tâches en cours d'un document ou d'un brouillon, ou de tout le profil.
+/// Annule les tâches en cours d'une cible qui change ou disparaît, ou de tout le profil.
 pub(super) fn cancel(
     db: &Connection,
     owner: &ProfileId,
     about: Option<&About>,
     now_utc: i64,
 ) -> Result<bool> {
-    owe_erasure(db, owner, about, None, now_utc)?;
-    let (document, draft) = about_ids(about);
+    cancel_with(db, owner, about, true, None, now_utc)
+}
+
+/// Annule les compositions en cours qui enverraient ce document, retiré des exemples.
+pub(super) fn cancel_composing(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    now_utc: i64,
+) -> Result<()> {
+    let about = About::Document(document.clone());
+    cancel_with(
+        db,
+        owner,
+        Some(&about),
+        true,
+        Some(Purpose::Compose),
+        now_utc,
+    )?;
+    Ok(())
+}
+
+/// Annule les corrections en cours d'une copie. Une lecture de la photo continue.
+pub(super) fn cancel_grading(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    now_utc: i64,
+) -> Result<()> {
+    let about = About::Document(document.clone());
+    cancel_with(
+        db,
+        owner,
+        Some(&about),
+        false,
+        Some(Purpose::Grade),
+        now_utc,
+    )?;
+    Ok(())
+}
+
+fn cancel_with(
+    db: &Connection,
+    owner: &ProfileId,
+    about: Option<&About>,
+    dependents: bool,
+    purpose: Option<Purpose>,
+    now_utc: i64,
+) -> Result<bool> {
+    owe_erasure(db, owner, about, dependents, purpose, None, now_utc)?;
+    let [document, mock, draft] = about.map_or([None; 3], ids);
     let cancelled = db.execute(
         &format!(
             "UPDATE extractions SET state = 'cancelled'
-             WHERE profile_id = ?1 AND (?2 IS NULL OR document_id = ?2)
-                 AND (?3 IS NULL OR draft_id = ?3) AND {RUNNING}"
+             WHERE profile_id = ?1 AND {CONCERNED} AND {RUNNING}"
         ),
-        params![owner.as_str(), document, draft],
+        // ?3 à ?5 ne servent qu'à noter les effacements.
+        params![
+            owner.as_str(),
+            document,
+            None::<i64>,
+            None::<i64>,
+            None::<i64>,
+            mock,
+            dependents,
+            purpose.map(Purpose::code),
+            draft
+        ],
     )?;
     Ok(cancelled > 0)
 }
@@ -165,7 +234,15 @@ fn expire_unknown(db: &Connection, owner: &ProfileId, now_utc: i64) -> Result<()
         .query_map(params![owner.as_str(), limit], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     for key in keys {
-        owe_erasure(db, owner, None, Some(&RequestKey::new(key)), now_utc)?;
+        owe_erasure(
+            db,
+            owner,
+            None,
+            false,
+            None,
+            Some(&RequestKey::new(key)),
+            now_utc,
+        )?;
     }
     db.execute(
         &format!("UPDATE extractions SET state = 'failed', cause = 'expired' WHERE {due}"),
@@ -176,17 +253,39 @@ fn expire_unknown(db: &Connection, owner: &ProfileId, now_utc: i64) -> Result<()
 
 /// Ce dont la demande est tirée est resté tel quel.
 fn unchanged(db: &Connection, owner: &ProfileId, about: &About, stamp: &Stamp) -> Result<bool> {
-    let now = match (about, stamp) {
-        (About::Document(document), Stamp::Pages(_)) => {
-            read_document(db, owner, document)?.map(|found| Stamp::Pages(found.content_version))
+    let now = match (stamp, about) {
+        (Stamp::Pages(_), About::Document(id)) => {
+            read_document(db, owner, id)?.map(|found| Stamp::Pages(found.content_version))
         }
-        (About::Document(document), Stamp::Copy { .. }) => stamp_of(db, owner, document)?,
-        (About::Supports(draft), Stamp::Excerpts) => {
-            return support_drafts::intact(db, owner, draft);
+        // Un document est la copie d'une évaluation ou d'un sujet blanc, jamais des deux.
+        (Stamp::Copy { .. }, About::Document(id)) => match stamp_of(db, owner, id)? {
+            None => mock_exams::stamp_of(db, owner, id)?,
+            found => found,
+        },
+        (Stamp::Plan, About::Mock(id)) => {
+            mock_exams::is_open(db, owner, id)?.then_some(Stamp::Plan)
+        }
+        (Stamp::Excerpts, About::Supports(id)) => {
+            support_drafts::intact(db, owner, id)?.then_some(Stamp::Excerpts)
         }
         _ => None,
     };
     Ok(now.as_ref() == Some(stamp))
+}
+
+fn is_known(db: &Connection, owner: &ProfileId, about: &About) -> Result<bool> {
+    match about {
+        About::Document(id) => exists(db, "documents", owner, id.as_str()),
+        About::Mock(id) => exists(db, "mock_exams", owner, id.as_str()),
+        About::Supports(id) => exists(db, "support_drafts", owner, id.as_str()),
+    }
+}
+
+fn document(task: &Task) -> Result<&DocumentId> {
+    match &task.about {
+        About::Document(id) => Ok(id),
+        About::Mock(_) | About::Supports(_) => Err(StoreError::Unreadable("tâche d'analyse")),
+    }
 }
 
 /// Un accord donné sur un ancien texte d'information ne vaut plus.
@@ -246,12 +345,11 @@ impl Extractions for Store {
         purpose: Purpose,
     ) -> Result<Write<Outgoing>> {
         let tx = self.reading()?;
-        let id = match (about, purpose) {
-            (About::Supports(id), Purpose::Propose) => {
-                return support_drafts::proposable(&tx, owner, id);
-            }
-            (About::Document(id), Purpose::Transcribe | Purpose::Assess) => id,
-            _ => return Ok(Write::Missing),
+        if let (About::Supports(id), Purpose::Propose) = (about, purpose) {
+            return support_drafts::proposable(&tx, owner, id);
+        }
+        let (About::Document(id), Purpose::Transcribe | Purpose::Assess) = (about, purpose) else {
+            return mock_exams::outgoing(&tx, owner, about, purpose);
         };
         let Some(document) = read_document(&tx, owner, id)? else {
             return Ok(Write::Missing);
@@ -282,6 +380,8 @@ impl Extractions for Store {
             pages,
             texts: Vec::new(),
             notions: Vec::new(),
+            brief: None,
+            paper: Vec::new(),
             formats: Vec::new(),
         }))
     }
@@ -322,10 +422,10 @@ impl Extractions for Store {
         now_utc: i64,
     ) -> Result<Write<Task>> {
         self.committed(|db| {
-            let (column, table, id) = about_parts(&consent.about);
-            if !exists(db, table, owner, id)? {
+            if !is_known(db, owner, &consent.about)? {
                 return Ok(Write::Missing);
             }
+            let [document, mock, draft] = ids(&consent.about);
             if let Some(same) = by_key(db, owner, &consent.key)? {
                 return Ok(Write::Done(same));
             }
@@ -340,9 +440,16 @@ impl Extractions for Store {
                 .query_row(
                     &format!(
                         "SELECT {COLUMNS} FROM extractions
-                         WHERE profile_id = ? AND {column} = ? AND purpose = ? AND {RUNNING}"
+                         WHERE profile_id = ? AND document_id IS ? AND mock_id IS ?
+                             AND draft_id IS ? AND purpose = ? AND {RUNNING}"
                     ),
-                    [owner.as_str(), id, consent.purpose.code()],
+                    params![
+                        owner.as_str(),
+                        document,
+                        mock,
+                        draft,
+                        consent.purpose.code()
+                    ],
                     task,
                 )
                 .optional()?
@@ -355,20 +462,20 @@ impl Extractions for Store {
                 });
             }
             db.execute(
-                &format!(
-                    "INSERT INTO extractions(profile_id, request_key, {column}, purpose,
-                         analyst, notice, digest, consented_utc, next_utc)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)"
-                ),
+                "INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                     notice, digest, consented_utc, next_utc, mock_id, draft_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)",
                 params![
                     owner.as_str(),
                     consent.key.as_str(),
-                    id,
+                    document,
                     consent.purpose.code(),
                     consent.analyst,
                     NOTICE,
                     consent.digest,
-                    now_utc
+                    now_utc,
+                    mock,
+                    draft
                 ],
             )?;
             if let Stamp::Copy { key, pages, text } = &outgoing.stamp {
@@ -393,18 +500,18 @@ impl Extractions for Store {
 
     fn last_extraction(&self, owner: &ProfileId, about: &About) -> Result<Option<Option<Task>>> {
         let tx = self.reading()?;
-        let (column, table, id) = about_parts(about);
-        if !exists(&tx, table, owner, id)? {
+        if !is_known(&tx, owner, about)? {
             return Ok(None);
         }
+        let [document, mock, draft] = ids(about);
         tx.query_row(
             &format!(
-                "SELECT {COLUMNS} FROM extractions WHERE profile_id = ? AND {column} = ?
-                     AND {}
+                "SELECT {COLUMNS} FROM extractions WHERE profile_id = ? AND document_id IS ?
+                     AND mock_id IS ? AND draft_id IS ? AND {}
                  ORDER BY rowid DESC LIMIT 1",
                 known_purposes()
             ),
-            [owner.as_str(), id],
+            params![owner.as_str(), document, mock, draft],
             task,
         )
         .optional()?
@@ -469,10 +576,7 @@ impl Extractions for Store {
                 (State::Waiting, 0)
             }
             Step::Finish(passages) => {
-                let About::Document(document) = &task.about else {
-                    return Ok(None);
-                };
-                replace_text(&tx, owner, document, ANALYSIS, &passages)?;
+                replace_text(&tx, owner, document(task)?, ANALYSIS, &passages)?;
                 (State::Done, 0)
             }
             Step::Propose(proposed) => match &task.about {
@@ -483,16 +587,28 @@ impl Extractions for Store {
                 _ => (State::Failed(Cause::Changed), 0),
             },
             Step::Assess(stamp, questions) => {
-                let About::Document(document) = &task.about else {
-                    return Ok(None);
-                };
                 if unchanged(&tx, owner, &task.about, &stamp)? {
-                    replace_questions(&tx, owner, document, ANALYSIS, &questions)?;
+                    replace_questions(&tx, owner, document(task)?, ANALYSIS, &questions)?;
                     (State::Done, 0)
                 } else {
                     (State::Failed(Cause::Changed), 0)
                 }
             }
+            Step::Grade(stamp, marks) => {
+                if unchanged(&tx, owner, &task.about, &stamp)? {
+                    mock_exams::replace_marks(&tx, owner, document(task)?, ANALYSIS, &marks)?;
+                    (State::Done, 0)
+                } else {
+                    (State::Failed(Cause::Changed), 0)
+                }
+            }
+            Step::Compose(questions) => match &task.about {
+                About::Mock(id) if mock_exams::is_open(&tx, owner, id)? => {
+                    mock_exams::fill(&tx, owner, id, &questions)?;
+                    (State::Done, 0)
+                }
+                _ => (State::Failed(Cause::Changed), 0),
+            },
             Step::Fail(cause) => (State::Failed(cause), 0),
         };
         tx.execute(
@@ -500,7 +616,7 @@ impl Extractions for Store {
             params![reference, owner.as_str(), task.key.as_str()],
         )?;
         if !state.is_running() {
-            owe_erasure(&tx, owner, None, Some(&task.key), now_utc)?;
+            owe_erasure(&tx, owner, None, false, None, Some(&task.key), now_utc)?;
         }
         let cause = match state {
             State::Failed(cause) => Some(cause.code()),
@@ -525,7 +641,7 @@ impl Extractions for Store {
 
     fn cancel_extraction(&self, owner: &ProfileId, about: &About, now_utc: i64) -> Result<bool> {
         let tx = self.writing()?;
-        let cancelled = cancel(&tx, owner, Some(about), now_utc)?;
+        let cancelled = cancel_with(&tx, owner, Some(about), false, None, now_utc)?;
         tx.commit()?;
         Ok(cancelled)
     }

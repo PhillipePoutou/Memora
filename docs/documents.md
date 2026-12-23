@@ -68,6 +68,25 @@ Une question porte la réponse, l’annotation, les points, le barème, les noti
 
 Retirer une page efface les questions. Supprimer le document ou l’évaluation aussi.
 
+## Sujet blanc (#31)
+
+`usecases::mock_exams` va des exemples choisis à la copie remplie. Aucun écran, aucun fournisseur : la composition et la correction se testent avec le faux.
+
+1. `choose_example` choisit un document comme exemple d’une matière : un ancien sujet, ou une copie corrigée. Il ne compte qu’une fois son texte relu par l’élève.
+2. `format` relit ces exemples sur l’appareil, par des règles fixes : types de questions, nombre, total, durée. Chaque valeur porte son origine : `Observed` avec les documents où elle a été vue, `Declared` si l’élève l’a dite par `set_hints`, `Supposed` sinon. `frequency` donne « 3 exemples sur 4 », `asks` ce qu’il reste à demander sur le professeur, `is_generic` dit qu’aucun exemple ne confirme rien, et `notice` donne la phrase à montrer si tout ou partie est supposé. La durée n’est jamais supposée.
+3. `prepare` fige une commande : chapitres, notions, format et exemples du moment. Deux réglages seulement : la difficulté, et le nombre de questions ou la densité.
+4. `Purpose::Compose` suit le chemin des autres demandes, avec l’identifiant du sujet à la place de celui d’un document (`About`). Partent les textes relus des exemples figés, les titres des notions et la consigne (`Brief`) : matière, chapitres, types, nombre, total, durée et difficulté. Un exemple retiré depuis ne part plus : la demande est refusée. Si un nom, une notion ou un exemple change pendant l’attente, la réponse est jetée.
+5. `MockExam::student_pdf` et `answer_pdf` donnent deux fichiers. Le cœur ne les enregistre pas : le client les écrit où l’élève le demande.
+6. `attach` rattache la photo du sujet rempli. Après relecture de sa transcription, `Purpose::Grade` envoie ce texte, le sujet et ses réponses attendues. Sans fournisseur, l’élève se corrige avec `correct`.
+
+**Contrôle d’un sujet reçu.** Il est accepté en entier ou refusé en entier : nombre de questions, types demandés, notions connues, bons choix présents parmi les choix, et **somme des points refaite par le code**, égale au total au centième près. Est aussi refusé un énoncé qui reprend mot pour mot la moitié d’une question d’exemple, ou qui donne la solution : réponse ou explication de quatre mots ou plus retrouvée dans un énoncé, « Réponse : 4 » même à la ligne ou en gras, « (correct) », coche, choix seul en gras. Ne se reconnaît pas une solution reformulée, courte et sans annonce, ou citée entre guillemets : un relevé se fait dans la citation. À l’inverse, un énoncé où une phrase commence par « Solution : », ou qui dit « Réponse : une phrase », est refusé même s’il ne donne rien. Un énoncé ou un choix de plus de 10 000 octets est refusé. Un caractère qui ne s’imprime pas arrête aussi le sujet, avec sa cause (`Cause::Unprintable`).
+
+**PDF.** A4, texte non compressé, polices standard du format, sans dépendance. Le sujet est construit depuis un type qui n’a pas de place pour la réponse, et la taille des espaces ne dépend que du type et des points. Seule métadonnée : le titre, « Sujet blanc ». Un caractère que ces polices n’ont pas (cyrillique, arabe, « ∥ », « ≃ », « ⇌ », flèche de vecteur…) donne `Unprintable` au lieu de disparaître. ℝ s’écrit **R**.
+
+**Note indicative.** `FilledCopy::total` refait la somme des points montrés. Il n’y a de total que si chaque question est sûre ou confirmée par l’élève ; sinon `ToVerify` liste celles à vérifier. Une correction n’est sûre que si la réponse citée se lit dans la copie, signes compris. Rien ne relie ce total à une évaluation, une moyenne ou un J. Un même document n’est jamais à la fois copie d’un sujet blanc et vraie copie ou exemple.
+
+Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, annule la composition en cours. Supprimer un sujet efface ses corrections et annule ses tâches ; les photos restent des documents. Pour #49 : les exemples restent choisis par matière et le format se recalcule à chaque lecture, donc une nouvelle copie l’affine sans rien perdre de ses sources.
+
 ## Supports assistés (#32)
 
 `usecases::support_drafts` propose des cartes recto-verso, des textes à trous et des fiches à partir de passages choisis. Aucun écran, aucun fournisseur : tout se teste avec le faux.
@@ -86,4 +105,4 @@ Un passage réécrit ou une notion disparue depuis se signale (`outdated`) : un 
 - Fournisseur : implémenter `analysis::Analyst` dans une crate à part, comme `memora-pronote`. Le cœur reste sans réseau. Conditions préalables : I12 et les [contrôles avant mise en service](confidentialite.md#contrôles-avant-toute-mise-en-service).
 - #29 lit le texte du cahier par `Purpose::Transcribe` et en tire son [brouillon](#brouillon-de-cours-29).
 - Une version qui ne connaît pas un type de demande le laisse en base, sans retenir les tâches suivantes, et l’abandonne après 24 heures.
-- Une nouvelle demande ajoute une valeur à `Purpose` et à `Answer`, comme #30 et #32. Accord, empreinte, file, reprise et effacement ne changent pas. Une tâche porte sur un document ou sur un brouillon de supports (`About`) : une autre cible demande une valeur et une colonne d’`extractions` de plus. Cette table se refait alors avec toutes celles qui en dépendent, et avec son déclencheur `extraction_lost` (voir la migration 0029).
+- Une nouvelle demande ajoute une valeur à `Purpose` et à `Answer`, comme #30, #31 et #32. Accord, empreinte, file, reprise et effacement ne changent pas. Une tâche porte sur un document, un sujet blanc ou un brouillon de supports (`About`) : une autre cible demande une valeur et une colonne d’`extractions` de plus. Cette table se refait alors avec toutes celles qui en dépendent, et avec son déclencheur `extraction_lost` (voir la migration 0029).

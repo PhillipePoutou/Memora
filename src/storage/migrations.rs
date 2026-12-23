@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0024_sync.sql"),
     // Livrée après la 0024.
     include_str!("migrations/0027_marked_copies.sql"),
+    include_str!("migrations/0028_mock_exams.sql"),
     include_str!("migrations/0029_support_drafts.sql"),
 ];
 
@@ -66,6 +67,7 @@ fn run_all(db: &mut Connection, migrations: &[&str]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::extraction::LEASE_SECONDS;
 
     /// Empreintes FNV-1a des migrations livrées. Ajouter une ligne par migration,
     /// ne jamais en changer une.
@@ -94,7 +96,8 @@ mod tests {
         11018860878207327711,
         0x4790_c9d6_23f6_aa51,
         11719155587848236407,
-        10179870442113008085,
+        11177282271075361331,
+        18103255802243802650,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -305,76 +308,155 @@ mod tests {
         assert_eq!(count(&db, "sync_changes"), noted);
     }
 
-    /// La 0029 refait la table des analyses : tâches, ordre et copies restent.
+    /// La 0028 refait la table des tâches : lignes, ordre et copies visées restent, et les
+    /// sujets blancs n'entrent pas dans le journal.
     #[test]
-    fn a_base_already_at_0027_keeps_its_analyses() {
+    fn a_base_already_at_0027_keeps_its_tasks_and_receives_the_mock_exams() {
         let mut db = Connection::open_in_memory().unwrap();
         db.pragma_update(None, "foreign_keys", true).unwrap();
-        let copies = (MIGRATIONS.iter())
-            .position(|sql| sql.contains("CREATE TABLE copies"))
-            .unwrap();
-        run_first(&mut db, copies + 1).unwrap();
+        run_first(&mut db, 24).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO account_links(profile_id, account_id, remote_id) VALUES ('p', 'a', 'r');
+             INSERT INTO sync_profiles(profile_id, reviews) VALUES ('p', 1);
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('s', 'p', 'Maths', '#000000', 'generic', 100);
              INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
              INSERT INTO extractions(rowid, profile_id, request_key, document_id, purpose,
                  analyst, notice, digest, consented_utc, state, cause, reference, attempts,
                  next_utc)
-             VALUES (7, 'p', 'b', 'd', 'assess', 'x', 2, 'e', 3, 'waiting', NULL, 'r', 1, 4),
-                 (9, 'p', 'a', 'd', 'transcribe', 'x', 2, 'e', 5, 'failed', 'refused', NULL, 2, 6);
-             INSERT INTO extraction_copies VALUES ('p', 'b', 'k', 1, 2, '[]');",
+             VALUES (7, 'p', 'z', 'd', 'transcribe', 'f', 2, 'x', 1, 'failed', 'refused', NULL,
+                     1, 2),
+                 (9, 'p', 'a', 'd', 'assess', 'f', 2, 'y', 3, 'waiting', NULL, 'ref', 1, 4);
+             INSERT INTO extraction_copies VALUES ('p', 'a', 'k', 1, 1, '[]');",
         )
         .unwrap();
-        // Une autre table rattachée aux analyses perdrait ses lignes : la 0029 devrait la
-        // refaire aussi.
-        let mut statement = db
-            .prepare(
-                "SELECT DISTINCT m.name FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
-                 WHERE m.type = 'table' AND f.\"table\" = 'extractions'",
-            )
-            .unwrap();
-        let children: Vec<String> = (statement.query_map([], |r| r.get(0)).unwrap())
-            .map(|name| name.unwrap())
-            .collect();
-        assert_eq!(children, ["extraction_copies"]);
-        drop(statement);
-        let rows = |db: &Connection| -> Vec<Vec<rusqlite::types::Value>> {
-            let columns = "rowid, request_key, document_id, purpose, analyst, notice, digest,
-                consented_utc, state, cause, reference, attempts, next_utc";
-            [
-                format!("SELECT {columns} FROM extractions ORDER BY rowid"),
-                "SELECT * FROM extraction_copies".into(),
-            ]
-            .iter()
-            .flat_map(|sql| {
-                let mut all = db.prepare(sql).unwrap();
-                let width = all.column_count();
-                let rows = all.query_map([], |r| (0..width).map(|i| r.get(i)).collect());
-                rows.unwrap().map(|row| row.unwrap()).collect::<Vec<_>>()
-            })
-            .collect()
+        let rows = |db: &Connection, sql: &str| -> Vec<Vec<rusqlite::types::Value>> {
+            let mut all = db.prepare(sql).unwrap();
+            let width = all.column_count();
+            let rows = all.query_map([], |r| (0..width).map(|i| r.get(i)).collect());
+            rows.unwrap().map(|row| row.unwrap()).collect()
         };
-        let before = rows(&db);
-        assert_eq!(before.len(), 3);
+        let tasks = "SELECT rowid, profile_id, request_key, document_id, purpose, analyst,
+            notice, digest, consented_utc, state, cause, reference, attempts, next_utc
+            FROM extractions ORDER BY rowid";
+        let copies = "SELECT * FROM extraction_copies";
+        let before = (rows(&db, tasks), rows(&db, copies));
+        assert_eq!((before.0.len(), before.1.len()), (2, 1));
+        let noted = rows(&db, "SELECT * FROM sync_changes");
         run(&mut db).unwrap();
         assert_eq!(version(&db), LATEST);
-        assert_eq!(rows(&db), before);
-        let broken: i64 = db
-            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
-                r.get(0)
-            })
-            .unwrap();
-        assert_eq!(broken, 0);
-        // Les liens suivent la nouvelle table, et un envoi perdu reste à effacer.
-        db.execute_batch("DELETE FROM documents").unwrap();
-        for (table, left) in [
-            ("extractions", 0),
-            ("extraction_copies", 0),
-            ("extraction_erasures", 1),
+        assert_eq!((rows(&db, tasks), rows(&db, copies)), before);
+        assert!(rows(&db, "PRAGMA foreign_key_check").is_empty());
+        assert!(!db.table_exists(None, "extraction_copies_kept").unwrap());
+        // Une seule tâche en cours par document et par demande, comme avant.
+        let again = "INSERT INTO extractions(profile_id, request_key, document_id, purpose,
+            analyst, notice, digest, consented_utc, next_utc)
+            VALUES ('p', 'b', 'd', 'assess', 'f', 3, 'x', 1, 1)";
+        assert!(db.execute(again, []).is_err());
+        db.execute_batch(
+            "INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan)
+             VALUES ('m', 'p', 's', 0, '{}');
+             INSERT INTO format_examples VALUES ('p', 'd', 's');
+             INSERT INTO format_hints VALUES ('p', 's', '{}');
+             INSERT INTO extractions(profile_id, request_key, mock_id, purpose, analyst, notice,
+                 digest, consented_utc, state, next_utc)
+             VALUES ('p', 'c', 'm', 'compose', 'f', 3, 'x', 1, 'sending', 9999999999);
+             DELETE FROM documents;
+             DELETE FROM mock_exams;",
+        )
+        .unwrap();
+        // La tâche en attente laisse son effacement à demander.
+        assert!(rows(&db, tasks).is_empty() && rows(&db, copies).is_empty());
+        // Celui d'un envoi commencé attend la fin de son délai.
+        let owed = "SELECT request_key, max(next_utc - since_utc, 0) FROM extraction_erasures
+            ORDER BY request_key";
+        let expected = [("a", 0), ("c", LEASE_SECONDS)];
+        let expected = expected.map(|(key, wait)| vec![key.to_owned().into(), wait.into()]);
+        assert_eq!(rows(&db, owed), expected);
+        assert_eq!(rows(&db, "SELECT * FROM sync_changes"), noted);
+    }
+
+    /// La 0029 refait encore la table des tâches : celles des sujets blancs restent aussi.
+    #[test]
+    fn a_base_already_at_0028_keeps_its_tasks_and_receives_the_support_drafts() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        run_first(&mut db, 25).unwrap();
+        assert!(!db.table_exists(None, "support_drafts").unwrap());
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('s', 'p', 'Maths', '#000000', 'generic', 100);
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+             INSERT INTO format_examples VALUES ('p', 'd', 's');
+             INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan)
+             VALUES ('m', 'p', 's', 0, '{}');
+             INSERT INTO mock_sources VALUES ('p', 'm', 'd');
+             INSERT INTO extractions(rowid, profile_id, request_key, document_id, mock_id,
+                 purpose, analyst, notice, digest, consented_utc, state, cause, reference,
+                 attempts, next_utc)
+             VALUES (5, 'p', 'z', 'd', NULL, 'transcribe', 'f', 3, 'x', 1, 'failed', 'refused',
+                     NULL, 1, 2),
+                 (7, 'p', 'b', NULL, 'm', 'compose', 'f', 3, 'y', 3, 'waiting', NULL, 'ref', 1, 4),
+                 (9, 'p', 'a', 'd', NULL, 'assess', 'f', 3, 'w', 5, 'queued', NULL, NULL, 0, 6);
+             INSERT INTO extraction_copies VALUES ('p', 'a', 'k', 1, 1, '[]');",
+        )
+        .unwrap();
+        let rows = |db: &Connection, sql: &str| -> Vec<Vec<rusqlite::types::Value>> {
+            let mut all = db.prepare(sql).unwrap();
+            let width = all.column_count();
+            let rows = all.query_map([], |r| (0..width).map(|i| r.get(i)).collect());
+            rows.unwrap().map(|row| row.unwrap()).collect()
+        };
+        // Une autre table rattachée aux tâches perdrait ses lignes : la 0029 devrait la
+        // refaire aussi.
+        let children =
+            "SELECT DISTINCT m.name FROM sqlite_schema m, pragma_foreign_key_list(m.name) f
+            WHERE m.type = 'table' AND f.\"table\" = 'extractions'";
+        assert_eq!(
+            rows(&db, children),
+            [vec!["extraction_copies".to_owned().into()]]
+        );
+        let kept = [
+            "SELECT rowid, profile_id, request_key, document_id, mock_id, purpose, analyst,
+                 notice, digest, consented_utc, state, cause, reference, attempts, next_utc
+             FROM extractions ORDER BY rowid",
+            "SELECT * FROM extraction_copies",
+            "SELECT * FROM mock_exams",
+            "SELECT * FROM mock_sources",
+            "SELECT * FROM format_examples",
+            "SELECT * FROM extraction_erasures",
+        ];
+        let before = kept.map(|sql| rows(&db, sql));
+        assert_eq!(before.each_ref().map(Vec::len), [3, 1, 1, 1, 1, 0]);
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        assert_eq!(kept.map(|sql| rows(&db, sql)), before);
+        assert_eq!(
+            rows(&db, children),
+            [vec!["extraction_copies".to_owned().into()]]
+        );
+        assert!(rows(&db, "PRAGMA foreign_key_check").is_empty());
+        // Une seule tâche en cours par cible et par demande, et une seule cible par tâche.
+        for (columns, values) in [
+            ("document_id, purpose", "'d', 'assess'"),
+            ("mock_id, purpose", "'m', 'compose'"),
+            ("document_id, mock_id, purpose", "'d', 'm', 'grade'"),
+            ("purpose", "'propose'"),
         ] {
-            let sql = format!("SELECT count(*) FROM {table}");
-            let count: i64 = db.query_row(&sql, [], |r| r.get(0)).unwrap();
-            assert_eq!(count, left, "{table}");
+            let sql = format!(
+                "INSERT INTO extractions(profile_id, request_key, {columns}, analyst, notice,
+                     digest, consented_utc, next_utc)
+                 VALUES ('p', 'c', {values}, 'f', 4, 'x', 1, 1)"
+            );
+            assert!(db.execute(&sql, []).is_err(), "{columns}");
         }
+        // Les liens suivent la nouvelle table, et un envoi perdu reste à effacer.
+        db.execute_batch("DELETE FROM mock_exams; DELETE FROM documents;")
+            .unwrap();
+        assert!(rows(&db, kept[0]).is_empty() && rows(&db, kept[1]).is_empty());
+        let owed = "SELECT request_key FROM extraction_erasures";
+        assert_eq!(rows(&db, owed), [vec!["b".to_owned().into()]]);
     }
 }

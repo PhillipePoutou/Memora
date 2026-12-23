@@ -177,7 +177,13 @@ impl Key {
         let marked = segments.iter().map(|segment| match segment {
             Segment::Text(text) => text.clone(),
             // Deux caractères à usage privé, absents d'un texte ordinaire.
-            Segment::Hidden(text) => format!("\u{e000}{text}\u{e001}"),
+            // Une espace au bord d'un trou compte comme si elle était à côté.
+            Segment::Hidden(text) => {
+                let inside = text.trim();
+                let from = text.len() - text.trim_start().len();
+                let (before, after) = (&text[..from], &text[from + inside.len()..]);
+                format!("{before}\u{e000}{inside}\u{e001}{after}")
+            }
         });
         Self(Format::Cloze, name_key(&marked.collect::<String>()))
     }
@@ -576,6 +582,9 @@ mod tests {
         let before = cloze(&[("x", true), (" et x", false)]);
         let after = cloze(&[("x et ", false), ("x", true)]);
         assert!(before.key() != after.key());
+        let tight = cloze(&[("La ", false), ("raison", true), (" est x", false)]);
+        let loose = cloze(&[("La", false), (" raison ", true), ("est x", false)]);
+        assert!(tight.key() == loose.key());
         assert!(card("Titre").key() != Proposal::Sheet(Sheet::from_plain("Titre", "x")).key());
     }
 

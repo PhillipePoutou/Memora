@@ -922,6 +922,31 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, ni dans l’archive (schéma 24, sans table de plus que le 23) ni vers le service, même si l’élève active les copies : rattachement, texte relu, analyse, questions et réponses restent sur l’appareil. Seul un J avancé se synchronise, comme tout déplacement. Deux appareils peuvent donc proposer chacun une avance pour la même évaluation. Dans l’archive, le texte relu suit le document, seulement si l’élève choisit d’emporter ses documents. Un profil restauré doit rattacher ses copies de nouveau, et une proposition déjà acceptée peut y revenir |
 | Information avant envoi | Version 2, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
 
+## Choix provisoires des sujets blancs (#31)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#sujet-blanc-31). Aucun écran ni fournisseur n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Un total annoncé plus petit que la somme des points lus, ou un barème détaillé sur une ligne, ne donne aucun total. Une seule compétence « …/10 » en tête peut encore passer pour le total. Une somme n’est donnée que si tous les exercices, ou toutes les questions, portent leurs points. Une étude de document ou un schéma ne se reconnaît pas |
+| Origine d’une valeur | Observée, dite par l’élève ou supposée. L’observation l’emporte, puis ce que dit l’élève |
+| Exemples en désaccord | **À confirmer.** La valeur la plus fréquente. À égalité, celle de l’exemple choisi en dernier. Tous les types vus sont gardés |
+| Format générique | **À confirmer.** Questions de cours et exercices, 6 questions, 20 points, durée inconnue. Signalé sur le sujet imprimé |
+| Questions sur le professeur | Types, nombre de questions, total et durée. Aucun texte libre, pour qu’aucun nom n’y entre |
+| Exemples | **À confirmer.** 10 par matière. Un document sert à une seule matière |
+| Réglages | Difficulté (plus facile, pareille, plus difficile), et nombre de questions (1 à 30) ou densité (un quart de moins, pareil, un quart de plus) |
+| Ce qui part pour composer | **À confirmer.** Le texte relu des exemples choisis, en entier, les noms de la matière et des chapitres, les titres des notions et la consigne. La classe de l’élève ne part pas : sans exemple, le fournisseur ne la connaît donc pas. Une copie corrigée choisie comme exemple part donc avec les réponses et notes qu’elle porte |
+| Sujet qui ne passe pas les contrôles | **À confirmer.** Refusé en entier, sans correction automatique du barème. Recommencer demande un nouvel accord |
+| Originalité | **À confirmer.** Refus si la moitié des suites de 6 mots d’un énoncé vient d’un exemple. Un énoncé reformulé, ou de moins de 6 mots, passe. Deux questions identiques à la lettre sont refusées |
+| Solution dans l’énoncé | Réponse ou explication de 4 mots ou plus, « Réponse : … », « (correct) », coche, choix seul en gras. Une fuite reformulée, plus courte et sans annonce, ou entre guillemets, n’est pas vue : à garantir aussi par le fournisseur |
+| Sujet composé | Ne se modifie pas. L’élève peut le supprimer et en préparer un autre |
+| PDF | Écrit par le cœur, sans nouvelle dépendance. Polices Helvetica et Symbol, non jointes : l’appareil ou l’imprimante fournit les siennes. **À confirmer** : un sujet avec du russe, du grec accentué, de l’arabe, « ∥ » ou une flèche de vecteur est refusé dès sa réception |
+| Espaces de réponse | **À confirmer.** Lignes de 8 mm, selon le type et les points. Essai sur papier à faire |
+| Note indicative | Aucun total tant qu’une question reste à vérifier. Jamais dans les évaluations, les moyennes ni les J |
+| Exemple retiré ou supprimé | Il ne part plus, même d’un sujet préparé avant : en préparer un autre. Le sujet déjà composé reste, avec la fréquence observée ce jour-là |
+| Sauvegarde et synchronisation | **À confirmer.** Rien n’en part, comme pour les copies (#30) : ni dans l’archive (schéma 25, sans table de plus que le 23), ni vers le service (#44). Un sujet blanc se perd avec l’appareil. Raison : il cite ses exemples, qui n’ont pas de transfert non plus |
+| Information avant envoi | Version 3, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
+
 ## Choix provisoires des supports assistés (#32)
 
 **À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#supports-assistés-32). Aucun écran ni fournisseur n’existe.
@@ -931,7 +956,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Sources | **À confirmer.** Un brouillon porte sur un seul cours : son résumé, et les documents que l’élève désigne. Un document n’est pas relié à un cours, donc rien ne vérifie qu’il en parle |
 | Texte d’un document | Relu par l’élève, comme pour une copie. Une transcription à vérifier est refusée |
 | Ce qui part à l’analyse | **À confirmer.** Les passages choisis, les titres des notions choisies et les formats. Ni matière, ni chapitre, ni titre du cours |
-| Information avant envoi | Version 3, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
+| Information avant envoi | Version 4, le contenu envoyé ayant changé : une activation plus ancienne est à redonner |
 | Extrait | **À confirmer.** Chaque suggestion cite son passage mot pour mot, aux espaces près, sur 12 caractères au moins ou en entier. Sinon elle est écartée. Rien ne vérifie que la réponse d’une carte est juste : l’élève relit |
 | Doublon | **À confirmer.** Dans la même matière : même recto, même texte avec les mêmes trous, ou même titre de fiche, sans tenir compte de la casse ni des espaces. Deux cartes au même recto et au verso différent sont donc des doublons. Une carte et un texte à trous ne se comparent pas |
 | Limites | **À confirmer.** 50 passages et 200 Kio par sélection, 30 suggestions par brouillon. Le surplus est écarté et signalé |
@@ -941,4 +966,4 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Source réécrite | **À confirmer.** Les suggestions déjà reçues restent valables, une fois le changement montré à l’élève |
 | Lien avec l’extrait | **À confirmer.** Il vit dans le brouillon. Le support créé est relié à sa notion, ou au cours, mais ne garde pas l’extrait |
 | Conservation | 30 jours après le dernier changement, validé ou non. Les supports créés restent |
-| Sauvegarde et synchronisation | **À confirmer.** Les brouillons restent sur l’appareil : ni dans l’archive (schéma 25, sans table de plus que le 23), ni vers le service (#44). Les supports validés partent, comme ceux saisis à la main. Un brouillon commencé sur un appareil ne se retrouve donc pas sur un autre |
+| Sauvegarde et synchronisation | **À confirmer.** Les brouillons restent sur l’appareil : ni dans l’archive (schéma 26, sans table de plus que le 23), ni vers le service (#44). Les supports validés partent, comme ceux saisis à la main. Un brouillon commencé sur un appareil ne se retrouve donc pas sur un autre |

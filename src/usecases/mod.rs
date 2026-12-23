@@ -22,6 +22,7 @@ pub mod history;
 pub mod maintenance;
 pub mod marked_copies;
 pub mod mascot;
+pub mod mock_exams;
 pub mod new_course;
 pub mod planning;
 pub mod preparations;

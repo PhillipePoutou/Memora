@@ -21,6 +21,7 @@ use crate::{
             MAX_REFERENCE_BYTES, Material, Preview, Purpose, State, Task, digest, passages, wait,
         },
         marked_copy::{self, Question},
+        mock_exam::{self, Asked, Brief, Mark, MockQuestion},
         new_course::RequestKey,
         picture::Picture,
         profile::{Invalid, ProfileId},
@@ -36,6 +37,9 @@ pub enum Stamp {
     Pages(i64),
     /// Rattachement de la copie, `content_version`, et version du texte de l'élève.
     Copy { key: String, pages: i64, text: i64 },
+    /// Commande d'un sujet blanc, figée. Une page changée ou un exemple supprimé annule
+    /// la tâche dans la même transaction.
+    Plan,
     /// Brouillon de supports. Sa sélection est fixe : il n'est valable que si elle est
     /// encore entièrement dans ses sources.
     Excerpts,
@@ -48,6 +52,8 @@ pub struct Outgoing {
     pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<(NotionId, String)>,
+    pub brief: Option<Brief>,
+    pub paper: Vec<Asked>,
     pub formats: Vec<Format>,
 }
 
@@ -65,7 +71,10 @@ pub enum Step {
     Finish(Vec<Passage>),
     /// Questions d'une copie. Si elle a changé, la tâche échoue et rien n'est gardé.
     Assess(Stamp, Vec<Question>),
-    /// Suggestions plausibles, à trier en les enregistrant. Même règle.
+    /// Correction d'un sujet blanc, aux mêmes conditions.
+    Grade(Stamp, Vec<Mark>),
+    Compose(Vec<MockQuestion>),
+    /// Suggestions plausibles, à trier en les enregistrant. Le brouillon est relu avant.
     Propose(Vec<Proposed>),
     Fail(Cause),
 }
@@ -225,6 +234,8 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
         pages,
         texts: outgoing.texts.clone(),
         notions: titles.collect(),
+        brief: outgoing.brief.clone(),
+        paper: outgoing.paper.clone(),
         formats: outgoing.formats.clone(),
     })
 }
@@ -232,8 +243,13 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
 /// Montre exactement ce qui partirait. N'écrit et n'envoie rien : refuser, c'est
 /// abandonner l'aperçu. Le calcul est lourd. Pour [`Purpose::Assess`], le document est
 /// rattaché à une évaluation et son texte relu par l'élève : seuls partent ce texte et
-/// les titres des notions. Pour [`Purpose::Propose`], `about` est un brouillon de supports :
-/// seuls partent ses passages, les titres des notions choisies et les formats.
+/// les titres des notions. Pour [`Purpose::Compose`], `about` est un sujet blanc préparé :
+/// partent les textes relus de ses exemples, les titres de ses notions et sa consigne, avec
+/// les noms de la matière et des chapitres.
+/// Pour [`Purpose::Grade`], c'est la copie d'un sujet blanc : partent son texte relu, le
+/// sujet et ses réponses attendues.
+/// Pour [`Purpose::Propose`], `about` est un brouillon de supports : seuls partent ses
+/// passages, les titres des notions choisies et les formats.
 pub fn preview<S: Extractions>(
     store: &S,
     analyst: Option<&dyn Analyst>,
@@ -296,7 +312,7 @@ pub fn cancel<S: Extractions>(
     now_utc: i64,
 ) -> Result<bool, Error<S::Error>> {
     let about = about.into();
-    status(store, owner, about.clone())?;
+    status(store, owner, &about)?;
     (store.cancel_extraction(owner, &about, now_utc)).map_err(Error::Storage)
 }
 
@@ -371,7 +387,7 @@ fn exchange<S: Extractions>(
             return fail(&task, Cause::Changed);
         };
         // La réponse serait jetée : autant ne rien envoyer.
-        if task.purpose == Purpose::Assess {
+        if matches!(outgoing.stamp, Stamp::Copy { .. }) {
             let origin = store.load_origin(owner, &task.key);
             let origin = origin.map_err(Error::Storage)?;
             if origin.is_none_or(|(stamp, _)| stamp != outgoing.stamp) {
@@ -414,6 +430,32 @@ fn exchange<S: Extractions>(
                         }
                         _ => Some(Step::Fail(Cause::Changed)),
                     }
+                }
+                (Purpose::Grade, Answer::Grades(raw)) => {
+                    let origin = store.load_origin(owner, &task.key);
+                    match origin.map_err(Error::Storage)? {
+                        Some((stamp, _)) if stamp == outgoing.stamp => {
+                            mock_exam::graded(raw, &outgoing.paper, &outgoing.texts)
+                                .map(|marks| Step::Grade(stamp, marks))
+                        }
+                        _ => Some(Step::Fail(Cause::Changed)),
+                    }
+                }
+                (Purpose::Compose, Answer::Subject(raw)) => {
+                    let notions: Vec<_> = outgoing.notions.iter().map(|(n, _)| n.clone()).collect();
+                    // Notions et exemples doivent être ceux de l'envoi, pour y relier et y
+                    // comparer les questions. L'empreinte couvre toute la demande : un
+                    // chapitre renommé entre-temps demande aussi un nouvel accord.
+                    let same = redacted(&outgoing).is_some_and(|sent| {
+                        digest(&task.analyst, task.purpose, &sent) == task.digest
+                    });
+                    (outgoing.brief.as_ref()).map(|brief| {
+                        if !same {
+                            return Step::Fail(Cause::Changed);
+                        }
+                        mock_exam::composed(raw, brief, &notions, &outgoing.texts)
+                            .map_or_else(Step::Fail, Step::Compose)
+                    })
                 }
                 (Purpose::Propose, Answer::Supports(raw)) => {
                     let (texts, notions) = (outgoing.texts.len(), outgoing.notions.len());

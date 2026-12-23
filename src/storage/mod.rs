@@ -35,6 +35,7 @@ mod maintenance;
 mod marked_copies;
 mod mascot;
 mod migrations;
+mod mock_exams;
 mod new_course;
 mod planning;
 mod preparations;

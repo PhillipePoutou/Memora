@@ -2,7 +2,7 @@ use super::{
     Result, Store, StoreError,
     courses::{lineage, notions_of, read as read_row},
     documents::{STUDENT, read_text},
-    sheets,
+    extractions, sheets,
     supports::{self, segments},
 };
 use crate::{
@@ -286,6 +286,8 @@ pub(super) fn proposable(
         notions: (selection.notions.into_iter())
             .filter_map(|id| titles.get(&id).cloned().map(|title| (id, title)))
             .collect(),
+        brief: None,
+        paper: Vec::new(),
         formats: selection.formats,
     }))
 }
@@ -579,11 +581,20 @@ impl SupportDrafts for Store {
         })
     }
 
-    fn delete_support_draft(&self, owner: &ProfileId, id: &SupportDraftId) -> Result<bool> {
-        let deleted = self.0.execute(
+    fn delete_support_draft(
+        &self,
+        owner: &ProfileId,
+        id: &SupportDraftId,
+        now_utc: i64,
+    ) -> Result<bool> {
+        let tx = self.writing()?;
+        // Note d'abord ce qui reste à effacer chez le fournisseur.
+        extractions::cancel(&tx, owner, Some(&id.into()), now_utc)?;
+        let deleted = tx.execute(
             "DELETE FROM support_drafts WHERE profile_id = ? AND id = ?",
             [owner.as_str(), id.as_str()],
         )?;
+        tx.commit()?;
         Ok(deleted > 0)
     }
 }
