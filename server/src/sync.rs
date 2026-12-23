@@ -487,6 +487,9 @@ async fn apply(
 pub struct Cursor {
     epoch: Uuid,
     after: i64,
+    /// Lecture entière commencée à 0 : aucune suppression oubliée ne lui manque.
+    #[serde(default)]
+    whole: bool,
 }
 
 /// Objets changés depuis `after`, du plus ancien changement au plus récent.
@@ -503,7 +506,7 @@ pub async fn pull(
         return Err(Failure::Invalid("cursor"));
     }
     // Des suppressions ont pu être oubliées depuis : relire tout.
-    if cursor.after > 0 && cursor.after < settings.purged {
+    if cursor.after > 0 && cursor.after < settings.purged && !cursor.whole {
         return Err(Failure::Outdated("cursor_expired"));
     }
     let mut kinds = REVIEW_KINDS.to_vec();

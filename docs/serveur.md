@@ -43,7 +43,7 @@ Crate `server` : comptes, sessions, profils rattachés et leur synchronisation, 
 | `GET /profiles/{id}/sync` | — | `reviews`, `documents` (accords actifs), `epoch`, `head` |
 | `POST /profiles/{id}/sync` | `usage` (`reviews` ou `documents`), `consent_version` | 200, même forme. Accord daté, un par usage |
 | `POST /profiles/{id}/sync/withdrawal` | `usage`, `erase` | 200, même forme. Accord retiré pour tous les appareils |
-| `GET /profiles/{id}/objects?epoch=…&after=…` | révision déjà lue, 0 au départ | `objects` (`kind`, `id`, `revision`, `content` ou `null` si supprimé), `next`, `more` |
+| `GET /profiles/{id}/objects?epoch=…&after=…` | révision déjà lue, 0 au départ. `whole=true` à chaque page d’une lecture commencée à 0 | `objects` (`kind`, `id`, `revision`, `content` ou `null` si supprimé), `next`, `more` |
 | `POST /profiles/{id}/operations` | `epoch`, `operations` : `key`, `kind`, `id`, `base`, `content` ou `null` | `results` : `key`, `status`, `revision` |
 
 Jetons : `session_id`, `account_id`, `access_token`, `access_expires_utc`, `refresh_token`, `refresh_expires_utc`.

@@ -267,7 +267,11 @@ async fn a_deletion_reaches_everyone_and_is_not_undone_by_a_late_device() {
     assert_eq!(s.count("sync_objects").await, 1);
     device.read(1).await.fails(409, "cursor_expired");
     device.read(2).await.expect(200);
+    // La suite d'une lecture entière n'est pas une absence.
     device.read(0).await.expect(200);
+    let path = format!("objects?epoch={}&after=1&whole=true", device.epoch().await);
+    let page = device.call("GET", &path, Value::Null).await.expect(200);
+    assert_eq!(page["objects"].as_array().unwrap().len(), 1);
     s.end().await;
 }
 
