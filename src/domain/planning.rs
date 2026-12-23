@@ -308,14 +308,9 @@ fn adapted(f: &mut fmt::Formatter<'_>, step: Step, adjustment: &Adjustment) -> f
     }
     write!(f, " (règles {}, {days} j", step.rules().number())?;
     if *percent != 100 {
-        let change = if *percent < 100 {
-            "raccourci"
-        } else {
-            "allongé"
-        };
         write!(
             f,
-            ", intervalle {change} à {percent} % d’après {observed} essais antérieurs"
+            ", coefficient {percent} % d’après {observed} essais antérieurs"
         )?;
     }
     if *window > 0 {

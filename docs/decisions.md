@@ -301,7 +301,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Sujet | Choix provisoire |
 |---|---|
 | Cycles déjà ouverts | Ils finissent avec les règles version 1, sans adaptation. Seuls les cycles ouverts ensuite suivent la version 2. Leurs essais comptent dans le profil quelle que soit leur version |
-| Essais retenus | Tous ceux du palier dans la matière, reprises et remontées après un zéro comprises, tous chapitres et cycles confondus. La séance en cours n'en fait pas partie |
+| Essais retenus | Tous ceux du palier dans la matière, reprises et remontées après un zéro comprises, tous chapitres et cycles confondus, y compris ceux déjà enregistrés le même jour. La séance en cours n'en fait pas partie |
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
