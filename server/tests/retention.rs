@@ -251,9 +251,12 @@ async fn a_blocked_journal_does_not_hold_the_answer() {
         .execute(&mut *blocking)
         .await
         .unwrap();
-    let reply = s.call("GET", "/v1/account", &a.access, Value::Null);
-    let reply = tokio::time::timeout(std::time::Duration::from_secs(10), reply).await;
-    reply.unwrap().expect(200);
+    // Plus de requêtes que de connexions : aucune ne reste prise.
+    for _ in 0..12 {
+        let reply = s.call("GET", "/v1/account", &a.access, Value::Null);
+        let reply = tokio::time::timeout(std::time::Duration::from_secs(3), reply).await;
+        reply.unwrap().expect(200);
+    }
     blocking.rollback().await.unwrap();
     s.end().await;
 }

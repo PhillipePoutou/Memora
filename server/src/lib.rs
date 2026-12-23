@@ -25,6 +25,8 @@ use mail::Mailer;
 use sqlx::PgPool;
 use std::sync::Arc;
 
+const LONGEST_SEND: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Instant courant en secondes Unix, remplaçable dans les tests.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
@@ -41,6 +43,12 @@ pub struct App {
 impl App {
     pub fn now(&self) -> i64 {
         (self.clock)()
+    }
+
+    /// Une messagerie qui ne répond pas vaut un échec, avant la coupure de la requête.
+    pub async fn send(&self, to: &str, message: mail::Message) -> Result<(), mail::Undelivered> {
+        let sent = tokio::time::timeout(LONGEST_SEND, self.mailer.send(to, message)).await;
+        sent.unwrap_or(Err(mail::Undelivered))
     }
 }
 

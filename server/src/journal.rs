@@ -36,7 +36,34 @@ pub async fn record(State(app): State<App>, mut request: Request, next: Next) ->
     let status = response.status().as_u16() as i16;
     // Un journal en panne ou lent ne change pas la réponse déjà décidée. Le compte peut avoir
     // disparu pendant la requête.
-    let written = sqlx::query(
+    let written = write(&app, method, route, status, account);
+    match tokio::time::timeout(LONGEST_WRITE, written).await {
+        Ok(Ok(())) => {}
+        Ok(Err(cause)) => {
+            let _ = Failure::from(cause);
+        }
+        Err(_) => crate::report("journal", "trop lent"),
+    }
+    response
+}
+
+/// PostgreSQL abandonne de lui-même une écriture qui attend : sinon elle garderait sa
+/// connexion, et le service n'en aurait bientôt plus.
+async fn write(
+    app: &App,
+    method: String,
+    route: String,
+    status: i16,
+    account: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    let mut tx = app.db.begin().await?;
+    sqlx::query(
+        "SELECT set_config('lock_timeout', '500ms', true),
+                set_config('statement_timeout', '1s', true)",
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
         "INSERT INTO journal AS j (hour_utc, method, route, status, account_id, count)
          VALUES ($1, $2, $3, $4, (SELECT id FROM accounts WHERE id = $5 FOR KEY SHARE), 1)
          ON CONFLICT (hour_utc, method, route, status, account_id)
@@ -47,13 +74,7 @@ pub async fn record(State(app): State<App>, mut request: Request, next: Next) ->
     .bind(route)
     .bind(status)
     .bind(account)
-    .execute(&app.db);
-    match tokio::time::timeout(LONGEST_WRITE, written).await {
-        Ok(Ok(_)) => {}
-        Ok(Err(cause)) => {
-            let _ = Failure::from(cause);
-        }
-        Err(_) => crate::report("journal", "trop lent"),
-    }
-    response
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
 }
