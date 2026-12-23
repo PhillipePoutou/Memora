@@ -88,11 +88,11 @@ Le service garde le dernier état de chaque objet et le numérote. **Il ne lit p
 - **Reprise.** Une `key` déjà aboutie rend la même révision, sans rien écrire. Elle est gardée comme une session sans usage (`MEMORA_SESSION_DAYS`, 90 jours), dans la limite des 20 000 dernières du profil ; ensuite la répétition est un `conflict`. Une clé ne sert que pour un objet. Sans réponse, renvoyer la même opération à l’identique.
 - **Lecture.** Garder `next` comme curseur une fois la page enregistrée, et continuer tant que `more` est vrai.
 - **Suppression.** Le contenu part aussitôt, une marque sans contenu reste 12 mois. Elle est gardée même pour un objet inconnu du service : un autre appareil peut encore l’avoir. `deleted` : l’objet a été supprimé, puis le service restauré d’avant sa création, ne pas le renvoyer. `cursor_expired` : l’appareil est absent depuis plus longtemps.
-- **Époque.** Elle change après un effacement ou une restauration. `epoch_changed` : relire depuis 0, puis renvoyer ce qui manque.
+- **Époque.** Elle change après un effacement, une restauration, ou le retour de l’accord sur les copies. Une révision n’est jamais donnée deux fois, même après une restauration : un contenu reçu sous une révision plus petite que celle déjà connue est plus ancien. `epoch_changed` : relire depuis 0, puis renvoyer ce qui manque.
 
 Limites : 200 opérations par envoi, 2 Mio par objet, 256 Mio par profil, objets supprimés compris pour 1 000 octets chacun. Un identifiant n’accepte que lettres, chiffres, point et tiret : jamais un nom de fichier.
 
-L’export du compte ne contient pas les objets : ils se lisent en entier par `GET /profiles/{id}/objects?after=0`. Après un arrêt sans effacement, il faut redonner l’accord pour les lire, ou les effacer.
+L’export du compte ne contient pas les objets : ils se lisent en entier par `GET /profiles/{id}/objects?epoch=…&after=0`, puis `after=<next>&whole=true` tant que `more` est vrai. Après un arrêt sans effacement, il faut redonner l’accord pour les lire, ou les effacer.
 
 ## Protection
 
