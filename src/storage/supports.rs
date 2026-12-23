@@ -182,6 +182,16 @@ impl Supports for Store {
             if unchanged {
                 return Ok(Write::Done(current));
             }
+            // Un texte simple à la place des blocs perdrait la structure (#48).
+            let structured: bool = db.query_row(
+                "SELECT blocks IS NOT NULL FROM support_versions
+                 WHERE profile_id = ? AND support_id = ? AND version = ?",
+                params![owner.as_str(), id.as_str(), version],
+                |r| r.get(0),
+            )?;
+            if structured {
+                return Ok(Write::Refused(Invalid::StructuredSheet));
+            }
             write_version(db, owner, id.as_str(), version + 1, content)?;
             db.execute(
                 "UPDATE supports SET version = version + 1 WHERE profile_id = ? AND id = ?",
@@ -483,7 +493,7 @@ fn target_exists(db: &Connection, owner: &ProfileId, target: &Target) -> Result<
 }
 
 /// La cible existe dans ce profil et dans la matière du support.
-fn target_in(
+pub(super) fn target_in(
     db: &Connection,
     owner: &ProfileId,
     target: &Target,
@@ -501,7 +511,12 @@ fn target_in(
 }
 
 /// Une liaison déjà posée ne change rien.
-fn link(db: &Connection, owner: &ProfileId, support: &str, target: &Target) -> Result<()> {
+pub(super) fn link(
+    db: &Connection,
+    owner: &ProfileId,
+    support: &str,
+    target: &Target,
+) -> Result<()> {
     let (column, target) = link_parts(target);
     db.execute(
         &format!(
@@ -570,7 +585,11 @@ fn links_of(db: &Connection, owner: &ProfileId, support: &str) -> Result<Vec<Tar
 }
 
 /// Le verso d'une carte n'est pas lu.
-fn read_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Support>> {
+pub(super) fn read_support(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &str,
+) -> Result<Option<Support>> {
     let row = db
         .query_row(
             "SELECT s.subject_id, s.deck_id, s.kind, s.version, s.created_utc, v.front,
@@ -612,7 +631,7 @@ fn read_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<S
     }))
 }
 
-fn require_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Support> {
+pub(super) fn require_support(db: &Connection, owner: &ProfileId, id: &str) -> Result<Support> {
     read_support(db, owner, id)?.ok_or(StoreError::Unreadable("support"))
 }
 
