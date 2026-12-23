@@ -465,7 +465,7 @@ impl ReviewView {
 
 /// Faux pour le second clic d'un double-clic, qui viserait ce qui vient d'arriver sous le
 /// pointeur.
-fn is_first(event: &ClickEvent) -> bool {
+pub(super) fn is_first(event: &ClickEvent) -> bool {
     event.click_count() < 2
 }
 

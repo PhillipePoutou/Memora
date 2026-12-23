@@ -76,6 +76,16 @@ pub fn back_to_top(cx: &mut App) {
     page.handle.set_offset(Default::default());
 }
 
+/// Fait défiler la page de presque une hauteur, vers le bas si `pages` est positif : du
+/// texte sans contrôle se lit ainsi sans souris.
+pub fn scroll_page(pages: f32, cx: &mut App) {
+    let handle = &cx.default_global::<PageScroll>().handle;
+    let offset = handle.offset();
+    let y = offset.y - handle.bounds().size.height * 0.85 * pages;
+    let y = y.max(-handle.max_offset().y).min(px(0.));
+    handle.set_offset(point(offset.x, y));
+}
+
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 enum Kind {
