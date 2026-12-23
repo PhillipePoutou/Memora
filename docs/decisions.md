@@ -463,7 +463,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses ch
 | Sujet | Choix provisoire |
 |---|---|
 | Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser. Il s'écrit et se lit ligne à ligne |
-| Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
+| Chiffrement | Facultatif, par phrase secrète, au format `age` : [détail](#chiffrement-de-la-sauvegarde-42). Sans phrase, l'archive se lit avec un éditeur de texte. L'écran ne le propose pas encore |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
 | Contenu | Tout le profil choisi : programmes, préférences connues, réglages des rappels, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
 | Images des fiches | Au choix à l'export : avec ou sans. Leur nombre et leur poids dans l'archive sont donnés avant d'écrire. L'écran propose la case décochée, comme pour les pièces (S2), et dit ce que l'élève perd ainsi |
@@ -479,6 +479,23 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses ch
 | Export | L'archive est écrite dans le fichier choisi puis relue comme à l'import : un profil aux données incohérentes n'est pas exporté, et le fichier entamé est retiré. Une application fermée en plein export peut laisser un fichier incomplet, que la restauration refuse |
 | Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
 | Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
+
+### Chiffrement de la sauvegarde (#42)
+
+Options prudentes et réversibles, **à confirmer**. Emploi par un écran : [sauvegarde chiffrée](sauvegarde-chiffree.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Format | [`age`](https://age-encryption.org), mode phrase secrète, autour de l'archive inchangée. Le fichier s'ouvre aussi sans Memora, avec l'outil `age` |
+| Bibliothèque | `age` 0.13.0 (projet `rage`), publiée le 1er décembre 2026, dépôt actif, licence MIT ou Apache 2.0. Encore en version 0 : ses auteurs la disent bêta. Elle ajoute 65 paquets à `Cargo.lock`, tous sous licence permissive, sans faille connue dans la base OSV au 23 décembre 2026 |
+| Phrase | 12 caractères au moins, espaces non comptés, sur une ligne. Exigé pour écrire seulement : un fichier préparé avec l'outil `age` et une phrase plus courte s'ouvre |
+| Accents | Ramenés à leur forme composée (NFC), pour qu'une même phrase marche d'un système à l'autre. Une phrase créée hors de Memora avec des accents décomposés, cas rare, ne s'ouvrirait pas |
+| Oubli | Aucune récupération, et l'élève doit en être averti avant d'écrire |
+| Coût de la phrase | 2^18 à l'écriture, comme l'outil `age` : environ une seconde et 256 Mio. Fixe, pour qu'un ordinateur rapide n'écrive pas un fichier qu'un téléphone n'ouvrirait pas. À essayer sur de vrais téléphones |
+| Coût accepté | 2^19 au plus, soit 512 Mio et deux fois plus de temps. Au-delà, refus immédiat, y compris d'un fichier légitime écrit avec un coût plus élevé par un autre outil. La bibliothèque réserve cette mémoire d'un bloc, et en manquer arrêterait Memora : à essayer sur de vrais téléphones. Relever ce plafond plus tard ne casse rien |
+| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Les autres dégâts sont annoncés comme un fichier abîmé, sauf dans la signature du fichier (« pas une archive ») et dans sa version ou son genre de clé (« chiffré d'une façon que Memora ne sait pas lire »), ou s'il gonfle le coût inscrit (« demanderait trop de calcul ») |
+| Nom du fichier | `.memora`, chiffré ou non : Memora reconnaît le contenu, pas le nom |
+| Force de la phrase | Seule la longueur est jugée. Une phrase longue mais facile à deviner est acceptée |
 
 ### Écran de sauvegarde (#38)
 
