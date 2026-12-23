@@ -547,7 +547,15 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
             }
         }),
         // Déplacement d'une version que le cycle n'a pas atteinte, ou illisible.
-        cell("review_moves", "cycle_version", Cell::Integer(99)),
+        // La version courante du cycle est déjà une de trop.
+        Box::new(|a| {
+            let id = find(a, "review_moves", "origin", "redistribution", "cycle_id");
+            let cycles = a.tables.iter().find(|t| t.name == "cycles").unwrap();
+            let at = |name: &str| cycles.columns.iter().position(|c| c == name).unwrap();
+            let cycle = cycles.rows.iter().find(|row| row[at("id")] == id);
+            let current = cycle.unwrap()[at("version")].clone();
+            set(a, "review_moves", 0, "cycle_version", current);
+        }),
         cell("review_moves", "origin", text("autre")),
         cell("review_moves", "to_day", text("2026-02-30")),
         // Trous qui ne découpent pas le texte.
@@ -692,6 +700,26 @@ fn only_the_chosen_profile_leaves_and_no_secret_with_it() {
     }
     let unknown = backup::export(&store, &ProfileId::new("inconnu"), J0);
     assert!(matches!(unknown, Err(Error::NotFound)));
+}
+
+/// Une préférence ajoutée ne compile pas ici tant qu'elle n'est pas essayée.
+#[test]
+fn every_preference_travels() {
+    let (first, second) = (
+        TempDb::new("preferences"),
+        TempDb::new("preferences-target"),
+    );
+    let source = Store::open(first.path()).unwrap();
+    // Aucune valeur par défaut, qui ne serait pas écrite.
+    let Preferences { card_size, theme } = details("Élève").preferences;
+    assert_ne!(card_size, Preferences::default().card_size);
+    assert_ne!(theme, Preferences::default().theme);
+    let owner = profiles::create(&source, details("Élève")).unwrap();
+    let export = exported(&source, &owner.id);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let restored = profiles::Profiles::load(&target, &restored.id).unwrap();
+    assert_eq!(restored.unwrap().details, owner.details);
 }
 
 #[test]
