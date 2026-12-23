@@ -16,7 +16,8 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
 | Résultat de cycle | cycle et version du cycle, date prévue, date locale effective, palier, seuil appliqué, version des règles, score entier 0–100. Un par séance, jamais modifié. Pour un palier validé : essais retenus, coefficient, fenêtre et délai de l’intervalle |
 | Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |
-| Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. Préparations à venir (#19) |
+| Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. |
+| Préparation | évaluation, chapitre, jour accepté, jour où elle est faite. Ni palier ni score, aucun lien avec un cycle |
 | Supports | cartes recto/verso, fiches, pièces, analyse par question, origine et statut de validation |
 | Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
 | Proposition | date du calcul, versions des plafonds et des cycles, charge et places avant/après par jour, déplacements motivés, conflits. Calculée à la demande, jamais enregistrée |

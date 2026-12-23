@@ -62,6 +62,9 @@ pub struct Situation {
     /// J à faire dans les `HORIZON_DAYS` jours à partir d'aujourd'hui, retards
     /// compris.
     pub candidates: Vec<Candidate>,
+    /// Jours des préparations à faire (#19). Elles prennent une place et ne sont pas
+    /// déplacées ici : leur contrôle en repropose les jours.
+    pub preparations: Vec<NaiveDate>,
 }
 
 /// Proposition complète. Deux propositions égales reposent sur les mêmes données :
@@ -87,8 +90,8 @@ impl Proposal {
     }
 }
 
-/// Charge d'un jour, en nombre de J : chaque cycle d'une bulle compte. Celle
-/// d'aujourd'hui ne compte que les J qui restent à faire.
+/// Charge d'un jour, en nombre de J et de préparations : chaque cycle d'une bulle
+/// compte. Celle d'aujourd'hui ne compte que ce qui reste à faire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DayPlan {
     pub date: NaiveDate,
@@ -96,6 +99,8 @@ pub struct DayPlan {
     pub limit: Option<Limit>,
     pub before: usize,
     pub after: usize,
+    /// Préparations comprises dans `before` et `after`.
+    pub preparations: usize,
 }
 
 impl DayPlan {
@@ -112,7 +117,10 @@ pub enum Cause {
     /// Plafond à zéro ou date indisponible.
     Unavailable,
     OverLimit {
+        /// J et préparations.
         planned: usize,
+        /// Préparations comprises dans `planned`.
+        preparations: usize,
         limit: usize,
     },
 }
@@ -159,9 +167,12 @@ pub struct Choice {
 pub struct Conflict {
     pub date: NaiveDate,
     pub limit: Limit,
-    /// Nombre de J au-delà du plafond, la proposition appliquée.
+    /// Nombre de J et de préparations au-delà du plafond, la proposition appliquée.
     pub excess: usize,
-    /// Tous les J qui restent ce jour, le plus prioritaire en tête.
+    /// Préparations de ce jour, comprises dans la charge.
+    pub preparations: usize,
+    /// Tous les J qui restent ce jour, le plus prioritaire en tête. Vide si seules des
+    /// préparations le surchargent.
     pub choices: Vec<Choice>,
 }
 
@@ -191,18 +202,29 @@ fn exam_day(day: NaiveDate, days: Option<i64>) -> Option<NaiveDate> {
     day.checked_add_signed(TimeDelta::try_days(days?)?)
 }
 
-/// Nombre de J par jour, au fil des déplacements proposés.
-struct Loads<'a> {
+/// Nombre de J et de préparations par jour, au fil des places proposées.
+pub(super) struct Loads<'a> {
     capacity: &'a Capacity,
     counts: BTreeMap<NaiveDate, usize>,
 }
 
-impl Loads<'_> {
-    fn on(&self, day: NaiveDate) -> usize {
+impl<'a> Loads<'a> {
+    pub(super) fn new(capacity: &'a Capacity) -> Self {
+        Self {
+            capacity,
+            counts: BTreeMap::new(),
+        }
+    }
+
+    pub(super) fn add(&mut self, day: NaiveDate) {
+        *self.counts.entry(day).or_default() += 1;
+    }
+
+    pub(super) fn on(&self, day: NaiveDate) -> usize {
         self.counts.get(&day).copied().unwrap_or(0)
     }
 
-    fn room(&self, day: NaiveDate) -> usize {
+    pub(super) fn room(&self, day: NaiveDate) -> usize {
         self.capacity.on(day).map_or(usize::MAX, |limit| {
             (limit.revisions() as usize).saturating_sub(self.on(day))
         })
@@ -244,7 +266,7 @@ impl Loads<'_> {
                 .collect();
             days.reverse();
             if let Some(day) = days.into_iter().min_by_key(|day| self.on(*day)) {
-                *self.counts.entry(day).or_default() += 1;
+                self.add(day);
                 reserved.push(day);
             }
         }
@@ -260,31 +282,38 @@ pub fn propose(situation: Situation) -> Proposal {
         capacity,
         capacity_version,
         candidates,
+        preparations,
     } = situation;
     let mut cycles: Vec<_> = candidates
         .iter()
         .map(|c| (c.item.card.cycle_id.clone(), c.version))
         .collect();
     cycles.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+    let mut loads = Loads::new(&capacity);
     let mut waiting: BTreeMap<NaiveDate, Vec<Candidate>> = BTreeMap::new();
     for candidate in candidates {
         let day = candidate.item.due.max(today);
+        loads.add(day);
         waiting.entry(day).or_default().push(candidate);
     }
-    let before: BTreeMap<_, _> = waiting.iter().map(|(day, c)| (*day, c.len())).collect();
-    let mut loads = Loads {
-        capacity: &capacity,
-        counts: before.clone(),
-    };
+    let mut prepared: BTreeMap<NaiveDate, usize> = BTreeMap::new();
+    for day in preparations {
+        loads.add(day);
+        *prepared.entry(day).or_default() += 1;
+    }
+    let prepared = |day| prepared.get(&day).copied().unwrap_or(0);
+    let before = loads.counts.clone();
 
     let mut moves = Vec::new();
     let mut stuck = Vec::new();
     for from in today.iter_days().take(WINDOW_DAYS) {
-        let (Some(mut planned), Some(limit)) = (waiting.remove(&from), capacity.on(from)) else {
+        let Some(limit) = capacity.on(from) else {
             continue;
         };
+        let mut planned = waiting.remove(&from).unwrap_or_default();
+        let total = planned.len() + prepared(from);
         let allowed = limit.revisions() as usize;
-        let excess = planned.len().saturating_sub(allowed);
+        let excess = total.saturating_sub(allowed);
         if excess == 0 {
             continue;
         }
@@ -292,7 +321,8 @@ pub fn propose(situation: Situation) -> Proposal {
             Cause::Unavailable
         } else {
             Cause::OverLimit {
-                planned: planned.len(),
+                planned: total,
+                preparations: prepared(from),
                 limit: allowed,
             }
         };
@@ -330,6 +360,7 @@ pub fn propose(situation: Situation) -> Proposal {
             date,
             limit,
             excess,
+            preparations: prepared(date),
             choices: choices.collect(),
         }
     });
@@ -339,6 +370,7 @@ pub fn propose(situation: Situation) -> Proposal {
         limit: capacity.on(date),
         before: before.get(&date).copied().unwrap_or(0),
         after: loads.on(date),
+        preparations: prepared(date),
     });
     Proposal {
         date: today,
@@ -393,11 +425,21 @@ impl fmt::Display for Cause {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unavailable => write!(f, "jour indisponible"),
-            Self::OverLimit { planned, limit } => write!(
-                f,
-                "{planned} J prévus pour un plafond de {limit}, celui-ci est parmi les moins \
-                 prioritaires qui peuvent être déplacés"
-            ),
+            Self::OverLimit {
+                planned,
+                preparations,
+                limit,
+            } => {
+                write!(f, "{} J", planned.saturating_sub(*preparations))?;
+                if *preparations > 0 {
+                    write!(f, " et {preparations} préparation(s)")?;
+                }
+                write!(
+                    f,
+                    " prévus pour un plafond de {limit}, celui-ci est parmi les moins \
+                     prioritaires qui peuvent être déplacés"
+                )
+            }
         }
     }
 }

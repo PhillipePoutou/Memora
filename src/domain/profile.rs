@@ -107,6 +107,8 @@ pub enum Invalid {
     ConfirmedScore,
     /// Séance terminée sans auto-évaluation.
     MissingRecallScore,
+    /// Préparation demandée le jour du contrôle ou après.
+    PastExam,
     /// Heure illisible ou hors de 00:00 à 23:59.
     Time,
     /// Fin qui ne suit pas le début.
@@ -185,6 +187,7 @@ impl fmt::Display for Invalid {
             Self::EarlyReview => "la révision n'est pas encore due",
             Self::ConfirmedScore => "le score est déjà confirmé",
             Self::MissingRecallScore => "le score n'est pas confirmé",
+            Self::PastExam => "le contrôle est déjà arrivé",
             Self::Time => "l'heure n'est pas valide",
             Self::Hours => "la fin doit suivre le début",
             Self::Period => "le dernier jour précède le premier",

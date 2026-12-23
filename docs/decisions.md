@@ -234,7 +234,7 @@ Options prudentes et réversibles, à confirmer.
 | Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
 | Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 11 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
 | Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
-| Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
+| Préparations hors cycle | Enregistrées à part (#19) : aucune n'écrit dans les résultats de cycle |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
 
 ## Choix provisoires du tri des priorités (#15)
@@ -388,3 +388,27 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
+
+## Choix provisoires des préparations ciblées (#19)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, les rappels de #33.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre |
+| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle |
+| J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
+| Sans place | Signalé par chapitre, sans rien écrire |
+| Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
+| Préparation déjà acceptée | Garde son jour tant qu'il convient. Elle est reproposée ailleurs si le jour dépasse son plafond, sort des sept jours ou n'est plus utile |
+| Date du contrôle modifiée | Les préparations de ce contrôle qui ne le précèdent plus partent aussitôt. Les autres restent jusqu'à ce que l'élève accepte les nouveaux jours proposés. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
+| Contrôle annulé ou retiré | Toutes ses préparations partent, même faites. Rétablir le contrôle demande une nouvelle proposition |
+| Résultat reçu, chapitre retiré | Les préparations restant à faire partent, celles déjà faites restent |
+| Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Elle ne peut plus être marquée faite le jour du contrôle |
+| Faite en avance | Autorisé : aucun intervalle n'en dépend. Le jour réel est gardé |
+| Même jour qu'un J du chapitre | Les deux restent et prennent chacun une place. Le J seul fait avancer son cycle, et il est nommé. Faire la préparation ne valide pas le J, ni l'inverse |
+| Charge | Une place par préparation à faire, dans la redistribution (#17) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
+| Redistribution | Elle ne déplace que des J, jamais une préparation. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
+| Retrait d'une seule préparation | Non proposé |

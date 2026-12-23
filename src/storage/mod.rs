@@ -29,6 +29,7 @@ mod history;
 mod migrations;
 mod new_course;
 mod planning;
+mod preparations;
 mod priority;
 mod profiles;
 mod redistribution;

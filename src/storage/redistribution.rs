@@ -1,7 +1,7 @@
 use super::{
     Result, Store, StoreError, capacity,
     courses::{day, lineage, read},
-    history,
+    history, preparations,
     priority::due_until,
 };
 use crate::{
@@ -166,6 +166,10 @@ fn situation(db: &Connection, owner: &ProfileId, today: NaiveDate) -> Result<Sit
         capacity: settings.capacity,
         capacity_version: settings.version,
         candidates,
+        preparations: preparations::pending(db, owner, today)?
+            .into_iter()
+            .map(|(day, _)| day)
+            .collect(),
     })
 }
 
