@@ -175,6 +175,10 @@ impl Today {
         let (Some(landing), Ok(agenda)) = (landing, &self.agenda) else {
             return;
         };
+        if self.places.is_empty() {
+            // Écran reconstruit entre-temps : les autres bulles gardent leur place.
+            self.places = landing.places;
+        }
         let finished = landing.finished.filter(|(day, _)| *day == agenda.today);
         let Some((_, finished)) = finished else {
             return;
@@ -183,10 +187,6 @@ impl Today {
         let total = done + count(&agenda.groups);
         // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
         self.ended = agenda.groups.is_empty();
-        if self.places.is_empty() {
-            // Écran reconstruit entre-temps : les autres bulles gardent leur place.
-            self.places = landing.places;
-        }
         let held = |place: &Option<ChapterId>| place.as_ref() == Some(&landing.chapter);
         let place = self.places.iter().position(held);
         let Some(place) = place.filter(|_| !cx.reduce_motion()) else {
@@ -531,6 +531,7 @@ mod tests {
         let empty = Day {
             date,
             entries: Vec::new(),
+            preparations: Vec::new(),
         };
         assert_eq!(ahead(&[]), (Vec::new(), 0));
         assert_eq!(ahead(&[empty.clone(), empty]), (Vec::new(), 0));
