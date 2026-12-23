@@ -873,7 +873,14 @@ impl Run<'_> {
                 left.push((grade, subject.clone()));
             }
         }
+        // Ce qu'un autre appareil a déjà importé d'abord : le reste ne s'y confond plus.
+        let mut unknown = Vec::new();
         for (grade, subject) in left {
+            if !self.imported_elsewhere(grade, &subject, &read)? {
+                unknown.push((grade, subject));
+            }
+        }
+        for (grade, subject) in unknown {
             self.new_grade(grade, &subject, &read)?;
         }
         Ok(())
@@ -1022,17 +1029,7 @@ impl Run<'_> {
         let mut rows = self.lost_grades(grade, subject, read)?;
         let mut candidates = self.similar_exams(grade, subject)?;
         candidates.extend(rows.iter().filter_map(|row| row.exam.clone()));
-        let choice = self.choices.grades.get(&grade.remote);
-        // Déjà importée par un autre appareil du profil, puis synchronisée.
-        if choice.is_none()
-            && rows.is_empty()
-            && let Some(id) = self.same_import(grade, &candidates)?
-        {
-            self.report_grade(&id, None, grade)?;
-            self.report().grades_linked += 1;
-            return self.save_grade(grade, subject, Some(&id), None);
-        }
-        match choice {
+        match self.choices.grades.get(&grade.remote) {
             Some(GradeChoice::Same(id)) if candidates.contains(id) => {
                 if let Some(at) = rows.iter().position(|row| row.exam.as_ref() == Some(id)) {
                     return self.refresh_grade(grade, subject, rows.remove(at));
@@ -1101,23 +1098,33 @@ impl Run<'_> {
         Ok(rows)
     }
 
-    /// Évaluation importée ailleurs, du même jour et de même résultat : la même note. De
-    /// préférence celle de même coefficient.
-    fn same_import(&self, grade: &Grade, candidates: &[ExamId]) -> Result<Option<ExamId>> {
-        let mut found = None;
-        for id in candidates {
+    /// Relie une note déjà importée par un autre appareil du profil, puis synchronisée :
+    /// même jour, même résultat et même coefficient. Faux si elle reste à examiner.
+    fn imported_elsewhere(
+        &mut self,
+        grade: &Grade,
+        subject: &SubjectId,
+        read: &HashSet<&str>,
+    ) -> Result<bool> {
+        if self.choices.grades.contains_key(&grade.remote)
+            || !self.lost_grades(grade, subject, read)?.is_empty()
+        {
+            return Ok(false);
+        }
+        for id in self.similar_exams(grade, subject)? {
             let exam = exams::require_exam(self.db, self.owner, id.as_str())?;
             if exam.source == ExamSource::School
                 && exam.details.date == grade.day
+                && exam.details.coefficient == grade.received.coefficient
                 && same_result(&exam.details, grade.received)
             {
-                if exam.details.coefficient == grade.received.coefficient {
-                    return Ok(Some(exam.id));
-                }
-                found.get_or_insert(exam.id);
+                self.report_grade(&id, None, grade)?;
+                self.report().grades_linked += 1;
+                self.save_grade(grade, subject, Some(&id), None)?;
+                return Ok(true);
             }
         }
-        Ok(found)
+        Ok(false)
     }
 
     /// Évaluations qui peuvent être cette note : même matière, à quelques jours près,

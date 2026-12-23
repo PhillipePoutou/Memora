@@ -145,7 +145,8 @@ fn unmark(db: &Connection, owner: &ProfileId, kind: Kind, id: &str) -> Result<()
 fn mark_all(db: &Connection, owner: &ProfileId) -> Result<()> {
     let untouched: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM account_links l JOIN profiles p ON p.id = l.profile_id
-             WHERE l.profile_id = ? AND l.received = 1 AND p.version = 1)",
+             WHERE l.profile_id = ? AND l.received = 1 AND p.version = 1
+                 AND NOT EXISTS(SELECT 1 FROM profile_preferences r WHERE r.profile_id = p.id))",
         [owner.as_str()],
         |r| r.get(0),
     )?;

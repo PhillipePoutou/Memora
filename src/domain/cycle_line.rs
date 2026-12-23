@@ -183,13 +183,24 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     if base == Some(remote) {
         return local.clone();
     }
-    let mut settled: BTreeSet<String> = local.settled.union(&remote.settled).cloned().collect();
+    // Une marque retirée d'un côté l'a été parce que la question est posée de nouveau : elle
+    // ne revient pas de l'autre.
+    let kept_mark = |mark: &&String| {
+        (local.settled.contains(*mark) && remote.settled.contains(*mark))
+            || base.is_none_or(|base| !base.settled.contains(*mark))
+    };
+    let marks = local.settled.union(&remote.settled).filter(kept_mark);
+    let mut settled: BTreeSet<String> = marks.cloned().collect();
     let (here, there) = (local.line.mark(), remote.line.mark());
     let related = |line: &str, mark: &str| begins(line, mark) || begins(mark, line);
-    let rejected = |line: &str, by: &Shared| by.settled.iter().any(|mark| related(line, mark));
+    // Une marque connue des deux n'oppose personne.
+    let rejected = |line: &str, by: &Shared, other: &Shared| {
+        let mut own = by.settled.difference(&other.settled);
+        own.any(|mark| related(line, mark))
+    };
     // Deux choix opposés faits hors ligne, même suivis ou précédés d'autres séances : la
     // question est posée de nouveau.
-    if rejected(&here, remote) && rejected(&there, local) {
+    if rejected(&here, remote, local) && rejected(&there, local, remote) {
         settled.retain(|mark| !related(&here, mark) && !related(&there, mark));
     }
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
@@ -399,6 +410,48 @@ mod tests {
                 assert!(merged.settled.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_question_asked_again_survives_a_choice_already_shared() {
+        let dispute = merge(
+            Some(&cycle(&[("a", 80)])),
+            &cycle(&[("a", 80), ("r", 90)]),
+            &cycle(&[("a", 80), ("l", 40)]),
+        );
+        // A a déjà synchronisé son choix quand B, hors ligne, a fait l'autre.
+        let shared = settle(&dispute, "l");
+        let asked = merge(Some(&dispute), &settle(&dispute, "r"), &shared);
+        assert_eq!(tails(&asked), ["l", "r"]);
+        // Avant de le relire, A continue : une séance de plus, ou un simple changement.
+        let mut more = shared.clone();
+        let next = outcome("m", more.line.version, "2026-12-27", 3, 70);
+        more.line.outcomes.push(next);
+        more.line.version += 1;
+        let mut touched = shared.clone();
+        touched.line.created_for_test();
+        for (local, tail) in [(&more, "m"), (&touched, "l")] {
+            for (l, r) in [(local, &asked), (&asked, local)] {
+                let merged = merge(Some(&shared), l, r);
+                let mut found = tails(&merged);
+                found.sort_unstable();
+                assert_eq!(found, [tail, "r"]);
+                assert!(merged.settled.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_mark_known_by_both_opposes_nobody() {
+        // Une suite déjà écartée, prolongée depuis, est celle que chacun garde.
+        let mut here = cycle(&[("l", 40), ("m", 70)]);
+        here.settled.extend([cycle(&[("l", 40)]).line.mark()]);
+        let mut there = here.clone();
+        there.settled.insert(cycle(&[("r", 90)]).line.mark());
+        here.line.created_for_test();
+        let merged = merge(None, &here, &there);
+        assert_eq!(tails(&merged), ["m"]);
+        assert_eq!(merged.settled, there.settled);
     }
 
     #[test]

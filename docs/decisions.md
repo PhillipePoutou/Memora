@@ -816,7 +816,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 |---|---|
 | Ce qui reste sur l’appareil | Établissement, enseignants, emploi du temps, rappels, documents de #28, brouillons de cours de #29, connexion à Pronote et correspondances de l’import |
 | Matières et notes importées de Pronote | Elles partent comme celles que l’élève saisit, avec l’accord sur les J |
-| Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour et même résultat. Changée depuis, à sept jours près dans la même matière : question. Plus loin, elle est ajoutée. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
+| Pronote connecté sur deux appareils | Une note déjà arrivée par la synchronisation est reconnue : même jour, même résultat et même coefficient. Changée depuis, à sept jours près dans la même matière : question. Plus loin, elle est ajoutée. **Importée des deux côtés avant tout échange, elle est en double** jusqu’à ce que l’élève en retire une |
 | Matière créée par l’import sur deux appareils avant tout échange | Gardée deux fois, sous le même nom. Une note lue ensuite n’est comptée qu’une fois |
 | Note importée retirée ou écartée sur un appareil | Elle ne revient pas si l’autre l’avait déjà reliée. Sinon le premier import de l’autre appareil l’ajoute : ces choix ne partent pas |
 | Déconnexion de Pronote avec effacement | Les notes importées partent aussi des autres appareils, même encore connectés à Pronote, et leurs imports suivants ne les recréent pas |

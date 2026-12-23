@@ -33,7 +33,9 @@ use memora::{
     storage::{Store, StoreError},
     usecases::{
         Error, accounts, backup, capacity, courses, disputes, documents, engine, exams,
-        maintenance, new_course, profiles, reschedule, review,
+        maintenance,
+        mascot::Mascot,
+        new_course, profiles, reschedule, review,
         school_import::{self, Import, Imported},
         sheets, subjects, supports,
         sync::{self, Failure, Remote, RemoteCopy, RemoteError, Synced},
@@ -1965,4 +1967,46 @@ fn a_choice_never_discards_a_result_that_was_not_shown() {
         assert!(device.disputes().is_empty());
         assert_eq!(device.cycle(&l.cycle).due, a.cycle(&l.cycle).due);
     }
+}
+
+/// Deux notes égales le même jour, de coefficients différents : chacune garde le sien, même
+/// si l'autre appareil n'en a lu qu'une.
+#[test]
+fn equal_grades_of_different_weights_are_not_mixed() {
+    let (cloud, a, b, _) = pair();
+    let (here, there) = (a.connect_school(), b.connect_school());
+    a.imported(&here, &[(1, 15.0)]);
+    converge(&cloud, &a, &b);
+    let mut source = pronote(&[(0, 15.0), (1, 15.0)]);
+    if let Ok(Reading::Available(grades)) = &mut source.grades {
+        grades[0].coefficient = Some(2.0);
+    }
+    let batch = school_import::fetch(&source, date("2026-12-21")).unwrap();
+    let choices = Choices::default();
+    let done = school_import::import(&b.store, &b.owner, &there, &batch, &choices, J0).unwrap();
+    let Import::Done(report) = done else {
+        panic!("aucune question attendue");
+    };
+    assert_eq!((report.grades_added, report.grades_linked), (1, 1));
+    converge(&cloud, &a, &b);
+    let mut weights: Vec<_> = a
+        .exams()
+        .iter()
+        .map(|e| e.details.coefficient.unwrap().hundredths())
+        .collect();
+    weights.sort_unstable();
+    assert_eq!(weights, [100, 200]);
+}
+
+/// Un réglage fait sur le profil reçu, avant l'accord, n'est pas perdu au premier échange.
+#[test]
+fn a_preference_set_before_the_agreement_survives() {
+    let cloud = Cloud::new();
+    let (a, b) = (Device::first().agree(), Device::other());
+    b.store.save_mascot(&b.owner, false).unwrap();
+    let b = b.agree();
+    a.sync(&cloud);
+    converge(&cloud, &a, &b);
+    assert_eq!(b.store.load_mascot(&b.owner).unwrap(), Some(false));
+    assert_eq!(a.store.load_mascot(&a.owner).unwrap(), Some(false));
 }
