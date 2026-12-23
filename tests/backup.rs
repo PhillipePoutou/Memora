@@ -11,7 +11,8 @@ use memora::{
         },
         capacity::{Capacity, Limit},
         course::{ChapterDetails, CourseDetails, NotionDetails},
-        cycle::Target,
+        cycle::{CycleId, Target},
+        cycle_line::{Line, Outcome as Done, Sitting, Ticked},
         engine::Score,
         envelope::{NewPassphrase, Passphrase},
         exam::{ExamDetails, ExamKind, Outcome, Scale},
@@ -24,13 +25,14 @@ use memora::{
         sheet::{Block, Figure, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
+        sync::Dispute,
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
     storage::{Store, StoreError},
     usecases::{
         backup::{self, Error, Locked, Recognized, Unlocked},
-        capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
-        reminders, reschedule, review,
+        capacity, courses, disputes, engine, exams, new_course, preparations, profiles,
+        redistribution, reminders, reschedule, review,
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -402,12 +404,16 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 }
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
-/// profil actif et le rattachement à un compte restent sur l'appareil (`tests/account.rs`).
+/// profil actif, le rattachement à un compte et la synchronisation restent sur l'appareil
+/// (`tests/account.rs`, `tests/sync.rs`).
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
-        .filter(|(table, _)| !["active_profile", "account_links"].contains(&table.as_str()))
+        .filter(|(table, _)| {
+            let kept = ["active_profile", "account_links", "settled_lines"];
+            !kept.contains(&table.as_str()) && !table.starts_with("sync_")
+        })
         .map(|(table, rows)| {
             let rows = rows
                 .into_iter()
@@ -526,6 +532,7 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
     );
     let source = Store::open(first.path()).unwrap();
     let owner = pupil(&source, "Élève");
+    disputed(&first, &owner);
     let original = content(&first, &owner);
     for (table, rows) in &original {
         assert!(!rows.is_empty(), "{table} absente du jeu d'essai");
@@ -1187,8 +1194,139 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
-/// des préparations, par celui des rappels et par celui du rattachement, que toute version suivante doit savoir
+/// Le dernier J de l'élève a aussi été terminé ailleurs, avec 40 % (#44).
+fn disputed(db: &TempDb, owner: &ProfileId) -> CycleId {
+    let db = Connection::open(db.path()).unwrap();
+    let id = |sql: &str| -> String {
+        let id = db.query_row(sql, [owner.as_str()], |r| r.get(0));
+        id.unwrap()
+    };
+    let cycle = id("SELECT cycle_id FROM cycle_results WHERE profile_id = ? LIMIT 1");
+    let notion = id("SELECT notion_id FROM review_items WHERE profile_id = ? LIMIT 1");
+    let mut results = db
+        .prepare(
+            "SELECT id, cycle_version, day, rule_version, step, threshold, due_day
+             FROM cycle_results WHERE cycle_id = ? ORDER BY cycle_version",
+        )
+        .unwrap();
+    let results = results.query_map([&cycle], |r| {
+        Ok(Done {
+            id: r.get(0)?,
+            cycle_version: r.get(1)?,
+            created_utc: J0,
+            day: r.get(2)?,
+            rule_version: r.get(3)?,
+            step: r.get(4)?,
+            threshold: r.get(5)?,
+            score: 100,
+            due_day: r.get(6)?,
+            adjustment: None,
+        })
+    });
+    let mut outcomes: Vec<_> = results.unwrap().map(Result::unwrap).collect();
+    let last = outcomes.last_mut().unwrap();
+    (last.id, last.score) = ("0f".repeat(16), 40);
+    let sitting = Sitting {
+        id: "0e".repeat(16),
+        cycle_version: last.cycle_version,
+        version: 3,
+        created_utc: J0,
+        score: Some(40),
+        reason: Some("below_threshold".into()),
+        next_step: Some(last.step),
+        next_lost: None,
+        next_due: Some("2026-12-26".into()),
+        items: vec![Ticked {
+            notion_id: notion,
+            position: 0,
+            title: "Récurrence".into(),
+            checked: 1,
+        }],
+    };
+    let line = Line {
+        start_day: "2026-12-21".into(),
+        state: "active".into(),
+        version: last.cycle_version + 1,
+        rule_version: last.rule_version,
+        step: last.step,
+        lost_step: None,
+        due_day: Some("2026-12-26".into()),
+        shifts: Vec::new(),
+        sittings: vec![sitting],
+        outcomes,
+    };
+    db.execute(
+        "INSERT INTO cycle_disputes(id, profile_id, cycle_id, content) VALUES (?, ?, ?, ?)",
+        [
+            "0f".repeat(16),
+            owner.as_str().into(),
+            cycle.clone(),
+            serde_json::to_string(&line).unwrap(),
+        ],
+    )
+    .unwrap();
+    CycleId::new(cycle)
+}
+
+/// Résultats encore à départager : ils se restaurent, et le choix reste possible.
+#[test]
+fn results_awaiting_a_choice_travel_with_the_profile() {
+    let db = TempDb::new("backup-dispute");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let cycle = disputed(&db, &owner);
+    let shown = disputes::list(&store, &owner).unwrap();
+    let scores = |of: &Dispute| {
+        of.choices
+            .iter()
+            .map(|c| c.attempt.score.percent())
+            .collect()
+    };
+    let both: Vec<u8> = scores(&shown[0]);
+    assert_eq!((shown.len(), both), (1, vec![100, 40]));
+    let export = exported(&store, &owner);
+
+    let target = TempDb::new("backup-dispute-to");
+    let other = Store::open(target.path()).unwrap();
+    let restored = restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    assert_eq!(disputes::list(&other, &restored).unwrap(), shown);
+    // À côté de l'original, la copie a ses propres identifiants.
+    let copy = restore(&store, &export.bytes, OnDuplicate::KeepBoth)
+        .unwrap()
+        .id;
+    let copied = disputes::list(&store, &copy).unwrap().remove(0);
+    assert!(copied.cycle != cycle && copied.choices[1].id != shown[0].choices[1].id);
+    let choice = &copied.choices[1].id;
+    disputes::choose(&store, &copy, &copied.cycle, copied.version, choice).unwrap();
+    assert!(disputes::list(&store, &copy).unwrap().is_empty());
+    assert_eq!(disputes::list(&store, &owner).unwrap(), shown);
+
+    // Une suite que l'application ne saurait pas rouvrir est refusée.
+    let archive = Archive::decode(&export.bytes).unwrap();
+    let table = archive.tables.iter().find(|t| t.name == "cycle_disputes");
+    let Cell::Text(line) = &table.unwrap().rows[0][2] else {
+        panic!("contenu attendu");
+    };
+    for (from, to) in [
+        ("\"score\":40", "\"score\":140"),
+        ("2026-12-26", "2026-13-26"),
+        ("\"state\":\"active\"", "\"state\":\"zz\""),
+        ("\"start_day\"", "\"autre\""),
+        ("below_threshold", "zz"),
+        ("\"checked\":1", "\"checked\":7"),
+    ] {
+        assert!(line.contains(from), "{from}");
+        let changed = line.replace(from, to);
+        let bytes = forged(&export, |a| {
+            set(a, "cycle_disputes", 0, "content", text(&changed));
+        });
+        assert_eq!(refusal(&other, &bytes), Refusal::Inconsistent, "{from}");
+    }
+}
+
+/// Une archive par schéma depuis le premier, que toute version suivante doit savoir
 /// restaurer. Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1197,6 +1335,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(17, include_bytes!("data/schema-17.memora"));
     still_restored(18, include_bytes!("data/schema-18.memora"));
     still_restored(19, include_bytes!("data/schema-19.memora"));
+    still_restored(20, include_bytes!("data/schema-20.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1228,8 +1367,9 @@ fn write_reference_archive() {
     let db = TempDb::new("reference");
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
+    disputed(&db, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-19.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-20.memora.new");
     backup::export(&store, &owner, J0, Pictures::Included, &path).unwrap();
 }
 

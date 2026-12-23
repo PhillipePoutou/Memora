@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 pub(super) struct Child {
     pub(super) table: &'static str,
     /// Colonne qui désigne l'objet. Vide : les lignes sont à tout le profil.
-    parent: &'static str,
+    pub(super) parent: &'static str,
     pub(super) columns: &'static str,
     list: List,
 }

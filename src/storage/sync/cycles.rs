@@ -3,7 +3,7 @@
 use super::{
     super::{
         Result, Store, StoreError,
-        courses::{Record, day, exists, lineage, read, require, step},
+        courses::{Record, day, exists, lineage, require, step},
         engine::{context, record},
         subjects,
     },
@@ -20,6 +20,7 @@ use crate::{
     usecases::{courses::Write, disputes::Disputes},
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use std::collections::HashMap;
 
 fn list<T>(
     db: &Connection,
@@ -151,6 +152,63 @@ fn parsed(content: &str) -> Result<Line> {
     serde_json::from_str(content).map_err(|_| StoreError::Unreadable("suite d'un cycle"))
 }
 
+/// Au-delà, un compteur ne vient pas de l'application.
+const MAX_VERSION: i64 = 1_000_000_000;
+
+/// Refuse une suite que l'application ne saurait pas relire : les contraintes de la base
+/// ne jugent ni les dates, ni les paliers, ni les suites en attente.
+fn sound(line: &Line) -> Result<()> {
+    let ordered = |mut versions: Box<dyn Iterator<Item = i64> + '_>| {
+        let mut last = 0;
+        versions.all(|version| std::mem::replace(&mut last, version) < version)
+    };
+    let known = ordered(Box::new(line.outcomes.iter().map(|o| o.cycle_version)))
+        && ordered(Box::new(line.shifts.iter().map(|s| s.cycle_version)))
+        && ordered(Box::new(line.sittings.iter().map(|s| s.cycle_version)))
+        && line.version <= MAX_VERSION
+        && matches!(line.state.as_str(), "active" | "archived")
+        && (line.state == "active") == line.due_day.is_some()
+        && line.outcomes.iter().all(|o| o.cycle_version < line.version)
+        && line.shifts.iter().all(|s| s.cycle_version < line.version)
+        && line.sittings.iter().all(|s| {
+            let validated = line
+                .outcomes
+                .iter()
+                .any(|o| o.cycle_version == s.cycle_version);
+            s.cycle_version <= line.version
+                && s.version <= MAX_VERSION
+                && (s.reason.is_none() || validated)
+                && (s.score.is_some() || s.items.is_empty())
+        });
+    if !known {
+        return Err(unreadable());
+    }
+    step(line.rule_version, line.step)?;
+    if let Some(lost) = line.lost_step {
+        step(line.rule_version, lost)?;
+    }
+    for outcome in &line.outcomes {
+        attempt(outcome)?;
+    }
+    for next in line
+        .sittings
+        .iter()
+        .flat_map(|s| [s.next_step, s.next_lost])
+    {
+        if let Some(next) = next {
+            step(line.rule_version, next)?;
+        }
+    }
+    let due = line.outcomes.iter().filter_map(|o| o.due_day.as_ref());
+    let shifts = line.shifts.iter().flat_map(|s| [&s.from_day, &s.to_day]);
+    let sittings = line.sittings.iter().filter_map(|s| s.next_due.as_ref());
+    let own = std::iter::once(&line.start_day).chain(&line.due_day);
+    for text in due.chain(shifts).chain(sittings).chain(own) {
+        day(text.clone())?;
+    }
+    Ok(())
+}
+
 /// Cycle entier, avec ses suites en attente d'un choix.
 pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Shared>> {
     let Some(line) = line(db, owner, id)? else {
@@ -229,6 +287,10 @@ pub(super) fn rival(
 
 /// Range un cycle entier à la place de ce que l'appareil en avait.
 pub(super) fn write(db: &Connection, owner: &ProfileId, id: &str, shared: &Shared) -> Result<()> {
+    sound(&shared.line)?;
+    for other in &shared.others {
+        sound(other)?;
+    }
     if !exists(db, "cycles", owner, id)? {
         claim(db, owner, "cycles", id)?;
         db.execute(
@@ -711,18 +773,40 @@ impl Store {
     /// Essaie chaque suite en attente, sans rien garder, pour la sauvegarde (#42) : une
     /// archive dont un choix échouerait est refusée.
     pub(in super::super) fn check_disputes(&self, owner: &ProfileId) -> Result<()> {
-        let disputes = self.list_disputes(owner)?;
-        for dispute in disputes {
+        for dispute in self.list_disputes(owner)? {
             for choice in &dispute.choices {
                 let tx = self.writing()?;
-                choose(&tx, owner, &dispute.cycle, dispute.version, &choice.id)?;
-                let chosen: Cycle =
-                    read(&tx, owner, dispute.cycle.as_str())?.ok_or_else(unreadable)?;
-                if chosen.id != dispute.cycle {
-                    return Err(unreadable());
+                let shared = collect(&tx, owner, dispute.cycle.as_str())?;
+                write(
+                    &tx,
+                    owner,
+                    dispute.cycle.as_str(),
+                    &shared.ok_or_else(unreadable)?,
+                )?;
+                match choose(&tx, owner, &dispute.cycle, dispute.version, &choice.id)? {
+                    Write::Done(_) | Write::Refused(Invalid::ActiveCycle) => {}
+                    _ => return Err(unreadable()),
                 }
             }
         }
         Ok(())
     }
+}
+
+/// Reporte de nouveaux identifiants dans une suite en attente.
+pub(in super::super) fn relabel(
+    content: &str,
+    renamed: &HashMap<String, String>,
+) -> Result<String> {
+    let mut line = parsed(content)?;
+    let ids = line.outcomes.iter_mut().map(|o| &mut o.id);
+    let sittings = line.sittings.iter_mut().flat_map(|s| {
+        std::iter::once(&mut s.id).chain(s.items.iter_mut().map(|item| &mut item.notion_id))
+    });
+    for id in ids.chain(sittings) {
+        if let Some(new) = renamed.get(id) {
+            id.clone_from(new);
+        }
+    }
+    serde_json::to_string(&line).map_err(|_| unreadable())
 }

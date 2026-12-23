@@ -26,6 +26,8 @@ mod content;
 mod cycles;
 mod pictures;
 
+pub(super) use cycles::relabel;
+
 /// Bornes d'un envoi, sous celles du service.
 const MOST_OPERATIONS: usize = 200;
 const BATCH_BYTES: usize = 6 * 1024 * 1024;
