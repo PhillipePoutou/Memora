@@ -425,13 +425,14 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Première révision | Le J1 d'entretien est à faire le jour même de la réactivation, sans J0 |
 | Adaptation | Coefficients, fenêtre et marge de la règle 2. Les essais d'entretien et d'apprentissage ne se mêlent pas dans le profil, leurs seuils différant |
-| Jour léger | Au plus un J restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour |
+| Jour léger | Au plus un J restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour. Les J déjà terminés ne comptent pas, comme pour les plafonds (#13) |
 | Vacances | Memora ne les connaît pas : l'élève les déclare à la demande, sans que ce soit enregistré. Les congés des plafonds restent des jours indisponibles, pas des vacances |
 | Années passées | Dernier palier validé avant le 1er janvier de l'année en cours (année civile, comme le filtre des J finis) |
 | Cours proposés | Un par cible, pour sa fin la plus récente, sans cycle en cours, du plus ancien au plus récent, sans limite de nombre |
 | Refus | Rien n'est écrit, pas même le refus : la proposition revient à la prochaine demande |
+| Demande répétée | Refusée tant que la cible a un cycle en cours. Une demande gardée au-delà de la fin de ce cycle reste valable |
 | Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
-| Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même |
+| Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même. Une séance restée ouverte est perdue, score confirmé compris |
 | Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
 | Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient |
 | Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |

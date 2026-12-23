@@ -1,7 +1,7 @@
 //! Cycles d'entretien (MJ-ARCH-002). Données fictives seulement.
 mod common;
 
-use chrono::{Datelike, Days, NaiveDate, Weekday};
+use chrono::{Datelike, Days, NaiveDate};
 use common::TempDb;
 use memora::{
     domain::{
@@ -392,6 +392,15 @@ fn past_years_courses_are_suggested_on_free_days_only() {
     let target = Target::Course(third.course.clone());
     courses::open_cycle(&store, &l.owner, &target, date(LATER)).unwrap();
     assert_eq!(suggested(&store, &l, LATER, false), both);
+    // Sauf si ce J atteint déjà le plafond du jour.
+    let weekday = date(LATER).weekday();
+    let mut limits = Capacity::default();
+    limits.set_weekly(weekday, Some(Limit::new(1)));
+    capacity::save(&store, &l.owner, 0, &limits).unwrap();
+    assert!(suggested(&store, &l, LATER, false).is_empty());
+    limits.set_weekly(weekday, Some(Limit::new(2)));
+    capacity::save(&store, &l.owner, 1, &limits).unwrap();
+    assert_eq!(suggested(&store, &l, LATER, false), both);
     // Deux : il ne l'est plus, sauf en vacances.
     let details = CourseDetails::new(date(1));
     let chapter = courses::course(&store, &l.owner, &third.course)
@@ -402,13 +411,11 @@ fn past_years_courses_are_suggested_on_free_days_only() {
     assert!(suggested(&store, &l, LATER, false).is_empty());
     assert_eq!(suggested(&store, &l, LATER, true), both);
 
-    // Sous un plafond atteint ou un jour indisponible, rien n'est ajouté.
+    // Un jour indisponible, rien n'est ajouté.
     let day = date(LATER - 10);
     assert_eq!(suggested(&store, &l, LATER - 10, false), both);
-    let mut limits = Capacity::default();
     limits.add_leave(day, day).unwrap();
-    limits.set_weekly(Weekday::Mon, Some(Limit::new(0)));
-    capacity::save(&store, &l.owner, 0, &limits).unwrap();
+    capacity::save(&store, &l.owner, 2, &limits).unwrap();
     assert!(suggested(&store, &l, LATER - 10, false).is_empty());
 }
 
@@ -456,6 +463,20 @@ fn a_zero_and_a_very_good_score_follow_the_same_principles_as_learning() {
 }
 
 #[test]
+fn repeated_low_scores_shorten_the_maintenance_interval() {
+    let db = TempDb::new("maintenance-shortened");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store);
+    let id = reactivate(&store, &l, LATER);
+    for rank in 0..3 {
+        run(&store, &l.owner, &id, LATER + rank, 40);
+    }
+    let passed = run(&store, &l.owner, &id, LATER + 3, 80);
+    let adjustment = passed.adjustment.unwrap();
+    assert_eq!((adjustment.observed, adjustment.percent), (3, 80));
+}
+
+#[test]
 fn three_failures_offer_a_relearning_that_is_never_imposed() {
     let db = TempDb::new("maintenance-relearning");
     let store = Store::open(db.path()).unwrap();
@@ -494,6 +515,8 @@ fn three_failures_offer_a_relearning_that_is_never_imposed() {
         Err(Error::Conflict)
     );
     let offer = offered(&store).unwrap();
+    let open = review::open(&store, &l.owner, &id, on(LATER + 4)).unwrap();
+    let confirmed = review::confirm_score(&store, &l.owner, &open.review.id, score(90)).unwrap();
     let new = maintenance::relearn(&store, &l.owner, &offer, on(LATER + 4)).unwrap();
     assert_eq!(
         (new.step.day(), new.due, new.step.rules().is_maintenance()),
@@ -505,6 +528,12 @@ fn three_failures_offer_a_relearning_that_is_never_imposed() {
         Err(Error::Conflict)
     );
     assert_eq!(cycles(&store, &l).len(), 3);
+    // La séance restée ouverte ne valide plus rien.
+    let (session, version, key) = (&open.review.id, confirmed.version, &open.key);
+    assert_eq!(
+        review::finish(&store, &l.owner, session, version, key, on(LATER + 4)),
+        Err(Error::Conflict)
+    );
 
     // L'entretien quitté garde son historique sans passer pour un J fini.
     assert_eq!(engine::attempts(&store, &l.owner, &id).unwrap().len(), 4);
@@ -518,9 +547,18 @@ fn three_failures_offer_a_relearning_that_is_never_imposed() {
     let curve = planning::curve(&store, &l.owner, &id, on(LATER + 4)).unwrap();
     assert!(curve.to_string().contains("cycle arrêté"), "{curve}");
     assert!(!curve.to_string().contains("J terminé"), "{curve}");
-    // Une fois l'apprentissage fini, l'entretien quitté reste hors du dossier.
-    run(&store, &l.owner, &new.id, LATER + 4, 0);
-    assert_eq!(listed(&store, &l).len(), 1);
+    // Une fois l'apprentissage fini, l'entretien quitté reste hors du dossier et
+    // ne se réactive pas.
+    for (days, percent) in LEARNING {
+        run(&store, &l.owner, &new.id, LATER + 4 + days, percent);
+    }
+    assert_eq!(running(&store, &l), 0);
+    let ids: Vec<_> = listed(&store, &l).into_iter().map(|e| e.cycle.id).collect();
+    assert_eq!(ids, [new.id, l.finished.clone()]);
+    assert_eq!(
+        archives::prepare_reactivation(&store, &l.owner, &id),
+        Err(Error::NotFound)
+    );
 }
 
 #[test]
