@@ -14,7 +14,10 @@ use memora::domain::{
     profile::{Profile, ProfileDetails, ProfileId},
     review::ReviewId,
 };
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 /// Pourcentages proposés.
 const ZOOMS: [u16; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
@@ -102,6 +105,11 @@ impl AppState {
     pub fn retry(&mut self, cx: &mut Context<Self>) {
         self.load();
         cx.notify();
+    }
+
+    /// Dossier des données, absent si le système n'en indique aucun.
+    pub fn data_folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
     }
 
     pub fn session(&self) -> Result<&Session, &OpenError> {
