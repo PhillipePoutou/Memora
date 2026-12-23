@@ -527,3 +527,76 @@ fn another_profile_reaches_no_session() {
         Err(Error::NotFound)
     );
 }
+
+#[test]
+fn the_snapshot_ignores_later_notion_changes() {
+    let db = TempDb::new("snapshot");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store, "A");
+    let session = l.open(&store, 0);
+    let taken = l.confirm(&store, &session, 80);
+    let first = courses::notions(&store, &l.owner, &l.course)
+        .unwrap()
+        .remove(0);
+    let renamed = NotionDetails::new("Renommée");
+    courses::update_notion(&store, &l.owner, &first.id, first.version, renamed).unwrap();
+    courses::add_notion(&store, &l.owner, &l.course, NotionDetails::new("Six")).unwrap();
+    assert_eq!(l.open(&store, 0).review, taken);
+}
+
+#[test]
+fn progress_rounds_down() {
+    let db = TempDb::new("rounding");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store, "A");
+    let start = "2026-12-21".parse().unwrap();
+    let other = CourseDetails::new(start);
+    let other = CourseDetails {
+        title: Some("Trois notions".into()),
+        ..other
+    };
+    let course = courses::create_course(&store, &l.owner, &l.chapter, other)
+        .unwrap()
+        .id;
+    let notions = ["Un", "Deux", "Trois"].map(|title| {
+        let details = NotionDetails::new(title);
+        courses::add_notion(&store, &l.owner, &course, details)
+            .unwrap()
+            .id
+    });
+    let cycle = courses::open_cycle(&store, &l.owner, &Target::Course(course), start)
+        .unwrap()
+        .id;
+    let session = review::open(&store, &l.owner, &cycle, J0).unwrap();
+    let id = &session.review.id;
+    review::confirm_score(&store, &l.owner, id, score(50)).unwrap();
+    for (notion, percent) in notions.iter().zip([33, 66, 100]) {
+        let checked = review::check(&store, &l.owner, id, notion, true).unwrap();
+        assert_eq!(checked.progress(), Some(percent));
+    }
+}
+
+#[test]
+fn a_course_without_notions_can_be_finished() {
+    let db = TempDb::new("no-notion");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store, "A");
+    let start = "2026-12-21".parse().unwrap();
+    let details = CourseDetails {
+        title: Some("Sans notion".into()),
+        ..CourseDetails::new(start)
+    };
+    let course = courses::create_course(&store, &l.owner, &l.chapter, details)
+        .unwrap()
+        .id;
+    let cycle = courses::open_cycle(&store, &l.owner, &Target::Course(course), start)
+        .unwrap()
+        .id;
+    let session = review::open(&store, &l.owner, &cycle, J0).unwrap();
+    let id = &session.review.id;
+    let version = review::confirm_score(&store, &l.owner, id, score(50))
+        .unwrap()
+        .version;
+    let done = review::finish(&store, &l.owner, id, version, &session.key, J0).unwrap();
+    assert_eq!((done.review.progress(), done.next.is_some()), (None, true));
+}
