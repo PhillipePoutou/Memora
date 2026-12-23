@@ -1,4 +1,5 @@
 //! Types et calculs purs. Un fichier par sujet.
+pub mod account;
 pub mod archive;
 pub mod average;
 pub mod backup;
@@ -8,6 +9,7 @@ pub mod color;
 pub mod course;
 pub mod cycle;
 pub mod engine;
+pub mod envelope;
 pub mod exam;
 pub mod group;
 pub mod help;

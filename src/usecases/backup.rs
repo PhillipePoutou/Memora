@@ -1,17 +1,21 @@
 //! Exporter un profil dans un fichier, et le restaurer sur un autre appareil.
 //!
-//! Tout se passe sur l'appareil. L'écran avertit l'élève avant d'écrire : le
-//! fichier n'est pas chiffré et Memora ne pourra pas l'effacer.
+//! Tout se passe sur l'appareil. L'écran avertit l'élève avant d'écrire : Memora ne
+//! pourra pas effacer le fichier, lisible par tous sans phrase secrète, et illisible
+//! pour toujours si elle est oubliée ([`envelope::WARNING`]).
 use crate::domain::{
     backup::{
-        NotExported, OnDuplicate, Oversized, PictureWeight, Pictures, Preview, Refusal, Summary,
+        Broken, NotExported, OnDuplicate, Oversized, PictureWeight, Pictures, Preview, Refusal,
+        Summary,
     },
+    envelope::{self, Envelope, NewPassphrase, Passphrase},
     profile::{ProfileId, ProfileSummary},
 };
+use age::stream::StreamReader;
 use std::{
     fmt,
     fs::{self, File, OpenOptions},
-    io::{self, Read, Seek, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
@@ -19,10 +23,6 @@ use std::{
 /// son contenu.
 pub trait Source: Read + Seek {}
 impl<T: Read + Seek + ?Sized> Source for T {}
-
-/// Où l'archive s'écrit, puis se relit.
-pub trait Medium: Source + Write {}
-impl<T: Source + Write + ?Sized> Medium for T {}
 
 /// Le stockage ou le fichier a cédé.
 #[derive(Debug, PartialEq)]
@@ -37,15 +37,20 @@ pub trait Backups {
 
     /// Images que l'export d'un profil emporterait. `Ok(None)` s'il n'existe pas.
     fn picture_weight(&self, owner: &ProfileId) -> Result<Option<PictureWeight>, Self::Error>;
-    /// Écrit dans `out`, vide, une lecture cohérente du seul profil demandé, puis
-    /// la relit comme à l'import. `Ok(None)` s'il n'existe pas.
+    /// Écrit dans `out`, vide, une lecture cohérente du seul profil demandé, à
+    /// relire par [`Self::check_archive`]. `Ok(None)` s'il n'existe pas.
     fn export_profile(
         &self,
         owner: &ProfileId,
         now_utc: i64,
         pictures: Pictures,
-        out: &mut dyn Medium,
-    ) -> Result<Option<Result<Summary, NotExported>>, Failure<Self::Error>>;
+        out: &mut dyn Write,
+    ) -> Result<Option<Result<(), NotExported>>, Failure<Self::Error>>;
+    /// Valide l'archive entière, sans la comparer aux profils de l'appareil.
+    fn check_archive(
+        &self,
+        input: &mut dyn Source,
+    ) -> Result<Result<Summary, Refusal>, Failure<Self::Error>>;
     /// Valide l'archive entière sans rien écrire dans la base.
     fn inspect_archive(
         &self,
@@ -121,6 +126,19 @@ impl<E> From<Failure<E>> for Error<E> {
     }
 }
 
+impl<E> From<Broken> for Error<E> {
+    fn from(broken: Broken) -> Self {
+        match broken {
+            Broken::Refused(cause) => Self::Refused(cause),
+            Broken::File(kind) => Self::File(kind),
+        }
+    }
+}
+
+fn file_error<E>(error: io::Error) -> Error<E> {
+    Error::File(error.kind())
+}
+
 /// Images du profil et leur poids, à montrer avant de choisir de les emporter.
 pub fn pictures<S: Backups>(
     store: &S,
@@ -132,8 +150,8 @@ pub fn pictures<S: Backups>(
         .ok_or(Error::NotFound)
 }
 
-/// Écrit l'archive du profil dans un fichier neuf : ni remplacement, ni suivi d'un
-/// lien. En cas d'échec, le fichier entamé est retiré.
+/// Écrit l'archive du profil, en clair, dans un fichier neuf : ni remplacement, ni
+/// suivi d'un lien. En cas d'échec, le fichier entamé est retiré.
 pub fn export<S: Backups>(
     store: &S,
     owner: &ProfileId,
@@ -141,22 +159,42 @@ pub fn export<S: Backups>(
     pictures: Pictures,
     path: &Path,
 ) -> Result<Summary, Error<S::Error>> {
-    let file_error = |e: io::Error| Error::File(e.kind());
+    create(path, |file| {
+        write(store, owner, now_utc, pictures, file)?;
+        check(store, file)
+    })
+}
+
+/// Comme [`export`], chiffrée par `phrase`. Rien n'est écrit en clair à côté. Prend
+/// environ deux secondes de plus : la phrase sert à écrire, puis à relire.
+pub fn export_encrypted<S: Backups>(
+    store: &S,
+    owner: &ProfileId,
+    now_utc: i64,
+    pictures: Pictures,
+    path: &Path,
+    phrase: &NewPassphrase,
+) -> Result<Summary, Error<S::Error>> {
+    create(path, |file| {
+        let mut sealed = envelope::seal(&mut *file, phrase).map_err(file_error)?;
+        write(store, owner, now_utc, pictures, &mut sealed)?;
+        sealed.finish().map_err(file_error)?;
+        check(store, &mut envelope::unlock(file, phrase.as_passphrase())?)
+    })
+}
+
+/// Crée un fichier et le remplit, ou n'en laisse rien.
+fn create<E>(
+    path: &Path,
+    fill: impl FnOnce(&mut File) -> Result<Summary, Error<E>>,
+) -> Result<Summary, Error<E>> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut file = options.open(path).map_err(file_error)?;
-    let written = store
-        .export_profile(owner, now_utc, pictures, &mut file)
-        .map_err(Error::from)
-        .and_then(|found| {
-            found.ok_or(Error::NotFound)?.map_err(|cause| match cause {
-                NotExported::Refused(cause) => Error::Refused(cause),
-                NotExported::TooLong(cause) => Error::TooLong(cause),
-            })
-        })
-        .and_then(|summary| file.sync_all().map(|()| summary).map_err(file_error));
+    let written =
+        fill(&mut file).and_then(|summary| file.sync_all().map(|()| summary).map_err(file_error));
     if written.is_err() {
         drop(file);
         // La première cause prime sur l'échec du nettoyage.
@@ -165,14 +203,86 @@ pub fn export<S: Backups>(
     written
 }
 
+fn write<S: Backups>(
+    store: &S,
+    owner: &ProfileId,
+    now_utc: i64,
+    pictures: Pictures,
+    out: &mut dyn Write,
+) -> Result<(), Error<S::Error>> {
+    store
+        .export_profile(owner, now_utc, pictures, out)?
+        .ok_or(Error::NotFound)?
+        .map_err(|cause| match cause {
+            NotExported::Refused(cause) => Error::Refused(cause),
+            NotExported::TooLong(cause) => Error::TooLong(cause),
+        })
+}
+
+/// Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
+fn check<S: Backups>(store: &S, input: &mut dyn Source) -> Result<Summary, Error<S::Error>> {
+    store.check_archive(input)?.map_err(Error::Refused)
+}
+
 /// Ouvre une archive : un fichier ordinaire, sans suivre de lien.
 pub fn open<E>(path: &Path) -> Result<File, Error<E>> {
-    let file_error = |e: io::Error| Error::File(e.kind());
     // Avant d'ouvrir : un tube nommé bloquerait la lecture.
     if !fs::symlink_metadata(path).map_err(file_error)?.is_file() {
         return Err(Error::File(io::ErrorKind::InvalidInput));
     }
     File::open(path).map_err(file_error)
+}
+
+/// Fichier choisi par l'élève, reconnu à son contenu et non à son nom.
+pub enum Recognized {
+    /// Archive en clair, à passer telle quelle à [`inspect`].
+    Plain(File),
+    /// Archive chiffrée : demander la phrase secrète.
+    Locked(Locked),
+}
+
+/// Archive chiffrée, pas encore ouverte.
+pub struct Locked(File);
+
+/// Archive déchiffrée au fil de la lecture, à passer à [`inspect`] puis [`restore`].
+/// Elle garde la clé du fichier, jamais la phrase, qui n'est demandée qu'une fois.
+pub struct Unlocked(StreamReader<File>);
+
+impl Read for Unlocked {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl Seek for Unlocked {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+/// Dit si un fichier ouvert par [`open`] est en clair ou chiffré. Tout autre fichier
+/// est refusé, sans demander de phrase.
+pub fn recognize<E>(mut file: File) -> Result<Recognized, Error<E>> {
+    Ok(match envelope::recognize_input(&mut file)? {
+        Envelope::Plain => Recognized::Plain(file),
+        Envelope::Encrypted => Recognized::Locked(Locked(file)),
+    })
+}
+
+impl Locked {
+    /// Ouvre l'archive. Prend environ une seconde, à faire hors du fil d'affichage.
+    /// En cas d'échec, l'archive revient avec la cause, pour un nouvel essai.
+    pub fn unlock<E>(self, phrase: &Passphrase) -> Result<Unlocked, (Self, Error<E>)> {
+        let opened = self
+            .0
+            .try_clone()
+            .map_err(Broken::from)
+            .and_then(|file| envelope::unlock(file, phrase));
+        match opened {
+            Ok(reader) => Ok(Unlocked(reader)),
+            Err(broken) => Err((self, broken.into())),
+        }
+    }
 }
 
 /// Ce que l'archive contient et les doublons qu'elle ferait. N'écrit rien dans la
