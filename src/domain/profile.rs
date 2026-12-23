@@ -103,6 +103,10 @@ pub enum Invalid {
     FinishedCycle,
     /// Séance antérieure à la date prévue.
     EarlyReview,
+    /// Le score d'une séance ne se refait pas après la révélation du cours.
+    ConfirmedScore,
+    /// Séance terminée sans auto-évaluation.
+    MissingRecallScore,
 }
 
 impl ProfileDetails {
@@ -148,6 +152,8 @@ impl fmt::Display for Invalid {
             Self::RecallScore => "le score va de 0 à 100",
             Self::FinishedCycle => "le cycle est terminé",
             Self::EarlyReview => "la révision n'est pas encore due",
+            Self::ConfirmedScore => "le score est déjà confirmé",
+            Self::MissingRecallScore => "le score n'est pas confirmé",
         })
     }
 }
