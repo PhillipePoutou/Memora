@@ -160,6 +160,22 @@ Options prudentes et réversibles, à confirmer.
 | Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire. Elle est effacée si une suivante s'ouvre, sinon elle reste (cycle archivé entre-temps) |
 | Révision supplémentaire | Non livrée : une séance avant l'échéance reste refusée |
 
+## Choix provisoires de la moyenne générale (#21)
+
+Options prudentes et réversibles, à confirmer. La formule est à confronter à la source scolaire.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Moyenne d'une matière | Notes ramenées sur 20, pondérées par leur coefficient |
+| Moyenne générale | Moyennes des matières notées sur la durée, pondérées par le coefficient actuel de la matière : le corriger change aussi le passé |
+| Note sans coefficient | Laissée de côté et signalée, pour que le client demande le coefficient. La compter comme 1 contredirait #14. Limite : sans aucun coefficient saisi, il n'y a pas de moyenne |
+| Absence, évaluation non notée | Exclues, jamais comptées zéro. Une matière sans note comptée ne pèse rien |
+| Arrondi | Au centième, demi vers le haut, sur le résultat seulement |
+| Durées | Glissantes, terminées au jour choisi (aujourd'hui par défaut) : un, trois ou douze mois, bornes incluses. Ni mois civil, ni trimestre ou année scolaire |
+| Courbe | Un point par jour noté : la moyenne générale des notes de la durée jusqu'à ce jour. La valeur d'un même jour change donc avec la durée affichée, et aussi pendant un glissement dès qu'une note plus ancienne sort de la durée. Autre option à trancher : une valeur par jour indépendante de l'affichage, qui ne serait plus la moyenne de la durée. Rien n'est ajouté entre deux points |
+| Moyenne de la source scolaire | Distincte de la moyenne calculée, qui ne la remplace ni ne la complète. Son import et son affichage relèvent de #27 |
+| Emplacement | « Statistiques » seulement, comme le dit le ticket, et non « Aujourd'hui » comme l'indiquent encore les [parcours](produit.md) |
+
 ## Choix provisoires de l'historique (#11)
 
 Options prudentes et réversibles, à confirmer.
@@ -169,7 +185,7 @@ Options prudentes et réversibles, à confirmer.
 | J0 | Compté à part : ni score moyen, ni réussite, ni retard |
 | Réussite initiale | Premier essai de chaque palier de chaque cycle, avec le seuil appliqué. Après un zéro, les paliers repassés ne sont plus des premiers essais |
 | Rattrapage | Tout essai d'un palier déjà tenté dans le cycle : reprise le lendemain ou remontée après un zéro |
-| Retard | Jours entre la date prévue et la séance. Date prévue inconnue (résultat antérieur au schéma 10, sans séance) : hors du compte |
+| Retard | Jours entre la date prévue et la séance. Résultats antérieurs au schéma 10 : J0 reprend la date initiale, les autres la date décidée par la séance précédente. Sans cette séance, date inconnue, hors du compte |
 | Avancement des listes | Dernière checklist de chaque cycle, à part des scores. Les notes scolaires restent dans les évaluations (#14), la moyenne relève de #21 |
 | Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
