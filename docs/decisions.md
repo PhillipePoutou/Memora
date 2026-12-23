@@ -9,7 +9,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Charge | Sept plafonds et redistribution acceptée par l’élève | Une bulle regroupée compte-t-elle pour un ou plusieurs J ? Proposition : compter les cycles. Définir priorité des déplacements manuels et conflits insolubles |
 | Contenu | Matière et chapitre obligatoires, checklist libre et indépendante du score, aide sur difficulté | Les notions signalées ont-elles un cycle autonome ou une répétition ciblée dans le cours ? Saisie en masse à confirmer |
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
-| Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
+| Archives | Conserver et ressortir les J finis | Cycle d’entretien distinct depuis J1 (#45). Le J160 a été retiré |
 | Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
 | Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
@@ -217,12 +217,12 @@ Options réversibles, à confirmer.
 |---|---|
 | Version de GPUI | 0.3.0, depuis crates.io, sans correctif Git. Version antérieure à 1.0 : chaque mise à jour peut casser l’interface de programmation |
 | Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
-| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
+| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Resserré jusqu’à 160 pixels si d’autres bulles y gagnent une place. Un simple disque en attendant #52 |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
-| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite. J à faire dans l’ordre des priorités (#15) |
-| Échéances d’un même chapitre | Une seule ligne et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la ligne entière passe dans « En retard ». Les nombres affichés comptent les J |
+| Aujourd’hui | Accueil décrit [plus bas](#choix-provisoires-de-laccueil-20). J à faire dans l’ordre des priorités (#15) |
+| Échéances d’un même chapitre | Une seule bulle et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la bulle entière est marquée en retard. Les nombres affichés comptent les J |
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
@@ -241,6 +241,26 @@ Options réversibles, à confirmer.
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. En attendant le déplacement volontaire (#18), l’élève peut les garder ainsi ou modifier ses plafonds |
+
+## Choix provisoires de l’accueil (#20)
+
+Options réversibles, à confirmer. Sur ordinateur seulement.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Boutons absents | « Orbite », « Cerveau » et « Cristaux », les boutons de comparaison de la maquette, d’après l’historique du ticket |
+| Place des bulles | Écran moins le titre et la date, 912 × 720 pixels logiques au plus. Même calcul dans l’aperçu d’Affichage. Bulles fixes, sans rotation |
+| Sans place pour une bulle | Petite fenêtre ou fort zoom : progression et « Commencer » en haut, puis tous les J en liste |
+| J au-delà des places | En liste sous les bulles, « Ensuite », ouvrables directement |
+| Place libérée | Le J suivant la prend, les autres bulles ne bougent pas. Passer par un autre écran sans séance ouverte les range de nouveau par priorité. Tab suit les priorités, pas les places |
+| Bulle | Matière, étape et retard. Le chapitre s’ajoute au survol et au focus. Son nom accessible dit tout |
+| Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total. Les préparations (#19) n’y comptent pas |
+| Préparations (#19) | Sans écran pour l’instant. Le planning et les plafonds les comptent à part des J, « 1 J et 1 préparation ». L’accueil ne les montre pas, et un jour à venir sans J n’y figure pas |
+| Enchaînement | Après une séance, retour à l’accueil, le clavier sur « Commencer ». La séance suivante ne s’ouvre pas d’elle-même |
+| Animation | 1,65 s au retour à l’accueil, après lecture du résultat, y compris par le menu. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
+| Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise, comme un changement du nombre de places. Le J est déjà enregistré |
+| Mouvement réduit | Réglage système lu au lancement (macOS, Windows). Choix dans Affichage, oublié à la fermeture comme le zoom |
+| Fin de journée | « Bravo ! » après l’arrivée du dernier J, une seule fois. La célébration (#53) partira de là. Retrouvée plus tard, la journée est seulement dite terminée |
 
 ## Choix provisoires du planning et de la courbe (#9)
 
@@ -308,7 +328,7 @@ Options prudentes et réversibles, à confirmer.
 | Filtre par chapitre | Réunit les cycles du chapitre, de ses cours et de leurs notions |
 | Titres et rattachement | Ceux d'aujourd'hui : une archive suit les renommages de sa matière, de son chapitre et de son cours |
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
-| Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
+| Réactivation | Préparée d'abord : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution est décrite dans les [choix de l'entretien](#choix-provisoires-de-lentretien-45) |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
 | Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
 
@@ -489,7 +509,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Sujet | Choix provisoire |
 |---|---|
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
-| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un chapitre, cours ou notion suivi est sous le seuil (tous cycles confondus : un entretien arrêté pèse jusqu'à la restitution suivante, #45). Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
 | Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
 | Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange. Tant qu'il reste des places, aucun échange n'est fait pour éviter un J du chapitre : ce chevauchement est seulement signalé |
 | J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
@@ -521,5 +541,25 @@ Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer
 | Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
 | Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
 | Bulles | Comme la redistribution : chaque J se déplace seul. Parti du jour, il n'est plus attendu par les autres scores du chapitre. Limite connue : déplacer un J non noté, lire la liste des autres puis annuler permet de le noter après avoir vu le contenu commun |
+
+## Choix provisoires de l’entretien (#45)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Première révision | Le J1 d'entretien est à faire le jour même de la réactivation, sans J0 |
+| Adaptation | Coefficients, fenêtre et marge de la règle 2. Les essais d'entretien et d'apprentissage ne se mêlent pas dans le profil, leurs seuils différant |
+| Jour léger | Au plus un J ou une préparation (#19) restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour. Ce qui est déjà fait ne compte pas, comme pour les plafonds (#13) |
+| Vacances | Memora ne les connaît pas : l'élève les déclare à la demande, sans que ce soit enregistré. Les congés des plafonds restent des jours indisponibles, pas des vacances |
+| Années passées | Dernier palier validé avant le 1er janvier de l'année en cours (année civile, comme le filtre des J finis) |
+| Cours proposés | Un par cible, pour sa fin la plus récente, sans cycle en cours, du plus ancien au plus récent, sans limite de nombre |
+| Refus | Rien n'est écrit, pas même le refus : la proposition revient à la prochaine demande |
+| Demande répétée | Refusée tant que la cible a un cycle en cours. Une demande gardée au-delà de la fin de ce cycle reste valable |
+| Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
+| Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même. Une séance restée ouverte est perdue, score confirmé compris |
+| Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
+| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient, et ne sait plus lire une partie des données d'un profil de la base qui contient un entretien, en cours, fini ou arrêté (planning, J finis, historique et séances de la matière). À revoir avant une première diffusion |
+| Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

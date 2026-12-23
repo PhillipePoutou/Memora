@@ -14,8 +14,56 @@ pub struct Area {
     pub height: f32,
 }
 
+/// Titre, date et marge au-dessus des bulles d'Aujourd'hui.
+const HEADER: f32 = 92.;
+/// Largeur d'un écran sans ses marges : la page n'en dépasse pas 60 rem.
+const WIDEST: f32 = 912.;
+/// Au-delà, les bulles s'éloigneraient du centre sans être plus nombreuses.
+const TALLEST: f32 = 720.;
+/// Centre le plus petit où tiennent la progression et « Commencer ».
+const SMALLEST_CENTER: u32 = 160;
+
+/// Place des bulles et du centre dans un écran de cette taille, commune à Aujourd'hui et
+/// à l'aperçu. Le centre se resserre s'il fait ainsi de la place à d'autres bulles. `None`
+/// si aucune ne tient : les J restent alors en liste.
+pub fn stage(width: f32, height: f32, size: CardSize) -> Option<Surface> {
+    let usual = surface(width.min(WIDEST), (height - HEADER).min(TALLEST));
+    let widest = usual.brain_diameter;
+    let mut best = None;
+    let mut most = 0;
+    for brain_diameter in [widest, widest * 4 / 5, widest * 3 / 5, SMALLEST_CENTER] {
+        let surface = Surface {
+            brain_diameter,
+            ..usual
+        };
+        let count = visible_capacity(surface, size);
+        if (SMALLEST_CENTER..=widest).contains(&brain_diameter) && count > most {
+            (best, most) = (Some(surface), count);
+        }
+    }
+    best
+}
+
+/// Attribue les places aux premiers J de la file. Celui qui en a une la garde, et une place
+/// libérée revient au suivant.
+pub fn settle<T: Clone + PartialEq>(places: &mut Vec<Option<T>>, first: &[T], capacity: usize) {
+    places.resize(capacity, None);
+    for place in places.iter_mut() {
+        if place.as_ref().is_some_and(|held| !first.contains(held)) {
+            *place = None;
+        }
+    }
+    for item in first {
+        if !places.iter().flatten().any(|held| held == item)
+            && let Some(free) = places.iter_mut().find(|place| place.is_none())
+        {
+            *free = Some(item.clone());
+        }
+    }
+}
+
 /// Un cerveau d'au plus 420 pixels laisse la place aux bulles.
-pub fn surface(width: f32, height: f32) -> Surface {
+fn surface(width: f32, height: f32) -> Surface {
     let (width, height) = (width.max(0.) as u32, height.max(0.) as u32);
     Surface {
         width,
@@ -147,6 +195,48 @@ mod tests {
             assert!(card.x + card.width <= w + 0.5 && card.y + card.height <= h + 0.5);
             assert!(apart(card, &brain), "{surface:?} {card:?}");
             assert!(cards[..i].iter().all(|other| apart(card, other)));
+        }
+    }
+
+    #[test]
+    fn a_freed_place_goes_to_the_next_one() {
+        let mut places = Vec::new();
+        settle(&mut places, &[1, 2, 3, 4], 4);
+        assert_eq!(places, [Some(1), Some(2), Some(3), Some(4)]);
+        settle(&mut places, &[1, 3, 4, 5], 4);
+        assert_eq!(places, [Some(1), Some(5), Some(3), Some(4)]);
+        // Plus personne n'attend : la place reste vide.
+        settle(&mut places, &[1, 4, 5], 4);
+        assert_eq!(places, [Some(1), Some(5), None, Some(4)]);
+        // Moins de places : seuls ceux qui perdent la leur changent.
+        settle(&mut places, &[1, 4], 2);
+        assert_eq!(places, [Some(1), Some(4)]);
+        settle(&mut places, &[], 0);
+        assert!(places.is_empty());
+    }
+
+    #[test]
+    fn the_stage_keeps_the_references_or_gives_way_to_the_list() {
+        let counts = |width, height| {
+            CardSize::ALL.map(|size| {
+                stage(width, height, size).map_or(0, |surface| place(surface, size).len())
+            })
+        };
+        assert_eq!(counts(908., 712.), [6, 4, 3], "fenêtre de départ");
+        assert_eq!(counts(4000., 3000.), [6, 4, 3], "très grand écran");
+        // Zoom de 125 puis 150 % : le centre se resserre.
+        assert_eq!(counts(672., 560.), [6, 4, 3]);
+        assert_eq!(counts(514., 458.), [6, 4, 0]);
+        assert_eq!(counts(396., 230.), [0, 0, 0], "petite fenêtre");
+        assert_eq!(counts(0., -50.), [0, 0, 0]);
+        for width in (0..1300).step_by(37) {
+            for height in (0..1000).step_by(41) {
+                let [compact, standard, large] = counts(width as f32, height as f32);
+                assert!(
+                    compact >= standard && standard >= large,
+                    "{width} × {height}"
+                );
+            }
         }
     }
 

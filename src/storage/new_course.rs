@@ -6,6 +6,7 @@ use crate::{
     domain::{
         course::{Chapter, ChapterDetails, ChapterId},
         cycle::Target,
+        engine::RuleVersion,
         new_course::{ChapterChoice, CreatedCourse, NewCourse, RequestKey},
         profile::{Invalid, ProfileId},
         subject::{SubjectId, name_key},
@@ -107,7 +108,13 @@ fn create(db: &Connection, owner: &ProfileId, form: &NewCourse) -> Result<Write<
         done!(add_notion(db, owner, &course.id, notion));
     }
     let target = Target::Course(course.id.clone());
-    let cycle = done!(add_cycle(db, owner, &target, course.details.date));
+    let cycle = done!(add_cycle(
+        db,
+        owner,
+        &target,
+        course.details.date,
+        RuleVersion::CURRENT,
+    ));
     db.execute(
         "INSERT INTO course_requests(profile_id, request_key, course_id, cycle_id)
          VALUES (?, ?, ?, ?)",

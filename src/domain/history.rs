@@ -35,7 +35,7 @@ pub struct Entry {
 impl Entry {
     /// L'apprentissage initial, qui n'est pas une restitution.
     pub fn is_learning(&self) -> bool {
-        self.attempt.step == self.attempt.step.rules().first()
+        self.attempt.step.is_learning()
     }
 
     /// Score au moins égal au seuil appliqué ce jour-là.
