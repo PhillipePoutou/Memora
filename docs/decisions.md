@@ -100,11 +100,27 @@ Options prudentes et réversibles, à confirmer.
 | Sujet | Choix provisoire |
 |---|---|
 | Échéance | Date facultative à laquelle le cours doit être su (un contrôle, par exemple), jamais avant la date du cours. Elle ne planifie rien. Les évaluations gardent leur propre ticket |
-| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Les paliers suivants relèvent de #7 |
+| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Le moteur (#7) calcule les paliers suivants |
 | Date proposée | Le jour courant dans le fuseau du profil, modifiable, passé ou futur |
 | Chapitre saisi | S'il porte le titre d'un chapitre de la matière, le cours y est rattaché sans le modifier. Sinon le chapitre est créé avec le cours |
 | Brouillon | En mémoire seulement : fermer le formulaire ou l'application l'abandonne |
 | Double soumission | Une clé déjà aboutie rend le premier cours, dans son état actuel, même si le contenu renvoyé, valide, diffère. Un contenu invalide reste refusé, sans rien changer au cours déjà créé. Une soumission refusée ou en échec ne consomme pas la clé |
 | Évaluation et supports | Absents du formulaire tant que leurs objets n'existent pas (évaluations, flashcards, fiches) |
+
+## Choix provisoires du moteur (#7)
+
+Options prudentes et réversibles, à confirmer. Les seuils et intervalles restent expérimentaux.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
+| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8 |
+| Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
+| J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
+| Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
+| Reprise après zéro | Quotidienne jusqu'au palier perdu inclus. Le valider rétablit l'intervalle normal. Un nouveau zéro garde le premier palier perdu |
+| Résultats | Un par séance (date, palier, seuil, version des règles, score), gardé après l'archivage. La séance et sa checklist (#8) s'y rattacheront, les statistiques (#11) le liront |
+| Double validation | La seconde est un conflit de version et n'écrit rien. Rendre le premier résultat, par une clé de requête, relève de #8 |
+| Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

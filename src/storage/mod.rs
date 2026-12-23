@@ -7,6 +7,7 @@ use std::{
 
 mod capacity;
 mod courses;
+mod engine;
 mod migrations;
 mod new_course;
 mod profiles;
