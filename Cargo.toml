@@ -9,6 +9,8 @@ publish = false
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { version = "0.10.4", default-features = false }
+# Documents (#28) : recadrage et masquage appliqués aux pixels. Mêmes formats que le client.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Lecture bornée d'une donnée reçue, valeur par valeur.
 serde = "1"

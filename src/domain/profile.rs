@@ -166,6 +166,26 @@ pub enum Invalid {
     UnconfirmedConflicts,
     /// La révision attendue n'a pas été déplacée.
     NothingToUndo,
+    /// Page d'un document qui n'est pas une image PNG ou JPEG lisible.
+    DocumentPicture,
+    /// Document sans page.
+    NoPage,
+    TooManyPages,
+    /// Un nouvel ordre doit citer chaque page une seule fois.
+    PageOrder,
+    /// Recadrage ou masque vide, hors de la page, ou masques trop nombreux.
+    PageZone,
+    DocumentTitle,
+    EmptyTranscript,
+    TranscriptTooLong,
+    /// L'élève n'a pas activé l'analyse.
+    ExtractionOff,
+    /// Aucun fournisseur d'analyse : la saisie manuelle reste.
+    NoAnalyst,
+    /// Moins de 15 ans, ou âge non dit : l'accord parental n'est pas encore recueilli.
+    ParentalConsent,
+    /// Ce qui partirait n'est plus ce que l'aperçu montrait.
+    PreviewChanged,
 }
 
 impl ProfileDetails {
@@ -245,6 +265,18 @@ impl fmt::Display for Invalid {
             Self::StartedReview => "la séance est commencée : termine-la d'abord",
             Self::UnconfirmedConflicts => "cette date a des conflits à confirmer",
             Self::NothingToUndo => "aucun déplacement à annuler",
+            Self::DocumentPicture => "la page n'est pas une image lisible",
+            Self::NoPage => "un document garde au moins une page",
+            Self::TooManyPages => "le document a trop de pages",
+            Self::PageOrder => "l'ordre doit citer chaque page une seule fois",
+            Self::PageZone => "une zone sort de la page ou est vide",
+            Self::DocumentTitle => "le titre du document est trop long",
+            Self::EmptyTranscript => "le texte est vide",
+            Self::TranscriptTooLong => "le texte est trop long",
+            Self::ExtractionOff => "l'analyse des documents n'est pas activée",
+            Self::NoAnalyst => "aucun service d'analyse n'est disponible",
+            Self::ParentalConsent => "l'analyse demande d'avoir 15 ans ou plus",
+            Self::PreviewChanged => "le document a changé : l'aperçu est à revoir",
         })
     }
 }

@@ -1,0 +1,444 @@
+use super::{
+    Result, Store, StoreError,
+    courses::exists,
+    documents::{ANALYSIS, picture, read_document, replace_text},
+};
+use crate::{
+    domain::{
+        document::DocumentId,
+        extraction::{
+            Cause, Consent, ERASURE_SECONDS, LIFETIME_SECONDS, LONGEST_WAIT, NOTICE, Purpose,
+            State, Task,
+        },
+        new_course::RequestKey,
+        profile::{Invalid, ProfileId},
+    },
+    usecases::{
+        courses::Write,
+        extractions::{Erasure, Extractions, Outgoing, Step},
+    },
+};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+const COLUMNS: &str = "request_key, document_id, purpose, analyst, consented_utc, state, cause,
+    next_utc, digest, reference, attempts";
+const RUNNING: &str = "state IN ('queued', 'sending', 'waiting')";
+
+fn task(row: &Row<'_>) -> rusqlite::Result<Result<Task>> {
+    let (purpose, state): (String, String) = (row.get(2)?, row.get(5)?);
+    let cause: Option<String> = row.get(6)?;
+    let state = match state.as_str() {
+        "queued" => Some(State::Queued),
+        "sending" => Some(State::Sending),
+        "waiting" => Some(State::Waiting),
+        "done" => Some(State::Done),
+        "cancelled" => Some(State::Cancelled),
+        _ => (Cause::ALL.into_iter())
+            .find(|known| cause.as_deref() == Some(known.code()))
+            .map(State::Failed),
+    };
+    let purpose = (Purpose::ALL.into_iter()).find(|known| known.code() == purpose);
+    let (Some(state), Some(purpose)) = (state, purpose) else {
+        return Ok(Err(StoreError::Unreadable("tâche d'analyse")));
+    };
+    Ok(Ok(Task {
+        key: RequestKey::new(row.get::<_, String>(0)?),
+        document: DocumentId::new(row.get::<_, String>(1)?),
+        purpose,
+        analyst: row.get(3)?,
+        consented_utc: row.get(4)?,
+        state,
+        next_utc: row.get(7)?,
+        digest: row.get(8)?,
+        reference: row.get(9)?,
+        attempts: row.get(10)?,
+    }))
+}
+
+fn by_key(db: &Connection, owner: &ProfileId, key: &RequestKey) -> Result<Option<Task>> {
+    db.query_row(
+        &format!("SELECT {COLUMNS} FROM extractions WHERE profile_id = ? AND request_key = ?"),
+        [owner.as_str(), key.as_str()],
+        task,
+    )
+    .optional()?
+    .transpose()
+}
+
+/// Note l'effacement à demander pour les tâches que le fournisseur a peut-être reçues.
+/// À appeler avant qu'elles quittent leur état. `in_flight` : un envoi commencé peut
+/// encore arriver après la demande d'effacement, qui attend donc qu'il soit fini.
+fn owe_erasure(
+    db: &Connection,
+    owner: &ProfileId,
+    document: Option<&DocumentId>,
+    now_utc: i64,
+    in_flight: bool,
+) -> Result<()> {
+    db.execute(
+        "INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
+             next_utc)
+         SELECT profile_id, request_key, analyst, reference, ?3,
+             iif(?4 AND state = 'sending', max(?3, next_utc), ?3) FROM extractions
+         WHERE profile_id = ?1 AND document_id = coalesce(?2, document_id)
+             AND state IN ('sending', 'waiting')
+         ON CONFLICT DO NOTHING",
+        params![
+            owner.as_str(),
+            document.map(DocumentId::as_str),
+            now_utc,
+            in_flight
+        ],
+    )?;
+    Ok(())
+}
+
+/// Annule les tâches en cours d'un document, ou de tout le profil.
+pub(super) fn cancel(
+    db: &Connection,
+    owner: &ProfileId,
+    document: Option<&DocumentId>,
+    now_utc: i64,
+) -> Result<bool> {
+    owe_erasure(db, owner, document, now_utc, true)?;
+    let cancelled = db.execute(
+        &format!(
+            "UPDATE extractions SET state = 'cancelled'
+             WHERE profile_id = ?1 AND document_id = coalesce(?2, document_id) AND {RUNNING}"
+        ),
+        params![owner.as_str(), document.map(DocumentId::as_str)],
+    )?;
+    Ok(cancelled > 0)
+}
+
+/// Un accord donné sur un ancien texte d'information ne vaut plus.
+fn allowed(db: &Connection, owner: &ProfileId) -> Result<Option<bool>> {
+    Ok(db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM extraction_access a
+                 WHERE a.profile_id = p.id AND a.notice >= ?2)
+             FROM profiles p WHERE p.id = ?1",
+            params![owner.as_str(), NOTICE],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+impl Extractions for Store {
+    type Error = StoreError;
+
+    fn extraction_allowed(&self, owner: &ProfileId) -> Result<Option<bool>> {
+        allowed(&self.0, owner)
+    }
+
+    fn allow_extraction(&self, owner: &ProfileId, on: bool, now_utc: i64) -> Result<bool> {
+        let tx = self.writing()?;
+        if allowed(&tx, owner)?.is_none() {
+            return Ok(false);
+        }
+        if on {
+            tx.execute(
+                "INSERT INTO extraction_access VALUES (?, ?, ?)
+                 ON CONFLICT DO UPDATE SET since_utc = excluded.since_utc, notice = excluded.notice
+                     WHERE notice < excluded.notice",
+                params![owner.as_str(), now_utc, NOTICE],
+            )?;
+        } else {
+            cancel(&tx, owner, None, now_utc)?;
+            tx.execute(
+                "DELETE FROM extraction_access WHERE profile_id = ?",
+                [owner.as_str()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    fn new_extraction_key(&self) -> Result<RequestKey> {
+        let key: String =
+            (self.0).query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
+        Ok(RequestKey::new(key))
+    }
+
+    fn load_outgoing(&self, owner: &ProfileId, id: &DocumentId) -> Result<Option<Outgoing>> {
+        let tx = self.reading()?;
+        let Some(document) = read_document(&tx, owner, id)? else {
+            return Ok(None);
+        };
+        let mut data = tx.prepare(
+            "SELECT data FROM document_pages
+             WHERE profile_id = ? AND document_id = ? AND id = ?",
+        )?;
+        let pages = (document.pages.into_iter())
+            .map(|page| {
+                let raw: String = data
+                    .query_row([owner.as_str(), id.as_str(), page.id.as_str()], |r| {
+                        r.get(0)
+                    })?;
+                Ok((page.id, picture(&raw)?, page.edit))
+            })
+            .collect::<Result<_>>()?;
+        Ok(Some(Outgoing {
+            content_version: document.content_version,
+            pages,
+        }))
+    }
+
+    fn insert_extraction(
+        &self,
+        owner: &ProfileId,
+        consent: &Consent,
+        content_version: i64,
+        now_utc: i64,
+    ) -> Result<Write<Task>> {
+        self.committed(|db| {
+            let Some(document) = read_document(db, owner, &consent.document)? else {
+                return Ok(Write::Missing);
+            };
+            if let Some(same) = by_key(db, owner, &consent.key)? {
+                return Ok(Write::Done(same));
+            }
+            if allowed(db, owner)? != Some(true) {
+                return Ok(Write::Refused(Invalid::ExtractionOff));
+            }
+            if document.content_version != content_version {
+                return Ok(Write::Refused(Invalid::PreviewChanged));
+            }
+            // Deux aperçus acceptés coup sur coup ne font qu'un envoi.
+            let running = db
+                .query_row(
+                    &format!(
+                        "SELECT {COLUMNS} FROM extractions
+                         WHERE profile_id = ? AND document_id = ? AND purpose = ? AND {RUNNING}"
+                    ),
+                    [
+                        owner.as_str(),
+                        consent.document.as_str(),
+                        consent.purpose.code(),
+                    ],
+                    task,
+                )
+                .optional()?
+                .transpose()?;
+            if let Some(running) = running {
+                return Ok(if running.digest == consent.digest {
+                    Write::Done(running)
+                } else {
+                    Write::Stale
+                });
+            }
+            db.execute(
+                "INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                     notice, digest, consented_utc, next_utc)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+                params![
+                    owner.as_str(),
+                    consent.key.as_str(),
+                    consent.document.as_str(),
+                    consent.purpose.code(),
+                    consent.analyst,
+                    NOTICE,
+                    consent.digest,
+                    now_utc
+                ],
+            )?;
+            Ok(by_key(db, owner, &consent.key)?.map_or(Write::Missing, Write::Done))
+        })
+    }
+
+    fn last_extraction(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+    ) -> Result<Option<Option<Task>>> {
+        let tx = self.reading()?;
+        if !exists(&tx, "documents", owner, document.as_str())? {
+            return Ok(None);
+        }
+        tx.query_row(
+            &format!(
+                "SELECT {COLUMNS} FROM extractions WHERE profile_id = ? AND document_id = ?
+                 ORDER BY rowid DESC LIMIT 1"
+            ),
+            [owner.as_str(), document.as_str()],
+            task,
+        )
+        .optional()?
+        .transpose()
+        .map(Some)
+    }
+
+    fn due_extraction(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Option<Task>> {
+        // Une heure plus lointaine que la plus longue attente vient d'une horloge
+        // reculée depuis : elle ne bloque pas la tâche.
+        self.0
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                         AND (consented_utc <= ?3 - {LIFETIME_SECONDS} OR (analyst = ?2
+                             AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})))
+                     ORDER BY rowid LIMIT 1"
+                ),
+                params![owner.as_str(), analyst, now_utc],
+                task,
+            )
+            .optional()?
+            .transpose()
+    }
+
+    fn step_extraction(
+        &self,
+        owner: &ProfileId,
+        task: &Task,
+        step: Step,
+        now_utc: i64,
+        next_utc: i64,
+    ) -> Result<Option<Task>> {
+        let tx = self.writing()?;
+        let current = by_key(&tx, owner, &task.key)?;
+        // Annulée, supprimée ou menée par un autre fil : la réponse est jetée.
+        if !current.is_some_and(|now| now.state == task.state && now.attempts == task.attempts) {
+            return Ok(None);
+        }
+        let mut reference = task.reference.clone();
+        let (state, sent) = match step {
+            Step::Send { content_version } => {
+                let document = read_document(&tx, owner, &task.document)?;
+                if document.is_none_or(|found| found.content_version != content_version) {
+                    return Ok(None);
+                }
+                (State::Sending, 1)
+            }
+            Step::Requeue => (State::Queued, 0),
+            Step::Later => (task.state, 0),
+            Step::Wait { reference: given } => {
+                reference = given.or(reference);
+                (State::Waiting, 0)
+            }
+            Step::Finish(passages) => {
+                replace_text(&tx, owner, &task.document, ANALYSIS, &passages)?;
+                (State::Done, 0)
+            }
+            Step::Fail(cause) => (State::Failed(cause), 0),
+        };
+        tx.execute(
+            "UPDATE extractions SET reference = ? WHERE profile_id = ? AND request_key = ?",
+            params![reference, owner.as_str(), task.key.as_str()],
+        )?;
+        if !state.is_running() {
+            owe_erasure(&tx, owner, Some(&task.document), now_utc, false)?;
+        }
+        let cause = match state {
+            State::Failed(cause) => Some(cause.code()),
+            _ => None,
+        };
+        tx.execute(
+            "UPDATE extractions SET state = ?, cause = ?, attempts = attempts + ?, next_utc = ?
+             WHERE profile_id = ? AND request_key = ?",
+            params![
+                state.code(),
+                cause,
+                sent,
+                next_utc,
+                owner.as_str(),
+                task.key.as_str()
+            ],
+        )?;
+        let stepped = by_key(&tx, owner, &task.key)?;
+        tx.commit()?;
+        Ok(stepped)
+    }
+
+    fn cancel_extraction(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+        now_utc: i64,
+    ) -> Result<bool> {
+        let tx = self.writing()?;
+        let cancelled = cancel(&tx, owner, Some(document), now_utc)?;
+        tx.commit()?;
+        Ok(cancelled)
+    }
+
+    fn due_erasures(&self, owner: &ProfileId, analyst: &str, now_utc: i64) -> Result<Vec<Erasure>> {
+        self.0.execute(
+            "DELETE FROM extraction_erasures WHERE profile_id = ? AND since_utc <= ?",
+            params![owner.as_str(), now_utc - ERASURE_SECONDS],
+        )?;
+        let mut statement = self.0.prepare(&format!(
+            "SELECT request_key, reference FROM extraction_erasures
+             WHERE profile_id = ?1 AND analyst = ?2
+                 AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})
+             ORDER BY since_utc, request_key"
+        ))?;
+        let due = statement.query_map(params![owner.as_str(), analyst, now_utc], |r| {
+            Ok(Erasure {
+                key: r.get(0)?,
+                reference: r.get(1)?,
+            })
+        })?;
+        Ok(due.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn settle_erasure(&self, owner: &ProfileId, key: &str, retry_utc: Option<i64>) -> Result<()> {
+        match retry_utc {
+            None => self.0.execute(
+                "DELETE FROM extraction_erasures WHERE profile_id = ? AND request_key = ?",
+                [owner.as_str(), key],
+            ),
+            Some(at) => self.0.execute(
+                "UPDATE extraction_erasures SET next_utc = ?
+                 WHERE profile_id = ? AND request_key = ?",
+                params![at, owner.as_str(), key],
+            ),
+        }?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_state_and_cause_is_read_back() {
+        let store = Store::open(":memory:").unwrap();
+        let owner = ProfileId::new("p");
+        (store.0)
+            .execute_batch(
+                "INSERT INTO profiles(id, name) VALUES ('p', 'P');
+                 INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+                 INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                     notice, digest, consented_utc, next_utc)
+                 VALUES ('p', 'k', 'd', 'transcribe', 'a', 1, '', 0, 0)",
+            )
+            .unwrap();
+        let states = [
+            State::Queued,
+            State::Sending,
+            State::Waiting,
+            State::Done,
+            State::Cancelled,
+        ];
+        for state in (states.into_iter()).chain(Cause::ALL.map(State::Failed)) {
+            let cause = match state {
+                State::Failed(cause) => Some(cause.code()),
+                _ => None,
+            };
+            (store.0)
+                .execute(
+                    "UPDATE extractions SET state = ?, cause = ?",
+                    params![state.code(), cause],
+                )
+                .unwrap();
+            let read = by_key(&store.0, &owner, &RequestKey::new("k")).unwrap();
+            assert_eq!(read.map(|task| task.state), Some(state));
+        }
+    }
+}

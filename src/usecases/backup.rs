@@ -37,6 +37,8 @@ pub trait Backups {
 
     /// Images que l'export d'un profil emporterait. `Ok(None)` s'il n'existe pas.
     fn picture_weight(&self, owner: &ProfileId) -> Result<Option<PictureWeight>, Self::Error>;
+    /// Documents d'un profil et poids de leurs pages. `Ok(None)` s'il n'existe pas.
+    fn document_weight(&self, owner: &ProfileId) -> Result<Option<PictureWeight>, Self::Error>;
     /// Écrit dans `out`, vide, une lecture cohérente du seul profil demandé, puis
     /// la relit comme à l'import. `Ok(None)` s'il n'existe pas.
     fn export_profile(
@@ -128,6 +130,18 @@ pub fn pictures<S: Backups>(
 ) -> Result<PictureWeight, Error<S::Error>> {
     store
         .picture_weight(owner)
+        .map_err(Error::Storage)?
+        .ok_or(Error::NotFound)
+}
+
+/// Documents du profil et leur poids. Ils ne partent qu'avec
+/// [`Pictures::WithDocuments`] : l'écran dit ce que les autres choix laissent.
+pub fn documents<S: Backups>(
+    store: &S,
+    owner: &ProfileId,
+) -> Result<PictureWeight, Error<S::Error>> {
+    store
+        .document_weight(owner)
         .map_err(Error::Storage)?
         .ok_or(Error::NotFound)
 }

@@ -29,16 +29,18 @@ const FORMAT: &str = "1";
 
 /// Enregistrements d'une archive.
 pub const MAX_ROWS: usize = 500_000;
-/// Taille d'un enregistrement de [`PARTS`] : une image ou un bloc gardé à part,
-/// que l'application borne sous cette valeur.
+/// Taille d'un enregistrement de [`PARTS`] ou de [`PAGES`] : une image ou un bloc
+/// gardé à part, que l'application borne sous cette valeur.
 pub const MAX_LINE: usize = 1024 * 1024;
-/// Taille d'un enregistrement de texte, hors [`PARTS`]. Aucun texte saisi à la
+/// Taille d'un enregistrement de texte, hors images. Aucun texte saisi à la
 /// main ne l'approche.
 pub const MAX_TEXT_LINE: usize = 16 * 1024 * 1024;
-/// Taille de tous les enregistrements hors [`PARTS`].
+/// Taille de tous les enregistrements hors images.
 pub const MAX_TEXT_BYTES: u64 = 256 * 1024 * 1024;
 /// Table des images et blocs gardés à part (#48), jamais lue d'un bloc.
 pub(crate) const PARTS: &str = "support_parts";
+/// Table des pages de documents (#28), des images elles aussi.
+const PAGES: &str = "document_pages";
 const MAX_MANIFEST: usize = 64 * 1024;
 /// Bornes de la forme, larges devant le schéma : sans elles, quelques octets par
 /// valeur suffiraient à épuiser la mémoire avant tout contrôle des noms.
@@ -99,7 +101,7 @@ pub struct Archive {
     pub tables: Vec<Table>,
 }
 
-/// Les images des fiches à l'export.
+/// Les images à l'export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pictures {
     /// Celles des fiches telles qu'elles sont aujourd'hui. Une image retirée
@@ -107,9 +109,12 @@ pub enum Pictures {
     Included,
     /// Aucune : les fiches restaurées montrent une image absente.
     Omitted,
+    /// Comme `Included`, avec en plus les documents (#28) : pages d'origine, zones et
+    /// textes. Les deux autres choix ne les emportent pas, et l'écran doit le dire.
+    WithDocuments,
 }
 
-/// Nombre et poids des images des fiches, hors images retirées.
+/// Nombre et poids des images des fiches, hors images retirées, ou des documents.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PictureWeight {
     pub count: usize,
@@ -135,6 +140,8 @@ pub struct Summary {
     pub pictures: PictureWeight,
     /// Images des fiches restaurées que l'archive n'a pas.
     pub absent_pictures: usize,
+    /// Documents restaurés, et place de leurs pages.
+    pub documents: PictureWeight,
 }
 
 /// Profil de l'appareil qui ressemble à celui de l'archive.
@@ -240,9 +247,14 @@ fn digest(bytes: &[u8]) -> String {
     hex(Sha256::new_with_prefix(bytes))
 }
 
+/// Table d'images, sans borne d'ensemble.
+fn holds_pictures(table: &str) -> bool {
+    matches!(table, PARTS | PAGES)
+}
+
 /// Plus longue ligne admise dans une table.
 fn longest(table: &str) -> u64 {
-    if table == PARTS {
+    if holds_pictures(table) {
         MAX_LINE as u64
     } else {
         MAX_TEXT_LINE as u64
@@ -332,7 +344,7 @@ fn bounded<'a>(tables: impl Iterator<Item = (&'a str, usize, u64)>) -> Result<()
     let (mut rows, mut text) = (0usize, 0u64);
     for (name, count, bytes) in tables {
         rows = rows.saturating_add(count);
-        if name != PARTS {
+        if !holds_pictures(name) {
             text = text.saturating_add(bytes);
         }
     }
