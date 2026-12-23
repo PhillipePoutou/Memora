@@ -306,6 +306,8 @@ Options prudentes et réversibles, à confirmer. L’éditeur et la feuille d’
 | Mise en forme | Gras, une seule couleur de surlignage, trois polices génériques (sans, serif, chasse fixe), par passage. Ni italique ni couleur de texte |
 | Images | PNG ou JPEG, 700 Kio et 4 096 pixels de côté au plus, 12 par fiche : le client réduit les photos. Description obligatoire. Métadonnées retirées, orientation JPEG gardée |
 | Fiches déjà saisies | S’ouvrent en un seul bloc de texte et ne sont réécrites qu’à la première modification |
+| Anciennes fiches très longues | Au-delà des bornes des blocs (titre de 200 caractères, 200 Kio), elles restent lisibles et modifiables en texte simple, mais ne passent pas en blocs ni en fichier tant qu’elles n’ont pas été raccourcies |
+| Libellés | Description, légende et libellé de pictogramme : 300 caractères, pour tenir avec leur image sur une page |
 | Texte simple | La saisie de #25 reste possible pour une fiche sans blocs. Une fiche en blocs la refuse, pour ne pas perdre sa structure |
 | Enregistrement | La fiche entière à chaque fois, avec sa version ; chaque changement ajoute une rédaction. Pas de brouillon ni d’enregistrement automatique |
 | Images retirées | Gardées avec les anciennes rédactions, jusqu’à la suppression de la fiche |

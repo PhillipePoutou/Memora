@@ -10,8 +10,8 @@ use memora::{
         profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
         sheet::{
-            Block, Figure, Font, MAX_BLOCKS, MAX_FILE_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES,
-            Picture, Sheet, Span,
+            Block, Figure, Font, MAX_BLOCKS, MAX_FILE_BYTES, MAX_IMAGE_BYTES, MAX_LABEL_CHARS,
+            MAX_PICTURES, Picture, Sheet, Span,
         },
         subject::{PALETTE, SubjectDetails, SubjectId},
         support::{Content, Draft, Face, Filter, Kind},
@@ -147,7 +147,7 @@ fn a_sheet_is_created_edited_reordered_and_saved() {
     supports::delete(&store, &a, &written.id, 2).unwrap();
     let raw = Connection::open(db.path()).unwrap();
     let left: i64 = raw
-        .query_row("SELECT count(*) FROM support_images", [], |r| r.get(0))
+        .query_row("SELECT count(*) FROM support_parts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(left, 0);
 }
@@ -166,7 +166,7 @@ fn versions_share_their_pictures() {
     sheets::save(&store, &a, &id, 1, sheet).unwrap();
     let raw = Connection::open(db.path()).unwrap();
     let kept: i64 = raw
-        .query_row("SELECT count(*) FROM support_images", [], |r| r.get(0))
+        .query_row("SELECT count(*) FROM support_parts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(kept, 2);
 }
@@ -209,6 +209,8 @@ fn blocks_of_a_newer_version_are_kept_word_for_word() {
         r#"{"type":"text","v":1,"text":[{"t":"x"}],"align":"center"}"#,
         r#"{"type":"text","v":1,"text":[{"t":"x","italic":true}]}"#,
         r#"{"type":"text","v":1,"text":[{"t":"x","font":"cursive"}]}"#,
+        r#"{"type":"text","v":1,"text":[{"t":"x","size":1e400}]}"#,
+        r#"{"type":"text","v":1,"text":[],"extra":1e400}"#,
     ];
     let file = format!(
         r#"{{"format":"memora.fiche","version":1,"title":"Reçue","blocks":[{}]}}"#,
@@ -232,7 +234,7 @@ fn blocks_of_a_newer_version_are_kept_word_for_word() {
 
     // Ajouter et déplacer autour d'eux ne les touche pas.
     sheet.blocks.push(Block::Text(text("Ajout")));
-    assert!(sheet.move_block(5, 0));
+    assert!(sheet.move_block(7, 0));
     sheets::save(&store, &a, &id, 1, sheet).unwrap();
     let file = sheets::export(&store, &a, &id).unwrap();
     for block in newer {
@@ -434,7 +436,7 @@ fn the_largest_sheet_is_saved_in_records_under_one_mebibyte() {
     let raw = Connection::open(db.path()).unwrap();
     for query in [
         "SELECT json_array(support_id, version, front, back, blocks) FROM support_versions",
-        "SELECT json_array(support_id, number, data) FROM support_images",
+        "SELECT json_array(support_id, number, data) FROM support_parts",
     ] {
         let line: String = raw.query_row(query, [], |r| r.get(0)).unwrap();
         assert!(line.len() < 1024 * 1024 - 1024, "{}", line.len());
@@ -602,4 +604,135 @@ fn sheets_are_kept_after_reopening_the_app() {
     };
     let store = Store::open(db.path()).unwrap();
     assert_eq!(sheets::open(&store, &a, &id).unwrap().sheet, full());
+}
+
+/// Un bloc plus récent peut porter l'image la plus grande, à côté d'un long texte.
+#[test]
+fn a_newer_block_with_a_large_picture_transfers() {
+    let db = TempDb::new("sheet-newer-picture");
+    let store = Store::open(db.path()).unwrap();
+    let (a, subject) = pupil(&store);
+    let newer = format!(
+        r#"{{"type":"schema","v":2,"image":{{"data":"{}"}}}}"#,
+        "A".repeat(MAX_IMAGE_BYTES / 3 * 4)
+    );
+    let file = format!(
+        r#"{{"format":"memora.fiche","version":1,"title":"T","blocks":[{{"type":"text","v":1,"text":[{{"t":"{}"}}]}},{newer}]}}"#,
+        "x".repeat(190 * 1024)
+    );
+    let id = sheets::import(&store, &a, &subject, file.as_bytes())
+        .unwrap()
+        .id;
+    let exported = sheets::export(&store, &a, &id).unwrap();
+    assert!(exported.contains(&newer));
+    assert_eq!(
+        Sheet::decode(exported.as_bytes()),
+        Sheet::decode(file.as_bytes())
+    );
+    let raw = Connection::open(db.path()).unwrap();
+    for query in [
+        "SELECT json_array(support_id, version, front, back, blocks) FROM support_versions",
+        "SELECT json_array(support_id, number, data) FROM support_parts",
+    ] {
+        let line: String = raw.query_row(query, [], |r| r.get(0)).unwrap();
+        assert!(line.len() < 1024 * 1024, "{}", line.len());
+    }
+    let huge = file.replace("AAAA", "AAAAAAAAAAAAAAAA");
+    let refused = sheets::import(&store, &a, &subject, huge.as_bytes());
+    assert_eq!(refused, Err(Error::Invalid(Invalid::SheetTooLarge)));
+}
+
+/// L'orientation réécrite allonge de quelques octets un EXIF très court.
+#[test]
+fn a_cleaned_picture_is_always_readable_again() {
+    let jpeg = |scan: usize| {
+        let mut jpeg = vec![0xff, 0xd8];
+        // EXIF sans le pointeur de répertoire suivant : 32 octets de segment.
+        jpeg.extend(b"\xff\xe1\x00\x1eExif\0\0MM\0*\0\0\0\x08\0\x01");
+        jpeg.extend(b"\x01\x12\0\x03\0\0\0\x01\0\x06\0\0");
+        jpeg.extend(b"\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00");
+        jpeg.extend(b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00");
+        jpeg.extend(vec![1; scan]);
+        jpeg.extend(b"\xff\xd9");
+        jpeg
+    };
+    let empty = jpeg(0).len();
+    for size in (MAX_IMAGE_BYTES - 16)..=MAX_IMAGE_BYTES {
+        if let Some(picture) = Picture::new(&jpeg(size - empty)) {
+            assert_eq!(Picture::new(picture.bytes()), Some(picture), "{size}");
+        }
+    }
+    assert!(Picture::new(&jpeg(1000)).is_some());
+    assert_eq!(Picture::new(&jpeg(MAX_IMAGE_BYTES - empty)), None);
+}
+
+/// Sans borne, une légende ou un libellé dépasserait la page qui doit le garder.
+#[test]
+fn labels_of_unbreakable_blocks_are_bounded() {
+    let long = "é".repeat(MAX_LABEL_CHARS + 1);
+    let mut captioned = figure(1, "a");
+    captioned.caption = long.clone();
+    for block in [
+        Block::Schema(figure(1, &long)),
+        Block::Schema(captioned),
+        Block::Pictogram {
+            name: "idee".into(),
+            label: long.clone(),
+        },
+    ] {
+        let sheet = Sheet {
+            title: "T".into(),
+            blocks: vec![block],
+        };
+        assert_eq!(sheet.normalized(), Err(Invalid::SheetTooLarge));
+    }
+    let html = memora::domain::print::Page::new(full()).html();
+    assert!(!html.contains("overflow: hidden"));
+}
+
+/// Choix provisoire : au-delà des bornes, une ancienne fiche reste en texte simple.
+#[test]
+fn a_very_long_plain_sheet_stays_readable_and_editable_as_text() {
+    let db = TempDb::new("sheet-long");
+    let store = Store::open(db.path()).unwrap();
+    let (a, subject) = pupil(&store);
+    let plain = |body: String| Content::Sheet {
+        title: "t".repeat(201),
+        body,
+    };
+    let draft = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: plain("x".repeat(240 * 1024)),
+        links: vec![],
+    };
+    let id = supports::create(&store, &a, draft).unwrap().id;
+    let opened = sheets::open(&store, &a, &id).unwrap();
+    let refused = Some(Error::Invalid(Invalid::SheetTooLarge));
+    assert_eq!(
+        sheets::save(&store, &a, &id, 1, opened.sheet).err(),
+        refused
+    );
+    assert_eq!(sheets::export(&store, &a, &id).err(), refused);
+    assert!(supports::edit(&store, &a, &id, 1, plain("Court".into())).is_ok());
+}
+
+/// Anciens retours chariot et sauts de page : ouvrir puis enregistrer ne réécrit rien.
+#[test]
+fn saving_an_untouched_plain_sheet_keeps_its_line_ends() {
+    let db = TempDb::new("sheet-crlf");
+    let store = Store::open(db.path()).unwrap();
+    let (a, subject) = pupil(&store);
+    let draft = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Sheet {
+            title: "T".into(),
+            body: "a\r\nb\u{c}c".into(),
+        },
+        links: vec![],
+    };
+    let old = supports::create(&store, &a, draft).unwrap();
+    let opened = sheets::open(&store, &a, &old.id).unwrap();
+    assert_eq!(sheets::save(&store, &a, &old.id, 1, opened.sheet), Ok(old));
 }

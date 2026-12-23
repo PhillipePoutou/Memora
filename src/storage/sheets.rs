@@ -7,7 +7,7 @@ use crate::{
     domain::{
         cycle::Target,
         profile::{Invalid, ProfileId},
-        sheet::{Picture, Sheet},
+        sheet::{Picture, Sheet, inline_picture},
         subject::SubjectId,
         support::{Face, Support, SupportId},
     },
@@ -16,6 +16,7 @@ use crate::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
+use std::cell::RefCell;
 
 impl Sheets for Store {
     type Error = StoreError;
@@ -100,7 +101,8 @@ impl Sheets for Store {
                 |r| r.get(0),
             )?;
             // Rouvrir puis enregistrer sans rien changer n'ajoute pas de rédaction.
-            if before.is_none() && *sheet == Sheet::from_plain(title, body) {
+            if before.is_none() && Sheet::from_plain(title, body).normalized().as_ref() == Ok(sheet)
+            {
                 return Ok(Write::Done(current));
             }
             let blocks = stored(db, owner, id.as_str(), sheet)?;
@@ -140,29 +142,30 @@ fn write_version(
     Ok(())
 }
 
-/// Forme enregistrée. Une image déjà gardée pour cette fiche n'est pas recopiée.
+/// Forme enregistrée. Images et blocs inconnus sont gardés à part, un par
+/// enregistrement, et ne sont pas recopiés d'une rédaction à l'autre.
 fn stored(db: &Connection, owner: &ProfileId, support: &str, sheet: &Sheet) -> Result<String> {
-    let mut failure = None;
-    let blocks = sheet.encode_with(&mut |picture| {
-        keep(db, owner, support, picture).map_or_else(
-            |error| {
-                failure = Some(error);
-                json!(0)
-            },
-            |number| json!(number),
-        )
-    });
-    match failure {
+    let failure = RefCell::new(None);
+    let number = |data: &str| {
+        keep(db, owner, support, data).unwrap_or_else(|error| {
+            failure.replace(Some(error));
+            0
+        })
+    };
+    let blocks = sheet.encode_with(
+        &mut |picture| json!(number(&STANDARD.encode(picture.bytes()))),
+        &mut |raw| json!({ "part": number(raw) }).to_string(),
+    );
+    match failure.into_inner() {
         Some(error) => Err(error),
         None => Ok(blocks),
     }
 }
 
-fn keep(db: &Connection, owner: &ProfileId, support: &str, picture: &Picture) -> Result<i64> {
-    let data = STANDARD.encode(picture.bytes());
+fn keep(db: &Connection, owner: &ProfileId, support: &str, data: &str) -> Result<i64> {
     let known = db
         .query_row(
-            "SELECT number FROM support_images
+            "SELECT number FROM support_parts
              WHERE profile_id = ? AND support_id = ? AND data = ?",
             params![owner.as_str(), support, data],
             |r| r.get(0),
@@ -172,8 +175,8 @@ fn keep(db: &Connection, owner: &ProfileId, support: &str, picture: &Picture) ->
         return Ok(number);
     }
     Ok(db.query_row(
-        "INSERT INTO support_images(profile_id, support_id, number, data)
-         SELECT ?1, ?2, coalesce(max(number), 0) + 1, ?3 FROM support_images
+        "INSERT INTO support_parts(profile_id, support_id, number, data)
+         SELECT ?1, ?2, coalesce(max(number), 0) + 1, ?3 FROM support_parts
          WHERE profile_id = ?1 AND support_id = ?2
          RETURNING number",
         params![owner.as_str(), support, data],
@@ -183,24 +186,30 @@ fn keep(db: &Connection, owner: &ProfileId, support: &str, picture: &Picture) ->
 
 fn restored(db: &Connection, owner: &ProfileId, support: &str, blocks: &str) -> Result<Sheet> {
     let mut statement = db.prepare(
-        "SELECT data FROM support_images WHERE profile_id = ? AND support_id = ? AND number = ?",
+        "SELECT data FROM support_parts WHERE profile_id = ? AND support_id = ? AND number = ?",
     )?;
-    let mut failure = None;
-    let sheet = Sheet::decode_with(blocks, &mut |number| {
-        let data: rusqlite::Result<Option<String>> = statement
-            .query_row(params![owner.as_str(), support, number.as_i64()?], |r| {
-                r.get(0)
-            })
-            .optional();
-        match data {
-            Ok(data) => Picture::new(&STANDARD.decode(data?).ok()?),
-            Err(error) => {
-                failure = Some(error);
+    let failure = RefCell::new(None);
+    let statement = RefCell::new(&mut statement);
+    let part = |number: i64| -> Option<String> {
+        statement
+            .borrow_mut()
+            .query_row(params![owner.as_str(), support, number], |r| r.get(0))
+            .optional()
+            .unwrap_or_else(|error| {
+                failure.replace(Some(error));
                 None
-            }
-        }
-    });
-    if let Some(error) = failure {
+            })
+    };
+    let sheet = Sheet::decode_with(
+        blocks,
+        // Un bloc gardé à part porte son image en entier.
+        &mut |value| match value.as_i64() {
+            Some(number) => Picture::new(&STANDARD.decode(part(number)?).ok()?),
+            None => inline_picture(value),
+        },
+        &mut |number| part(number),
+    );
+    if let Some(error) = failure.into_inner() {
         return Err(error.into());
     }
     sheet.map_err(|_| StoreError::Unreadable("fiche"))
