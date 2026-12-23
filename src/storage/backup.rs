@@ -23,6 +23,7 @@ use crate::{
         engine::Engine,
         exams::Exams,
         history::Histories,
+        preparations::Preparations,
         profiles::Profiles,
         redistribution::Redistributions,
         review::Reviews,
@@ -38,6 +39,7 @@ use std::collections::{HashMap, HashSet};
 /// ne plus s'exporter.
 const MAX_VERSION: i64 = 1_000_000_000;
 
+#[derive(Clone, Copy)]
 struct Spec {
     name: &'static str,
     /// Tout ce qui est exporté, hors propriétaire. Une colonne ajoutée par une
@@ -70,6 +72,7 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
     match schema {
         15 => Some(SCHEMA_15),
         16 => Some(SCHEMA_16),
+        17 => Some(SCHEMA_17),
         _ => None,
     }
 }
@@ -236,6 +239,20 @@ const SCHEMA_16: &[Spec] = &[
     table("support_links", "support_id chapter_id course_id notion_id"),
 ];
 
+/// Préparations des contrôles (#19), après tout le reste.
+const SCHEMA_17: &[Spec] = &{
+    let mut all = [table(
+        "preparations",
+        "id exam_id chapter_id created_utc day done_day",
+    ); SCHEMA_16.len() + 1];
+    let mut index = 0;
+    while index < SCHEMA_16.len() {
+        all[index] = SCHEMA_16[index];
+        index += 1;
+    }
+    all
+};
+
 /// Liens que les clés étrangères ne suffisent pas à garantir. Chaque requête ne
 /// rend une ligne que si la règle est rompue.
 const BROKEN_LINKS: &[&str] = &[
@@ -296,6 +313,14 @@ const BROKEN_LINKS: &[&str] = &[
      WHERE r.request_key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM cycle_results c
          WHERE c.profile_id = r.profile_id AND c.cycle_id = r.cycle_id
              AND c.cycle_version = r.cycle_version)",
+    // Un contrôle annulé n'a aucune préparation. Celles à faire précèdent leur
+    // contrôle, qui attend encore son résultat, et portent sur un de ses chapitres.
+    "SELECT 1 FROM preparations p
+     JOIN exams e ON e.profile_id = p.profile_id AND e.id = p.exam_id
+     WHERE e.state = 'cancelled' OR (p.done_day IS NULL AND (
+         e.outcome IS NOT NULL OR p.day >= e.day OR NOT EXISTS(
+             SELECT 1 FROM exam_chapters l WHERE l.profile_id = p.profile_id
+                 AND l.exam_id = p.exam_id AND l.chapter_id = p.chapter_id)))",
 ];
 
 /// Colonnes qui désignent un objet.
@@ -571,7 +596,9 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
         store.load_review(owner, &ReviewId::new(id))?;
     }
     for id in ids("exams")? {
-        store.load_exam(owner, &ExamId::new(id))?;
+        let id = ExamId::new(id);
+        store.load_exam(owner, &id)?;
+        store.list_preparations(owner, &id)?;
     }
     for id in ids("timetable_slots")? {
         store.load_slot(owner, &SlotId::new(id))?;

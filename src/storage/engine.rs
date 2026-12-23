@@ -1,7 +1,7 @@
 use super::{
     Result, Store, StoreError, capacity,
     courses::{day, lineage, read, require},
-    history, planning,
+    history, planning, preparations,
 };
 use crate::{
     domain::{
@@ -16,7 +16,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, params};
 
 /// Ce dont dépend la suite d'un cycle : les essais de sa matière et les révisions
-/// prévues des autres cycles du profil.
+/// prévues des autres cycles du profil, avec les préparations à faire.
 pub(super) fn context(
     db: &Connection,
     owner: &ProfileId,
@@ -37,6 +37,13 @@ pub(super) fn context(
             id: row.get(0)?,
             due: day(row.get(1)?)?,
             kind: TaskKind::Review,
+        });
+    }
+    for (due, preparation) in preparations::pending(db, owner, today)? {
+        tasks.push(Task {
+            id: preparation.id.as_str().into(),
+            due,
+            kind: TaskKind::Preparation,
         });
     }
     let settings = capacity::read(db, owner)?.ok_or(StoreError::Unreadable("plafonds"))?;

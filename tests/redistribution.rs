@@ -227,6 +227,7 @@ fn ten_three_four_becomes_six_five_six_and_keeps_the_urgent_ones() {
         assert!([day(1), day(2)].contains(&change.to));
         let cause = Cause::OverLimit {
             planned: 10,
+            preparations: 0,
             limit: 6,
         };
         assert_eq!(change.cause, cause);
