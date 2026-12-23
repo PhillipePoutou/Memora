@@ -1,0 +1,636 @@
+//! Lecture et recréation d'un profil entier.
+//!
+//! Une archive est d'abord chargée dans une base neuve en mémoire : les
+//! contraintes du schéma, les migrations suivantes et les lecteurs habituels la
+//! jugent. Seul un contenu entièrement relu passe ensuite dans la vraie base.
+use super::{Result, Store, StoreError, migrations};
+use crate::{
+    domain::{
+        backup::{Archive, Cell, Duplicate, Export, OnDuplicate, Preview, Refusal, Summary, Table},
+        course::{ChapterId, CourseId},
+        cycle::CycleId,
+        exam::ExamId,
+        profile::{ProfileId, ProfileSummary},
+        review::ReviewId,
+        subject::{SubjectId, name_key},
+        support::SupportId,
+        timetable::SlotId,
+    },
+    usecases::{
+        backup::{Backups, Restore},
+        capacity::Capacities,
+        courses::Courses,
+        engine::Engine,
+        exams::Exams,
+        history::Histories,
+        profiles::Profiles,
+        review::Reviews,
+        subjects::Subjects,
+        supports::Supports,
+        timetable::Timetables,
+    },
+};
+use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
+use std::collections::{HashMap, HashSet};
+
+/// Premier schéma dont une archive a pu être écrite.
+const FIRST_SCHEMA: i64 = 13;
+/// Préférences connues : une autre clé ne part pas et n'entre pas.
+const PREFERENCES: [&str; 2] = ["j_card_size", "theme"];
+
+struct Spec {
+    name: &'static str,
+    /// Tout ce qui est exporté, hors propriétaire. Une colonne ajoutée par une
+    /// migration n'y entre que par décision : aucun secret ne part par défaut.
+    columns: &'static str,
+    /// Table à `rowid`, dont l'ordre de création départage des listes.
+    ordered: bool,
+}
+
+const fn table(name: &'static str, columns: &'static str) -> Spec {
+    Spec {
+        name,
+        columns,
+        ordered: true,
+    }
+}
+
+const fn keyed(name: &'static str, columns: &'static str) -> Spec {
+    Spec {
+        name,
+        columns,
+        ordered: false,
+    }
+}
+
+/// Dans l'ordre où les clés étrangères permettent de les recréer. `active_profile`
+/// décrit l'appareil, pas l'élève.
+const TABLES: &[Spec] = &[
+    table(
+        "profiles",
+        "name version created_utc establishment time_zone",
+    ),
+    keyed(
+        "profile_programs",
+        "revision kind level track course since_utc",
+    ),
+    keyed("profile_program_items", "revision position label"),
+    keyed("profile_preferences", "key value"),
+    table(
+        "subjects",
+        "id version created_utc name color icon teacher coefficient difficulty",
+    ),
+    keyed("capacity_versions", "version"),
+    keyed("weekly_limits", "weekday revisions"),
+    keyed("leave_days", "day"),
+    table(
+        "chapters",
+        "id subject_id version created_utc title description",
+    ),
+    table(
+        "courses",
+        "id chapter_id version created_utc title description day deadline",
+    ),
+    table(
+        "notions",
+        "id course_id version created_utc position title difficult",
+    ),
+    table(
+        "cycles",
+        "id chapter_id course_id notion_id start_day state version created_utc rule_version \
+         step lost_step due_day",
+    ),
+    table("course_requests", "request_key course_id cycle_id"),
+    table(
+        "exams",
+        "id subject_id version created_utc source kind day state teacher out_of coefficient \
+         outcome score",
+    ),
+    table("exam_chapters", "exam_id chapter_id"),
+    table(
+        "cycle_results",
+        "id cycle_id cycle_version created_utc day rule_version step threshold score due_day",
+    ),
+    table(
+        "interval_adjustments",
+        "cycle_id cycle_version observed percent window_days days",
+    ),
+    table(
+        "reviews",
+        "id cycle_id cycle_version version created_utc score request_key reason next_step \
+         next_lost next_due",
+    ),
+    table("review_items", "review_id notion_id position title checked"),
+    table("week_references", "monday letter"),
+    table(
+        "timetable_slots",
+        "id subject_id version created_utc source weekday start_minute end_minute week \
+         first_day last_day place",
+    ),
+    table(
+        "timetable_exceptions",
+        "slot_id day kind moved_day start_minute end_minute place",
+    ),
+    table("decks", "id subject_id version created_utc name"),
+    table("supports", "id subject_id deck_id kind version created_utc"),
+    table(
+        "support_versions",
+        "support_id version created_utc front back",
+    ),
+    table("support_links", "support_id chapter_id course_id notion_id"),
+];
+
+/// Liens que les clés étrangères ne suffisent pas à garantir. Chaque requête ne
+/// rend une ligne que si la règle est rompue.
+const BROKEN_LINKS: &[&str] = &[
+    // Une évaluation et ses chapitres sont de la même matière.
+    "SELECT 1 FROM exam_chapters l
+     JOIN exams e ON e.profile_id = l.profile_id AND e.id = l.exam_id
+     JOIN chapters h ON h.profile_id = l.profile_id AND h.id = l.chapter_id
+     WHERE h.subject_id <> e.subject_id",
+    // Un support ne se lie que dans sa matière.
+    "SELECT 1 FROM support_links l
+     JOIN supports s ON s.profile_id = l.profile_id AND s.id = l.support_id
+     LEFT JOIN notions n ON n.profile_id = l.profile_id AND n.id = l.notion_id
+     LEFT JOIN courses c ON c.profile_id = l.profile_id
+         AND c.id = coalesce(l.course_id, n.course_id)
+     JOIN chapters h ON h.profile_id = l.profile_id
+         AND h.id = coalesce(l.chapter_id, c.chapter_id)
+     WHERE h.subject_id <> s.subject_id",
+    // La rédaction courante d'un support existe, et aucune ne la dépasse.
+    "SELECT 1 FROM supports s
+     WHERE s.version IS NOT (SELECT max(v.version) FROM support_versions v
+         WHERE v.profile_id = s.profile_id AND v.support_id = s.id)",
+    // Une version de cycle déjà prise bloquerait la séance suivante.
+    "SELECT 1 FROM cycle_results r
+     JOIN cycles y ON y.profile_id = r.profile_id AND y.id = r.cycle_id
+     WHERE r.cycle_version >= y.version",
+    "SELECT 1 FROM reviews r
+     JOIN cycles y ON y.profile_id = r.profile_id AND y.id = r.cycle_id
+     WHERE r.cycle_version > y.version
+         OR (r.request_key IS NOT NULL AND r.cycle_version = y.version)",
+    // La checklist d'une séance porte des notions de la cible de son cycle.
+    "SELECT 1 FROM review_items i
+     JOIN reviews r ON r.profile_id = i.profile_id AND r.id = i.review_id
+     JOIN cycles y ON y.profile_id = r.profile_id AND y.id = r.cycle_id
+     JOIN notions n ON n.profile_id = i.profile_id AND n.id = i.notion_id
+     JOIN courses c ON c.profile_id = n.profile_id AND c.id = n.course_id
+     WHERE coalesce(y.notion_id <> n.id, y.course_id <> c.id, y.chapter_id <> c.chapter_id)",
+    // Une saisie rapide a ouvert le cycle du cours qu'elle a créé.
+    "SELECT 1 FROM course_requests q
+     JOIN cycles y ON y.profile_id = q.profile_id AND y.id = q.cycle_id
+     WHERE y.course_id IS NOT q.course_id",
+];
+
+/// Colonnes qui désignent un objet.
+fn is_identifier(column: &str) -> bool {
+    column == "id" || column.ends_with("_id")
+}
+
+/// Forme des identifiants que la base génère.
+fn is_generated(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn read_table(db: &Connection, spec: &Spec, owner: &str) -> Result<Table> {
+    let columns: Vec<String> = spec.columns.split_whitespace().map(str::to_owned).collect();
+    let key = if spec.name == "profiles" {
+        "id"
+    } else {
+        "profile_id"
+    };
+    let order = if spec.ordered { " ORDER BY rowid" } else { "" };
+    let mut statement = db.prepare(&format!(
+        "SELECT {} FROM {} WHERE {key} = ?{order}",
+        columns.join(", "),
+        spec.name
+    ))?;
+    let mut rows = statement.query([owner])?;
+    let mut read = Vec::new();
+    while let Some(row) = rows.next()? {
+        let cells = (0..columns.len())
+            .map(|index| match row.get::<_, Value>(index)? {
+                Value::Null => Ok(Cell::Null),
+                Value::Integer(n) => Ok(Cell::Integer(n)),
+                Value::Text(text) => Ok(Cell::Text(text)),
+                _ => Err(StoreError::Unreadable("valeur à exporter")),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        read.push(cells);
+    }
+    if spec.name == "profile_preferences" {
+        read.retain(|row| matches!(&row[0], Cell::Text(key) if PREFERENCES.contains(&&**key)));
+    }
+    Ok(Table {
+        name: spec.name.to_owned(),
+        columns,
+        rows: read,
+    })
+}
+
+/// Insère les lignes au nom de `owner`. Les noms viennent de `TABLES`, jamais de
+/// l'archive sans y avoir été retrouvés.
+fn insert_table(db: &Connection, table: &Table, owner: &str) -> rusqlite::Result<()> {
+    let key = if table.name == "profiles" {
+        "id"
+    } else {
+        "profile_id"
+    };
+    let mut statement = db.prepare(&format!(
+        "INSERT INTO {}({key}, {}) VALUES (?{})",
+        table.name,
+        table.columns.join(", "),
+        ", ?".repeat(table.columns.len())
+    ))?;
+    for row in &table.rows {
+        let owner = Value::Text(owner.to_owned());
+        let values = row.iter().map(|cell| match cell {
+            Cell::Null => Value::Null,
+            Cell::Integer(n) => Value::Integer(*n),
+            Cell::Text(text) => Value::Text(text.clone()),
+        });
+        statement.execute(params_from_iter(std::iter::once(owner).chain(values)))?;
+    }
+    Ok(())
+}
+
+/// Archive chargée et vérifiée, à jour du schéma courant.
+struct Staged {
+    store: Store,
+    owner: ProfileId,
+    name: String,
+    created_utc: i64,
+}
+
+impl Staged {
+    fn load(bytes: &[u8]) -> Result<std::result::Result<Self, Refusal>> {
+        let archive = match Archive::decode(bytes) {
+            Ok(archive) => archive,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        if !(FIRST_SCHEMA..=migrations::LATEST).contains(&archive.schema) {
+            return Ok(Err(Refusal::UnknownVersion));
+        }
+        if !expected_shape(&archive) {
+            return Ok(Err(Refusal::Inconsistent));
+        }
+        let mut db = Connection::open_in_memory()?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        migrations::run_first(&mut db, archive.schema as usize)?;
+        // Le profil ne vient jamais de l'archive.
+        let owner = new_id(&db)?;
+        let filled = (|| {
+            let tx = db.unchecked_transaction()?;
+            for table in &archive.tables {
+                insert_table(&tx, table, &owner)?;
+            }
+            tx.commit()
+        })();
+        if filled.is_err() || migrations::run(&mut db).is_err() {
+            return Ok(Err(Refusal::Inconsistent));
+        }
+        let store = Store(db);
+        let owner = ProfileId::new(owner);
+        Ok(match check(&store, &owner) {
+            Ok(Some(name)) => Ok(Self {
+                store,
+                owner,
+                name,
+                created_utc: archive.created_utc,
+            }),
+            _ => Err(Refusal::Inconsistent),
+        })
+    }
+
+    fn tables(&self) -> Result<Vec<Table>> {
+        TABLES
+            .iter()
+            .map(|spec| read_table(&self.store.0, spec, self.owner.as_str()))
+            .collect()
+    }
+}
+
+/// Tables et colonnes connues, un seul profil, identifiants bien formés.
+fn expected_shape(archive: &Archive) -> bool {
+    let mut seen = HashSet::new();
+    let current = archive.schema == migrations::LATEST;
+    let known = archive.tables.iter().all(|table| {
+        let Some(spec) = TABLES.iter().find(|spec| spec.name == table.name) else {
+            return false;
+        };
+        let allowed: Vec<&str> = spec.columns.split_whitespace().collect();
+        let mut columns = HashSet::new();
+        seen.insert(spec.name)
+            && table
+                .columns
+                .iter()
+                .all(|c| allowed.contains(&c.as_str()) && columns.insert(c.as_str()))
+            && (!current || columns.len() == allowed.len())
+            && (spec.name != "profiles" || table.rows.len() == 1)
+            && table.rows.iter().all(|row| {
+                table.columns.iter().zip(row).all(|(column, cell)| {
+                    !is_identifier(column)
+                        || match cell {
+                            Cell::Null => true,
+                            Cell::Text(id) => is_generated(id),
+                            Cell::Integer(_) => false,
+                        }
+                })
+            })
+    });
+    known && seen.contains("profiles") && (!current || seen.len() == TABLES.len())
+}
+
+/// SQLite accepte un texte dans une colonne entière : des colonnes que personne
+/// ne relit aussitôt garderaient la valeur.
+fn mistyped(db: &Connection) -> Result<bool> {
+    for spec in TABLES {
+        for column in spec.columns.split_whitespace() {
+            let query = format!(
+                "SELECT EXISTS(SELECT 1 FROM {0} WHERE typeof({column}) NOT IN ('null',
+                     (SELECT lower(type) FROM pragma_table_info('{0}') WHERE name = '{column}')))",
+                spec.name
+            );
+            if db.query_row(&query, [], |r| r.get(0))? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Vérifie les liens, puis relit tout ce que l'application lira. Rend le nom du
+/// profil, ou rien si une règle est rompue.
+fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
+    for query in BROKEN_LINKS {
+        if store
+            .0
+            .query_row(query, [], |_| Ok(()))
+            .optional()?
+            .is_some()
+        {
+            return Ok(None);
+        }
+    }
+    if mistyped(&store.0)? {
+        return Ok(None);
+    }
+    let ids = |table: &str| -> Result<Vec<String>> {
+        let mut statement = store.0.prepare(&format!("SELECT id FROM {table}"))?;
+        let rows = statement.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    };
+    let Some(profile) = store.load(owner)? else {
+        return Ok(None);
+    };
+    store.program_history(owner)?;
+    store.load_capacity(owner)?;
+    store.load_weeks(owner)?;
+    store.list_slots(owner)?;
+    store.list_subjects(owner)?;
+    store.list_decks(owner, None)?;
+    for id in ids("subjects")? {
+        store.load_history(owner, &SubjectId::new(id), None)?;
+    }
+    for id in ids("chapters")? {
+        store.load_chapter(owner, &ChapterId::new(id))?;
+    }
+    for id in ids("courses")? {
+        let id = CourseId::new(id);
+        store.load_course(owner, &id)?;
+        store.list_notions(owner, &id)?;
+    }
+    for id in ids("cycles")? {
+        let id = CycleId::new(id);
+        store.load_cycle(owner, &id)?;
+        store.list_attempts(owner, &id)?;
+    }
+    for id in ids("reviews")? {
+        store.load_review(owner, &ReviewId::new(id))?;
+    }
+    for id in ids("exams")? {
+        store.load_exam(owner, &ExamId::new(id))?;
+    }
+    for id in ids("timetable_slots")? {
+        store.load_slot(owner, &SlotId::new(id))?;
+    }
+    for id in ids("supports")? {
+        let id = SupportId::new(id);
+        store.load_support(owner, &id)?;
+        store.list_revisions(owner, &id)?;
+    }
+    Ok(Some(profile.details.name))
+}
+
+fn new_id(db: &Connection) -> Result<String> {
+    Ok(db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?)
+}
+
+fn summary(name: &str, created_utc: i64, bytes: usize, tables: &[Table]) -> Summary {
+    let count = |name: &str| {
+        tables
+            .iter()
+            .find(|table| table.name == name)
+            .map_or(0, |table| table.rows.len())
+    };
+    Summary {
+        profile_name: name.to_owned(),
+        created_utc,
+        bytes,
+        subjects: count("subjects"),
+        chapters: count("chapters"),
+        courses: count("courses"),
+        cycles: count("cycles"),
+        results: count("cycle_results"),
+        exams: count("exams"),
+        supports: count("supports"),
+    }
+}
+
+/// Valeurs de la colonne `id`, avec leur table.
+fn identifiers(tables: &[Table]) -> impl Iterator<Item = (&str, &str)> {
+    tables.iter().flat_map(|table| {
+        let column = table.columns.iter().position(|c| c == "id");
+        table
+            .rows
+            .iter()
+            .filter_map(move |row| match &row[column?] {
+                Cell::Text(id) => Some((table.name.as_str(), id.as_str())),
+                _ => None,
+            })
+    })
+}
+
+/// Profils de même nom ou possédant déjà des objets de l'archive.
+fn duplicates(db: &Connection, name: &str, tables: &[Table]) -> Result<Vec<Duplicate>> {
+    let mut shared: HashMap<String, usize> = HashMap::new();
+    for (table, id) in identifiers(tables) {
+        let owner: Option<String> = db
+            .prepare_cached(&format!("SELECT profile_id FROM {table} WHERE id = ?"))?
+            .query_row([id], |r| r.get(0))
+            .optional()?;
+        if let Some(owner) = owner {
+            *shared.entry(owner).or_default() += 1;
+        }
+    }
+    let mut statement = db.prepare("SELECT id, name FROM profiles ORDER BY created_utc, rowid")?;
+    let mut rows = statement.query([])?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let existing: String = row.get(1)?;
+        let same_name = name_key(&existing) == name_key(name);
+        let shared = shared.get(&id).copied().unwrap_or(0);
+        if same_name || shared > 0 {
+            found.push(Duplicate {
+                profile: ProfileId::new(id),
+                name: existing,
+                same_name,
+                shared,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// Donne un nouvel identifiant à chaque objet, et le reporte sur ses liens.
+fn renumber(db: &Connection, tables: &mut [Table]) -> Result<()> {
+    let mut renamed = HashMap::new();
+    for (_, id) in identifiers(tables) {
+        renamed.insert(id.to_owned(), new_id(db)?);
+    }
+    for table in tables {
+        for row in &mut table.rows {
+            for (column, cell) in table.columns.iter().zip(row) {
+                if let Cell::Text(id) = cell
+                    && is_identifier(column)
+                    && let Some(new) = renamed.get(id)
+                {
+                    id.clone_from(new);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Backups for Store {
+    type Error = StoreError;
+
+    fn export_profile(
+        &self,
+        owner: &ProfileId,
+        now_utc: i64,
+    ) -> Result<Option<std::result::Result<Export, Refusal>>> {
+        let tx = self.reading()?;
+        let schema = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        let tables = TABLES
+            .iter()
+            .map(|spec| read_table(&tx, spec, owner.as_str()))
+            .collect::<Result<Vec<_>>>()?;
+        drop(tx);
+        if tables[0].rows.is_empty() {
+            return Ok(None);
+        }
+        let archive = Archive {
+            schema,
+            created_utc: now_utc,
+            tables,
+        };
+        let bytes = match archive.encode() {
+            Ok(bytes) => bytes,
+            Err(refusal) => return Ok(Some(Err(refusal))),
+        };
+        // Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
+        Ok(Some(Staged::load(&bytes)?.map(|staged| Export {
+            summary: summary(&staged.name, now_utc, bytes.len(), &archive.tables),
+            bytes,
+        })))
+    }
+
+    fn inspect_archive(&self, bytes: &[u8]) -> Result<std::result::Result<Preview, Refusal>> {
+        let staged = match Staged::load(bytes)? {
+            Ok(staged) => staged,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let tables = staged.tables()?;
+        let tx = self.reading()?;
+        Ok(Ok(Preview {
+            duplicates: duplicates(&tx, &staged.name, &tables)?,
+            summary: summary(&staged.name, staged.created_utc, bytes.len(), &tables),
+        }))
+    }
+
+    fn restore_archive(&self, bytes: &[u8], choice: OnDuplicate) -> Result<Restore> {
+        let staged = match Staged::load(bytes)? {
+            Ok(staged) => staged,
+            Err(refusal) => return Ok(Restore::Refused(refusal)),
+        };
+        let mut tables = staged.tables()?;
+        // Recherche des doublons et écriture sous le même verrou.
+        let tx = self.writing()?;
+        let found = duplicates(&tx, &staged.name, &tables)?;
+        if !found.is_empty() {
+            if choice == OnDuplicate::Refuse {
+                return Ok(Restore::Duplicates(Preview {
+                    summary: summary(&staged.name, staged.created_utc, bytes.len(), &tables),
+                    duplicates: found,
+                }));
+            }
+            if found.iter().any(|duplicate| duplicate.shared > 0) {
+                renumber(&tx, &mut tables)?;
+            }
+        }
+        let owner = new_id(&tx)?;
+        for table in &tables {
+            insert_table(&tx, table, &owner)?;
+        }
+        tx.commit()?;
+        Ok(Restore::Done(ProfileSummary {
+            id: ProfileId::new(owner),
+            name: staged.name,
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une table ou une colonne ajoutée par une migration doit être exportée, ou
+    /// exclue ici par son nom : sinon elle se perdrait sans bruit.
+    #[test]
+    fn every_table_and_column_is_listed() {
+        let store = Store::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        let names = |sql: &str, value: &str| -> Vec<String> {
+            let mut statement = store.0.prepare(sql).unwrap();
+            let rows = statement.query_map([value], |r| r.get(0)).unwrap();
+            rows.map(|name| name.unwrap()).collect()
+        };
+        let mut tables = names(
+            "SELECT name FROM sqlite_schema
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
+            "active_profile",
+        );
+        let mut listed: Vec<String> = TABLES.iter().map(|spec| spec.name.to_owned()).collect();
+        tables.sort();
+        listed.sort();
+        assert_eq!(listed, tables);
+        for spec in TABLES {
+            let owner = if spec.name == "profiles" {
+                "id"
+            } else {
+                "profile_id"
+            };
+            let mut columns = names(
+                &format!("SELECT name FROM pragma_table_info(?) WHERE name <> '{owner}'"),
+                spec.name,
+            );
+            let mut listed: Vec<String> =
+                spec.columns.split_whitespace().map(str::to_owned).collect();
+            columns.sort();
+            listed.sort();
+            assert_eq!(listed, columns, "{}", spec.name);
+        }
+    }
+}
