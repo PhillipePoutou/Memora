@@ -56,3 +56,18 @@ Profil fictif avec deux matières. Un J fini s’obtient en validant tous ses pa
 | R38-12 | Saisir enseignant, barème, coefficient et note, puis passer à « Absence » | La note disparaît sans devenir zéro |
 | R38-13 | Saisir 7/10 et 16/20, coefficient 1, ouvrir Statistiques, changer de durée, glisser, survoler un point | 15 sur 20. Courbe lisible, lacunes vides, valeurs écrites dessous. Aucune moyenne sur Aujourd’hui |
 | R38-14 | Refaire R38-7 à R38-13 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à dix entrées utilisable, focus visible, rien hors de l’écran |
+
+## Recette à l’écran, client ordinateur : emploi du temps, suggestions et saisie groupée
+
+Profil fictif avec deux matières.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-15 | Déclarer la semaine B, ajouter un cours « Semaines B » le jour même, passer de Jour à Semaine puis avancer de deux semaines | Mêmes cours dans les deux vues. Absent en semaine A, présent en semaine B |
+| R38-16 | Annuler le cours d’une semaine B, puis le rétablir | « Annulé » écrit et trait discontinu, lisibles sans la couleur. Semaine B suivante et J inchangés |
+| R38-17 | Déplacer un cours au lendemain, puis retirer le créneau avec « Ne rien changer », puis pour de bon | « Reporté » et « Déplacé » aux deux jours. Rien n’est retiré au refus. Aucun J ne change |
+| R38-18 | Ouvrir le détail d’un contrôle depuis son losange, déplacer le contrôle, puis l’annuler | Aucun ancien losange, à aucun jour |
+| R38-19 | Avec un cours annulé aujourd’hui, ouvrir les suggestions, les fermer, les revoir, les préparer | Cours annulé absent. Planning inchangé. Lignes non confirmées, rien de créé |
+| R38-20 | Trois lignes dont une avec une date illisible, en confirmer deux, créer, corriger, recréer | La ligne créée est verrouillée, les autres gardent leur saisie, un seul J de plus au second essai |
+| R38-21 | Commencer un contrôle, un créneau, un cours et une saisie groupée, changer d’écran et revenir | Saisies retrouvées, rien d’écrit |
+| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à onze entrées utilisable, focus visible, rien hors de l’écran |

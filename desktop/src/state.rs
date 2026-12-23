@@ -66,6 +66,8 @@ pub struct AppState {
     zoom: usize,
     /// Séances dont l'aide a été fermée, oubliées avec l'application.
     closed_help: HashSet<ReviewId>,
+    /// Écrans où une saisie est en cours : ils ne se rouvrent pas sur leur liste.
+    held: HashSet<&'static str>,
     landing: Option<Landing>,
 }
 
@@ -81,6 +83,7 @@ impl AppState {
             destination: None,
             zoom: USUAL_ZOOM,
             closed_help: HashSet::new(),
+            held: HashSet::new(),
             landing: None,
         };
         state.load();
@@ -257,6 +260,24 @@ impl AppState {
         self.landing.take()
     }
 
+    /// Retient, ou relâche, la saisie en cours d'un écran. Rien n'est redessiné.
+    pub fn hold(&mut self, section: &'static str, held: bool) {
+        if held {
+            self.held.insert(section);
+        } else {
+            self.held.remove(section);
+        }
+    }
+
+    pub fn holds(&self, section: &str) -> bool {
+        self.held.contains(section)
+    }
+
+    /// Les saisies d'un profil ne passent pas au suivant.
+    pub fn release_all(&mut self) {
+        self.held.clear();
+    }
+
     pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {
         self.closed_help.insert(review);
         cx.notify();
@@ -288,7 +309,8 @@ impl AppState {
     }
 }
 
-fn message(problem: &Problem) -> SharedString {
+/// Ce qu'un problème du cœur se dit à l'élève.
+pub fn message(problem: &Problem) -> SharedString {
     match problem {
         Problem::Invalid(cause) => sentence(&cause.to_string()).into(),
         Problem::NotFound => "Cet élément n’existe plus dans ce profil.".into(),

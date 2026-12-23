@@ -39,7 +39,9 @@ use std::{
 };
 
 mod records;
+mod school;
 pub use records::{ArchiveBoard, Catalog, HistoryBoard, Opened, Statistics};
+pub use school::{BatchCause, TimetableBoard};
 
 pub const FILE: &str = "memora.sqlite3";
 

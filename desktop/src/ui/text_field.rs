@@ -94,7 +94,7 @@ pub struct TextField {
 }
 
 impl TextField {
-    pub fn new(label: &'static str, content: &str, cx: &mut Context<Self>) -> Self {
+    pub fn new(label: impl Into<SharedString>, content: &str, cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle().tab_stop(true),
             label: label.into(),

@@ -75,7 +75,7 @@ async fn finished_reviews_are_filtered_and_read_without_writing(cx: &mut TestApp
     finish_all(&session);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "7");
+    command(w, "8");
     sees(
         w,
         &["Dossier (2)", "Maths · Fractions · cours du 23/12/2026"],
@@ -105,7 +105,7 @@ async fn a_reactivation_waits_for_an_agreement_and_stays_told_apart(cx: &mut Tes
     let session = with_archive(&folder);
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "7");
+    command(w, "8");
     choose(w, "Réactiver : Maths");
     sees(w, &["Réactiver ce J ?", "Son J1 est à faire aujourd’hui"]);
     choose(w, "Ne rien changer");
@@ -133,7 +133,7 @@ async fn old_courses_are_offered_on_light_days_or_holidays(cx: &mut TestAppConte
     let session = with_archive(&folder);
     let (state, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "7");
+    command(w, "8");
     // Fini cette année : rien à proposer.
     sees(w, &["Aucun ancien cours à proposer aujourd’hui"]);
     pass_days(400);
@@ -196,7 +196,7 @@ async fn the_history_shows_a_failed_then_passed_step_by_chapter(cx: &mut TestApp
     add_course(&session, "Latin", "Déclinaisons", "2026-12-30", "");
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "8");
+    command(w, "9");
     choose(w, "Historique des J");
     choose(w, "Maths");
     sees(
@@ -251,7 +251,7 @@ async fn a_mark_is_entered_and_an_absence_carries_no_number(cx: &mut TestAppCont
         &["barème : 10 · coefficient 1,5 · absence : aucune note"],
     );
     misses(w, "note : ");
-    command(w, "8");
+    command(w, "9");
     sees(w, &["Pas de moyenne sur cette durée"]);
     misses(w, "0 sur 20");
 }
@@ -283,7 +283,7 @@ async fn the_general_average_is_only_in_statistics_and_leaves_gaps(cx: &mut Test
     let w = &mut window;
     misses(w, "Moyenne");
     misses(w, "sur 20");
-    command(w, "8");
+    command(w, "9");
     sees(
         w,
         &[
@@ -360,7 +360,7 @@ async fn finished_reviews_are_filtered_by_year_and_chapter(cx: &mut TestAppConte
         .collect();
     let (_, mut window) = launch(&folder, cx).await;
     let w = &mut window;
-    command(w, "7");
+    command(w, "8");
     sees(w, &["Dossier (2)"]);
     choose(w, &years[0]);
     sees(w, &["Ouvrir : Maths · Aires"]);
