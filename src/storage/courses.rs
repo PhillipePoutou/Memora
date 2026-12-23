@@ -6,6 +6,7 @@ use crate::{
             NotionDetails, NotionId,
         },
         cycle::{Cycle, CycleId, CycleState, Target},
+        engine::{RuleVersion, Step},
         profile::{Invalid, ProfileId},
         subject::{SubjectId, name_key},
     },
@@ -79,7 +80,8 @@ impl Record for Notion {
 impl Record for Cycle {
     const TABLE: &'static str = "cycles";
     const COLUMNS: &'static str =
-        "id, chapter_id, course_id, notion_id, start_day, state, version, created_utc";
+        "id, chapter_id, course_id, notion_id, start_day, state, version, created_utc,
+         rule_version, step, lost_step, due_day";
     fn decode(row: &Row<'_>) -> Result<Self> {
         let ids: [Option<String>; 3] = [row.get(1)?, row.get(2)?, row.get(3)?];
         let target = match ids {
@@ -93,19 +95,37 @@ impl Record for Cycle {
             "archived" => CycleState::Archived,
             _ => return Err(StoreError::Unreadable("état du cycle")),
         };
+        let rules = row.get(8)?;
+        let due = row.get::<_, Option<String>>(11)?.map(day).transpose()?;
+        if due.is_some() != (state == CycleState::Active) {
+            return Err(StoreError::Unreadable("échéance du cycle"));
+        }
         Ok(Self {
             id: CycleId::new(row.get::<_, String>(0)?),
             target,
             start: day(row.get(4)?)?,
             state,
+            step: step(rules, row.get(9)?)?,
+            lost: row
+                .get::<_, Option<i64>>(10)?
+                .map(|lost| step(rules, lost))
+                .transpose()?,
+            due,
             version: row.get(6)?,
             created_utc: row.get(7)?,
         })
     }
 }
 
-fn day(text: String) -> Result<NaiveDate> {
+pub(super) fn day(text: String) -> Result<NaiveDate> {
     text.parse().map_err(|_| StoreError::Unreadable("date"))
+}
+
+pub(super) fn step(rules: i64, day: i64) -> Result<Step> {
+    RuleVersion::from_number(rules)
+        .ok_or(StoreError::Unreadable("version des règles"))?
+        .step(day)
+        .ok_or(StoreError::Unreadable("palier"))
 }
 
 /// Colonne de `cycles`, table de la cible et identifiant.
@@ -348,12 +368,19 @@ pub(super) fn add_cycle(
     if active {
         return Ok(Write::Refused(Invalid::ActiveCycle));
     }
+    let first = RuleVersion::CURRENT.first();
     let id: String = db.query_row(
         &format!(
-            "INSERT INTO cycles(profile_id, {column}, start_day) VALUES (?, ?, ?)
-             RETURNING id"
+            "INSERT INTO cycles(profile_id, {column}, start_day, due_day, rule_version, step)
+             VALUES (?1, ?2, ?3, ?3, ?4, ?5) RETURNING id"
         ),
-        params![owner.as_str(), target_id, start.to_string()],
+        params![
+            owner.as_str(),
+            target_id,
+            start.to_string(),
+            first.rules().number(),
+            first.day()
+        ],
         |r| r.get(0),
     )?;
     let cycle = require(db, owner, &id)?;
@@ -780,7 +807,7 @@ mod tests {
         let first = usecases::open_cycle(&store, &a, &target, day).unwrap();
         store
             .0
-            .execute("UPDATE cycles SET state = 'archived'", [])
+            .execute("UPDATE cycles SET state = 'archived', due_day = NULL", [])
             .unwrap();
         let second = usecases::open_cycle(&store, &a, &target, day).unwrap();
         let states: Vec<_> = usecases::cycles(&store, &a, &target)

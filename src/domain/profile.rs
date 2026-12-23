@@ -85,6 +85,12 @@ pub enum Invalid {
     NotionOrder,
     /// La cible a déjà un cycle actif.
     ActiveCycle,
+    /// Score hors de 0 à 100.
+    Score,
+    /// Le cycle est archivé : il n'attend plus de révision.
+    FinishedCycle,
+    /// Séance antérieure à la date prévue.
+    EarlyReview,
 }
 
 impl ProfileDetails {
@@ -121,6 +127,9 @@ impl fmt::Display for Invalid {
             Self::DuplicateNotion => "une notion porte déjà ce titre",
             Self::NotionOrder => "l'ordre doit citer chaque notion une seule fois",
             Self::ActiveCycle => "un cycle est déjà actif",
+            Self::Score => "le score va de 0 à 100",
+            Self::FinishedCycle => "le cycle est terminé",
+            Self::EarlyReview => "la révision n'est pas encore due",
         })
     }
 }

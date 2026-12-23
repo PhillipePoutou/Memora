@@ -3,6 +3,7 @@ pub mod capacity;
 pub mod color;
 pub mod course;
 pub mod cycle;
+pub mod engine;
 pub mod new_course;
 pub mod preferences;
 pub mod profile;

@@ -5,6 +5,7 @@ use std::fmt;
 
 pub mod capacity;
 pub mod courses;
+pub mod engine;
 pub mod new_course;
 pub mod profiles;
 pub mod subjects;
