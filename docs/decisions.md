@@ -64,7 +64,21 @@ Options prudentes et réversibles, à confirmer.
 | Fonds des thèmes | Clair #F7F5FF, sombre #120F1F, en attendant l’interface (#38). Les surfaces des cartes restent à vérifier |
 | Coefficient | De 0,01 à 100, au centième, 1 par défaut. Zéro refusé |
 | Difficulté ressentie | De 1 à 5, facultative, sans lien avec le coefficient |
-| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut, en attendant les icônes (#35) |
+| Icône | Identifiant libre (minuscules, chiffres, traits d’union), `generic` par défaut. Le catalogue de #35 décide du dessin |
+
+## Choix provisoires des icônes de matières (#35)
+
+Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Catalogue | 18 [pictogrammes](../assets/matieres/README.md), `generic` compris. Identifiants en anglais, comme `generic`, jamais renommés ni réutilisés après livraison. Une seule icône pour toutes les langues vivantes |
+| Dessin | SVG au trait sur une grille de 24, en `currentColor`, sans image tierce. Les icônes de navigation restent à part (#51) |
+| Couleurs | Le catalogue n’en porte aucune : un pictogramme prend celle de sa matière |
+| Teinte | Celle de la règle de lisibilité : la couleur choisie, sinon sa nuance la plus proche à 4,5 sur le fond du thème. Les surfaces des cartes restent à vérifier |
+| Identifiant inconnu | `generic` à l’affichage, l’identifiant enregistré est gardé. Un identifiant bien formé mais hors catalogue est accepté à l’écriture |
+| Texte de remplacement | « Pictogramme de … », sans le nom de la matière, qui reste montré à côté |
+| Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -212,7 +226,7 @@ Options réversibles, à confirmer.
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
-| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
+| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant l’affichage des pictogrammes du catalogue (#35) dans le client |
 | Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
 | Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
 | Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
