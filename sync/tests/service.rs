@@ -25,10 +25,11 @@ use memora::{
     usecases::{
         accounts, courses, disputes, documents, engine, exams, new_course, profiles, review,
         school_import::{self, Import},
-        sheets, subjects,
+        sheets, subjects, supports,
         sync::{self, Failure, RemoteError, Synced},
     },
 };
+use memora_server::config::Rules;
 use memora_sync::{
     Address, Client, Https, Request, Response, Tokens, Transport, Unreachable, Vault,
 };
@@ -65,9 +66,13 @@ struct Running {
 
 impl Running {
     fn new() -> Self {
+        Self::with(Rules::default())
+    }
+
+    fn with(rules: Rules) -> Self {
         let runtime = Runtime::new().unwrap();
         let (service, port) = runtime.block_on(async {
-            let service = Service::new().await;
+            let service = Service::with(rules).await;
             service.member(EMAIL).await;
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
@@ -587,5 +592,55 @@ fn a_sheet_full_of_large_pictures_reaches_the_other_device() {
     b.sync();
     let read = |device: &Device| sheets::open(&device.store, &device.owner, &made.id).unwrap();
     assert!(read(&a) == read(&b));
+    running.end();
+}
+
+/// Compte plein, puis limite de débit : l'appareil garde tout, l'élève continue, et le reste
+/// part dès que c'est possible.
+#[test]
+fn a_full_or_limited_service_loses_nothing() {
+    let running = Running::with(Rules {
+        account_bytes: 30_000,
+        sync_requests: 60,
+        ..Rules::default()
+    });
+    let (a, b) = (Device::first(&running), Device::other(&running));
+    a.agree(Usage::Reviews);
+    b.agree(Usage::Reviews);
+    let (subject, cycle) = a.course();
+    a.sync();
+    b.sync();
+    let large = Sheet {
+        title: "Grande".into(),
+        blocks: vec![Block::Text(vec![Span::plain("a".repeat(40_000))])],
+    };
+    let sheet = sheets::create(&a.store, &a.owner, &subject, large, &[]).unwrap();
+    assert_eq!(a.try_sync(), Err(Failure::Remote(RemoteError::Full)));
+    assert!(sync::situation(&a.store, &a.owner).unwrap().waiting > 0);
+    a.run(&cycle, 0, 80);
+    assert_eq!(a.scores(&cycle), [80]);
+    supports::delete(&a.store, &a.owner, &sheet.id, sheet.version).unwrap();
+    a.sync();
+    b.sync();
+    assert_eq!(b.scores(&cycle), [80]);
+
+    // Trop de demandes : le même client se tait jusqu'au délai donné.
+    let mut client = Client::with(a.address.clone(), &a.vault, &a.line);
+    let mut remote = client.remote().unwrap();
+    let stopped = (0..60).find_map(|_| sync::run(&a.store, &mut remote, &a.owner).err());
+    let Some(Failure::Remote(RemoteError::Later(wait))) = stopped else {
+        panic!("{stopped:?}");
+    };
+    assert!((1..=300).contains(&wait));
+    let calls = a.line.calls.get();
+    a.run(&cycle, 1, 90);
+    let again = sync::run(&a.store, &mut remote, &a.owner);
+    assert!(matches!(again, Err(Failure::Remote(RemoteError::Later(_)))));
+    assert_eq!(a.line.calls.get(), calls);
+    // Le service avance au-delà de la fenêtre.
+    running.service.advance(400);
+    a.sync();
+    b.sync();
+    assert_eq!(b.scores(&cycle), [80, 90]);
     running.end();
 }

@@ -13,6 +13,7 @@ use memora_server::{
     crypto::{Key, Passwords},
     db, http,
     mail::{MemoryMailer, Message},
+    turns::Turns,
 };
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, PgPool, postgres::PgConnectOptions};
@@ -47,7 +48,9 @@ impl TestDb {
     pub async fn new() -> Self {
         let name = format!("memora_test_{}", Uuid::new_v4().simple());
         admin(format!("CREATE DATABASE {name}")).await;
-        let pool = db::connect(Self::options(&name)).await.unwrap();
+        let pool = db::connect(Self::options(&name), Rules::default().connections)
+            .await
+            .unwrap();
         Self { name, pool }
     }
     pub fn options(name: &str) -> PgConnectOptions {
@@ -130,6 +133,7 @@ impl Service {
         let mails = Arc::new(MemoryMailer::default());
         let app = App {
             db: db.pool.clone(),
+            turns: Turns::new(&rules),
             rules: Arc::new(rules),
             key: Arc::new(Key::from_hex(KEY).unwrap()),
             passwords: Passwords::new(2).unwrap(),

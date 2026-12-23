@@ -6,6 +6,7 @@ use memora_server::{
     db, http,
     mail::{FolderMailer, Mailer, NoMailer},
     purge, report, system_clock,
+    turns::Turns,
 };
 use std::{io::Write as _, net::SocketAddr, process::ExitCode, sync::Arc, time::Duration};
 
@@ -32,7 +33,7 @@ async fn run(command: Option<&str>) -> Result<(), String> {
     };
     let config = Config::from_env().map_err(|cause| cause.to_string())?;
     // Les messages de la base peuvent citer une donnée : seule l'étape est nommée.
-    let pool = db::connect(config.database)
+    let pool = db::connect(config.database, config.rules.connections)
         .await
         .map_err(|_| "base injoignable")?;
     db::migrate(&pool)
@@ -44,6 +45,7 @@ async fn run(command: Option<&str>) -> Result<(), String> {
     };
     let app = App {
         db: pool,
+        turns: Turns::new(&config.rules),
         rules: Arc::new(config.rules),
         key: Arc::new(config.key),
         passwords: Passwords::new(4).map_err(|_| "empreintes indisponibles")?,

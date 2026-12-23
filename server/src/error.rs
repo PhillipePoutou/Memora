@@ -1,4 +1,5 @@
 //! Réponses d'échec. Elles portent un code fixe, jamais une valeur reçue.
+use crate::turns;
 use axum::{
     Json,
     http::{HeaderValue, StatusCode, header},
@@ -24,7 +25,7 @@ pub enum Failure {
     Outdated(&'static str),
     /// 429, avec l'attente en secondes.
     TooMany(i64),
-    /// 503
+    /// 503, avec une courte attente.
     Unavailable,
     /// 500
     Internal,
@@ -47,7 +48,9 @@ impl From<sqlx::Error> for Failure {
                 // Connexion perdue, interblocage, ressources, arrêt ou panne du système.
                 let passing = ["08", "40", "53", "57", "58"]
                     .iter()
-                    .any(|class| code.starts_with(class));
+                    .any(|class| code.starts_with(class))
+                    // Verrou attendu trop longtemps.
+                    || code == "55P03";
                 (code, passing)
             }
             Io(_) | Tls(_) | Protocol(_) | WorkerCrashed => ("connexion".into(), true),
@@ -78,7 +81,12 @@ impl IntoResponse for Failure {
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         };
         let mut response = (status, Json(json!({ "error": code }))).into_response();
-        if let Self::TooMany(wait) = self {
+        let wait = match self {
+            Self::TooMany(wait) => Some(wait),
+            Self::Unavailable => Some(turns::RETRY),
+            _ => None,
+        };
+        if let Some(wait) = wait {
             let wait = HeaderValue::from(wait.max(1));
             response.headers_mut().insert(header::RETRY_AFTER, wait);
         }

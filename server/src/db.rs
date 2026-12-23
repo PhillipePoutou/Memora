@@ -14,9 +14,9 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("sync", include_str!("../migrations/0003_sync.sql")),
 ];
 
-pub async fn connect(options: PgConnectOptions) -> Result<PgPool, sqlx::Error> {
+pub async fn connect(options: PgConnectOptions, most: u32) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(most)
         .acquire_timeout(Duration::from_secs(5))
         .connect_with(options.disable_statement_logging())
         .await

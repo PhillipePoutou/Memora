@@ -81,6 +81,7 @@ impl<V: Vault, T: Transport> Remote for Open<'_, V, T> {
     }
 
     fn state(&mut self, profile: &RemoteProfileId) -> Result<RemoteState, RemoteError> {
+        self.client.ready()?;
         let shown: Profile = self.client.ask("GET", &path(profile, ""), None)?;
         let state: State = self.client.ask("GET", &path(profile, "/sync"), None)?;
         self.client.version = Some(shown.version);
@@ -102,6 +103,7 @@ impl<V: Vault, T: Transport> Remote for Open<'_, V, T> {
     fn notify(&mut self, profile: &RemoteProfileId, notice: &Notice) -> Result<(), RemoteError> {
         let (end, body) = match notice {
             Notice::Agree { usage: of, text } => {
+                self.client.ready()?;
                 let body = json!({ "usage": usage(*of), "consent_version": text });
                 ("/sync", body)
             }
@@ -115,12 +117,14 @@ impl<V: Vault, T: Transport> Remote for Open<'_, V, T> {
     }
 
     fn rename(&mut self, profile: &RemoteProfileId, name: &str) -> Result<(), RemoteError> {
+        self.client.ready()?;
         let body = json!({ "version": self.client.version, "name": name });
         let sent = self.client.call("PUT", &path(profile, ""), Some(&body));
         sent.map(drop)
     }
 
     fn pull(&mut self, profile: &RemoteProfileId, from: &Position) -> Result<Page, RemoteError> {
+        self.client.ready()?;
         let end = format!(
             "/objects?epoch={}&after={}&whole={}",
             from.epoch, from.cursor, from.whole
@@ -149,6 +153,7 @@ impl<V: Vault, T: Transport> Remote for Open<'_, V, T> {
         epoch: &str,
         operations: &[Operation],
     ) -> Result<Vec<Receipt>, RemoteError> {
+        self.client.ready()?;
         let sent = operations.iter().map(|operation| {
             json!({
                 "key": operation.key,

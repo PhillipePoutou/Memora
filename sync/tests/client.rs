@@ -2,7 +2,7 @@
 use memora::{
     domain::{
         account::RemoteProfileId,
-        sync::{Kind, Operation, Position},
+        sync::{Kind, Notice, Operation, Position, Usage},
     },
     usecases::sync::{Remote, RemoteError},
 };
@@ -17,6 +17,8 @@ const ACCOUNT: &str = "0f0f0f0f-0000-4000-8000-00000000000a";
 #[derive(Default)]
 struct Script {
     answers: RefCell<VecDeque<Option<(u16, String)>>>,
+    /// Attente jointe aux réponses 429 et 503.
+    wait: Option<u32>,
     seen: RefCell<Vec<String>>,
 }
 
@@ -28,6 +30,7 @@ impl Script {
         Self {
             answers: RefCell::new(answers.collect()),
             seen: RefCell::default(),
+            wait: None,
         }
     }
     fn seen(&self) -> Vec<String> {
@@ -48,6 +51,7 @@ impl Transport for &Script {
         let (status, body) = answer.ok_or(Unreachable)?;
         Ok(Response {
             status,
+            retry_after: self.wait.filter(|_| matches!(status, 429 | 503)),
             body: body.into(),
         })
     }
@@ -159,7 +163,7 @@ fn every_failure_has_its_meaning() {
         (409, "cursor_expired", RemoteError::CursorExpired),
         (422, "cursor", RemoteError::CursorExpired),
         (422, "consent_version", RemoteError::ConsentOutdated),
-        (422, "too_much_data", RemoteError::Refused),
+        (422, "too_much_data", RemoteError::Full),
         (429, "too_many_attempts", RemoteError::Busy),
         (503, "", RemoteError::Busy),
         // Une redirection n'est pas suivie.
@@ -173,6 +177,61 @@ fn every_failure_has_its_meaning() {
         let failed = client.remote().unwrap().pull(&profile(), &position());
         assert_eq!(failed, Err(expected), "{status} {code}");
     }
+}
+
+/// Limite atteinte : plus aucune demande de synchronisation avant le délai, puis tout
+/// reprend. Un retrait d'accord et une déconnexion n'attendent pas.
+#[test]
+fn a_requested_wait_is_respected() {
+    let first = tokens("1");
+    let limited = Some((429, r#"{"error":"too_many_attempts"}"#));
+    let done = Some((200, "{}"));
+    let mut script = Script::new(&[Some((201, &first)), limited, done, PAGE, limited, done]);
+    script.wait = Some(1);
+    let vault = Memory::default();
+    let mut client = open(&script, &vault);
+    let mut remote = client.remote().unwrap();
+    let pull = Err(RemoteError::Later(1));
+    assert_eq!(remote.pull(&profile(), &position()), pull);
+    let before = script.seen().len();
+    let agree = Notice::Agree {
+        usage: Usage::Reviews,
+        text: "2026-12".into(),
+    };
+    assert_eq!(remote.pull(&profile(), &position()), pull);
+    assert_eq!(remote.push(&profile(), "0a", &[]).err(), pull.clone().err());
+    assert_eq!(remote.state(&profile()).err(), pull.clone().err());
+    assert_eq!(remote.rename(&profile(), "Nom").err(), pull.clone().err());
+    assert_eq!(remote.notify(&profile(), &agree).err(), pull.clone().err());
+    assert_eq!(script.seen().len(), before);
+    let withdraw = Notice::Withdraw {
+        usage: Usage::Reviews,
+        erase: true,
+    };
+    assert_eq!(remote.notify(&profile(), &withdraw), Ok(()));
+    assert_eq!(script.seen().len(), before + 1);
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    assert!(remote.pull(&profile(), &position()).is_ok());
+    assert_eq!(remote.pull(&profile(), &position()), pull);
+    assert_eq!(client.log_out(), Ok(()));
+
+    // Une autre connexion, peut-être d'un autre compte, n'hérite pas de l'attente.
+    let script_b = Script::new(&[Some((201, &first)), PAGE]);
+    let mut client = open(&script_b, &vault);
+    assert!(
+        client
+            .remote()
+            .unwrap()
+            .pull(&profile(), &position())
+            .is_ok()
+    );
+
+    // Une attente absurde est ramenée à une heure.
+    let mut script = Script::new(&[Some((201, &first)), Some((503, ""))]);
+    script.wait = Some(u32::MAX);
+    let mut client = open(&script, &vault);
+    let failed = client.remote().unwrap().pull(&profile(), &position());
+    assert_eq!(failed, Err(RemoteError::Later(3600)));
 }
 
 #[test]

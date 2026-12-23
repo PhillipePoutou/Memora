@@ -52,6 +52,8 @@ impl fmt::Debug for Request {
 
 pub struct Response {
     pub status: u16,
+    /// Attente demandée par le service, en secondes.
+    pub retry_after: Option<u32>,
     pub body: Vec<u8>,
 }
 
@@ -125,6 +127,8 @@ impl Transport for Https {
             }
         };
         let mut answer = answer.map_err(|_| Unreachable)?;
+        let wait = answer.headers().get(header::RETRY_AFTER);
+        let wait = wait.and_then(|wait| wait.to_str().ok()?.parse().ok());
         let body = answer
             .body_mut()
             .with_config()
@@ -132,6 +136,7 @@ impl Transport for Https {
             .read_to_vec();
         Ok(Response {
             status: answer.status().as_u16(),
+            retry_after: wait,
             body: body.map_err(|_| Unreachable)?,
         })
     }

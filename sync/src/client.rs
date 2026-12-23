@@ -6,7 +6,13 @@ use memora::{
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use std::fmt;
+use std::{
+    fmt,
+    time::{Duration, Instant},
+};
+
+/// Attente la plus longue suivie. Au-delà, le service est interrogé de nouveau.
+const LONGEST_PAUSE: u32 = 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
@@ -34,6 +40,8 @@ pub struct Client<V, T = Https> {
     pub(crate) tokens: Option<Tokens>,
     /// Version du profil lue sur le service, à redonner pour le renommer.
     pub(crate) version: Option<i64>,
+    /// Avant cet instant, la synchronisation ne demande rien au service.
+    paused: Option<Instant>,
 }
 
 impl<V, T> fmt::Debug for Client<V, T> {
@@ -71,6 +79,7 @@ impl<V: Vault, T: Transport> Client<V, T> {
             transport,
             tokens,
             version: None,
+            paused: None,
         }
     }
 
@@ -85,6 +94,8 @@ impl<V: Vault, T: Transport> Client<V, T> {
         match answer.status {
             201 => {
                 let tokens = Tokens::read(&answer.body).ok_or(RemoteError::Refused)?;
+                // L'attente était celle de la session d'avant, peut-être d'un autre compte.
+                self.paused = None;
                 self.keep(tokens)
             }
             401 => Err(Error::Credentials),
@@ -182,7 +193,7 @@ impl<V: Vault, T: Transport> Client<V, T> {
         }
         match answer.status {
             200..=299 => Ok(answer),
-            _ => Err(refused(&answer)),
+            _ => Err(self.failed(&answer)),
         }
     }
 
@@ -205,7 +216,32 @@ impl<V: Vault, T: Transport> Client<V, T> {
                 self.close();
                 Err(RemoteError::SessionExpired)
             }
-            _ => Err(refused(&answer)),
+            _ => Err(self.failed(&answer)),
+        }
+    }
+
+    /// Garde l'attente demandée par le service.
+    fn failed(&mut self, answer: &Response) -> RemoteError {
+        let cause = refused(answer);
+        if let RemoteError::Later(wait) = cause {
+            self.paused = Some(Instant::now() + Duration::from_secs(wait.into()));
+        }
+        cause
+    }
+
+    /// À vérifier avant une demande de synchronisation. Pendant l'attente, rien ne part. Une
+    /// déconnexion, un retrait d'accord ou un effacement n'attendent pas.
+    pub(crate) fn ready(&self) -> Result<(), RemoteError> {
+        let left = self
+            .paused
+            .and_then(|until| until.checked_duration_since(Instant::now()));
+        match left {
+            Some(left) if !left.is_zero() => {
+                let seconds = left.as_secs() + u64::from(left.subsec_nanos() > 0);
+                let seconds = u32::try_from(seconds).unwrap_or(LONGEST_PAUSE);
+                Err(RemoteError::Later(seconds))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -233,6 +269,11 @@ fn refused(answer: &Response) -> RemoteError {
         (409, "cursor_expired") | (422, "cursor") => RemoteError::CursorExpired,
         (409, "version_conflict") => RemoteError::Busy,
         (422, "consent_version") => RemoteError::ConsentOutdated,
+        (422, "too_much_data") => RemoteError::Full,
+        (429 | 503, _) if answer.retry_after.is_some() => {
+            let wait = answer.retry_after.unwrap_or_default();
+            RemoteError::Later(wait.clamp(1, LONGEST_PAUSE))
+        }
         (408 | 429 | 500..=599, _) => RemoteError::Busy,
         _ => RemoteError::Refused,
     }

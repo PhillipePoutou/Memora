@@ -92,6 +92,8 @@ struct Cloud {
     page: usize,
     /// Place épuisée : seules les suppressions passent.
     full: bool,
+    /// Limite d'usage atteinte : les envois sont remis à plus tard.
+    limited: bool,
     largest: usize,
 }
 
@@ -267,9 +269,15 @@ impl Remote for Session<'_> {
             let size = |o: &Operation| o.content.as_ref().map_or(0, |c| c.to_string().len());
             let size = operations.iter().map(size).sum::<usize>();
             cloud.largest = cloud.largest.max(size);
+            if cloud.limited {
+                return Err(RemoteError::Later(60));
+            }
             let full = cloud.full && operations.iter().any(|o| o.content.is_some());
-            if size > 8 * 1024 * 1024 - 100_000 || operations.len() > 200 || full {
+            if size > 8 * 1024 * 1024 - 100_000 || operations.len() > 200 {
                 return Err(RemoteError::Refused);
+            }
+            if full {
+                return Err(RemoteError::Full);
             }
             let answer = |o: &Operation| {
                 let content = o.content.as_ref().map(Value::to_string);
@@ -1414,7 +1422,7 @@ fn a_refused_send_blocks_neither_reading_nor_deleting() {
     b.sync(&cloud);
     cloud.borrow_mut().full = true;
     sheets::create(&a.store, &a.owner, &l.subject, sheet("Neuve", &[2]), &[]).unwrap();
-    let refused = Err(Failure::Remote(RemoteError::Refused));
+    let refused = Err(Failure::Remote(RemoteError::Full));
     assert_eq!(a.try_sync(&mut Session::new(&cloud)), refused);
     assert_eq!(a.scores(&l.cycle), [80, 70]);
     assert!(a.situation().waiting > 0);
@@ -1424,6 +1432,26 @@ fn a_refused_send_blocks_neither_reading_nor_deleting() {
     cloud.borrow_mut().full = false;
     converge(&cloud, &a, &b);
     assert_eq!(library(&b.store, &b.owner).len(), 1);
+}
+
+/// Limite d'usage atteinte pendant l'envoi : l'échange s'arrête aussitôt, sans insister ni
+/// rien perdre, et la suite part au suivant.
+#[test]
+fn a_limited_service_is_asked_again_only_later() {
+    let (cloud, a, b, l) = pair();
+    a.run(&l.cycle, 1, 60);
+    cloud.borrow_mut().limited = true;
+    let later = Err(Failure::Remote(RemoteError::Later(60)));
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), later);
+    assert_eq!(a.scores(&l.cycle), [80, 60]);
+    assert!(a.situation().waiting > 0);
+    // L'élève continue pendant l'attente, et supprimer ne fait pas insister non plus.
+    let made = sheets::create(&a.store, &a.owner, &l.subject, sheet("Neuve", &[2]), &[]).unwrap();
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), later);
+    cloud.borrow_mut().limited = false;
+    converge(&cloud, &a, &b);
+    assert_eq!(b.scores(&l.cycle), [80, 60]);
+    assert_eq!(library(&b.store, &b.owner)[0].id, made.id);
 }
 
 /// Mène le J jusqu'à sa dernière séance, faite seulement sur `a`. Rend son jour.

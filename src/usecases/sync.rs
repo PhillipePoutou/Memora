@@ -27,6 +27,11 @@ pub enum RemoteError {
     Offline,
     /// Service occupé ou en panne, à réessayer plus tard.
     Busy,
+    /// Limite d'usage atteinte : ne rien redemander avant ce nombre de secondes.
+    Later(u32),
+    /// Plus de place pour ce profil ou ce compte. Rien n'est perdu sur l'appareil :
+    /// supprimer fait de la place, et tout repart ensuite.
+    Full,
     /// Se reconnecter. Le profil local reste ouvert.
     SessionExpired,
     /// Le profil n'est plus sur ce compte.
@@ -303,13 +308,13 @@ where
     if !unanswered.is_empty() {
         match send(store, remote, owner, profile, &epoch, &unanswered) {
             // Refusé pour de bon : l'envoi est défait, la lecture continue.
-            Err(Failure::Remote(RemoteError::Refused)) => {}
+            Err(Failure::Remote(RemoteError::Refused | RemoteError::Full)) => {}
             other => {
                 other?;
             }
         }
     }
-    let mut refused = false;
+    let mut refused = None;
     for _ in 0..MOST_ROUNDS {
         loop {
             // Un retrait fait pendant l'échange l'arrête ici.
@@ -329,9 +334,10 @@ where
         }
         let mut settled = true;
         while settled {
-            let batch = store.next_batch(owner, refused).map_err(Failure::Storage)?;
-            if batch.is_empty() && refused {
-                return Err(RemoteError::Refused.into());
+            let batch = store.next_batch(owner, refused.is_some());
+            let batch = batch.map_err(Failure::Storage)?;
+            if let Some(cause) = refused.filter(|_| batch.is_empty()) {
+                return Err(Failure::Remote(cause));
             }
             if batch.is_empty() {
                 let local = store.load(owner).map_err(Failure::Storage)?;
@@ -348,8 +354,10 @@ where
             }
             settled = match send(store, remote, owner, profile, &epoch, &batch) {
                 // Service plein : supprimer fait de la place pour l'échange suivant.
-                Err(Failure::Remote(RemoteError::Refused)) if !refused => {
-                    refused = true;
+                Err(Failure::Remote(cause @ (RemoteError::Refused | RemoteError::Full)))
+                    if refused.is_none() =>
+                {
+                    refused = Some(cause);
                     true
                 }
                 other => other?,
@@ -373,9 +381,9 @@ where
     R: Remote,
 {
     let receipts = match remote.push(profile, epoch, operations) {
-        Err(RemoteError::Refused) => {
+        Err(cause @ (RemoteError::Refused | RemoteError::Full)) => {
             store.retract(owner).map_err(Failure::Storage)?;
-            return Err(RemoteError::Refused.into());
+            return Err(cause.into());
         }
         other => other?,
     };

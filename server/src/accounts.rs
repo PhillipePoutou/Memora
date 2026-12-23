@@ -9,6 +9,7 @@ use crate::{
     profiles,
     sessions::{self, Session},
     sync,
+    turns::Work,
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
@@ -176,6 +177,7 @@ async fn lock_email(tx: &mut PgConnection, email: &str) -> Result<(), sqlx::Erro
 }
 
 pub async fn show(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
+    let _turn = app.turns.usual.enter(Some(session.account)).await?;
     Ok(Json(account(&app.db, session.account).await?))
 }
 
@@ -199,6 +201,7 @@ type Consent = (String, String, i64, Option<i64>, Option<Uuid>);
 
 /// Tout ce que le service garde pour ce compte, sans secret ni empreinte.
 pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
+    let _turn = app.turns.usual.enter(Some(session.account)).await?;
     let consents: Vec<Consent> = sqlx::query_as(
         "SELECT purpose, version, given_utc, withdrawn_utc, profile_id FROM consents
          WHERE account_id = $1 ORDER BY given_utc, purpose",
@@ -276,7 +279,7 @@ pub async fn delete(
     if !app.passwords.verify(body.password, stored).await? {
         return Err(Failure::Closed("wrong_password"));
     }
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::under(&app, &session, &app.turns.owner).await?;
     erase(&mut tx, id, app.now()).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

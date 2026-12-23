@@ -9,6 +9,7 @@ use crate::{
     error::Failure,
     http::{Body, Id},
     sessions::Session,
+    turns::Work,
 };
 use axum::{
     Json,
@@ -29,6 +30,8 @@ const MOST_OPERATIONS: usize = 200;
 /// Contenu gardé pour un profil, avec un forfait par objet, même supprimé.
 const LARGEST_PROFILE: i64 = 256 * 1024 * 1024;
 const OBJECT_COST: i64 = 1000;
+/// Dépassement permis aux marques de suppression.
+const MARKS: i64 = 16 * 1024 * 1024;
 /// Dernières clés gardées par profil. Plus ancienne, une opération répétée est en conflit.
 const MOST_KEYS: i64 = 20_000;
 
@@ -131,7 +134,7 @@ pub async fn show(
     session: Session,
     Id(profile): Id,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     let settings = locked(&mut tx, session.account, profile).await?;
     Ok(Json(shown(settings.as_ref())))
 }
@@ -162,7 +165,7 @@ pub async fn agree(
     Id(profile): Id,
     Body(body): Body<Agreement>,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     lock_account(&mut tx, session.account).await?;
     let before = locked(&mut tx, session.account, profile).await?;
     if body.consent_version != app.rules.consent_version {
@@ -230,14 +233,15 @@ pub struct Withdrawal {
     erase: bool,
 }
 
-/// Retrait d'un accord : plus aucun transfert dès la réponse, pour tous les appareils.
+/// Retrait d'un accord : plus aucun transfert dès la réponse, pour tous les appareils. Une
+/// limite de débit ne le retarde pas.
 pub async fn withdraw(
     State(app): State<App>,
     session: Session,
     Id(profile): Id,
     Body(body): Body<Withdrawal>,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::under(&app, &session, &app.turns.withdrawal).await?;
     lock_account(&mut tx, session.account).await?;
     if locked(&mut tx, session.account, profile).await?.is_some() {
         // Arrêter les J suspend les copies sans changer leur réglage.
@@ -442,11 +446,12 @@ pub struct Operation {
     base: i64,
     /// `null` supprime. Obligatoire : son oubli ne doit pas valoir une suppression.
     #[serde(deserialize_with = "present")]
-    content: Option<Value>,
+    content: Option<String>,
 }
 
-fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error> {
-    Option::deserialize(from)
+fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    let content = Option::<Value>::deserialize(from)?;
+    Ok(content.map(|value| value.to_string()))
 }
 
 /// Lettres, chiffres, point et tiret : ni texte libre, ni nom de fichier.
@@ -465,11 +470,28 @@ pub async fn push(
     Id(profile): Id,
     Body(body): Body<Batch>,
 ) -> Result<Json<Value>, Failure> {
-    let mut tx = app.db.begin().await?;
-    let mut settings = active(&mut tx, session.account, profile, body.epoch).await?;
     if body.operations.len() > MOST_OPERATIONS {
         return Err(Failure::Invalid("operations"));
     }
+    let contents = body.operations.iter().filter_map(|o| o.content.as_ref());
+    let bytes = contents.map(String::len).sum();
+    let mut tx = Work::exchange(&app, &session, bytes).await?;
+    // Deux profils du compte n'écrivent pas ensemble : le total resterait faux.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 44))")
+        .bind(session.account)
+        .execute(&mut *tx)
+        .await?;
+    let mut settings = active(&mut tx, session.account, profile, body.epoch).await?;
+    let others: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(s.bytes), 0)::bigint
+         FROM sync_profiles s JOIN profiles p ON p.id = s.profile_id
+         WHERE p.account_id = $1 AND p.id <> $2",
+    )
+    .bind(session.account)
+    .bind(profile)
+    .fetch_one(&mut *tx)
+    .await?;
+    let most = LARGEST_PROFILE.min(app.rules.account_bytes - others);
     let mut keys = HashSet::new();
     let mut results = Vec::with_capacity(body.operations.len());
     for operation in body.operations {
@@ -488,7 +510,7 @@ pub async fn push(
         }
         let key = operation.key;
         let (status, revision) =
-            apply(&mut tx, profile, &mut settings, operation, app.now()).await?;
+            apply(&mut tx, profile, &mut settings, most, operation, app.now()).await?;
         results.push(json!({ "key": key, "status": status, "revision": revision }));
     }
     sqlx::query("UPDATE sync_profiles SET head = $2, bytes = $3 WHERE profile_id = $1")
@@ -510,6 +532,7 @@ async fn apply(
     db: &mut PgConnection,
     profile: Uuid,
     settings: &mut Settings,
+    most: i64,
     operation: Operation,
     now: i64,
 ) -> Result<(&'static str, i64), Failure> {
@@ -563,7 +586,6 @@ async fn apply(
     }
     // Une suppression est gardée même si l'objet est inconnu : après un effacement ou une
     // restauration, un autre appareil peut encore l'avoir et le renvoyer.
-    let content = content.map(|value| value.to_string());
     let length = content.as_ref().map(String::len);
     if length.is_some_and(|length| length > LARGEST_OBJECT) {
         return Err(Failure::Invalid("too_large"));
@@ -572,7 +594,14 @@ async fn apply(
     let before = known.map_or(0, |_| size.unwrap_or(0) + OBJECT_COST);
     let growth = length.unwrap_or(0) + OBJECT_COST - before;
     settings.bytes += growth;
-    if growth > 0 && settings.bytes > LARGEST_PROFILE {
+    // La marque d'une suppression peut dépasser un peu : son refus bloquerait celles qui font
+    // de la place.
+    let most = if content.is_none() {
+        most + MARKS
+    } else {
+        most
+    };
+    if growth > 0 && settings.bytes > most {
         return Err(Failure::Invalid("too_much_data"));
     }
     settings.head += 1;
@@ -637,7 +666,7 @@ pub async fn pull(
     cursor: Result<Query<Cursor>, axum::extract::rejection::QueryRejection>,
 ) -> Result<Json<Value>, Failure> {
     let Query(cursor) = cursor.map_err(|_| Failure::Invalid("cursor"))?;
-    let mut tx = app.db.begin().await?;
+    let mut tx = Work::exchange(&app, &session, 0).await?;
     let settings = active(&mut tx, session.account, profile, cursor.epoch).await?;
     if !(0..=settings.head).contains(&cursor.after) {
         return Err(Failure::Invalid("cursor"));
