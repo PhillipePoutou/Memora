@@ -64,6 +64,29 @@ Automatisés, sauf L09. « Trois langages » : Rust, Swift et Kotlin.
 | L11 | Écran SwiftUI qui importe `MemoraCore` | Compile sans préfixer `View` |
 | L09 | À la main : échanger deux champs d’un objet dans `mobile/src/dto.rs`, recompiler la bibliothèque sans régénérer Kotlin, relancer l’ancien programme | `ContractMismatch` à chaque ouverture |
 
+## Service facultatif (#43)
+
+Automatisés dans `server/tests`, sur un vrai PostgreSQL et avec des données fictives.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| V01 | Inscription d’une adresse déjà connue, puis d’une adresse neuve | Même réponse 202. Seul le message reçu diffère |
+| V02 | Connexion : compte absent, non confirmé, mauvais mot de passe | Même réponse 401 |
+| V03 | Inscription avec « moins de 15 ans », ou sans tranche d’âge | 403, rien n’est enregistré |
+| V04 | Inscription avec un champ `universe` | 422 : aucun choix d’univers |
+| V05 | Un tiers inscrit l’adresse de A, A ouvre le message | Sans le mot de passe du tiers, aucun compte. A peut s’inscrire ensuite |
+| V06 | Session de 15 minutes échue, puis renouvelée. 90 jours sans renouvellement | 401, puis nouveaux jetons sans mot de passe. Au-delà, session fermée, compte gardé |
+| V07 | Réponse de renouvellement perdue, redemandée en 60 secondes. Vieux jeton réutilisé plus tard | Nouveaux jetons, puis session fermée |
+| V08 | Révoquer un second appareil | Refusé dès la requête suivante |
+| V09 | Compte B sur chaque route visant un objet de A (T16) | Même réponse qu’un objet absent, y compris avec une version fausse. Objet de A intact |
+| V10 | Deux écritures de la même version, puis des noms vides ou trop longs | Une seule passe, l’autre reçoit 409. 422 sans écriture |
+| V11 | Déconnexion, reconnexion, puis suppression du compte | Données retrouvées, puis absentes de toute la base. Restent la marque et la preuve de l’accord |
+| V12 | Requêtes portant des données marquées | Absentes du journal. Mots de passe et jetons absents de toute la base |
+| V13 | 180 jours, 12 mois, puis 30 jours de préavis | Journal purgé, avertissement, puis compte effacé. Une connexion pendant le préavis l’annule |
+| V14 | Marques rejouées sur une base restaurée, dont une ligne abîmée | Tout ou rien. Compte et profil effacés de nouveau, sessions fermées, préavis repris à zéro |
+| V15 | Migrations depuis une base vide, depuis le schéma précédent, interrompues, base plus récente | Schéma courant, comptes gardés, reprise possible, refus sans changement |
+| V16 | Service tué pendant des écritures, puis relancé. Connexions coupées par la base | Aucune écriture annoncée perdue, session valable, aucun doublon. Reprise sans relance |
+
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
 Profil fictif avec une matière et un cours du jour.
@@ -168,8 +191,24 @@ Profil fictif avec deux matières, un J et une note.
 | R38-45 | Changer l’icône d’une matière, annuler, recommencer et enregistrer | Aperçu avant écriture, couleur inchangée |
 | R38-46 | Regarder cette matière dans Aujourd’hui, Planning et Statistiques, dans les deux thèmes, à 100 % et 200 % | Même pictogramme partout, teinté, reconnaissable à 16 px, y compris sur un bouton choisi |
 | R38-47 | Parcourir les 18 pictogrammes dans le choix | Tous dessinés et distincts les uns des autres |
-| R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que rien n’est envoyé, et aucune notification ne part |
+| R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que les rappels partent quand Memora est ouverte. Coupé, aucune notification ne part |
 | R38-49 | Refaire R38-45 et R38-48 au clavier, petite fenêtre, zoom 200 %, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, icônes et états annoncés |
+
+## Recette sur système réel, client ordinateur : envoi des rappels (#33)
+
+Profil fictif avec un J du jour. Un type déjà parti ne repart pas le même jour : faire chaque essai un autre jour, ou avec un dossier de données neuf (`MEMORA_DATA_DIR`). L’envoi est couvert par `desktop/src/tests/reminders.rs` avec un système factice ; ce qui suit se fait sur macOS, Windows et Linux.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R33-01 | Activer le rappel des J deux minutes plus tard, laisser Memora ouverte | Une seule notification, « Tes J t’attendent. », sans matière ni nom |
+| R33-02 | Relancer Memora juste après, reculer l’horloge avant l’heure | Aucune seconde notification |
+| R33-03 | Couper le rappel, ou faire le J, avant l’heure | Rien ne part |
+| R33-04 | Mettre l’ordinateur en veille avant l’heure, le réveiller le même jour, puis refaire en le réveillant le lendemain | Une notification dans la minute le même jour ; rien pour la veille |
+| R33-05 | Couper les notifications dans les réglages du système | Windows : l’écran dit qu’elles sont coupées. macOS et Linux : rien ne s’affiche, Memora reste utilisable |
+| R33-06 | Linux sans service de notification | L’écran dit qu’un rappel n’est pas parti, le reste fonctionne |
+| R33-07 | Aucun rappel activé, premier lancement | Aucune demande d’autorisation du système |
+| R33-08 | Memora ouverte sans rappel proche, réorganisation activée, observer le moniteur d’activité | Pas de processeur consommé en continu |
+| R33-09 | Sous Windows, cliquer sur la notification | Noter ce qui s’ouvre : le nom emprunté à PowerShell peut ouvrir une console |
 
 ## Recette à l’écran, client ordinateur : navigation et thèmes (#51)
 

@@ -487,7 +487,7 @@ Options prudentes et réversibles, **à confirmer**. Emploi par un écran : [sau
 | Sujet | Choix provisoire |
 |---|---|
 | Format | [`age`](https://age-encryption.org), mode phrase secrète, autour de l'archive inchangée. Le fichier s'ouvre aussi sans Memora, avec l'outil `age` |
-| Bibliothèque | `age` 0.13.0 (projet `rage`), publiée le 1er décembre 2026, dépôt actif, licence MIT ou Apache 2.0. Encore en version 0 : ses auteurs la disent bêta. Elle ajoute 67 paquets à `Cargo.lock`, tous sous licence permissive, sans faille connue dans la base OSV au 23 décembre 2026 |
+| Bibliothèque | `age` 0.13.0 (projet `rage`), publiée le 1er décembre 2026, dépôt actif, licence MIT ou Apache 2.0. Encore en version 0 : ses auteurs la disent bêta. Elle ajoute 65 paquets à `Cargo.lock`, tous sous licence permissive, sans faille connue dans la base OSV au 23 décembre 2026 |
 | Phrase | 12 caractères au moins, espaces non comptés, sur une ligne. Exigé pour écrire seulement : un fichier préparé avec l'outil `age` et une phrase plus courte s'ouvre |
 | Accents | Ramenés à leur forme composée (NFC), pour qu'une même phrase marche d'un système à l'autre. Une phrase créée hors de Memora avec des accents décomposés, cas rare, ne s'ouvrirait pas |
 | Oubli | Aucune récupération, et l'élève doit en être averti avant d'écrire |
@@ -543,13 +543,13 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires des rappels (#33)
 
-Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit que rien n'est envoyé ; l'envoi réel reste à faire sur chaque plateforme.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envoi est fait sur ordinateur, tant que Memora est ouverte ; restent l'application fermée et le mobile.
 
 | Sujet | Choix provisoire |
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
-| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Aucune autorisation n’est demandée au système tant que l’envoi n’existe pas |
-| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
+| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Il dit quand les rappels partent et ce que le système permet |
+| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : un changement de fuseau passe par celui du profil |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
 | Réorganisation | Seulement la redistribution (#17) avec au moins un déplacement à accepter. Un jour en conflit sans déplacement possible, et les préparations à reproposer, ne rappellent rien. Un seul rappel à venir par profil, à la prochaine heure choisie : ni répétition programmée, ni insistance tant que l'application reste fermée |
@@ -562,7 +562,17 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit
 | Texte | Fixe, un par type, sans détail scolaire : « Tes J t’attendent. », « Un contrôle se prépare. », « Une réorganisation attend ta réponse. » |
 | Heure ou fuseau changé après l'envoi | Pas de second rappel du même type ce jour, si le client redonne les identifiants partis depuis la veille. Entre profils réglés à des heures différentes, celui qui n'était pas encore programmé est aussi retenu |
 | Heure passée, pas encore délivré | Gardé tant qu'il reste utile, annulé sinon |
-| Horloge reculée | Un rappel déjà parti dont l'heure redevient future est reprogrammé |
+| Horloge reculée | Sur ordinateur, un identifiant déjà parti ne repart jamais, même si son heure redevient future. Le cœur, lui, permettrait de le reprogrammer |
+| Envoi sur ordinateur | Seulement tant que Memora est ouverte. Ni démarrage automatique, ni rappels programmés auprès du système (#56) |
+| Système | Linux et Windows : `notify-rust` (MIT ou Apache-2.0). macOS : `osascript`, car `notify-rust` sans paquet d'application se fait passer pour le Finder par une API abandonnée, ou exige un `.app` |
+| Nom affiché | « Éditeur de script » sur macOS, « Windows PowerShell » sur Windows, tant qu'il n'y a pas d'installateur (#56) |
+| Autorisation sur ordinateur | Memora n'en demande aucune. Windows dit si les notifications sont coupées ; macOS et Linux ne le disent pas, et l'écran ne prétend pas le savoir. Sans rappel activé, le système n'est pas interrogé |
+| Heure passée sur ordinateur | Ne part que ce qui a été vu à venir pendant ce lancement : ni au démarrage après l'heure, ni en choisissant une heure passée. Après une veille, seulement le même jour, une fois par type |
+| Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
+| Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu en principe après une minute d'éveil ; macOS peut ralentir une application masquée |
+| Système muet ou données illisibles | Un envoi est abandonné après 10 secondes. L'écran le dit dans les deux cas, et les données sont relues chaque minute |
+| Fuseau sur ordinateur | Le client ne corrige pas encore le fuseau d'un profil : il reste celui choisi à la création. Un élève qui change de fuseau est rappelé à l'heure de l'ancien |
+| Fuseau changé, jour voisin | Le jour d'un envoi passé se relit dans le fuseau actuel du profil : après un grand décalage, le rappel du lendemain peut manquer |
 
 ## Choix provisoires des préparations ciblées (#19)
 
@@ -736,3 +746,27 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Devoirs et moyennes publiées | Non lus : rien dans Memora ne les reçoit |
 | Certificat ajouté au système | Refusé. Pronote est alors injoignable derrière un filtre qui déchiffre le trafic, mais le compte n’est pas exposé |
 | Nouvelles dépendances | `ureq`, `rustls` et `aws-lc` pour HTTPS, licences permissives. Autorités de Mozilla sous CDLA-Permissive-2.0 |
+
+## Choix provisoires du service et du compte (#43)
+
+À confirmer. Contrat et exploitation dans [Service facultatif](serveur.md). Aucun service n’est ouvert.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Bibliothèques | `axum`, `tokio`, `sqlx` et `argon2`, sous licences permissives. Hébergeur et exploitant non choisis |
+| Confirmation d’inscription | Par message, avec le mot de passe redemandé. Aucun envoi réel n’est branché : sans messagerie, l’inscription répond 503 |
+| Adresse déjà inscrite | Même réponse qu’une adresse neuve. Le titulaire l’apprend par message |
+| Adresses acceptées | Caractères ASCII seulement |
+| Mot de passe | 12 à 128 caractères, sans signes imposés. Argon2id. Ni changement, ni oubli pour l’instant : **manque à combler avant ouverture** |
+| Moins de 15 ans | Compte fermé. Aucun réglage ne permet de l’ouvrir tant que l’accord parental n’existe pas. Sans réponse, même règle |
+| Session | Jeton d’accès de 15 minutes, renouvellement à usage unique, 90 jours sans usage. Une réponse perdue se redemande pendant 60 secondes |
+| Jeton de renouvellement réutilisé | Session fermée : il en existe peut-être une copie |
+| Essais de connexion | 10 par quart d’heure pour une adresse depuis un réseau, 50 par réseau, 100 par adresse. Un tiers obstiné peut donc retarder une nouvelle connexion, pas une session ouverte |
+| Inscriptions | 5 par heure et par adresse, 20 par réseau. **Un collège entier derrière un seul réseau peut atteindre cette limite**. Un tiers obstiné peut retarder l’inscription d’une adresse |
+| Six mois, douze mois | 180 et 365 jours |
+| Preuve de l’accord après suppression du compte | 12 mois, sans adresse. Durée à fixer par un juriste |
+| Journal technique | Dans la base, compté par heure et par route, avec l’identifiant aléatoire du compte. Effacé avec le compte |
+| Restauration d’une sauvegarde | Toutes les sessions sont fermées, chacun se reconnecte |
+| Rattachement d’un profil | N’envoie que son nom. Le reste attend la synchronisation (#44) et son propre accord. 20 profils par compte au plus |
+| Détacher un profil | Efface sa copie du service, l’appareil garde la sienne |
+| Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |

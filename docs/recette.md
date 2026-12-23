@@ -48,12 +48,12 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T12 | Simulation puis fermeture | #9, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t12_a_simulation_at_zero_then_a_closing_leaves_everything_as_before` |
 | T13 | Double validation sur l'appareil | #8 | stockage | automatisé | `tests/review.rs::t13_double_validation_two_tabs_and_replay_leave_one_session`, `mobile/tests/api.rs::two_simultaneous_validations_record_one_session` |
 | T13 | Double validation sur l'appareil | #8, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t13_a_validation_sent_twice_leaves_one_session_and_one_review_ahead` |
-| T13 | Reprise après une coupure réseau avec le serveur | #43 | intégration | en attente | Aucun serveur. Seul le rejeu local avec la même clé est vérifié |
+| T13 | Reprise après une coupure réseau avec le serveur | #43 | intégration | en attente | Le service n’a encore ni séance ni synchronisation (#44). Seul le rejeu local avec la même clé est vérifié |
 | T14 | Quatre bulles en taille standard | #20 | moteur | automatisé | `src/domain/today.rs::size_changes_the_announced_number` |
 | T14 | Six J dus, un terminé | #20, #38 | interface | automatisé | `desktop/src/tests.rs::a_finished_review_leaves_its_place_to_the_next_one` |
 | T15 | Préparation avant un contrôle | #19, #33 | stockage | automatisé | `tests/preparation.rs::a_preparation_on_day_9_leaves_the_j15_untouched`, `tests/reminder.rs::preparations_are_reminded_until_done_and_never_after_the_exam` |
 | T16 | Isolation entre profils de l'appareil | #3 | stockage | automatisé | `tests/privacy.rs::a_forged_identifier_reaches_no_profile`, `tests/support.rs::another_profile_reaches_nothing`, `tests/sheet.rs::another_profile_reaches_no_sheet` |
-| T16 | Document d'un autre compte, et sa suppression | #28, #43 | intégration | en attente | Ni documents privés ni comptes serveur |
+| T16 | Document d'un autre compte, et sa suppression | #28, #43 | intégration | en attente | Aucun document privé (#28). L’isolation des comptes et des profils est vérifiée par le job « serveur » |
 | T17 | Note très basse après une auto-évaluation élevée | #30 | IA | en attente | Aucune analyse de copie ni suggestion |
 | T18 | Import Pronote répété | #27 | intégration | en attente | Import Pronote pas encore livré |
 | T19 | J fait au changement d'heure | #7 | stockage | automatisé | `tests/engine.rs::t19_tomorrow_is_the_next_civil_date_of_the_profile` |

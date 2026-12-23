@@ -24,11 +24,17 @@ unicode-segmentation = "1"
 # Efface de la mémoire la phrase secrète saisie (#42).
 zeroize = "1"
 
-# Le client ordinateur, la liaison Swift et Kotlin (#39) et la lecture de Pronote (#27)
-# sont des crates à part.
+# Le client ordinateur, la liaison Swift et Kotlin (#39), la lecture de Pronote (#27) et le
+# service facultatif (#43) sont des crates à part.
 # `cargo test` seul ne vise que le cœur.
 [workspace]
-members = ["desktop", "mobile", "pronote"]
+members = ["desktop", "mobile", "pronote", "server"]
+
+# Empreintes de mots de passe (#43) : trop lentes sans optimisation, même en test.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 
 # La dérivation d'une phrase secrète est lente exprès : sans optimisation, elle
 # prendrait plusieurs secondes à chaque essai.
