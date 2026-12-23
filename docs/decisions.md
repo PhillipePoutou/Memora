@@ -195,6 +195,20 @@ Options prudentes et réversibles, à confirmer.
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
 | Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
 
+## Choix provisoires du client ordinateur (#38)
+
+Options réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Version de GPUI | 0.3.0, depuis crates.io, sans correctif Git. Version antérieure à 1.0 : chaque mise à jour peut casser l’interface de programmation |
+| Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
+| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
+| Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
+| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
+| Écran d’ouverture | Profils, tant qu’Aujourd’hui n’existe pas |
+| Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
+
 ## Choix provisoires des suggestions du jour (#23)
 
 Options prudentes et réversibles, à confirmer.
