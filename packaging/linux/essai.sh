@@ -5,6 +5,8 @@
 set -euo pipefail
 old=$1 new=$2 version=$3
 export DEBIAN_FRONTEND=noninteractive
+# L'image Docker d'Ubuntu n'installe pas /usr/share/doc ; un système ordinaire, si.
+rm -f /etc/dpkg/dpkg.cfg.d/excludes
 
 apt-get update -qq
 # Hors paquet : un serveur d'affichage et Python pour l'essai lui-même.

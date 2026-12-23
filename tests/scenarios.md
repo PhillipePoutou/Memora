@@ -207,3 +207,17 @@ Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
 | R34-10 | Regarder chaque état en fenêtre de 420 × 420, au zoom de 200 % | Reconnaissable, rien de coupé, textes et boutons atteignables |
 | R34-11 | Parcourir ces écrans avec un lecteur d’écran | Chaque état est décrit une fois, comme une image, sans prendre le clavier |
 | R34-12 | Une fois la journée finie, agrandir et réduire la fenêtre | Au centre, la mascotte rapetisse puis s’efface. Avec elle, ni dessin ni texte ne touche l’anneau. Le mouvement ne recommence pas |
+
+## Paquets du client ordinateur (#56)
+
+Joués par le workflow `Paquets`, sur une machine jetable et pour chaque système. Voir [livraison](../docs/livraison.md).
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R56-1 | Installer un paquet, poser une base au schéma 9 avec un cours et une révision | Base lisible |
+| R56-2 | Mettre à niveau par le nouveau paquet | Version, licences et icône en place, base ni touchée ni effacée |
+| R56-3 | Lancer l’application installée | Base migrée au dernier schéma, cours, date et score inchangés, application encore ouverte |
+| R56-4 | Désinstaller | Application retirée, données gardées |
+| R56-5 | Ajouter une dépendance sous licence non admise | La fabrication s’arrête |
+| R56-6 | Installer sur une vraie machine un paquet téléchargé, puis restaurer une sauvegarde | À la main, pas encore fait |
+

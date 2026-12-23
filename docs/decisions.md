@@ -703,3 +703,16 @@ Options réversibles, à confirmer, surtout les dessins : aucun modèle de réf�
 | Fenêtre moyenne | Au centre d’Aujourd’hui, elle rapetisse, puis s’efface quand le texte prend toute la place. Plus tôt s’il reste une préparation, car le texte est plus long |
 | Masquer | Réglages, Affichage. Montrée au départ. Par profil, dans une préférence (ADR-001) comme les sons : aucune migration, et la sauvegarde l’emporte |
 | Mobile | Le réglage n’est pas dans le contrat Swift et Kotlin. Les règles et les descriptions sont dans le cœur, prêtes à être exposées |
+
+## Choix provisoires de la livraison ordinateur (#56)
+
+Tous **à confirmer**. Voir [livraison](livraison.md).
+
+| Sujet | Choix |
+|---|---|
+| Identifiant | `io.github.phillipepoutou.memora`, difficile à changer après diffusion |
+| Éditeur affiché | « Projet Memora », avec une adresse fictive dans le `.deb` |
+| Formats | `.dmg` universel, installateur Inno Setup pour le compte courant, `.deb`. Ni AppImage, ni paquet Windows ou Linux ARM |
+| Données | La désinstallation les garde |
+| Signature | Aucune tant qu’aucun certificat n’existe. Rien n’est diffusé aux élèves dans cet état |
+| Licence de Memora | Toujours ouverte, à trancher avant diffusion |
