@@ -11,11 +11,11 @@ Un J chronologique est la différence en dates civiles locales depuis l’appren
 
 Ces quotas proposés sont des paramètres à calibrer. Ils ne constituent pas une courbe scientifique universelle. Stocker le seuil et la version de règle au moment de la décision. Les paliers personnalisés doivent être croissants. Les dates suivantes sont des projections jusqu’à validation de la séance précédente.
 
-Leur seule définition est `STAGES_V1`, dans `src/domain/engine.rs` (règles version 1). Changer un seuil, un palier ou le calcul demande une nouvelle version, sans toucher aux précédentes.
+Leur seule définition est `STAGES_V1`, dans `src/domain/engine.rs`. Les règles version 1 gardent les délais nominaux. Les règles version 2, celles des nouveaux cycles, ont les mêmes paliers et y ajoutent l’adaptation ci-dessous (`ADAPTATION_V2`). Changer un seuil, un palier, un coefficient ou le calcul demande une nouvelle version, sans toucher aux précédentes.
 
 ## Transition pure proposée
 
-État au ticket #8 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les séances supplémentaires (pas encore livrées), les ajustements depuis D (#12) et l’arbitrage de charge (#17). `profil` ne connaît que le profil neutre et `charge` est reçue sans effet. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
+État au ticket #12 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les séances supplémentaires (pas encore livrées) et l’arbitrage de charge (#17). `profil` porte les essais réels de l’élève dans la matière, `charge` les révisions prévues de ses autres cycles. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
 
 Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire ; la courbe et sa projection aussi (`src/domain/planning.rs`, [choix provisoires](decisions.md#choix-provisoires-du-planning-et-de-la-courbe-9)).
 
@@ -39,11 +39,13 @@ sinon :
 
 La reprise quotidienne jusqu’au palier perdu est une hypothèse. Un deuxième zéro conserve l’objectif d’origine. Un J15 à 0 % mène à J16 avec seuil 50 %, puis J17 à 60 % si le premier est validé. Un résultat positif insuffisant au palier J100 déclenche un nouvel essai le lendemain. Après plusieurs difficultés, proposer une méthode de rappel, des cartes ciblées ou un découpage du cours, sans conclure que l’élève triche. L’aide (#46, `src/domain/help.rs`) est proposée au troisième échec de suite du cycle, J0, simulations et préparations exclus ([choix provisoires](decisions.md#choix-provisoires-de-laide-après-trois-échecs-46)).
 
-## Personnalisation expérimentale de la maquette
+## Personnalisation expérimentale
 
-Conserver tous les essais par utilisateur, matière, cours et palier. Exclure démos et simulations. Pour reproduire le prototype, retenir les cinq essais précédents du même palier et de la même matière. Dès trois observations, raccourcir de 20 % si au moins deux scores sont sous le seuil, ou allonger de 10 % si tous sont au moins trois points au-dessus. Sinon conserver le délai de base. Arrondir au jour le plus proche, minimum un jour.
+Livrée par #12 pour les règles version 2 ([choix provisoires](decisions.md#choix-provisoires-de-ladaptation-12)). Chaque palier validé enregistre son motif avec le résultat : essais retenus, coefficient, fenêtre et délai choisi.
 
-Si le score atteint le minimum entre 100 et le seuil majoré de 20 points, autoriser jusqu’à un quart du délai nominal supplémentaire arrondi au supérieur. Choisir la date la moins chargée dans cette fenêtre, la plus tardive à égalité. Ne pas sauter de palier. Ces coefficients sont provisoires. Avant production, intégrer aussi les échecs au dernier palier au profil de l’intervalle qui y mène, car J100 ne possède aucun intervalle sortant. Comparer les résultats avec les intervalles non ajustés.
+Conserver tous les essais par utilisateur, matière, cours et palier. Exclure démos et simulations. Retenir les cinq essais précédents du même palier et de la même matière. Dès trois observations, raccourcir de 20 % si au moins deux scores sont sous le seuil, ou allonger de 10 % si tous sont au moins trois points au-dessus. Sinon conserver le délai de base. Arrondir au jour le plus proche, minimum un jour.
+
+Si le score atteint le minimum entre 100 et le seuil majoré de 20 points, autoriser jusqu’à un quart du délai nominal supplémentaire arrondi au supérieur. Choisir la date la moins chargée dans cette fenêtre, la plus tardive à égalité. Ne pas sauter de palier. Ces coefficients sont provisoires. Les échecs au dernier palier entrent dans le profil de l’intervalle qui y mène, car J100 ne possède aucun intervalle sortant. Avant production, comparer les résultats avec les intervalles non ajustés.
 
 ## Priorités et charge
 

@@ -28,7 +28,7 @@ mod pure {
     use super::*;
     use memora::domain::capacity::{Capacity, Limit, Task, TaskKind};
 
-    /// Cycle qui vise le palier `at`, dû au jour réel `day`.
+    /// Cycle des règles 1, sans adaptation, qui vise le palier `at`, dû au jour réel `day`.
     fn cycle(at: i64, day: i64) -> Cycle {
         Cycle {
             id: CycleId::new("cycle"),
@@ -49,7 +49,7 @@ mod pure {
     }
 
     fn review(cycle: &Cycle, day: i64, percent: i64) -> Result<Transition, Invalid> {
-        let neutral = LearnerProfile::Neutral;
+        let neutral = &LearnerProfile::NEUTRAL;
         next_step(cycle, real(day), score(percent), neutral, &[])
     }
 
@@ -238,15 +238,15 @@ mod pure {
             &cycle(3, 3),
             NaiveDate::MAX,
             score(60),
-            LearnerProfile::Neutral,
+            &LearnerProfile::NEUTRAL,
             &[],
         );
         assert_eq!(end, Err(Invalid::Date));
     }
 
-    /// La charge est reçue mais n'a pas encore d'effet (#17).
+    /// Les règles 1 gardent l'intervalle nominal, quelle que soit la charge.
     #[test]
-    fn the_load_changes_nothing_yet() {
+    fn the_first_rules_ignore_the_load() {
         let mut full = Capacity::default();
         full.add_leave(real(0), real(30)).unwrap();
         let tasks = [Task {
@@ -257,7 +257,7 @@ mod pure {
         let load = full.loads(&tasks, real(5));
         assert_eq!(load[0].capacity, Some(Limit::UNAVAILABLE));
         let cycle = cycle(3, 5);
-        let loaded = next_step(&cycle, real(5), score(60), LearnerProfile::Neutral, &load);
+        let loaded = next_step(&cycle, real(5), score(60), &LearnerProfile::NEUTRAL, &load);
         assert_eq!(loaded, review(&cycle, 5, 60));
         assert_eq!(loaded.unwrap().next.unwrap().due, real(9));
     }
@@ -374,7 +374,7 @@ mod recorded {
         assert_eq!(kept, played);
         let end = Attempt {
             date: last,
-            step: step(100),
+            step: RuleVersion::CURRENT.step(100).unwrap(),
             score: score(97),
         };
         assert_eq!(history.last(), Some(&end));
@@ -388,7 +388,7 @@ mod recorded {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .unwrap();
-        assert_eq!(zero, (1, 15, 80));
+        assert_eq!(zero, (2, 15, 80));
 
         // Fini : plus rien à réviser, et la cible peut être suivie à nouveau.
         let after = NOON + 200 * DAY;
@@ -523,7 +523,7 @@ mod recorded {
         let store = Store::open(db.path()).unwrap();
         let owner = student(&store, "Europe/Paris");
         let cycle = started(&store, &owner, START);
-        let neutral = LearnerProfile::Neutral;
+        let neutral = &LearnerProfile::NEUTRAL;
         let transition = next_step(&cycle, date(START), score(80), neutral, &[]).unwrap();
         let save = || store.save_transition(&owner, &cycle.id, cycle.version, &transition);
         assert!(matches!(save(), Ok(Write::Done(_))));
