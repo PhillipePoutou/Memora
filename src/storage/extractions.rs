@@ -66,28 +66,29 @@ fn by_key(db: &Connection, owner: &ProfileId, key: &RequestKey) -> Result<Option
 }
 
 /// Note l'effacement à demander pour les tâches que le fournisseur a peut-être reçues.
-/// À appeler avant qu'elles quittent leur état. `in_flight` : un envoi commencé peut
-/// encore arriver après la demande d'effacement, qui attend donc qu'il soit fini.
+/// À appeler avant qu'elles quittent leur état. Avec `key`, celle-là
+/// seule, dont l'échange est fini. Sinon un envoi commencé peut encore arriver : la
+/// demande d'effacement attend la fin du délai qu'il avait.
 fn owe_erasure(
     db: &Connection,
     owner: &ProfileId,
     document: Option<&DocumentId>,
+    key: Option<&RequestKey>,
     now_utc: i64,
-    in_flight: bool,
 ) -> Result<()> {
     db.execute(
         "INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference, since_utc,
              next_utc)
          SELECT profile_id, request_key, analyst, reference, ?3,
-             iif(?4 AND state = 'sending', max(?3, next_utc), ?3) FROM extractions
+             iif(?4 IS NULL AND state = 'sending', max(?3, next_utc), ?3) FROM extractions
          WHERE profile_id = ?1 AND document_id = coalesce(?2, document_id)
-             AND state IN ('sending', 'waiting')
+             AND request_key = coalesce(?4, request_key) AND state IN ('sending', 'waiting')
          ON CONFLICT DO NOTHING",
         params![
             owner.as_str(),
             document.map(DocumentId::as_str),
             now_utc,
-            in_flight
+            key.map(RequestKey::as_str)
         ],
     )?;
     Ok(())
@@ -100,7 +101,7 @@ pub(super) fn cancel(
     document: Option<&DocumentId>,
     now_utc: i64,
 ) -> Result<bool> {
-    owe_erasure(db, owner, document, now_utc, true)?;
+    owe_erasure(db, owner, document, None, now_utc)?;
     let cancelled = db.execute(
         &format!(
             "UPDATE extractions SET state = 'cancelled'
@@ -112,12 +113,12 @@ pub(super) fn cancel(
 }
 
 /// Un accord donné sur un ancien texte d'information ne vaut plus.
-fn allowed(db: &Connection, owner: &ProfileId) -> Result<Option<bool>> {
+fn grant(db: &Connection, owner: &ProfileId) -> Result<Option<Option<String>>> {
     Ok(db
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM extraction_access a
-                 WHERE a.profile_id = p.id AND a.notice >= ?2)
-             FROM profiles p WHERE p.id = ?1",
+            "SELECT a.grant_key FROM profiles p LEFT JOIN extraction_access a
+                 ON a.profile_id = p.id AND a.notice >= ?2
+             WHERE p.id = ?1",
             params![owner.as_str(), NOTICE],
             |r| r.get(0),
         )
@@ -127,19 +128,20 @@ fn allowed(db: &Connection, owner: &ProfileId) -> Result<Option<bool>> {
 impl Extractions for Store {
     type Error = StoreError;
 
-    fn extraction_allowed(&self, owner: &ProfileId) -> Result<Option<bool>> {
-        allowed(&self.0, owner)
+    fn extraction_grant(&self, owner: &ProfileId) -> Result<Option<Option<String>>> {
+        grant(&self.0, owner)
     }
 
     fn allow_extraction(&self, owner: &ProfileId, on: bool, now_utc: i64) -> Result<bool> {
         let tx = self.writing()?;
-        if allowed(&tx, owner)?.is_none() {
+        if grant(&tx, owner)?.is_none() {
             return Ok(false);
         }
         if on {
             tx.execute(
-                "INSERT INTO extraction_access VALUES (?, ?, ?)
-                 ON CONFLICT DO UPDATE SET since_utc = excluded.since_utc, notice = excluded.notice
+                "INSERT INTO extraction_access(profile_id, since_utc, notice) VALUES (?, ?, ?)
+                 ON CONFLICT DO UPDATE SET since_utc = excluded.since_utc,
+                     notice = excluded.notice, grant_key = excluded.grant_key
                      WHERE notice < excluded.notice",
                 params![owner.as_str(), now_utc, NOTICE],
             )?;
@@ -165,6 +167,7 @@ impl Extractions for Store {
         let Some(document) = read_document(&tx, owner, id)? else {
             return Ok(None);
         };
+        let content_version = document.content_version;
         let mut data = tx.prepare(
             "SELECT data FROM document_pages
              WHERE profile_id = ? AND document_id = ? AND id = ?",
@@ -175,11 +178,15 @@ impl Extractions for Store {
                     .query_row([owner.as_str(), id.as_str(), page.id.as_str()], |r| {
                         r.get(0)
                     })?;
-                Ok((page.id, picture(&raw)?, page.edit))
+                // Une page abîmée est une réponse, pas une panne de la base.
+                Ok(page
+                    .edit
+                    .zip(picture(&raw).ok())
+                    .map(|(edit, image)| (page.id, image, edit)))
             })
-            .collect::<Result<_>>()?;
+            .collect::<Result<Option<_>>>()?;
         Ok(Some(Outgoing {
-            content_version: document.content_version,
+            content_version,
             pages,
         }))
     }
@@ -198,7 +205,7 @@ impl Extractions for Store {
             if let Some(same) = by_key(db, owner, &consent.key)? {
                 return Ok(Write::Done(same));
             }
-            if allowed(db, owner)? != Some(true) {
+            if grant(db, owner)?.flatten().as_ref() != Some(&consent.grant) {
                 return Ok(Write::Refused(Invalid::ExtractionOff));
             }
             if document.content_version != content_version {
@@ -275,11 +282,13 @@ impl Extractions for Store {
         now_utc: i64,
     ) -> Result<Option<Task>> {
         // Une heure plus lointaine que la plus longue attente vient d'une horloge
-        // reculée depuis : elle ne bloque pas la tâche.
+        // reculée depuis : elle ne bloque pas la tâche. Un envoi commencé, lui, garde
+        // son délai dans tous les cas : il est peut-être encore en route.
         self.0
             .query_row(
                 &format!(
                     "SELECT {COLUMNS} FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                         AND (state <> 'sending' OR next_utc <= ?3)
                          AND (consented_utc <= ?3 - {LIFETIME_SECONDS} OR (analyst = ?2
                              AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})))
                      ORDER BY rowid LIMIT 1"
@@ -331,7 +340,7 @@ impl Extractions for Store {
             params![reference, owner.as_str(), task.key.as_str()],
         )?;
         if !state.is_running() {
-            owe_erasure(&tx, owner, Some(&task.document), now_utc, false)?;
+            owe_erasure(&tx, owner, None, Some(&task.key), now_utc)?;
         }
         let cause = match state {
             State::Failed(cause) => Some(cause.code()),
@@ -366,17 +375,34 @@ impl Extractions for Store {
         Ok(cancelled)
     }
 
-    fn due_erasures(&self, owner: &ProfileId, analyst: &str, now_utc: i64) -> Result<Vec<Erasure>> {
+    fn next_extraction(&self, owner: &ProfileId) -> Result<Option<i64>> {
+        Ok(self.0.query_row(
+            &format!(
+                "SELECT min(next_utc) FROM (
+                     SELECT next_utc FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                     UNION ALL
+                     SELECT next_utc FROM extraction_erasures WHERE profile_id = ?1)"
+            ),
+            [owner.as_str()],
+            |r| r.get(0),
+        )?)
+    }
+
+    fn due_erasures(
+        &self,
+        owner: &ProfileId,
+        analyst: Option<&str>,
+        now_utc: i64,
+    ) -> Result<Vec<Erasure>> {
         self.0.execute(
             "DELETE FROM extraction_erasures WHERE profile_id = ? AND since_utc <= ?",
             params![owner.as_str(), now_utc - ERASURE_SECONDS],
         )?;
-        let mut statement = self.0.prepare(&format!(
+        let mut statement = self.0.prepare(
             "SELECT request_key, reference FROM extraction_erasures
-             WHERE profile_id = ?1 AND analyst = ?2
-                 AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})
-             ORDER BY since_utc, request_key"
-        ))?;
+             WHERE profile_id = ?1 AND analyst = ?2 AND next_utc <= ?3
+             ORDER BY since_utc, request_key",
+        )?;
         let due = statement.query_map(params![owner.as_str(), analyst, now_utc], |r| {
             Ok(Erasure {
                 key: r.get(0)?,

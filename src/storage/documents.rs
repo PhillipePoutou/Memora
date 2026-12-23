@@ -2,8 +2,8 @@ use super::{Result, Store, StoreError, courses::exists, extractions};
 use crate::{
     domain::{
         document::{
-            Certainty, Change, Document, DocumentId, MAX_PAGES, NewPage, Page, PageEdit, PageId,
-            Passage, Texts, Transcript, Untrusted, within_bounds,
+            self, Certainty, Change, Document, DocumentId, MAX_PAGES, NewPage, Page, PageEdit,
+            PageId, Passage, Texts, Transcript, Untrusted, within_bounds,
         },
         picture::Picture,
         profile::{Invalid, ProfileId},
@@ -45,18 +45,16 @@ fn pages_of(db: &Connection, owner: &ProfileId, document: &DocumentId) -> Result
             id: PageId::new(row.get::<_, String>(0)?),
             width,
             height,
-            edit: edit(&row.get::<_, String>(3)?, width, height)?,
+            edit: edit(&row.get::<_, String>(3)?, width, height),
         });
     }
     Ok(pages)
 }
 
-/// Des zones qui ne se relisent pas exactement rendent la page illisible : l'envoyer
-/// sans un de ses masques serait pire.
-fn edit(raw: &str, width: u32, height: u32) -> Result<PageEdit> {
-    PageEdit::decode(raw)
-        .filter(|edit| edit.fits(width, height))
-        .ok_or(StoreError::Unreadable("zones d'une page"))
+/// Des zones qui ne se relisent pas exactement empêchent l'envoi de la page : la
+/// laisser partir sans un de ses masques serait pire.
+fn edit(raw: &str, width: u32, height: u32) -> Option<PageEdit> {
+    PageEdit::decode(raw).filter(|edit| edit.fits(width, height))
 }
 
 pub(super) fn picture(data: &str) -> Result<Picture> {
@@ -190,7 +188,7 @@ fn apply(
             if !edit.fits(page.width, page.height) {
                 return Ok(Write::Refused(Invalid::PageZone));
             }
-            if page.edit == *edit {
+            if page.edit.as_ref() == Some(edit) {
                 return Ok(Write::Done(false));
             }
             on_page(
@@ -316,7 +314,13 @@ impl Store {
         if !(1..=MAX_PAGES).contains(&document.pages.len()) {
             return unreadable;
         }
+        if document::title(document.title.as_deref()).is_err() {
+            return unreadable;
+        }
         for page in &document.pages {
+            if page.edit.is_none() {
+                return unreadable;
+            }
             let data: String = tx.query_row(
                 "SELECT data FROM document_pages WHERE profile_id = ? AND id = ?",
                 [owner.as_str(), page.id.as_str()],
@@ -388,7 +392,7 @@ impl Documents for Store {
         owner: &ProfileId,
         document: &DocumentId,
         page: &PageId,
-    ) -> Result<Option<(Picture, PageEdit)>> {
+    ) -> Result<Option<(Picture, Option<PageEdit>)>> {
         let row: Option<(String, String, u32, u32)> = self
             .0
             .query_row(
@@ -398,7 +402,7 @@ impl Documents for Store {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
-        row.map(|(data, raw, width, height)| Ok((picture(&data)?, edit(&raw, width, height)?)))
+        row.map(|(data, raw, width, height)| Ok((picture(&data)?, edit(&raw, width, height))))
             .transpose()
     }
 

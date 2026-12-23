@@ -111,10 +111,12 @@ pub struct Page {
     /// Taille de la page redressée.
     pub width: u32,
     pub height: u32,
-    pub edit: PageEdit,
+    /// `None` si les zones enregistrées ne se relisent pas : la page ne part plus tant
+    /// que l'élève ne les a pas refaites.
+    pub edit: Option<PageEdit>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Document {
     pub id: DocumentId,
     pub version: i64,
@@ -124,6 +126,18 @@ pub struct Document {
     pub title: Option<String>,
     /// Dans l'ordre choisi par l'élève.
     pub pages: Vec<Page>,
+}
+
+/// Le titre peut porter un nom : il reste hors des mises au point.
+impl fmt::Debug for Document {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Document")
+            .field("id", &self.id)
+            .field("version", &self.version)
+            .field("content_version", &self.content_version)
+            .field("pages", &self.pages)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Image contrôlée, décodée en entier une fois.
@@ -150,7 +164,7 @@ impl NewPage {
 
 /// Modification d'un document. Toutes, sauf le titre, périment l'aperçu et annulent
 /// l'analyse en cours.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Change {
     Title(Option<String>),
     /// À la suite des autres.
@@ -159,6 +173,18 @@ pub enum Change {
     Remove(PageId),
     Order(Vec<PageId>),
     Edit(PageId, PageEdit),
+}
+
+impl fmt::Debug for Change {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Title(_) => f.write_str("Title(..)"),
+            Self::Add(pages) => f.debug_tuple("Add").field(pages).finish(),
+            Self::Remove(page) => f.debug_tuple("Remove").field(page).finish(),
+            Self::Order(pages) => f.debug_tuple("Order").field(pages).finish(),
+            Self::Edit(page, edit) => f.debug_tuple("Edit").field(page).field(edit).finish(),
+        }
+    }
 }
 
 /// Titre sans espaces autour. Vide, il est absent.
@@ -187,6 +213,14 @@ impl Untrusted {
                 || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         };
         Self(raw.chars().filter(|c| hidden(*c).not()).collect())
+    }
+
+    /// Rien à lire : vide, ou fait d'espaces et de caractères invisibles.
+    pub fn is_blank(&self) -> bool {
+        (self.0.chars()).all(|c| {
+            c.is_whitespace()
+                || matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
+        })
     }
 
     pub fn as_untrusted(&self) -> &str {

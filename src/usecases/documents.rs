@@ -36,13 +36,13 @@ pub trait Documents {
         owner: &ProfileId,
         id: &DocumentId,
     ) -> Result<Option<Document>, Self::Error>;
-    /// Page d'origine, avec ses zones.
+    /// Page d'origine, avec ses zones si elles se relisent.
     fn load_page(
         &self,
         owner: &ProfileId,
         document: &DocumentId,
         page: &PageId,
-    ) -> Result<Option<(Picture, PageEdit)>, Self::Error>;
+    ) -> Result<Option<(Picture, Option<PageEdit>)>, Self::Error>;
     /// Applique une modification déjà mise en forme. Si le contenu change, l'analyse en
     /// cours est annulée dans la même transaction.
     fn change_document(
@@ -122,7 +122,8 @@ pub fn redacted<S: Documents>(
     page: &PageId,
 ) -> Result<Picture, Error<S::Error>> {
     let (picture, edit) = found(store.load_page(owner, id, page))?;
-    redaction::outgoing(&picture, &edit).ok_or(Error::Invalid(Invalid::DocumentPicture))
+    edit.and_then(|edit| redaction::outgoing(&picture, &edit))
+        .ok_or(Error::Invalid(Invalid::DocumentPicture))
 }
 
 /// `version` est celle du document ouvert.
@@ -184,7 +185,7 @@ pub fn write<S: Documents>(
             certainty: Certainty::Sure,
             text: Untrusted::new(text.trim()),
         })
-        .filter(|passage| !passage.text.as_untrusted().is_empty())
+        .filter(|passage| !passage.text.is_blank())
         .collect();
     if passages.is_empty() {
         return Err(Error::Invalid(Invalid::EmptyTranscript));

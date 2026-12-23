@@ -1,6 +1,9 @@
 //! Analyse d'un document : ce que l'élève voit et accepte, puis où en est la tâche.
 use super::{
-    document::{Certainty, DocumentId, MAX_PASSAGES, PageId, Passage, Untrusted, within_bounds},
+    document::{
+        Certainty, DocumentId, MAX_PASSAGES, MAX_TEXT_BYTES, PageId, Passage, Untrusted,
+        within_bounds,
+    },
     new_course::RequestKey,
     picture::Picture,
 };
@@ -17,6 +20,8 @@ pub const ERASURE_SECONDS: i64 = 30 * 24 * 3600;
 pub(crate) const LEASE_SECONDS: i64 = 5 * 60;
 const FIRST_WAIT: i64 = 15;
 pub(crate) const LONGEST_WAIT: i64 = 3600;
+/// Référence du fournisseur, gardée telle quelle.
+pub(crate) const MAX_REFERENCE_BYTES: usize = 1024;
 
 /// Ce qui est demandé. #30 à #32 ajouteront leurs demandes ici.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +70,7 @@ pub enum AgeBand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
     key: RequestKey,
+    grant: String,
     document: DocumentId,
     analyst: String,
     purpose: Purpose,
@@ -76,6 +82,8 @@ pub struct Preview {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Consent {
     pub(crate) key: RequestKey,
+    /// Activation sous laquelle l'aperçu a été montré.
+    pub(crate) grant: String,
     pub(crate) document: DocumentId,
     pub(crate) analyst: String,
     pub(crate) purpose: Purpose,
@@ -85,6 +93,7 @@ pub struct Consent {
 impl Preview {
     pub(crate) fn new(
         key: RequestKey,
+        grant: String,
         document: DocumentId,
         analyst: String,
         purpose: Purpose,
@@ -92,6 +101,7 @@ impl Preview {
     ) -> Self {
         Self {
             key,
+            grant,
             document,
             analyst,
             purpose,
@@ -117,6 +127,7 @@ impl Preview {
         Consent {
             digest: digest(&self.analyst, self.purpose, &self.pages),
             key: self.key,
+            grant: self.grant,
             document: self.document,
             analyst: self.analyst,
             purpose: self.purpose,
@@ -154,15 +165,18 @@ pub enum Cause {
     Incompatible,
     /// Ce qui partirait n'est plus ce que l'élève a accepté.
     Changed,
+    /// Une page ou ses zones ne se relisent plus sur l'appareil.
+    Unreadable,
 }
 
 impl Cause {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Expired,
         Self::Interrupted,
         Self::Refused,
         Self::Incompatible,
         Self::Changed,
+        Self::Unreadable,
     ];
 
     pub(crate) fn code(self) -> &'static str {
@@ -172,6 +186,7 @@ impl Cause {
             Self::Refused => "refused",
             Self::Incompatible => "incompatible",
             Self::Changed => "changed",
+            Self::Unreadable => "unreadable",
         }
     }
 }
@@ -250,12 +265,15 @@ pub(crate) fn wait(elapsed: i64, retry_after: Option<i64>) -> i64 {
 /// inconnue ou dépasse les bornes. Une page sans texte lisible devient un passage
 /// illisible : elle n'est jamais passée sous silence.
 pub(crate) fn passages(pages: &[PageId], reads: Vec<Read>) -> Option<Vec<Passage>> {
-    if reads.len() > MAX_PASSAGES {
+    let bytes: usize = (reads.iter())
+        .map(|read| read.text.as_untrusted().len())
+        .sum();
+    if reads.len() > MAX_PASSAGES || bytes > MAX_TEXT_BYTES {
         return None;
     }
     let mut passages = Vec::new();
-    for read in &reads {
-        let blank = read.text.as_untrusted().trim().is_empty();
+    for read in reads {
+        let blank = read.text.is_blank();
         passages.push(Passage {
             page: pages.get(read.page)?.clone(),
             certainty: if blank {
@@ -263,7 +281,7 @@ pub(crate) fn passages(pages: &[PageId], reads: Vec<Read>) -> Option<Vec<Passage
             } else {
                 read.certainty
             },
-            text: read.text.clone(),
+            text: read.text,
         });
     }
     for page in pages {

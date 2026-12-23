@@ -57,6 +57,7 @@ pub trait Analyst {
     /// Où en est une demande, sans rien renvoyer de son contenu.
     fn check(&self, key: &str, reference: Option<&str>) -> Result<Known, Failure>;
     /// Efface tout ce que le fournisseur garde de cette demande. Une demande inconnue
-    /// est déjà effacée.
+    /// est déjà effacée. La clé doit suffire : `reference` manque si l'élève a annulé
+    /// pendant l'envoi.
     fn erase(&self, key: &str, reference: Option<&str>) -> Result<(), Failure>;
 }

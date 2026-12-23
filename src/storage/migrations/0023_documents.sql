@@ -61,6 +61,8 @@ CREATE INDEX document_passages_page ON document_passages(profile_id, document_id
 -- Analyse activée pour ce profil. Sans ligne, elle est coupée.
 CREATE TABLE extraction_access (
     profile_id TEXT PRIMARY KEY NOT NULL REFERENCES profiles(id),
+    -- Propre à chaque activation : couper puis réactiver périme les accords inutilisés.
+    grant_key TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
     since_utc INTEGER NOT NULL,
     -- Version du texte d'information accepté.
     notice INTEGER NOT NULL

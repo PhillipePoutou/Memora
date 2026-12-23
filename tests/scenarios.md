@@ -99,7 +99,7 @@ Automatisés dans `tests/document.rs`, `tests/extraction.rs` et `tests/backup.rs
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
 | D01 | Pages ajoutées, déplacées, retirées, puis ordre incomplet | Ordre gardé après relance. Ordre faux et version dépassée refusés |
-| D02 | PDF, GIF, image tronquée, pixels illisibles, 4 097 pixels, 11 pages | Refus, rien n’est écrit |
+| D02 | PDF, GIF, PNG tronqué ou aux pixels illisibles, 4 097 pixels, 11 pages | Refus, rien n’est écrit |
 | D03 | Nom masqué puis page recadrée | Aucun pixel du nom dans la copie à envoyer. Original intact |
 | D04 | Photo couchée, avec lieu et appareil | Redressée, zones bien placées, métadonnées absentes |
 | D05 | Compte B sur chaque opération visant un document ou une analyse de A (T16) | « Introuvable », comme un absent. A peut supprimer le sien |
@@ -114,8 +114,10 @@ Automatisés dans `tests/document.rs`, `tests/extraction.rs` et `tests/backup.rs
 | D14 | Consigne piégée dans une copie | Gardée comme texte, aucun autre effet |
 | D15 | Réponse démesurée ou citant une page inconnue | Refusée en entier |
 | D16 | Suppression, annulation ou coupure pendant l’échange | Réponse jetée, effacement demandé au fournisseur jusqu’à réussir |
-| D17 | Deux fils sur la même tâche | Un seul envoi |
+| D17 | Huit fils sur la même tâche, départ lent, horloge reculée de deux heures | Un seul envoi |
 | D18 | Sauvegarde sans, puis avec les documents. Archive abîmée | Absents, puis identiques à l’arrivée, sans accord ni tâche. Refus, base intacte |
+| D19 | Zones d’une page abîmées dans la base | Sa tâche échoue, les autres avancent. Document visible et réparable |
+| D20 | Analyse coupée puis réactivée | L’accord pas encore utilisé ne vaut plus |
 
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 

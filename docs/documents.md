@@ -6,7 +6,7 @@ Cœur et services seulement : aucun écran, aucun fournisseur, aucun appel rése
 
 `usecases::documents` : créer, lister, ouvrir, modifier, écrire le texte, supprimer.
 
-- Une page est une image `Picture`, celle des fiches (#48) : mêmes formats, mêmes bornes, mêmes métadonnées retirées, même place en base64 dans la base. Aucun fichier, aucun chemin, aucun lien. Elle est en plus décodée en entier à l’ajout.
+- Une page est une image `Picture`, celle des fiches (#48) : mêmes formats, mêmes bornes, mêmes métadonnées retirées, même place en base64 dans la base. Aucun fichier, aucun chemin, aucun lien. Elle est en plus décodée à l’ajout, ce qui refuse un PNG abîmé. Le décodeur JPEG est tolérant : une photo tronquée peut s’ouvrir avec une partie grise, visible à l’aperçu.
 - Les zones sont en pixels de la page redressée. Un masque se place sur la page entière, un recadrage ne le déplace pas.
 - `redacted` rend la copie à envoyer : page redressée, masques peints en noir, recadrage, puis nouvel encodage. Ce qui est caché n’est plus dans le fichier. Cette copie se recalcule à l’identique et n’est jamais enregistrée.
 - L’original garde tout, pour l’élève seul. Il n’est jamais envoyé.
@@ -25,18 +25,18 @@ L’un ne remplace jamais l’autre. Une page dont rien n’est revenu est dite 
 
 1. `extractions::enable` : 15 ans ou plus, déclarés, et un fournisseur présent.
 2. `preview` rend les images exactes et le nom du fournisseur. Il n’écrit rien.
-3. `Preview::accept` est la seule façon d’obtenir un `Consent`. Il porte l’empreinte SHA-256 de ce qui a été montré.
+3. `Preview::accept` est la seule façon d’obtenir un `Consent`. Il porte l’empreinte SHA-256 de ce qui a été montré. Couper l’analyse le périme.
 4. `request` recalcule les images, exige la même empreinte et met la tâche en file.
-5. `advance`, appelé hors du fil d’affichage, fait un pas : vérifie encore l’empreinte, écrit « envoi commencé », envoie, puis écrit la suite.
+5. `advance`, appelé hors du fil d’affichage, fait un pas : vérifie encore l’empreinte, écrit « envoi commencé », envoie, puis écrit la suite et demande les effacements dus. `next_due` dit quand le rappeler.
 
 | État | Au prochain `advance` |
 |---|---|
 | `Queued` | Envoi |
-| `Sending`, après un arrêt ou une coupure | Le fournisseur est interrogé avec la clé. Reçue : on attend ou on lit la réponse. Jamais reçue : retour en file. Il ne sait pas : `Interrupted`, sans renvoi |
+| `Sending`, après un arrêt ou une coupure, une fois passé le délai de 5 minutes laissé à l’envoi | Le fournisseur est interrogé avec la clé. Reçue : on attend ou on lit la réponse. Jamais reçue : retour en file. Il ne sait pas : `Interrupted`, sans renvoi |
 | `Waiting` | Le fournisseur est interrogé, sans renvoyer les pages |
 | `Done`, `Failed`, `Cancelled` | Rien. Un nouvel envoi demande un nouvel aperçu |
 
-Changer les pages, supprimer le document, annuler ou couper l’analyse arrête la tâche dans la même transaction. Une réponse arrivée ensuite est jetée. Dès qu’une demande close a pu être reçue, son effacement est demandé au fournisseur, puis redemandé jusqu’à réussir, 30 jours au plus.
+Changer les pages, supprimer le document, annuler ou couper l’analyse arrête la tâche dans la même transaction. Une réponse arrivée ensuite est jetée. Un ordinateur mis en veille plus de 5 minutes en plein envoi peut, si deux fils courent, envoyer deux fois les mêmes pages avec la même clé : un client n’en lance qu’un, et le fournisseur ne traite une clé qu’une fois. Dès qu’une demande close a pu être reçue, son effacement est demandé au fournisseur, puis redemandé jusqu’à réussir, 30 jours au plus.
 
 ## Ajouter un fournisseur, ou une demande
 

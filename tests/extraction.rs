@@ -77,7 +77,7 @@ impl Desk {
     }
 
     fn advance(&self, analyst: &FakeAnalyst, now: i64) -> Option<State> {
-        extractions::advance(&self.store, Some(analyst), &self.owner, now)
+        extractions::advance(&self.store, Some(analyst), &self.owner, &|| now)
             .unwrap()
             .map(|task| task.state)
     }
@@ -151,7 +151,7 @@ fn nothing_leaves_without_activation_preview_and_consent() {
     enable(Some(&fake), adult).unwrap();
     // Aperçu montré puis refusé : ni tâche, ni envoi, et la saisie reste.
     drop(preview(Some(&fake)).unwrap());
-    let advanced = extractions::advance(&store, Some(&fake), &owner, NOW);
+    let advanced = extractions::advance(&store, Some(&fake), &owner, &|| NOW);
     assert_eq!(advanced, Ok(None));
     assert_eq!(extractions::status(&store, &owner, &document.id), Ok(None));
     assert_eq!(fake.sent(), []);
@@ -356,7 +356,7 @@ fn failures_leave_the_document_and_the_manual_text() {
     // Sans réponse un jour entier, même sans fournisseur sous la main.
     let fake = FakeAnalyst::default();
     desk.accept(&fake);
-    let advance = |now| extractions::advance(&desk.store, None, &desk.owner, now).unwrap();
+    let advance = |now| extractions::advance(&desk.store, None, &desk.owner, &|| now).unwrap();
     assert_eq!(advance(NOW + LIFETIME_SECONDS - 1), None);
     let expired = advance(NOW + LIFETIME_SECONDS).map(|task| task.state);
     assert_eq!(expired, Some(State::Failed(Cause::Expired)));
@@ -491,13 +491,15 @@ fn stopping_during_the_exchange_drops_the_answer_everywhere() {
         let task = desk.accept(&fake);
         let act = || stop(&desk);
         let analyst = During(&fake, &act);
-        let advanced = extractions::advance(&desk.store, Some(&analyst), &desk.owner, NOW);
+        let advanced = extractions::advance(&desk.store, Some(&analyst), &desk.owner, &|| NOW);
         assert_eq!(advanced, Ok(None), "{name}");
         assert_eq!(desk.count("document_texts"), 0, "{name}");
         assert_eq!(fake.kept(), [task.key.as_str()]);
         // L'envoi pourrait encore arriver : demander l'effacement serait trop tôt.
         assert_eq!(desk.advance(&fake, NOW + 1), None);
         assert_eq!(fake.erased().len(), 0);
+        let next = extractions::next_due(&desk.store, &desk.owner);
+        assert_eq!(next, Ok(Some(NOW + 300)));
         fake.set_offline(true);
         assert_eq!(desk.advance(&fake, NOW + 300), None);
         assert_eq!(desk.count("extraction_erasures"), 1);
@@ -529,14 +531,22 @@ fn the_service_keeps_nothing_once_the_answer_is_saved() {
     let fake = FakeAnalyst::default();
     desk.accept(&fake);
     desk.advance(&fake, NOW);
-    assert_eq!(fake.kept().len(), 1);
-    desk.advance(&fake, NOW);
+    // Un seul appel suffit, et il ne reste rien à programmer.
     assert_eq!(fake.kept().len(), 0);
+    let next = || extractions::next_due(&desk.store, &desk.owner).unwrap();
+    assert_eq!(next(), None);
 
+    let fake = FakeAnalyst::new([Script::Later(both())]);
     desk.accept(&fake);
+    assert_eq!(next(), Some(NOW));
     desk.advance(&fake, NOW);
+    extractions::cancel(&desk.store, &desk.owner, &desk.document.id, NOW).unwrap();
     fake.set_offline(true);
-    desk.advance(&fake, NOW + ERASURE_SECONDS);
+    desk.advance(&fake, NOW);
+    assert_eq!(next(), Some(NOW + 3600));
+    // Même sans fournisseur sous la main.
+    let late = NOW + ERASURE_SECONDS;
+    extractions::advance(&desk.store, None, &desk.owner, &|| late).unwrap();
     assert_eq!(desk.count("extraction_erasures"), 0);
 }
 
@@ -548,11 +558,11 @@ fn two_workers_send_once() {
     desk.accept(&fake);
     let second = Store::open(desk.db.path()).unwrap();
     let act = || {
-        let other = extractions::advance(&second, Some(&fake), &desk.owner, NOW + 1);
+        let other = extractions::advance(&second, Some(&fake), &desk.owner, &|| NOW + 1);
         assert_eq!(other, Ok(None));
     };
     let analyst = During(&fake, &act);
-    let done = extractions::advance(&desk.store, Some(&analyst), &desk.owner, NOW);
+    let done = extractions::advance(&desk.store, Some(&analyst), &desk.owner, &|| NOW);
     assert_eq!(done.unwrap().map(|task| task.state), Some(State::Done));
     assert_eq!(fake.sent().len(), 1);
 }
@@ -577,7 +587,7 @@ fn t16_another_profile_reaches_no_extraction() {
     assert_eq!(status.unwrap_err(), absent);
     let cancelled = extractions::cancel(&desk.store, &other, id, NOW);
     assert_eq!(cancelled.unwrap_err(), absent);
-    let advanced = extractions::advance(&desk.store, Some(&fake), &other, NOW);
+    let advanced = extractions::advance(&desk.store, Some(&fake), &other, &|| NOW);
     assert_eq!(advanced, Ok(None));
     extractions::disable(&desk.store, &other, NOW).unwrap();
     assert_eq!(desk.state(), Some(State::Queued));
@@ -585,4 +595,180 @@ fn t16_another_profile_reaches_no_extraction() {
     let unknown = ProfileId::new("personne");
     let enabled = extractions::is_enabled(&desk.store, &unknown);
     assert_eq!(enabled.unwrap_err(), absent);
+}
+
+/// Le délai de l'envoi part de l'envoi, pas du début du calcul, et une horloge reculée
+/// ne le raccourcit pas.
+#[test]
+fn a_slow_start_or_a_clock_set_back_never_sends_twice() {
+    for (start, second) in [(NOW + 360, NOW + 361), (NOW, NOW - 7200)] {
+        let desk = Desk::new("extraction-lease");
+        let fake = FakeAnalyst::default();
+        desk.accept(&fake);
+        let other = Store::open(desk.db.path()).unwrap();
+        // Le second fil passe pendant l'envoi : le fournisseur ne sait encore rien.
+        let blind = FakeAnalyst::default();
+        let act = || {
+            let passed = extractions::advance(&other, Some(&blind), &desk.owner, &|| second);
+            assert_eq!(passed, Ok(None));
+        };
+        let analyst = During(&fake, &act);
+        let first = std::cell::Cell::new(true);
+        let clock = || if first.replace(false) { NOW } else { start };
+        let done = extractions::advance(&desk.store, Some(&analyst), &desk.owner, &clock);
+        assert_eq!(done.unwrap().map(|task| task.state), Some(State::Done));
+        assert_eq!((fake.sent().len(), blind.sent().len()), (1, 0));
+    }
+}
+
+/// Expirer pendant l'envoi laisserait une copie chez le fournisseur.
+#[test]
+fn a_task_never_expires_while_it_is_being_sent() {
+    let desk = Desk::new("extraction-expiring");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    let end = NOW + LIFETIME_SECONDS;
+    let other = Store::open(desk.db.path()).unwrap();
+    let act = || {
+        let passed = extractions::advance(&other, Some(&fake), &desk.owner, &|| end + 1);
+        assert_eq!(passed, Ok(None));
+    };
+    let analyst = During(&fake, &act);
+    extractions::advance(&desk.store, Some(&analyst), &desk.owner, &|| end - 1).unwrap();
+    assert_eq!(desk.state(), Some(State::Done));
+    assert_eq!(fake.kept().len(), 0);
+}
+
+#[test]
+fn eight_threads_send_once() {
+    let desk = Desk::new("extraction-threads");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                let store = Store::open(desk.db.path()).unwrap();
+                // Une base occupée est une panne passagère : le client rappellera.
+                let _ = extractions::advance(&store, Some(&fake), &desk.owner, &|| NOW);
+            });
+        }
+    });
+    desk.advance(&fake, NOW + 400);
+    assert_eq!(desk.state(), Some(State::Done));
+    assert_eq!(fake.sent().len(), 1);
+}
+
+/// Finir une demande ne fait effacer qu'elle.
+#[test]
+fn only_the_finished_request_is_erased() {
+    let desk = Desk::new("extraction-siblings");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    Connection::open(desk.db.path())
+        .unwrap()
+        .execute(
+            "INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                 notice, digest, consented_utc, state, next_utc)
+             SELECT profile_id, 'autre', document_id, 'later', analyst, 1, '', ?1, 'waiting',
+                 ?1 + 3000
+             FROM extractions",
+            [NOW],
+        )
+        .unwrap();
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
+    assert!(!fake.erased().contains(&"autre".to_owned()));
+    assert_eq!(fake.erased().len(), 1);
+}
+
+/// Des zones abîmées n'arrêtent que leur document, qui reste visible et réparable.
+#[test]
+fn a_damaged_page_does_not_block_the_others() {
+    let desk = Desk::new("extraction-damaged");
+    let fake = FakeAnalyst::default();
+    desk.accept(&fake);
+    let new = NewPage::new(&page(9)).unwrap();
+    let other = documents::create(&desk.store, &desk.owner, None, &[new]).unwrap();
+    let purpose = Purpose::Transcribe;
+    let shown = extractions::preview(&desk.store, Some(&fake), &desk.owner, &other.id, purpose);
+    extractions::request(&desk.store, &desk.owner, &shown.unwrap().accept(), NOW).unwrap();
+    let damaged = &desk.document.pages[0].id;
+    Connection::open(desk.db.path())
+        .unwrap()
+        .execute(
+            "UPDATE document_pages SET edit = '{}' WHERE id = ?",
+            [damaged.as_str()],
+        )
+        .unwrap();
+    let failed = desk.advance(&fake, NOW);
+    assert_eq!(failed, Some(State::Failed(Cause::Unreadable)));
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
+    assert_eq!(fake.sent().len(), 1);
+
+    let listed = documents::list(&desk.store, &desk.owner).unwrap();
+    assert_eq!(listed.len(), 2);
+    let id = &desk.document.id;
+    let unsafe_copy = documents::redacted(&desk.store, &desk.owner, id, damaged);
+    assert_eq!(unsafe_copy, Err(Error::Invalid(Invalid::DocumentPicture)));
+    let again = Change::Edit(damaged.clone(), PageEdit::default());
+    let version = desk.document.version;
+    documents::change(&desk.store, &desk.owner, id, version, again, NOW).unwrap();
+    assert!(documents::redacted(&desk.store, &desk.owner, id, damaged).is_ok());
+}
+
+/// Couper l'analyse périme un accord pas encore utilisé, même après réactivation.
+#[test]
+fn turning_off_voids_unused_consents() {
+    let desk = Desk::new("extraction-void");
+    let fake = FakeAnalyst::default();
+    let consent = desk.consent(&fake);
+    extractions::disable(&desk.store, &desk.owner, NOW).unwrap();
+    let age = Some(AgeBand::From15);
+    extractions::enable(&desk.store, Some(&fake), &desk.owner, age, NOW).unwrap();
+    let late = extractions::request(&desk.store, &desk.owner, &consent, NOW);
+    assert_eq!(late, Err(Error::Invalid(Invalid::ExtractionOff)));
+    assert_eq!(desk.state(), None);
+}
+
+#[test]
+fn an_edit_or_a_new_page_also_voids_the_consent() {
+    let zone = Zone {
+        x: 0,
+        y: 0,
+        w: 9,
+        h: 9,
+    };
+    let masked = PageEdit {
+        crop: None,
+        masks: vec![zone],
+    };
+    for added in [true, false] {
+        let desk = Desk::new("extraction-edit");
+        let fake = FakeAnalyst::default();
+        desk.accept(&fake);
+        let change = if added {
+            Change::Add(vec![NewPage::new(&page(9)).unwrap()])
+        } else {
+            Change::Edit(desk.document.pages[1].id.clone(), masked.clone())
+        };
+        let (id, version) = (&desk.document.id, desk.document.version);
+        documents::change(&desk.store, &desk.owner, id, version, change, NOW).unwrap();
+        assert_eq!(desk.state(), Some(State::Cancelled));
+        assert_eq!(desk.advance(&fake, NOW), None);
+        assert_eq!(fake.sent(), []);
+    }
+}
+
+#[test]
+fn invisible_text_is_illegible() {
+    let desk = Desk::new("extraction-invisible");
+    let hidden = read(0, Certainty::Sure, "\u{200b}\u{200f} ");
+    let fake = FakeAnalyst::new([Script::Answer(vec![hidden, both().remove(1)])]);
+    desk.accept(&fake);
+    assert_eq!(desk.advance(&fake, NOW), Some(State::Done));
+    let texts = documents::texts(&desk.store, &desk.owner, &desk.document.id).unwrap();
+    let doubtful = texts.extracted.unwrap();
+    assert_eq!(
+        doubtful.doubtful(&desk.document),
+        [&desk.document.pages[0].id]
+    );
 }

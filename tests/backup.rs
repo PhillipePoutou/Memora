@@ -1853,7 +1853,7 @@ fn documents_leave_only_when_asked() {
     Connection::open(first.path())
         .unwrap()
         .execute_batch(&format!(
-            "INSERT INTO extraction_access VALUES ('{0}', 0, 1);
+            "INSERT INTO extraction_access(profile_id, since_utc, notice) VALUES ('{0}', 0, 1);
              INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
                  notice, digest, consented_utc, next_utc)
              VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'x', 0, 0)",
@@ -1912,6 +1912,7 @@ fn an_archive_with_a_damaged_document_is_refused() {
         ("document_passages", "text", text(&"a".repeat(300_000))),
         ("document_texts", "document_version", Cell::Integer(99)),
         ("documents", "content_version", Cell::Integer(99)),
+        ("documents", "title", text(&"a".repeat(201))),
     ];
     for (table, column, value) in changes {
         let bytes = forged(&export, |archive| {

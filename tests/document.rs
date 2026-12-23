@@ -383,3 +383,60 @@ fn a_deleted_document_leaves_nothing_in_the_file() {
     let folder = db.path().parent().unwrap().to_owned();
     assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
 }
+
+/// Une copie trop lourde est réduite, et une page transparente devient blanche.
+#[test]
+fn a_heavy_or_transparent_page_stays_masked() {
+    let mut seed = 7_u32;
+    // Grain serré, discret pour l'original mais lourd une fois réencodé.
+    let heavy = RgbImage::from_fn(1400, 1200, |_, _| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        Rgb([if seed >> 30 == 0 { 0 } else { 255 }; 3])
+    });
+    let grey = image::DynamicImage::ImageRgb8(heavy).to_luma8();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 20)
+        .encode_image(&grey)
+        .unwrap();
+    let clear = image::RgbaImage::from_pixel(80, 60, image::Rgba([0, 0, 0, 0]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(clear)
+        .write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+        .unwrap();
+
+    let db = TempDb::new("document-heavy");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "A");
+    let pages = [&jpeg, &png].map(|bytes| NewPage::new(bytes).unwrap());
+    let mut document = documents::create(&store, &owner, None, &pages).unwrap();
+    for id in ids(&document) {
+        let page = document.pages.iter().find(|p| p.id == id).unwrap();
+        let edit = PageEdit {
+            crop: None,
+            masks: vec![zone(0, 0, page.width / 8, page.height)],
+        };
+        document = change(&store, &owner, &document, Change::Edit(id, edit)).unwrap();
+    }
+    let sent = |at: usize| {
+        let page = &document.pages[at].id;
+        let copy = documents::redacted(&store, &owner, &document.id, page).unwrap();
+        pixels(copy.bytes())
+    };
+    let small = sent(0);
+    assert!(small.width() < 1400, "{}", small.width());
+    let hidden = small.width() / 8 - 16;
+    assert!((small.enumerate_pixels()).all(|(x, _, p)| x >= hidden || p[0] < 30));
+    let flat = sent(1);
+    assert!(flat.get_pixel(4, 30)[0] < 30 && flat.get_pixel(70, 30)[0] > 225);
+}
+
+/// Ce que l'élève écrit reste hors des mises au point.
+#[test]
+fn a_title_never_shows_in_debug() {
+    let db = TempDb::new("document-debug");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "A");
+    let document = documents::create(&store, &owner, Some("ZZNOM"), &[new_page(1)]).unwrap();
+    let change = Change::Title(Some("ZZNOM".into()));
+    assert!(!format!("{document:?} {change:?}").contains("ZZNOM"));
+}

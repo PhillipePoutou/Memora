@@ -784,7 +784,7 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Limites d’un document | **À confirmer.** 10 pages, 50 masques par page, titre de 200 caractères. Une page suit les bornes des images de fiche : 700 Kio, 4 096 pixels de côté. Nombre de documents non borné |
 | Limites d’un texte | **À confirmer.** 200 Kio et 2 000 passages. Une réponse plus longue est refusée en entier |
 | Conservation locale | **À confirmer.** Documents, textes et traces de l’accord jusqu’à la suppression du document. Aucune purge automatique |
-| Conservation chez le fournisseur | **À confirmer** par contrat. Effacement demandé dès la réponse enregistrée, redemandé chaque heure, abandonné après 30 jours |
+| Conservation chez le fournisseur | **À confirmer** par contrat. Effacement demandé dès la réponse enregistrée, redemandé chaque heure tant que Memora tourne, abandonné après 30 jours |
 | Durée d’une tâche | **À confirmer.** 24 heures après l’accord, puis abandon. Attente entre deux essais de 15 secondes à une heure |
 | Formats | PNG et JPEG. Pas de PDF ni de HEIC : le client convertit |
 | Copie envoyée | JPEG, masques noirs. Réduite si elle dépasse 700 Kio. L’original n’est jamais envoyé, et n’est pas masqué sur l’appareil |
