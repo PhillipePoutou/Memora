@@ -56,9 +56,15 @@ impl Reminders {
         });
         let settings = state.read(cx).load_with(|session| session.reminders());
         let times = Kind::ALL.map(|kind| {
+            // Trois champs : chacun dit le rappel qu'il règle.
+            let label = match kind {
+                Kind::DueReviews => "Heure des J à faire (HH:MM)",
+                Kind::Exams => "Heure des contrôles (HH:MM)",
+                Kind::Reorganisation => "Heure de la réorganisation (HH:MM)",
+            };
             let at = settings.as_ref().map(|s| s.get(kind).at.to_string());
             let at = at.unwrap_or_default();
-            cx.new(|cx| TextField::new("Heure (HH:MM)", &at, cx))
+            cx.new(|cx| TextField::new(label, &at, cx))
         });
         Self {
             revision: state.read(cx).revision(),
@@ -85,13 +91,15 @@ impl Reminders {
         self.settings = fresh;
     }
 
-    fn save(&self, kind: Kind, setting: Setting, done: String, cx: &mut Context<Self>) {
+    /// Vrai si le réglage est enregistré.
+    fn save(&self, kind: Kind, setting: Setting, done: String, cx: &mut Context<Self>) -> bool {
         self.state.update(cx, |state, cx| {
             let saved = state.run(cx, |session| session.set_reminder(kind, setting));
             if saved.is_ok() {
                 state.announce(done, None, cx);
             }
-        });
+            saved.is_ok()
+        })
     }
 
     /// Activer ou couper garde l'heure enregistrée.
@@ -100,8 +108,13 @@ impl Reminders {
         let Ok(settings) = &self.settings else { return };
         let mut setting = settings.get(kind);
         setting.enabled = !setting.enabled;
-        let state = if setting.enabled { "activé" } else { "coupé" };
-        let done = format!("Rappel « {} » {state}.", described(kind).0);
+        let name = described(kind).0;
+        // L'heure enregistrée, qu'une saisie en cours ne change pas.
+        let done = if setting.enabled {
+            format!("Rappel « {name} » activé, à {}.", setting.at)
+        } else {
+            format!("Rappel « {name} » coupé.")
+        };
         self.save(kind, setting, done, cx);
     }
 
@@ -117,9 +130,10 @@ impl Reminders {
         setting.at = at;
         let name = described(kind).0;
         let done = format!("Rappel « {name} » : {at}.");
-        self.save(kind, setting, done, cx);
-        // Écrite comme elle est enregistrée.
-        self.times[rank].update(cx, |field, cx| field.set_text(&at.to_string(), cx));
+        // Écrite comme elle est enregistrée. Refusée, la saisie reste.
+        if self.save(kind, setting, done, cx) {
+            self.times[rank].update(cx, |field, cx| field.set_text(&at.to_string(), cx));
+        }
     }
 
     fn kind(&self, rank: usize, setting: Setting, colors: Palette, cx: &mut Context<Self>) -> Div {
@@ -144,7 +158,10 @@ impl Reminders {
             .child(
                 paragraph(
                     ("texte", rank),
-                    format!("Visible sur l’écran verrouillé : « {} »", kind.message()),
+                    format!(
+                        "Texte prévu sur l’écran verrouillé : « {} »",
+                        kind.message()
+                    ),
                 )
                 .text_color(colors.muted),
             )

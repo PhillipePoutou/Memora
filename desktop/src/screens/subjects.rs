@@ -37,6 +37,9 @@ struct Editing {
     subject: SubjectId,
     version: i64,
     icon: IconId,
+    /// Rang de l'option qui reçoit le clavier à l'ouverture. Il ne suit pas la coche :
+    /// l'option choisie perdrait le clavier qu'elle a.
+    entry: usize,
 }
 
 struct Subjects {
@@ -122,6 +125,11 @@ impl Subjects {
             subject: subject.id.clone(),
             version: subject.version,
             icon: subject.details.icon.clone(),
+            // Une icône inconnue fait entrer par la générique.
+            entry: CATALOG
+                .iter()
+                .position(|entry| entry.id == subject.details.icon.as_str())
+                .unwrap_or(0),
         });
         self.last = Some(subject.id.clone());
         focus_on(&self.chosen, window, cx);
@@ -140,6 +148,7 @@ impl Subjects {
             subject,
             version,
             icon,
+            ..
         } = editing;
         let changed = self.state.update(cx, |state, cx| {
             let changed = state.run(cx, |session| session.change_icon(subject, *version, icon));
@@ -161,7 +170,7 @@ impl Subjects {
     fn picker(
         &self,
         subject: &Subject,
-        chosen: &IconId,
+        (chosen, entry_rank): (&IconId, usize),
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -185,8 +194,7 @@ impl Subjects {
             let button = Button::new(("icone", rank), entry.label, colors, choose)
                 .option(checked)
                 .icon(icon, details.color);
-            let known = CATALOG.iter().any(|entry| entry.id == chosen.as_str());
-            if checked || (!known && rank == 0) {
+            if rank == entry_rank {
                 button.tracked(&self.chosen)
             } else {
                 button
@@ -358,7 +366,8 @@ impl Render for Subjects {
         });
         let picker = self.editing.as_ref().and_then(|editing| {
             let subject = lists.added.iter().find(|s| s.id == editing.subject)?;
-            Some(self.picker(subject, &editing.icon, colors, cx))
+            let choice = (&editing.icon, editing.entry);
+            Some(self.picker(subject, choice, colors, cx))
         });
         page.child(self.added(&lists.added, colors, cx))
             .children(picker)

@@ -44,6 +44,8 @@ async fn an_icon_is_previewed_then_saved_and_keeps_the_color(cx: &mut TestAppCon
     choose(w, "Changer l’icône de Maths");
     assert_eq!(focused(w).as_deref(), Some("Générique = True"));
     choose(w, "Mathématiques");
+    // L'option choisie garde le clavier.
+    assert_eq!(focused(w).as_deref(), Some("Mathématiques = True"));
     sees(w, &["Aperçu : Pictogramme de mathématiques"]);
     assert_eq!(maths(&folder), before);
     choose(w, "Enregistrer l’icône");

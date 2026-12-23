@@ -31,7 +31,8 @@ async fn reminders_are_off_at_first_and_said_not_to_be_sent(cx: &mut TestAppCont
             "Rappel « J à faire » activé = False",
             "Rappel « Contrôles » activé = False",
             "Rappel « Réorganisation » activé = False",
-            "Heure (HH:MM) = 17:00",
+            "Heure des J à faire (HH:MM) = 17:00",
+            "Heure des contrôles (HH:MM) = 17:00",
             "Tes J t’attendent.",
         ],
     );
@@ -45,9 +46,15 @@ async fn each_type_keeps_its_own_switch_and_hour(cx: &mut TestAppContext) {
     let w = &mut window;
     choose(w, "Rappel « J à faire » activé");
     assert_eq!(setting(&folder, Kind::DueReviews), (true, "17:00".into()));
-    sees(w, &["Rappel « J à faire » activé = True"]);
+    sees(
+        w,
+        &[
+            "Rappel « J à faire » activé = True",
+            "Rappel « J à faire » activé, à 17:00.",
+        ],
+    );
     // Entrée dans le champ enregistre l'heure de ce type seul.
-    reach(w, "Heure (HH:MM)");
+    reach(w, "Heure des J à faire");
     w.simulate_keystrokes("end backspace backspace backspace backspace backspace");
     w.simulate_input("07:30");
     press(w, "enter");
@@ -63,7 +70,7 @@ async fn an_unreadable_hour_saves_nothing_and_stays_typed(cx: &mut TestAppContex
     let folder = ready();
     let mut window = rappels(&folder, cx).await;
     let w = &mut window;
-    reach(w, "Heure (HH:MM)");
+    reach(w, "Heure des J à faire");
     w.simulate_input("9");
     press(w, "enter");
     sees(w, &["Écris l’heure comme 17:30"]);
@@ -72,5 +79,5 @@ async fn an_unreadable_hour_saves_nothing_and_stays_typed(cx: &mut TestAppContex
     choose(w, "Rappel « J à faire » activé");
     choose(w, "Matières");
     choose(w, "Rappels");
-    sees(w, &["Heure (HH:MM) = 17:009"]);
+    sees(w, &["Heure des J à faire (HH:MM) = 17:009"]);
 }

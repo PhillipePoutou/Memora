@@ -266,14 +266,18 @@ async fn while_saving_nothing_is_written_nor_started_twice(cx: &mut TestAppConte
 async fn every_menu_entry_stays_on_screen(cx: &mut TestAppContext) {
     let (folder, _) = ready();
     let (state, mut window) = launch(&folder, cx).await;
-    // Les plus basses fenêtres où le menu reste vertical, un message affiché au-dessus.
-    for height in [688., 720., 760.] {
-        window.simulate_resize(size(px(1180.), px(height)));
-        window.update(|_, cx| state.update(cx, |s, cx| s.refuse("un message", cx)));
+    // Les plus basses fenêtres où le menu reste vertical, un long message au-dessus.
+    for (width, height) in [(740., 736.), (740., 760.), (1180., 736.)] {
+        window.simulate_resize(size(px(width), px(height)));
+        let long = "un long message qui passe à la ligne ".repeat(4);
+        window.update(|_, cx| state.update(cx, |s, cx| s.refuse(&long, cx)));
         reach(&mut window, "Affichage");
         window.run_until_parked();
         let entry = window.debug_bounds("focus").expect("menu visible");
-        assert!(entry.bottom() <= px(height), "{height} : {entry:?}");
+        assert!(
+            entry.bottom() <= px(height),
+            "{width} × {height} : {entry:?}"
+        );
     }
 }
 
@@ -314,6 +318,8 @@ async fn the_keyboard_stays_near_what_was_just_done(cx: &mut TestAppContext) {
     save_as(w, &file);
     assert_eq!(focused(w).as_deref(), Some("Choisir où enregistrer…"));
     choose(w, "Choisir une sauvegarde…");
+    sees(w, &["Choix du fichier…"]);
+    misses(w, "en cours");
     pick(w, &file);
     assert_eq!(focused(w).as_deref(), Some("Choisir une sauvegarde…"));
     choose(w, "Garder les deux…");
