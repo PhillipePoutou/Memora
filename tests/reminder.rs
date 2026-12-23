@@ -334,6 +334,16 @@ fn a_reorganisation_is_reminded_until_it_is_accepted() {
     let changes = desk.sync(on(0));
     assert_eq!(changes.cancel.len(), 1);
     assert_eq!(desk.device, []);
+
+    // Désactivé, une surcharge présente ne rappelle rien.
+    for n in 3..6 {
+        desk.course(&desk.chapter(&format!("Chapitre {n}")), 7);
+    }
+    desk.sync(on(7));
+    assert_eq!(desk.times(Kind::Reorganisation), [evening(7)]);
+    desk.set(Kind::Reorganisation, false, "17:00");
+    desk.sync(on(7));
+    assert_eq!(desk.device, []);
 }
 
 #[test]
@@ -379,6 +389,32 @@ fn a_new_hour_or_time_zone_replaces_the_queue() {
     // 18 h à La Réunion, soit 14 h UTC.
     let times: Vec<_> = (0..14).map(|d| on(d) + 2 * 3_600).collect();
     assert_eq!(desk.times(Kind::DueReviews), times);
+}
+
+/// Une heure ou un fuseau changé après l'envoi ne rappelle pas deux fois le jour même.
+#[test]
+fn a_sent_reminder_is_not_repeated_the_same_day() {
+    let mut desk = Desk::new("reminder-sent");
+    let cycle = desk.course(&desk.chapter("Chapitre"), 0);
+    desk.enable(Kind::DueReviews);
+    desk.sync(on(0));
+    let sent = Reminder::new(Kind::DueReviews, evening(0)).id;
+    let after = evening(0) + 1_800;
+
+    // En attente de livraison, il n'est pas annulé tant que le J reste à faire.
+    let waiting = desk.plan(Permission::Granted, after);
+    assert_eq!(waiting.cancel, [""; 0]);
+
+    desk.set(Kind::DueReviews, true, "18:00");
+    let ids: Vec<_> = desk.device.iter().map(|r| r.id.clone()).collect();
+    let changes = reminders::plan(&desk.store, Permission::Granted, &ids, after).unwrap();
+    assert_eq!(changes.schedule[0].at_utc, evening(1) + 3_600);
+    assert!(changes.cancel.contains(&sent));
+
+    // Le J fait avant la livraison l'annule.
+    desk.set(Kind::DueReviews, true, "17:00");
+    desk.run(&cycle, 0);
+    assert_eq!(desk.plan(Permission::Granted, after).cancel, [sent]);
 }
 
 /// Passages à l'heure d'été et d'hiver : un rappel par jour, à la même heure locale.

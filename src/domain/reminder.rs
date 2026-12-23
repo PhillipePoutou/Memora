@@ -153,21 +153,26 @@ impl Reminder {
             at_utc,
         }
     }
+
+    /// Relit un identifiant du cœur. `None` pour toute autre notification.
+    pub fn parse(id: &str) -> Option<Self> {
+        let (code, at) = id.strip_prefix(PREFIX)?.split_once('.')?;
+        let kind = Kind::ALL.into_iter().find(|kind| kind.code() == code)?;
+        Some(Self::new(kind, at.parse().ok()?))
+    }
 }
 
-/// Jours à venir où un rappel de cette heure peut encore partir, du plus proche au
-/// plus lointain, avec l'instant.
+/// Jours de l'horizon et instant d'un rappel à cette heure, aujourd'hui compris même
+/// si l'heure est passée.
 pub fn slots(
     zone: TimeZone,
     at: ClockTime,
     today: NaiveDate,
-    now_utc: i64,
 ) -> impl Iterator<Item = (NaiveDate, i64)> {
     today
         .iter_days()
         .take(HORIZON_DAYS)
         .filter_map(move |day| Some((day, zone.instant(day, at)?)))
-        .filter(move |(_, instant)| *instant > now_utc)
 }
 
 /// Différence à appliquer sur l'appareil, dans cet ordre.
@@ -182,12 +187,14 @@ pub struct Changes {
     pub ask_permission: bool,
 }
 
-/// `scheduled` : identifiants en attente sur l'appareil. Deux rappels de même type au
-/// même instant n'en font qu'un.
-pub fn reconcile(mut wanted: Vec<Reminder>, scheduled: &[String]) -> Changes {
+/// `scheduled` : identifiants connus de l'appareil. Deux rappels de même type au même
+/// instant n'en font qu'un. Un rappel voulu dont l'heure est passée n'est pas
+/// programmé, mais pas annulé non plus : le système peut encore le délivrer.
+pub fn reconcile(mut wanted: Vec<Reminder>, scheduled: &[String], now_utc: i64) -> Changes {
     wanted.sort_by_key(|r| (r.at_utc, r.kind));
     wanted.dedup_by(|a, b| a.id == b.id);
-    wanted.truncate(MOST);
+    let past = wanted.partition_point(|r| r.at_utc <= now_utc);
+    wanted.truncate(past + MOST);
     let kept: HashSet<&str> = wanted.iter().map(|r| r.id.as_str()).collect();
     let mut seen = HashSet::new();
     let cancel = scheduled
@@ -197,7 +204,7 @@ pub fn reconcile(mut wanted: Vec<Reminder>, scheduled: &[String]) -> Changes {
         .cloned()
         .collect();
     let known: HashSet<&str> = scheduled.iter().map(String::as_str).collect();
-    wanted.retain(|r| !known.contains(r.id.as_str()));
+    wanted.retain(|r| r.at_utc > now_utc && !known.contains(r.id.as_str()));
     Changes {
         cancel,
         schedule: wanted,
@@ -218,7 +225,7 @@ mod tests {
             .collect();
         let late = Reminder::new(Kind::Exams, 99).id;
         let scheduled = [late.clone(), late.clone(), "autre.son".to_owned()];
-        let changes = reconcile(wanted, &scheduled);
+        let changes = reconcile(wanted, &scheduled, -1);
         assert_eq!(changes.cancel, [late]);
         assert_eq!(changes.schedule.len(), MOST);
         assert_eq!(changes.schedule[0].at_utc, 0);

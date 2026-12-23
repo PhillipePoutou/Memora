@@ -26,7 +26,8 @@ impl TimeZone {
     pub fn instant(&self, date: NaiveDate, time: ClockTime) -> Option<i64> {
         let minutes = u32::from(time.minutes());
         let local = date.and_hms_opt(minutes / 60, minutes % 60, 0)?;
-        [0, 1].into_iter().find_map(|later| {
+        // Antarctica/Troll saute deux heures.
+        [0, 1, 2].into_iter().find_map(|later| {
             let shifted = local.checked_add_signed(TimeDelta::hours(later))?;
             Some(self.0.from_local_datetime(&shifted).earliest()?.timestamp())
         })
