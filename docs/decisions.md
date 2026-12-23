@@ -79,6 +79,53 @@ Options prudentes et réversibles, à confirmer.
 | Tâche en retard | Comptée et signalée le jour même, sa date prévue étant conservée |
 | Ordre des tâches d’un jour | Celui reçu. Lesquelles dépassent le plafond relève de la redistribution (#17) |
 
+## Choix provisoires de la structure des connaissances (#5)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Chapitre en double | Titre refusé dans une même matière, sans tenir compte de la casse, des espaces, du codage des accents ni de la forme de l’apostrophe. Vaut aussi pour les cours, les notions et les noms de matières |
+| Cours en double | Refusé dans un chapitre si le titre affiché et la date sont les mêmes. Un cours sans titre porte celui du chapitre. Renommer un chapitre est refusé s'il crée un tel doublon. Deux cours du même jour se distinguent par leur titre |
+| Notion en double | Titre refusé dans un même cours |
+| Ordre | Notions réordonnables. Cours classés par date, chapitres par ordre de saisie |
+| Cible d'un cycle | Un chapitre, un cours ou une notion, choisi explicitement. Suivre l'un n'ouvre ni ne ferme le cycle des autres, et rien n'empêche de suivre à la fois un chapitre et ses cours |
+| Date d'un cycle | Jour J0 donné à l'ouverture. Corriger ensuite la date du cours ne le déplace pas |
+| Suppression et déplacement | Ni suppression de chapitre, de cours ou de notion, ni changement de parent, tant que l'effet sur les cycles et l'historique n'est pas décidé |
+
+## Choix provisoires de la saisie rapide (#6)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Échéance | Date facultative à laquelle le cours doit être su (un contrôle, par exemple), jamais avant la date du cours. Elle ne planifie rien. Les évaluations gardent leur propre ticket |
+| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Les paliers suivants relèvent de #7 |
+| Date proposée | Le jour courant dans le fuseau du profil, modifiable, passé ou futur |
+| Chapitre saisi | S'il porte le titre d'un chapitre de la matière, le cours y est rattaché sans le modifier. Sinon le chapitre est créé avec le cours |
+| Brouillon | En mémoire seulement : fermer le formulaire ou l'application l'abandonne |
+| Double soumission | Une clé déjà aboutie rend le premier cours, dans son état actuel, même si le contenu renvoyé, valide, diffère. Un contenu invalide reste refusé, sans rien changer au cours déjà créé. Une soumission refusée ou en échec ne consomme pas la clé |
+| Évaluation et supports | Absents du formulaire tant que leurs objets n'existent pas (évaluations, flashcards, fiches) |
+
+## Choix provisoires des évaluations (#14)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Rattachement | Une matière et au moins un de ses chapitres. Une évaluation sur plusieurs matières se saisit matière par matière |
+| Type | Contrôle, interrogation, oral, devoir maison, examen blanc, examen ou autre. Pas de titre libre |
+| Date | Un jour, passé ou à venir, sans heure |
+| État | Prévue ou annulée. « Passée » se déduit de la date et n'est pas enregistré |
+| Note reçue | Absente tant que rien n'est reçu. Sinon des points, « absent » ou « non noté », sans motif. Une mention n'est jamais un zéro. Une évaluation annulée n'en a pas |
+| Barème | De 0,01 à 1 000, au centième, facultatif tant qu'il n'y a pas de points. Des points exigent un barème : aucun « sur 20 » n'est supposé |
+| Points | De 0 au barème. Un bonus qui dépasse le barème est refusé. La date prévue n'est pas contrôlée : le cœur n'a pas d'horloge |
+| Coefficient | De 0,01 à 100, facultatif. Absent ne vaut pas 1 : le calcul de la moyenne relève de #21 |
+| Enseignant | Facultatif, saisi à part de celui de la matière, gardé sur l'appareil |
+| Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
+| Retrait | Définitif, avec la note et les liaisons. Chapitres, cours et cycles restent |
+| Double soumission | Non détectée : deux envois créent deux évaluations, qu'on peut retirer |
+
 ## Choix provisoires du client ordinateur (#38)
 
 Options réversibles, à confirmer.
