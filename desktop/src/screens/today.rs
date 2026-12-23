@@ -1,20 +1,35 @@
-//! Aujourd'hui : les J en retard, ceux du jour, ceux déjà faits et les prochains.
-use super::{Section, invite, new_course, review::ReviewView, row, subjects, unreadable};
+//! Aujourd'hui : les bulles des J à faire autour du centre, la progression du jour, les J
+//! déjà faits et les prochains.
+use super::{
+    Section, invite, new_course,
+    review::{ReviewView, is_first},
+    row,
+    scene::{self, Bubble, Flight},
+    subjects, unreadable,
+};
 use crate::{
-    labels,
+    labels, orbit,
     session::Agenda,
     state::{AppState, Loaded},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
         palette::Palette,
     },
+    window::page_size,
 };
 use chrono::NaiveDate;
 use gpui::{
-    AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Subscription, Window, div,
-    prelude::*,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful,
+    Subscription, Task, Window, div, prelude::*, relative, rems,
 };
-use memora::domain::{color::Color, course::ChapterId, group::Group, planning::Entry};
+use memora::domain::{
+    color::Color,
+    course::ChapterId,
+    group::Group,
+    planning::{Day, Entry},
+    preferences::CardSize,
+    today::{Surface, visible_capacity},
+};
 
 pub const SECTION: Section = Section {
     id: "ecran-aujourdhui",
@@ -31,15 +46,44 @@ struct Today {
     agenda: Loaded<Agenda>,
     revision: u64,
     returns: u64,
-    /// Séance affichée à la place de la liste.
+    /// Séance affichée à la place des bulles.
     review: Option<(Entity<ReviewView>, Subscription)>,
-    /// Premier J à faire, où le clavier revient après une séance.
-    first: FocusHandle,
+    /// Chapitre de chaque place autour du centre : un J terminé laisse la sienne au suivant.
+    places: Vec<Option<ChapterId>>,
+    /// J terminé qui rejoint le centre. Déjà enregistré : l'interrompre ne change rien.
+    arrival: Option<Arrival>,
+    arrivals: usize,
+    /// Le dernier J du jour vient d'être terminé ici.
+    ended: bool,
+    /// « Commencer », où le clavier revient après une séance.
+    start: FocusHandle,
     _changes: Subscription,
+}
+
+struct Arrival {
+    place: usize,
+    chapter: ChapterId,
+    color: Color,
+    before: f32,
+    _landing: Task<()>,
 }
 
 fn read(state: &AppState) -> Loaded<Agenda> {
     state.load_with(|session| session.agenda())
+}
+
+/// J à faire de ces bulles : un chapitre peut en réunir plusieurs.
+fn count(groups: &[Group]) -> usize {
+    groups.iter().map(Group::cycles).sum()
+}
+
+/// Part de la journée faite, nulle pour un jour sans J.
+fn share(done: usize, total: usize) -> f32 {
+    if total == 0 {
+        0.
+    } else {
+        done as f32 / total as f32
+    }
 }
 
 impl Today {
@@ -50,7 +94,11 @@ impl Today {
                 this.revision = state.revision();
                 let before = this.agenda.as_ref().ok().map(|agenda| agenda.today);
                 this.agenda = read(state);
-                let today = this.agenda.as_ref().ok().map(|agenda| agenda.today);
+                let agenda = this.agenda.as_ref().ok();
+                let today = agenda.map(|agenda| agenda.today);
+                if today != before || agenda.is_some_and(|agenda| !agenda.groups.is_empty()) {
+                    this.ended = false;
+                }
                 let back = this.returns != state.returns();
                 this.returns = state.returns();
                 if let Some(today) = today.filter(|_| back || today != before) {
@@ -64,14 +112,18 @@ impl Today {
             revision: state.read(cx).revision(),
             returns: state.read(cx).returns(),
             review: None,
-            first: cx.focus_handle().tab_stop(true),
+            places: Vec::new(),
+            arrival: None,
+            arrivals: 0,
+            ended: false,
+            start: cx.focus_handle().tab_stop(true),
             _changes: changes,
             state,
         }
     }
 
     /// Au retour dans la fenêtre ou un autre jour, la séance affichée se met à jour, ou
-    /// laisse place aux listes.
+    /// laisse place aux bulles.
     fn follow(&mut self, today: NaiveDate, cx: &mut Context<Self>) {
         if let Some((view, _)) = &self.review
             && !view.update(cx, |view, cx| view.follow(today, cx))
@@ -81,57 +133,217 @@ impl Today {
     }
 
     fn open(&mut self, chapter: &ChapterId, window: &mut Window, cx: &mut Context<Self>) {
+        let color = self.agenda.as_ref().ok().and_then(|agenda| {
+            let group = agenda.groups.iter().find(|g| g.chapter == *chapter)?;
+            Some(group.items.first()?.card.subject_color)
+        });
         let opened = self.state.update(cx, |state, cx| {
             state.run(cx, |session| session.open_bubble(chapter))
         });
         let Ok(bubble) = opened else { return };
         let view = cx.new(|cx| ReviewView::new(self.state.clone(), bubble, cx));
-        let closed = cx.subscribe_in(&view, window, |this, _, _, window, cx| {
+        let chapter = chapter.clone();
+        let closed = cx.subscribe_in(&view, window, move |this, view, _, window, cx| {
             this.review = None;
+            this.welcome(&chapter, color, view.read(cx).finished(), cx);
             back_to_top(cx);
-            focus_on(&this.first, window, cx);
+            focus_on(&this.start, window, cx);
             cx.notify();
         });
+        self.arrival = None;
         back_to_top(cx);
         view.update(cx, |view, cx| view.focus(window, cx));
         self.review = Some((view, closed));
         cx.notify();
     }
 
-    /// J à faire, une bulle par chapitre, qui ouvre leurs séances.
-    fn open_list(
-        &self,
-        (id, title): (&'static str, String),
-        groups: &[&Group],
-        holds_first: bool,
+    /// Au retour d'une séance où `finished` J ont été terminés. Ils sont enregistrés et
+    /// comptés dans l'agenda : seule leur arrivée au centre reste à montrer.
+    fn welcome(
+        &mut self,
+        chapter: &ChapterId,
+        color: Option<Color>,
+        finished: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(agenda) = &self.agenda else { return };
+        if finished == 0 {
+            return;
+        }
+        let done = agenda.done.len();
+        let total = done + count(&agenda.groups);
+        // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
+        self.ended = agenda.groups.is_empty();
+        let place = self.places.iter().position(|p| p.as_ref() == Some(chapter));
+        let (Some(place), Some(color), false) = (place, color, cx.reduce_motion()) else {
+            return;
+        };
+        let landing = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(scene::FLIGHT).await;
+            let _ = this.update(cx, |this, cx| {
+                this.arrival = None;
+                cx.notify();
+            });
+        });
+        self.arrivals += 1;
+        self.arrival = Some(Arrival {
+            place,
+            chapter: chapter.clone(),
+            color,
+            before: share(done.saturating_sub(finished), total),
+            _landing: landing,
+        });
+    }
+
+    /// Ouvre un J choisi. Le second clic d'un double-clic sur « Revenir » n'en ouvre pas.
+    fn opener(
+        chapter: &ChapterId,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let chapter = chapter.clone();
+        cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_first(event) {
+                this.open(&chapter, window, cx);
+            }
+        })
+    }
+
+    /// J sans place autour du centre, qui s'ouvrent aussi directement.
+    fn queue(
+        title: &str,
+        groups: &[Group],
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let buttons = groups.iter().enumerate().map(|(rank, group)| {
-            let chapter = group.chapter.clone();
-            let open = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.open(&chapter, window, cx);
-            });
-            let button = Button::new((id, rank), labels::group(group), colors, open)
+            let open = Self::opener(&group.chapter, cx);
+            Button::new(("a-faire", rank), labels::group(group), colors, open)
                 .when_some(group.items.first(), |button, item| {
                     button.swatch(item.card.subject_color)
-                });
-            if holds_first && rank == 0 {
-                button.tracked(&self.first)
-            } else {
-                button
-            }
+                })
         });
         let buttons: Vec<_> = buttons.collect();
-        let cycles: usize = groups.iter().map(|group| group.cycles()).sum();
         (!buttons.is_empty()).then(|| {
             panel(colors)
-                .child(heading(id, 2, format!("{title} ({cycles})")))
+                .child(heading(
+                    "titre-a-faire",
+                    2,
+                    format!("{title} ({})", count(groups)),
+                ))
                 .children(buttons)
         })
     }
 
-    fn list(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Div {
+    /// Progression, puis « Commencer » ou l'état du jour.
+    fn summary(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let done = agenda.done.len();
+        let total = done + count(&agenda.groups);
+        let mut content = Vec::new();
+        if total > 0 {
+            content.push(
+                div()
+                    .id("progression")
+                    .role(Role::Paragraph)
+                    .aria_label(labels::progress(done, total))
+                    .line_height(relative(1.2))
+                    .child(
+                        div()
+                            .text_size(rems(1.6))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(gpui::Text::new_inaccessible(
+                                format!("{done}/{total}").into(),
+                            )),
+                    )
+                    .child(gpui::Text::new_inaccessible(
+                        format!("J terminé{}", plural(total)).into(),
+                    ))
+                    .into_any_element(),
+            );
+        }
+        // Un jour vide n'est pas une journée achevée, et celle-ci attend l'arrivée du
+        // dernier J.
+        let rest = match agenda.groups.first() {
+            Some(group) => {
+                let open = Self::opener(&group.chapter, cx);
+                let start = Button::new("commencer", "Commencer", colors, open);
+                content.push(start.primary().tracked(&self.start).into_any_element());
+                return content;
+            }
+            None if total == 0 => "Rien à faire aujourd’hui.",
+            None if self.arrival.is_some() => return content,
+            None if self.ended => "Bravo\u{a0}! Tous les J du jour sont terminés.",
+            None => "Tous les J du jour sont terminés.",
+        };
+        let rest = paragraph("repos", rest).line_height(relative(1.3));
+        content.push(rest.into_any_element());
+        content
+    }
+
+    /// Les bulles autour du centre. Tab suit les priorités, quelle que soit leur place.
+    fn orbit(
+        &self,
+        agenda: &Agenda,
+        mut surface: Surface,
+        size: CardSize,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = self.state.read(cx).theme();
+        let areas = orbit::place(surface, size);
+        if agenda.groups.is_empty() && self.arrival.is_none() && !self.ended {
+            // Rien autour : le centre seul laisse remonter les échéances.
+            surface.height = surface.brain_diameter;
+        }
+        let arrival = self.arrival.as_ref();
+        let mut links = Vec::new();
+        let mut bubbles = Vec::new();
+        for group in &agenda.groups {
+            let held = |place: &Option<ChapterId>| place.as_ref() == Some(&group.chapter);
+            let Some(place) = self.places.iter().position(held) else {
+                continue;
+            };
+            // La place d'un J terminé se libère à son arrivée au centre.
+            if arrival.is_some_and(|a| a.place == place && a.chapter != group.chapter) {
+                continue;
+            }
+            let Some(area) = areas.get(place).copied() else {
+                continue;
+            };
+            let open = Self::opener(&group.chapter, cx);
+            bubbles.extend(Bubble::new(group, (area, size), colors, open));
+            let color = group.items.first().map(|item| item.card.subject_color);
+            links.extend(color.map(|color| (area, color.readable_on(theme))));
+        }
+        let left = count(&agenda.groups);
+        let done = agenda.done.len();
+        let flight = arrival.and_then(|arrival| {
+            Some(Flight {
+                rank: self.arrivals,
+                from: *areas.get(arrival.place)?,
+                color: arrival.color.readable_on(theme),
+                before: arrival.before,
+            })
+        });
+        let title = match left {
+            0 => "Journée".into(),
+            left => format!("À faire aujourd’hui ({left})"),
+        };
+        scene::scene(surface, links, share(done, done + left), flight, colors)
+            .id("orbite")
+            .role(Role::Group)
+            .aria_label(title)
+            .child(scene::core(surface, self.summary(agenda, colors, cx)))
+            .children(bubbles)
+    }
+
+    /// `stage` est la place des bulles, absente d'une fenêtre trop petite.
+    fn day(
+        &self,
+        agenda: &Agenda,
+        stage: Option<Surface>,
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let Agenda {
             today,
             groups,
@@ -140,7 +352,8 @@ impl Today {
             has_subject,
         } = agenda;
         let page = div().flex().flex_col().gap_5();
-        if groups.is_empty() && done.is_empty() && upcoming.is_empty() {
+        let (shown, more) = ahead(upcoming);
+        if groups.is_empty() && done.is_empty() && shown.is_empty() {
             return page.child(if *has_subject {
                 invite(
                     "Aucun J pour l’instant. Saisis un cours : son J0 apparaîtra ici.",
@@ -159,51 +372,58 @@ impl Today {
                 )
             });
         }
-        // Une bulle qui contient un retard passe devant, avec tous ses J.
-        let is_late = |group: &&Group| group.items.iter().any(|i| i.measures.days_late > 0);
-        let (late, due): (Vec<_>, Vec<_>) = groups.iter().partition(is_late);
-        // Un jour vide n'est pas une journée achevée.
-        let rest = match (groups.is_empty(), done.is_empty()) {
-            (false, _) => None,
-            (true, true) => Some("Rien à faire aujourd’hui."),
-            (true, false) => Some("Tous les J du jour sont terminés."),
+        let page = match stage {
+            Some(surface) => {
+                let size = self.state.read(cx).preferences().card_size;
+                let next = groups.get(self.places.len()..).unwrap_or_default();
+                page.child(self.orbit(agenda, surface, size, colors, cx))
+                    .children(Self::queue("Ensuite", next, colors, cx))
+            }
+            None => page
+                .child(
+                    panel(colors)
+                        .items_start()
+                        .children(self.summary(agenda, colors, cx)),
+                )
+                .children(Self::queue("À faire aujourd’hui", groups, colors, cx)),
         };
-        page.children(rest.map(|text| panel(colors).child(paragraph("repos", text))))
-            .children(self.open_list(("retard", "En retard".into()), &late, true, colors, cx))
-            .children(self.open_list(
-                ("a-faire", "À faire aujourd’hui".into()),
-                &due,
-                late.is_empty(),
-                colors,
-                cx,
-            ))
-            .children((!done.is_empty()).then(|| {
-                let title = format!("Terminés aujourd’hui ({})", done.len());
-                panel(colors)
-                    .child(heading("titre-faits", 2, title))
-                    .children(done.iter().enumerate().map(|(rank, entry)| {
+        page.children((!done.is_empty()).then(|| {
+            let title = format!("Terminés aujourd’hui ({})", done.len());
+            panel(colors)
+                .child(heading("titre-faits", 2, title))
+                .children(
+                    done.iter().enumerate().map(|(rank, entry)| {
                         line(("fait", rank), entry, labels::entry(entry), colors)
-                    }))
-            }))
-            .children((!upcoming.is_empty()).then(|| {
-                let all = upcoming
-                    .iter()
-                    .flat_map(|day| day.entries.iter().map(|entry| (day.date, entry)));
-                let more = all.clone().count().saturating_sub(AHEAD);
-                let shown = all.take(AHEAD).enumerate().map(|(rank, (date, entry))| {
-                    let day = labels::day_from(*today, date);
-                    let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
-                    line(("prochain", rank), entry, text, colors)
-                });
-                panel(colors)
-                    .child(heading("titre-prochains", 2, "Prochaines échéances"))
-                    .children(shown)
-                    .when(more > 0, |el| {
-                        let text = format!("Et {more} autre{} ensuite.", plural(more));
-                        el.child(paragraph("suite", text).text_color(colors.muted))
-                    })
-            }))
+                    }),
+                )
+        }))
+        .children((!shown.is_empty()).then(|| {
+            let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
+                let day = labels::day_from(*today, date);
+                let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
+                line(("prochain", rank), entry, text, colors)
+            });
+            panel(colors)
+                .child(heading("titre-prochains", 2, "Prochaines échéances"))
+                .children(shown)
+                .when(more > 0, |el| {
+                    let text = format!("Et {more} autre{} ensuite.", plural(more));
+                    el.child(paragraph("suite", text).text_color(colors.muted))
+                })
+        }))
     }
+}
+
+/// Prochains J à montrer, et combien suivent. Un jour peut n'en contenir aucun : seuls les J
+/// comptent, pas les jours.
+fn ahead(upcoming: &[Day]) -> (Vec<(NaiveDate, &Entry)>, usize) {
+    let all = upcoming
+        .iter()
+        .flat_map(|day| day.entries.iter().map(|entry| (day.date, entry)));
+    let mut all: Vec<_> = all.collect();
+    let more = all.len().saturating_sub(AHEAD);
+    all.truncate(AHEAD);
+    (all, more)
 }
 
 pub(super) fn plural(count: usize) -> &'static str {
@@ -228,24 +448,77 @@ pub(super) fn line_of(
 }
 
 impl Render for Today {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some((review, _)) = &self.review {
             return div().child(review.clone());
         }
-        let colors = self.state.read(cx).colors();
-        let page = div()
-            .flex()
-            .flex_col()
-            .gap_5()
-            .child(heading("titre", 1, SECTION.title));
-        match &self.agenda {
-            Ok(agenda) => page
-                .child(paragraph(
-                    "date",
-                    labels::sentence(&labels::long_date(agenda.today)),
-                ))
-                .child(self.list(agenda, colors, cx)),
-            Err(cause) => page.child(unreadable(cause.clone(), &self.state, colors)),
+        let state = self.state.read(cx);
+        let (colors, size) = (state.colors(), state.preferences().card_size);
+        let room = page_size(window, cx);
+        let stage = orbit::stage(room.width, room.height, size);
+        let capacity = stage.map_or(0, |surface| visible_capacity(surface, size) as usize);
+        if let Ok(agenda) = &self.agenda {
+            let first = agenda.groups.iter().take(capacity);
+            let first: Vec<_> = first.map(|group| group.chapter.clone()).collect();
+            orbit::settle(&mut self.places, &first, capacity);
         }
+        let page = div().flex().flex_col().gap_5();
+        let title = heading("titre", 1, SECTION.title);
+        match &self.agenda {
+            Ok(agenda) => {
+                let state = self.state.clone();
+                let add = move |_: &_, _: &mut Window, cx: &mut App| {
+                    state.update(cx, |state, cx| state.visit(new_course::SECTION.id, cx));
+                };
+                page.child(
+                    row()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .min_w_0()
+                                .child(title)
+                                .child(paragraph(
+                                    "date",
+                                    labels::sentence(&labels::long_date(agenda.today)),
+                                )),
+                        )
+                        .when(agenda.has_subject, |el| {
+                            el.child(Button::new("nouveau", "Nouveau J", colors, add))
+                        }),
+                )
+                // La place n'est connue qu'après un premier affichage.
+                .when(room.width > 0., |el| {
+                    el.child(self.day(agenda, stage, colors, cx))
+                })
+            }
+            Err(cause) => page
+                .child(title)
+                .child(unreadable(cause.clone(), &self.state, colors)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_without_reviews_announce_nothing() {
+        let date = "2026-12-24".parse().unwrap();
+        let empty = Day {
+            date,
+            entries: Vec::new(),
+        };
+        assert_eq!(ahead(&[]), (Vec::new(), 0));
+        assert_eq!(ahead(&[empty.clone(), empty]), (Vec::new(), 0));
+    }
+
+    #[test]
+    fn a_day_without_reviews_has_no_progress() {
+        assert_eq!(share(0, 0), 0.);
+        assert_eq!(share(1, 4), 0.25);
     }
 }

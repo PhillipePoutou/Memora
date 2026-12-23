@@ -1,17 +1,17 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning, règle les plafonds et propose d’alléger un jour trop chargé. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
-| Aujourd’hui | J en retard, à faire, terminés, et dix prochaines échéances. Les J d’un même chapitre partagent une ligne et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
+| Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
 | Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le » |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
 | Plafonds | Nombre de J au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
-| Profils, Affichage | Profil ouvert, création, changement, thème, taille, zoom |
+| Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : bulles autour du cerveau, saisie groupée, courbe et simulation d’un J, déplacement d’un J choisi par l’élève, congés datés, emploi du temps, suggestions du jour, statistiques, J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), saisie groupée, courbe et simulation d’un J, déplacement d’un J choisi par l’élève, congés datés, emploi du temps, suggestions du jour, statistiques, J finis, évaluations, flashcards. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
 
 ## Lancer
 
@@ -39,9 +39,11 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 | `state.rs` | État partagé par les écrans : session, dernier message, écran demandé, zoom. Sa `revision` augmente quand les données ont pu changer, et chaque écran relit alors les siennes |
 | `window.rs` | Fenêtre, menus, raccourcis, navigation |
 | `screens/` | Un fichier par écran. `review.rs`, la séance, s’affiche dans Aujourd’hui, et `redistribution.rs`, la proposition, dans Planning |
+| `screens/scene.rs` | Dessin d’Aujourd’hui : liaisons, disque, anneau, bulles et arrivée d’un J terminé |
+| `motion.rs` | Réglage système de réduction des animations |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte et le curseur |
 | `tests.rs` | Parcours au clavier sur une vraie base, l’écran étant lu par son arbre d’accessibilité |
-| `orbit.rs` | Emplacements des bulles. Leur nombre vient de `visible_capacity`, dans le cœur |
+| `orbit.rs` | Emplacements des bulles. Leur nombre vient de `visible_capacity`, dans le cœur. `stage` est commun à Aujourd’hui et à l’aperçu |
 
 Ajouter un écran : créer son fichier dans `screens/` avec une constante `SECTION`, puis une ligne dans chacune des deux listes de `screens/mod.rs`. Le champ `order` fixe sa place dans le menu. Le premier écran s’ouvre au lancement, ou Profils si aucun profil n’est ouvert. Les écrans sont reconstruits à chaque changement de profil : rien de ce qu’affichait l’un ne passe à l’autre.
 
@@ -69,6 +71,6 @@ Les accès à la base se font dans le fil de l’interface. Ils sont brefs, mais
 
 Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et les écrans suffisent.
 
-Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations n’est pas lu, car le client n’en a aucune. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
+Communs aux trois : les raccourcis à chiffre ou à signe dépendent de la disposition du clavier et peuvent demander Maj en AZERTY. L’écran Affichage et la touche Tab donnent accès aux mêmes réglages. Le réglage système de réduction des animations est lu au lancement sur macOS et Windows, pas sous Linux. L’écran Affichage le remplace jusqu’à la fermeture. Les lecteurs d’écran reçoivent rôles, noms et états, sans essai réel à ce jour.
 
 La compilation et les tests simulés ne valent pas recette. Restent à faire sur chaque OS : le parcours à l’écran, la haute densité et le clavier réels, puis « créer un J, valider, redémarrer ». Le sélecteur de fichiers et l’impression attendent les écrans qui en ont besoin.

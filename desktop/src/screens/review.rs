@@ -118,6 +118,11 @@ impl ReviewView {
         cx.notify();
     }
 
+    /// Nombre de J terminés ici, donc enregistrés.
+    pub fn finished(&self) -> usize {
+        self.results.len()
+    }
+
     fn is_empty(&self) -> bool {
         self.sections.is_empty() && self.results.is_empty()
     }
