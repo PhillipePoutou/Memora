@@ -42,7 +42,8 @@ impl Picture {
         } else {
             clean_jpeg(bytes)
         }?;
-        Some(Self { bytes, png })
+        // L'orientation réécrite peut être plus longue que l'EXIF d'origine.
+        (bytes.len() <= MAX_IMAGE_BYTES).then_some(Self { bytes, png })
     }
 
     pub fn bytes(&self) -> &[u8] {

@@ -37,10 +37,10 @@ Pictogrammes dessinés par le cœur à l’impression : `attention`, `important`
 
 ## Bornes
 
-Titre de 200 caractères, 500 blocs, 12 images, fiche de 200 Kio hors images, fichier de 12 Mio. Une image : 700 Kio et 4 096 pixels de côté au plus. **Le client réduit une photo avant de l’ajouter.** Seule la structure du fichier est vérifiée, pas les pixels.
+Titre de 200 caractères ; description, légende et libellé de 300 ; 500 blocs, 12 images, fiche de 200 Kio hors images et blocs inconnus ; un bloc inconnu de 1 000 Kio (échappé en chaîne JSON) ; fichier de 12 Mio. Une image : 700 Kio et 4 096 pixels de côté au plus. **Le client réduit une photo avant de l’ajouter.** Seule la structure du fichier est vérifiée, pas les pixels.
 
-À l’ajout comme à la lecture, les métadonnées d’une image (lieu, appareil, date, commentaires, vignette, données après la fin) sont retirées. L’orientation d’une photo JPEG est gardée.
+À l’ajout comme à la lecture, les métadonnées d’une image (lieu, appareil, date, commentaires, vignette, données après la fin) sont retirées. L’orientation d’une photo JPEG est gardée. **Exception :** le contenu d’un bloc inconnu n’est pas interprété, donc une image qu’il porte garde ses métadonnées telles que la version qui l’a écrite les a laissées.
 
 ## Dans la base
 
-La colonne `support_versions.blocks` garde ce même JSON, chaque `image` remplacée par son numéro dans `support_images`. `front` est le titre et `back` le texte sans mise en forme, lu par les bibliothèques et les J. Une nouvelle version de bloc portant une image doit s’accompagner d’une migration : une version antérieure ne doit pas ouvrir cette base.
+La colonne `support_versions.blocks` garde ce même JSON, chaque `image` remplacée par son numéro dans `support_parts` et chaque bloc inconnu par `{"part":n}`, son texte d’origine étant dans `support_parts`. Une version qui apprend à lire un tel bloc y trouve son image en `{"data":…}`, qu’elle doit accepter comme un numéro. `front` est le titre et `back` le texte sans mise en forme, lu par les bibliothèques et les J. Une nouvelle version de bloc portant une image doit s’accompagner d’une migration : une version antérieure ne doit pas ouvrir cette base.

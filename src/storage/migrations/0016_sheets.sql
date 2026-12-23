@@ -1,10 +1,11 @@
--- Fiche en blocs (#48) : `blocks` garde la fiche encodée, ses images remplacées par
--- leur numéro dans `support_images`. `front` reste son titre et `back` son texte
+-- Fiche en blocs (#48) : `blocks` garde la fiche encodée, ses images et blocs
+-- inconnus remplacés par leur numéro dans `support_parts`. `front` reste son titre et `back` son texte
 -- sans mise en forme. NULL pour une carte et pour une fiche en texte simple.
 ALTER TABLE support_versions ADD COLUMN blocks TEXT CHECK(length(blocks) > 0);
 
--- Images d'une fiche, en base64, partagées par ses rédactions et jamais réécrites.
-CREATE TABLE support_images (
+-- Images en base64 et blocs inconnus d'une fiche, partagés par ses rédactions et
+-- jamais réécrits.
+CREATE TABLE support_parts (
     profile_id TEXT NOT NULL,
     support_id TEXT NOT NULL,
     number INTEGER NOT NULL CHECK(number > 0),

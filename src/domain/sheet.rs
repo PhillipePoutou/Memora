@@ -20,8 +20,14 @@ pub const MAX_TITLE_CHARS: usize = 200;
 pub const MAX_BLOCKS: usize = 500;
 /// Images d'une fiche, répétitions comprises.
 pub const MAX_PICTURES: usize = 12;
-/// Fiche encodée, sans ses images.
+/// Description, légende et libellé d'un pictogramme : ce qu'ils accompagnent doit
+/// tenir sur la même page.
+pub const MAX_LABEL_CHARS: usize = 300;
+/// Fiche encodée, sans ses images ni ses blocs inconnus.
 pub const MAX_DOCUMENT_BYTES: usize = 200 * 1024;
+/// Bloc inconnu, échappé comme dans un enregistrement de sauvegarde. Il y tient
+/// avec l'image la plus grande.
+pub const MAX_UNKNOWN_BYTES: usize = 1000 * 1024;
 /// Fichier transféré, images comprises.
 pub const MAX_FILE_BYTES: usize = 12 * 1024 * 1024;
 
@@ -132,7 +138,10 @@ pub struct Sheet {
 
 /// Texte sans caractères de commande, hormis le retour à la ligne et la tabulation.
 fn clean(value: &str) -> String {
+    // Les autres fins de ligne et le saut de page deviennent un retour à la ligne.
     value
+        .replace("\r\n", "\n")
+        .replace(['\r', '\u{c}'], "\n")
         .chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect()
@@ -176,15 +185,25 @@ fn written(spans: Rich) -> Result<Rich, Invalid> {
     }
 }
 
+fn short(label: &str) -> Result<(), Invalid> {
+    if label.chars().count() > MAX_LABEL_CHARS {
+        return Err(Invalid::SheetTooLarge);
+    }
+    Ok(())
+}
+
 impl Figure {
     fn normalized(self) -> Result<Self, Invalid> {
         let alt = spaced(&self.alt);
         if alt.is_empty() {
             return Err(Invalid::SheetBlock);
         }
+        let caption = spaced(&self.caption);
+        short(&alt)?;
+        short(&caption)?;
         Ok(Self {
             alt,
-            caption: spaced(&self.caption),
+            caption,
             ..self
         })
     }
@@ -220,6 +239,7 @@ impl Block {
                 if !named || label.is_empty() {
                     return Err(Invalid::SheetBlock);
                 }
+                short(&label)?;
                 Self::Pictogram { name, label }
             }
             unknown @ Self::Unknown(_) => unknown,
@@ -298,7 +318,20 @@ impl Sheet {
             .map(Block::normalized)
             .collect::<Result<_, _>>()?;
         let sheet = Self { title, blocks };
-        if sheet.encode_with(&mut |_| json!(u32::MAX)).len() > MAX_DOCUMENT_BYTES {
+        let known = sheet.encode_with(&mut |_| json!(u32::MAX), &mut |_| {
+            json!({ "part": u32::MAX }).to_string()
+        });
+        let oversized = |block: &Block| match block {
+            Block::Unknown(unknown) => {
+                Value::from(unknown.raw.as_str()).to_string().len() > MAX_UNKNOWN_BYTES
+            }
+            _ => false,
+        };
+        // Le dernier contrôle garantit qu'une fiche acceptée se transfère.
+        if known.len() > MAX_DOCUMENT_BYTES
+            || sheet.blocks.iter().any(oversized)
+            || sheet.encode().len() > MAX_FILE_BYTES
+        {
             return Err(Invalid::SheetTooLarge);
         }
         Ok(sheet)
@@ -306,7 +339,10 @@ impl Sheet {
 
     /// Fichier à transférer, images comprises.
     pub fn encode(&self) -> String {
-        self.encode_with(&mut |picture| json!({ "data": STANDARD.encode(picture.bytes()) }))
+        self.encode_with(
+            &mut |picture| json!({ "data": STANDARD.encode(picture.bytes()) }),
+            &mut str::to_owned,
+        )
     }
 
     /// Lit un fichier reçu : une donnée non fiable, revérifiée entièrement.
@@ -315,20 +351,24 @@ impl Sheet {
             return Err(Invalid::SheetTooLarge);
         }
         let text = std::str::from_utf8(bytes).map_err(|_| Invalid::SheetFormat)?;
-        Self::decode_with(text, &mut |value| {
-            let fields = value.as_object().filter(|f| f.len() == 1)?;
-            let data = fields.get("data")?.as_str()?;
-            Picture::new(&STANDARD.decode(data).ok()?)
-        })?
-        .normalized()
+        Self::decode_with(text, &mut inline_picture, &mut |_| None)?.normalized()
     }
 
-    /// `picture` écrit la référence de chaque image.
-    pub(crate) fn encode_with(&self, picture: &mut dyn FnMut(&Picture) -> Value) -> String {
+    /// `picture` écrit la référence de chaque image, `unknown` ce qui tient la
+    /// place de chaque bloc inconnu.
+    pub(crate) fn encode_with(
+        &self,
+        picture: &mut dyn FnMut(&Picture) -> Value,
+        unknown: &mut dyn FnMut(&str) -> String,
+    ) -> String {
         let blocks: Vec<String> = self
             .blocks
             .iter()
-            .map(|block| encode_block(block, picture))
+            .map(|block| match block {
+                // Rendu tel quel, au caractère près.
+                Block::Unknown(kept) => unknown(&kept.raw),
+                known => encode_block(known, picture),
+            })
             .collect();
         format!(
             r#"{{"format":"{FORMAT}","version":{VERSION},"title":{},"blocks":[{}]}}"#,
@@ -337,11 +377,12 @@ impl Sheet {
         )
     }
 
-    /// `picture` retrouve une image depuis sa référence. Les valeurs ne sont pas
-    /// jugées au-delà de leur forme.
+    /// `picture` retrouve une image depuis sa référence, `part` un bloc gardé à
+    /// part. Les valeurs ne sont pas jugées au-delà de leur forme.
     pub(crate) fn decode_with(
         text: &str,
         picture: &mut dyn FnMut(&Value) -> Option<Picture>,
+        part: &mut dyn FnMut(i64) -> Option<String>,
     ) -> Result<Self, Invalid> {
         let envelope: BTreeMap<String, Box<RawValue>> =
             serde_json::from_str(text).map_err(|_| Invalid::SheetFormat)?;
@@ -367,7 +408,10 @@ impl Sheet {
         let blocks = blocks
             .iter()
             .map(|raw| {
-                decode_block(raw.get(), &mut |value| {
+                let kept = reference(raw.get())
+                    .map(|number| part(number).ok_or(Invalid::SheetFormat))
+                    .transpose()?;
+                decode_block(kept.as_deref().unwrap_or(raw.get()), &mut |value| {
                     pictures += 1;
                     (pictures <= MAX_PICTURES).then(|| picture(value)).flatten()
                 })
@@ -375,6 +419,19 @@ impl Sheet {
             .collect::<Result<_, _>>()?;
         Ok(Self { title, blocks })
     }
+}
+
+/// Image écrite dans le document lui-même.
+pub(crate) fn inline_picture(value: &Value) -> Option<Picture> {
+    let fields = value.as_object().filter(|f| f.len() == 1)?;
+    let data = fields.get("data")?.as_str()?;
+    Picture::new(&STANDARD.decode(data).ok()?)
+}
+
+/// Numéro d'un bloc gardé à part : `{"part":3}` et rien d'autre.
+fn reference(raw: &str) -> Option<i64> {
+    let fields: BTreeMap<String, i64> = serde_json::from_str(raw).ok()?;
+    fields.get("part").copied().filter(|_| fields.len() == 1)
 }
 
 fn encode_spans(spans: &[Span]) -> Value {
@@ -428,7 +485,6 @@ fn encode_block(block: &Block, picture: &mut dyn FnMut(&Picture) -> Value) -> St
         Block::Pictogram { name, label } => {
             json!({ "type": "pictogram", "v": BLOCK_VERSION, "name": name, "label": label })
         }
-        // Rendu tel quel, au caractère près.
         Block::Unknown(unknown) => return unknown.raw.clone(),
     };
     value.to_string()
@@ -516,7 +572,11 @@ fn decode_block(
     if version > BLOCK_VERSION || !known.contains(&kind.as_str()) {
         return unknown();
     }
-    let value: Value = serde_json::from_str(raw).map_err(|_| Invalid::SheetFormat)?;
+    // JSON valide mais illisible ici (imbrication, nombre hors plage) : un ajout
+    // d'ailleurs, à garder.
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return unknown();
+    };
     macro_rules! known {
         ($read:expr) => {
             match $read? {

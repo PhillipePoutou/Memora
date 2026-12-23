@@ -35,7 +35,6 @@ p, figcaption { white-space: pre-wrap; overflow-wrap: anywhere; }
 mark { background: #fff19c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 figure { margin: 1em 0; break-inside: avoid; page-break-inside: avoid; }
 img { display: block; max-width: 100%; max-height: 220mm; }
-figcaption { max-height: 30mm; overflow: hidden; }
 .example { border-left: 3px solid #999; padding-left: 1em; }
 .pictogram { break-inside: avoid; page-break-inside: avoid; }
 </style>
