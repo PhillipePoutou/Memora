@@ -1529,7 +1529,10 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     w.simulate_keystrokes("backspace 6");
     set_limits(&session, &[(Weekday::Mon, Some(3))]);
     come_back(w, 0);
+    assert_eq!(focused(w).as_deref(), Some("Plafonds de la semaine"));
     press(w, "enter");
+    // Le message du haut remplace le précédent.
+    misses(w, "Plafonds enregistrés.");
     sees(
         w,
         &[
@@ -1541,7 +1544,6 @@ async fn limits_changed_elsewhere_are_never_overwritten_silently(cx: &mut TestAp
     // Revenir à la valeur enregistrée clôt la comparaison.
     reach(w, "Lundi");
     w.simulate_keystrokes("backspace 3");
-    choose(w, "Fermer");
     misses(w, compared[0]);
     reach(w, "Jeudi");
     w.simulate_keystrokes("2 backspace");
