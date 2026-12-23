@@ -1,8 +1,10 @@
 //! J regroupés par chapitre : la liste du jour, et les séances d'une bulle.
 //!
-//! Une bulle se fait par ces fonctions : `review::open` et `review::confirm_score`
-//! rendent la checklist d'une séance sans attendre les scores des autres. Cocher,
-//! signaler et terminer se font ensuite séance par séance (`usecases::review`).
+//! Une bulle s'ouvre et se note par ces fonctions. Cocher, signaler et terminer se
+//! font ensuite séance par séance (`usecases::review`). Toutes les fonctions de ce
+//! dernier rendent la checklist d'une séance notée sans attendre les scores des
+//! autres : après elles, un écran de bulle n'affiche les listes que si
+//! `scores_complete` est vrai.
 use super::{
     Error,
     history::Histories,
@@ -81,8 +83,9 @@ where
     Ok(GroupSession::new(chapter.clone(), sections))
 }
 
-/// Confirme le score d'une section de la bulle et rend celle-ci à jour. `NotFound`,
-/// sans rien écrire, si la séance n'est pas une de ses sections.
+/// Confirme le score d'une section de la bulle et rend celle-ci à jour. Sans rien
+/// écrire : `Conflict` si la séance est terminée ou périmée, `NotFound` si elle
+/// n'est pas une section de cette bulle.
 pub fn confirm_score<S, E>(
     store: &S,
     owner: &ProfileId,
@@ -98,8 +101,17 @@ where
         + NewCourses<Error = E>
         + Profiles<Error = E>,
 {
-    let current = open(store, owner, chapter, now_utc)?;
-    if !current.sections.iter().any(|s| s.review.id == *id) {
+    // Vérifié avant `open`, qui écrit les séances du chapitre.
+    let section = review::review(store, owner, id)?;
+    if section.finished {
+        return Err(Error::Conflict);
+    }
+    let groups = due(store, owner, now_utc)?.groups;
+    let mut items = groups
+        .iter()
+        .filter(|g| g.chapter == *chapter)
+        .flat_map(|g| &g.items);
+    if !items.any(|i| i.card.cycle_id == section.cycle_id) {
         return Err(Error::NotFound);
     }
     review::confirm_score(store, owner, id, score)?;
