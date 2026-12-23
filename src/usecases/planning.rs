@@ -94,17 +94,19 @@ where
         lost: cycle.lost,
     });
     let projection = projection(&cycle, next, today);
+    let late_days = next.map_or(0, |next| (today - next.due).num_days().max(0));
     Ok(Curve {
         card,
         points,
         next,
+        late_days,
         projection,
     })
 }
 
 /// Ce que donnerait `score` pour la révision attendue, avec le calcul de la
 /// validation. `date` absente vaut aujourd'hui, ou l'échéance si elle est à
-/// venir. Une date que la validation refuserait est refusée.
+/// venir. Une date passée, ou que la validation refuserait, est refusée.
 pub fn simulate<S, E>(
     store: &S,
     owner: &ProfileId,

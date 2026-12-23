@@ -207,6 +207,20 @@ fn a_simulation_refuses_what_validation_refuses() {
         run(Some(date("2026-12-21")), 0),
         Err(Error::Invalid(Invalid::EarlyReview))
     );
+    // La validation date la séance du jour : jamais dans le passé.
+    assert_eq!(
+        run(Some(date("2026-12-22")), 4),
+        Err(Error::Invalid(Invalid::Date))
+    );
+    assert!(run(Some(date("2026-12-25")), 4).is_ok());
+    // La suite sortirait du calendrier.
+    assert_eq!(
+        run(Some(date("9999-12-31")), 0),
+        Err(Error::Invalid(Invalid::Date))
+    );
+    // Elle en sort plus loin : la projection s'arrête avant.
+    let last = run(Some(date("9999-12-29")), 0).unwrap();
+    assert!(last.projection.is_empty());
     // Avant l'échéance, sans date : supposé fait à l'échéance.
     let simulated = run(None, 0).unwrap();
     assert_eq!(simulated.transition.attempt.date, date("2026-12-22"));
@@ -214,8 +228,18 @@ fn a_simulation_refuses_what_validation_refuses() {
     assert_eq!(run(Some(late), 0), Err(Error::Invalid(Invalid::Date)));
 
     for days in [1, 3, 7, 15, 30, 60, 100] {
+        if days == 100 {
+            let last = run(None, 100).unwrap().to_string();
+            assert!(last.contains("Simulation : J terminé."), "{last}");
+        }
         l.step(&store, days, 100);
     }
+    // Les séances d'un cycle archivé restent au planning.
+    let month = l.view(&store, View::Month, "2027-03-31", 100);
+    assert_eq!(
+        entries(&month),
+        [("2027-03-31".into(), 100, Mark::Done { score: score(100) })]
+    );
     assert_eq!(run(None, 100), Err(Error::Invalid(Invalid::FinishedCycle)));
     let curve = planning::curve(&store, &l.owner, &l.cycle, on(100)).unwrap();
     assert_eq!((curve.next, curve.projection.len()), (None, 0));
@@ -233,7 +257,10 @@ fn missing_values_stay_missing_and_projections_are_named() {
     assert!(curve.points.is_empty());
     let text = curve.to_string();
     let mut lines = text.lines();
-    assert_eq!(lines.next(), Some("Courbe : Maths, Fractions."));
+    assert_eq!(
+        lines.next(),
+        Some("Courbe : Maths, Fractions, cours du 21/12/2026.")
+    );
     assert_eq!(
         lines.next(),
         Some("Historique : aucune séance enregistrée.")
@@ -278,6 +305,9 @@ fn a_late_review_is_shown_today_and_projected_from_today() {
 
     let curve = planning::curve(&store, &l.owner, &l.cycle, on(4)).unwrap();
     assert_eq!(curve.next.unwrap().due, date("2026-12-21"));
+    assert_eq!(curve.late_days, 4);
+    let text = curve.to_string();
+    assert!(text.contains("Prévue : en retard de 4 j,"), "{text}");
     assert_eq!(curve.projection[0].date, date("2026-12-26"));
     // Une séance en retard ne change pas le numéro du J.
     l.step(&store, 4, 100);
@@ -354,6 +384,30 @@ fn a_session_score_and_reason_match_the_curve() {
     let curve = planning::curve(&store, &l.owner, &l.cycle, on(7)).unwrap();
     let points: Vec<_> = curve.points.iter().map(|p| (p.attempt, p.reason)).collect();
     assert_eq!(points, finished);
+}
+
+#[test]
+fn a_notion_cycle_never_shows_its_name() {
+    let db = TempDb::new("notion");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store, "A");
+    let course = match &l.course {
+        Target::Course(id) => id,
+        _ => unreachable!(),
+    };
+    let notion = courses::notions(&store, &l.owner, course)
+        .unwrap()
+        .remove(0);
+    let target = Target::Notion(notion.id);
+    let start = date("2026-12-21");
+    let id = courses::open_cycle(&store, &l.owner, &target, start)
+        .unwrap()
+        .id;
+
+    let curve = planning::curve(&store, &l.owner, &id, on(0)).unwrap();
+    assert_eq!(curve.card.course_date, Some(start));
+    let shown = format!("{curve:?}{:?}", l.view(&store, View::Day, "2026-12-21", 0));
+    assert!(!shown.contains("secr"), "{shown}");
 }
 
 #[test]
