@@ -245,6 +245,38 @@ fn a_partial_validation_leaves_the_others_open_and_two_j3_go_their_own_way() {
 }
 
 #[test]
+fn a_score_given_before_the_cycle_moved_no_longer_counts() {
+    let db = TempDb::new("group-stale");
+    let store = Store::open(db.path()).unwrap();
+    let pair = pair(&store);
+    let [moved, kept] = &pair.cycles;
+    let opened = pair.open(&store);
+    pair.confirm(&store, section(&opened, moved), 40);
+    pair.confirm(&store, section(&opened, kept), 90);
+    let stale = section(&opened, moved).review.id.clone();
+    let other = &section(&opened, kept).review.id;
+
+    // Validé hors séance, le J revient le lendemain.
+    run(&store, &pair.owner, moved, 3, 40);
+    let again = |day| {
+        group::confirm_score(
+            &store,
+            &pair.owner,
+            &pair.chapter,
+            &stale,
+            score(40),
+            on(day),
+        )
+    };
+    assert_eq!(again(3), Err(Error::NotFound));
+    assert_eq!(again(4), Err(Error::Conflict));
+    assert_eq!(
+        group::scores_complete(&store, &pair.owner, other, on(4)),
+        Ok(false)
+    );
+}
+
+#[test]
 fn a_homonym_chapter_of_another_subject_or_profile_stays_apart() {
     let db = TempDb::new("group-homonym");
     let store = Store::open(db.path()).unwrap();
@@ -298,6 +330,9 @@ fn a_homonym_chapter_of_another_subject_or_profile_stays_apart() {
         .unwrap();
     // Celle de A en maths et celle de B : rien en histoire.
     assert_eq!(rows, 2);
+    // Le J sans score d'un autre chapitre ne retient pas celui-ci.
+    group::confirm_score(&store, &a, &maths, id, score(50), on(0)).unwrap();
+    assert_eq!(group::scores_complete(&store, &a, id, on(0)), Ok(true));
 }
 
 #[test]
@@ -330,9 +365,15 @@ fn late_chapter_and_notion_reviews_join_the_day_but_future_ones_do_not() {
 
     // Les scores des trois sont attendus, pas celui du J à venir.
     let mut opened = group::open(&store, &pair.owner, &pair.chapter, on(5)).unwrap();
-    for id in &ids {
+    // La notion en dernier : son seul score manquant retient le groupe.
+    let first = section(&opened, late).review.id.clone();
+    for id in [late, &whole, &single] {
         let review = &section(&opened, id).review.id;
         assert!(!opened.all_scored());
+        assert_ne!(
+            group::scores_complete(&store, &pair.owner, &first, on(5)),
+            Ok(true)
+        );
         opened = group::confirm_score(&store, &pair.owner, &pair.chapter, review, score(70), on(5))
             .unwrap();
     }

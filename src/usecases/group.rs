@@ -84,8 +84,9 @@ where
 }
 
 /// Confirme le score d'une section de la bulle et rend celle-ci à jour. Sans rien
-/// écrire : `Conflict` si la séance est terminée ou périmée, `NotFound` si elle
-/// n'est pas une section de cette bulle.
+/// écrire : `Conflict` si la séance est terminée, ou périmée alors que son J est
+/// encore dans la bulle ; `NotFound` si elle n'y est plus ou a été effacée. Dans
+/// les deux cas, l'écran recharge la bulle.
 pub fn confirm_score<S, E>(
     store: &S,
     owner: &ProfileId,
