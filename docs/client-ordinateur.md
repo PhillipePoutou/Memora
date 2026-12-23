@@ -1,6 +1,6 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il enregistre le profil dans un fichier et en restaure un. Il choisit le pictogramme de chaque matière et règle les rappels, qui ne sont pas encore envoyés. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il enregistre le profil dans un fichier et en restaure un. Il choisit le pictogramme de chaque matière et règle les rappels, qui ne sont pas encore envoyés. Il règle enfin le thème, la taille des bulles, les animations, la mascotte et le zoom.
 
 | Écran | Contenu |
 |---|---|
@@ -17,7 +17,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Rappels | Par type : activé ou non, et une heure. L’écran dit qu’aucune notification n’est encore envoyée |
 | Sons | Sons facultatifs, coupés au départ : activer, volume, aperçu de la validation d’un J et de la fin de journée |
 | Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
-| Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
+| Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, mascotte montrée ou masquée, zoom |
 
 Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, envoi des rappels, suppression des cartes et des fiches, renommage des paquets. D’une matière enregistrée, seul le pictogramme se change à l’écran ; un cours ne s’y corrige pas encore.
 
@@ -71,6 +71,7 @@ Au clavier : Tab et Maj+Tab pour se déplacer, Espace ou Entrée pour choisir, E
 | `audio.rs`, `audio/synth.rs` | Sons facultatifs : sortie derrière l’interface `Output`, clés d’événement, et sons calculés sans fichier audio. Les tests ne posent aucune sortie, ou une qui note sans jouer |
 | `ui/` | Couleurs et contrôles accessibles communs, dont le champ de texte, d’une ou plusieurs lignes, et le curseur |
 | `ui/drawing.rs` | Icônes de rubriques et logo, calculés à la taille exacte de l’écran |
+| `ui/mascot.rs` | La mascotte : dessins d’`assets/mascotte`, mouvement et description. Un écran la demande à `AppState::mascot`, qui rend `None` si elle est masquée. L’état à montrer vient de `domain::mascot`, dans le cœur |
 | `ui/palette.rs` | Couleurs des deux thèmes. Un texte ou une icône se pose sur l’un des quatre fonds, et les tests calculent chaque contraste |
 | `tests/gallery.rs` | Écrans rendus en images, à la demande, sur macOS |
 | `tests.rs` | Parcours au clavier sur une vraie base, l’écran étant lu par son arbre d’accessibilité |

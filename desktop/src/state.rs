@@ -7,7 +7,10 @@ use crate::{
     audio::{self, Sound},
     labels::sentence,
     session::{Clock, OpenError, Problem, Session},
-    ui::palette::{Palette, palette},
+    ui::{
+        mascot::{Mascot, mascot},
+        palette::{Palette, palette},
+    },
 };
 use chrono::NaiveDate;
 use gpui::{Context, SharedString};
@@ -15,6 +18,7 @@ use memora::{
     domain::{
         color::Color,
         course::ChapterId,
+        mascot::{Situation, mood},
         preferences::{Preferences, Theme},
         profile::{Profile, ProfileDetails, ProfileId},
         review::ReviewId,
@@ -23,6 +27,7 @@ use memora::{
     storage::StoreError,
 };
 use std::{
+    cell::Cell,
     collections::HashSet,
     path::{Path, PathBuf},
 };
@@ -88,6 +93,8 @@ pub struct AppState {
     pub shelf: Filter,
     /// Événements déjà sonnés (#37).
     chimes: audio::Chimes,
+    /// Mascotte montrée ou masquée (#34), relue quand `revision` a changé.
+    mascot_shown: Cell<(u64, bool)>,
     desk: Desk,
 }
 
@@ -108,6 +115,7 @@ impl AppState {
             on_screen: "",
             shelf: Filter::default(),
             chimes: audio::Chimes::default(),
+            mascot_shown: Cell::new((0, true)),
             desk: Desk::default(),
         };
         state.load();
@@ -237,6 +245,7 @@ impl AppState {
         if result.is_ok() {
             self.landing = None;
             self.shelf = Filter::default();
+            self.mascot_shown.set((0, true));
         }
         self.revision += 1;
         self.notice = match &result {
@@ -256,6 +265,7 @@ impl AppState {
         if self.run(cx, |session| session.switch(id)).is_ok() {
             self.landing = None;
             self.shelf = Filter::default();
+            self.mascot_shown.set((0, true));
         }
     }
 
@@ -368,6 +378,26 @@ impl AppState {
         let Ok(session) = &self.session else { return };
         let volume = session.sounds().map(|s| s.volume).unwrap_or_default();
         audio::play(sound, volume, cx);
+    }
+
+    /// Illisible, le choix reste le dernier connu de ce profil.
+    pub fn shows_mascot(&self) -> bool {
+        let (revision, known) = self.mascot_shown.get();
+        if revision == self.revision {
+            return known;
+        }
+        let session = self.session.as_ref().ok();
+        let shown = session.and_then(|session| session.mascot_shown().ok());
+        let shown = shown.unwrap_or(known);
+        self.mascot_shown.set((self.revision, shown));
+        shown
+    }
+
+    /// La mascotte pour ce que vit l'élève. `None`, masquée comprise : l'écran ne lui garde
+    /// aucune place.
+    pub fn mascot(&self, situation: Situation) -> Option<Mascot> {
+        let mood = mood(situation)?;
+        self.shows_mascot().then(|| mascot(mood, self.theme()))
     }
 
     pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {

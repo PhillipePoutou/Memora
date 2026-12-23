@@ -1,7 +1,7 @@
 //! Aujourd'hui : les bulles des J à faire autour du centre, la progression du jour, les J
 //! déjà faits et les prochains.
 use super::{
-    Section, invite, new_course,
+    Section, invite, invite_with, new_course,
     review::{ReviewView, is_deliberate, is_first},
     row,
     scene::{self, Bubble, Flight},
@@ -16,6 +16,7 @@ use crate::{
             Button, FIGURE, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel,
             paragraph, tag, tile,
         },
+        mascot::{Mascot, Played},
         palette::Palette,
     },
     window::page_size,
@@ -29,6 +30,7 @@ use memora::domain::{
     color::Color,
     course::ChapterId,
     group::Group,
+    mascot::Situation,
     planning::{Day, Entry, Mark},
     preferences::CardSize,
     preparation::PreparationId,
@@ -46,6 +48,12 @@ pub const SECTION: Section = Section {
 /// Prochains J affichés, tous jours confondus.
 const AHEAD: usize = 10;
 
+/// Diamètres du centre où la mascotte et le texte tiennent sous l'anneau, courbure comprise :
+/// en grand, puis en petit. Une préparation qui reste allonge le texte.
+const ROOMY: u32 = 330;
+const SNUG: u32 = 285;
+const SNUG_WAITING: u32 = 340;
+
 struct Today {
     state: Entity<AppState>,
     agenda: Loaded<Agenda>,
@@ -60,6 +68,8 @@ struct Today {
     arrivals: usize,
     /// Le dernier J du jour vient d'être terminé ici.
     ended: bool,
+    /// Mouvement de la mascotte, le même au centre et en liste.
+    played: Entity<Played>,
     /// « Commencer », où le clavier revient après une séance.
     start: FocusHandle,
     _changes: Subscription,
@@ -125,6 +135,7 @@ impl Today {
             arrival: None,
             arrivals: 0,
             ended: false,
+            played: cx.new(|_| Played::default()),
             start: cx.focus_handle().tab_stop(true),
             _changes: changes,
             state,
@@ -196,6 +207,7 @@ impl Today {
         let total = done + count(&agenda.groups);
         // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
         self.ended = agenda.groups.is_empty();
+        self.played = cx.new(|_| Played::default());
         let held = |place: &Option<ChapterId>| place.as_ref() == Some(&landing.chapter);
         let place = self.places.iter().position(held);
         let Some(place) = place.filter(|_| !cx.reduce_motion()) else {
@@ -259,6 +271,22 @@ impl Today {
         })
     }
 
+    /// La mascotte de la journée (#34).
+    fn mascot(&self, agenda: &Agenda, cx: &Context<Self>) -> Option<Mascot> {
+        // Elle attend, comme le texte, l'arrivée du dernier J au centre.
+        if self.arrival.is_some() {
+            return None;
+        }
+        let mascot = self.state.read(cx).mascot(Situation::Day {
+            done: agenda.done.len(),
+            left: count(&agenda.groups),
+            preparations_left: preparations_left(agenda),
+        });
+        // Une journée finie plus tôt ne se fête pas à chaque retour.
+        let again = !self.ended && !agenda.done.is_empty();
+        mascot.map(|mascot| mascot.still(again).remembered(&self.played))
+    }
+
     /// Progression, puis « Commencer » ou l'état du jour.
     fn summary(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let done = agenda.done.len();
@@ -287,8 +315,7 @@ impl Today {
         }
         // Un jour vide n'est pas une journée achevée, et celle-ci attend l'arrivée du
         // dernier J. Les préparations ne sont pas des J, mais restent à faire.
-        let left = preparations_left(agenda);
-        let waiting = match left {
+        let waiting = match preparations_left(agenda) {
             0 => None,
             1 => Some("1 préparation reste à faire.".to_owned()),
             count => Some(format!("{count} préparations restent à faire.")),
@@ -372,6 +399,27 @@ impl Today {
                 before: arrival.before,
             })
         });
+        let mascot = self.mascot(agenda, cx);
+        let diameter = surface.brain_diameter;
+        let waiting = preparations_left(agenda) > 0;
+        let mascot = mascot.and_then(|mascot| match diameter {
+            ROOMY.. if !waiting => Some(mascot),
+            SNUG.. if !waiting => Some(mascot.small()),
+            SNUG_WAITING.. => Some(mascot.small()),
+            // Le texte occupe déjà tout le centre.
+            _ => None,
+        });
+        // Poussé vers le bas, le texte se resserre pour suivre le cercle.
+        let width = if mascot.is_some() { 0.6 } else { 1. };
+        let centre = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .max_w(rems(diameter as f32 * width / 16.))
+            .debug_selector(|| "centre-contenu".into())
+            .children(mascot)
+            .children(self.summary(agenda, colors, cx));
         let title = match left {
             0 => "Journée".into(),
             left => format!("À faire aujourd’hui ({left})"),
@@ -380,7 +428,7 @@ impl Today {
             .id("orbite")
             .role(Role::Group)
             .aria_label(title)
-            .child(scene::core(surface, self.summary(agenda, colors, cx)))
+            .child(scene::core(surface, centre))
             .children(bubbles)
     }
 
@@ -464,22 +512,25 @@ impl Today {
         let page = div().flex().flex_col().gap_5();
         let (shown, more) = ahead(upcoming);
         if groups.is_empty() && done.is_empty() && shown.is_empty() && preparations.is_empty() {
-            return page.child(if *has_subject {
-                invite(
+            let (text, button, section) = if *has_subject {
+                (
                     "Aucun J pour l’instant. Saisis un cours : son J0 apparaîtra ici.",
                     ("vers-nouveau", "Saisir un cours"),
                     new_course::SECTION.id,
-                    &self.state,
-                    colors,
                 )
             } else {
-                invite(
+                (
                     "Bienvenue ! Commence par ajouter une matière, puis saisis ton premier cours.",
                     ("vers-matieres", "Ajouter une matière"),
                     subjects::SECTION.id,
-                    &self.state,
-                    colors,
                 )
+            };
+            return page.child(match self.state.read(cx).mascot(Situation::Welcome) {
+                Some(mascot) => {
+                    let mascot = Some(mascot.into_any_element());
+                    invite_with(mascot, text, button, section, &self.state, colors)
+                }
+                None => invite(text, button, section, &self.state, colors),
             });
         }
         let page = match stage {
@@ -491,9 +542,15 @@ impl Today {
             }
             None => page
                 .child(
-                    panel(colors)
-                        .items_start()
-                        .children(self.summary(agenda, colors, cx)),
+                    panel(colors).child(beside(
+                        self.mascot(agenda, cx),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .gap_3()
+                            .children(self.summary(agenda, colors, cx)),
+                    )),
                 )
                 .children(Self::queue("À faire aujourd’hui", groups, colors, cx)),
         };
@@ -528,6 +585,15 @@ impl Today {
                     })
             }))
     }
+}
+
+/// La mascotte à côté de ce qu'elle accompagne, au-dessus s'il manque de place. Sans elle, il
+/// prend toute la largeur.
+fn beside(mascot: Option<Mascot>, content: Div) -> Div {
+    row()
+        .gap_4()
+        .children(mascot)
+        .child(content.flex_1().flex_basis(rems(12.)).min_w_0())
 }
 
 /// Prochains J à montrer, et combien suivent. Un jour peut n'en contenir aucun : seuls les J
@@ -740,9 +806,10 @@ impl Render for Today {
                     el.child(self.day(agenda, stage, colors, cx))
                 })
             }
-            Err(cause) => page
-                .child(title)
-                .child(unreadable(cause.clone(), &self.state, colors)),
+            Err(cause) => page.child(title).child(beside(
+                self.state.read(cx).mascot(Situation::Trouble),
+                unreadable(cause.clone(), &self.state, colors),
+            )),
         }
     }
 }
