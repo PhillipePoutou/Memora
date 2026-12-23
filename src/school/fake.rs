@@ -27,6 +27,7 @@ impl FakeSource {
             date: date.into(),
             start: "08:00".into(),
             end: "09:00".into(),
+            place: None,
             cancelled,
         };
         Self {
@@ -60,6 +61,8 @@ impl FakeSource {
                     out_of: 20.0,
                 },
                 coefficient: None,
+                bonus: false,
+                optional: false,
             }]),
             averages: Ok(Reading::Unavailable(Unavailable::NotShared)),
             teacher_absences: available(vec![TeacherAbsence {
