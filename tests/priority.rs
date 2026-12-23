@@ -55,6 +55,7 @@ fn item(id: &str, measures: Measures, retry: bool, due: &str) -> Item {
         chapter: ChapterId::new("c"),
         step: RuleVersion::V1.first(),
         due: due.parse().unwrap(),
+        initial: due.parse().unwrap(),
         retry,
         measures,
     }
