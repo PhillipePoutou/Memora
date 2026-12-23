@@ -24,8 +24,8 @@ pub(super) fn record(
     let attempt = &transition.attempt;
     db.execute(
         "INSERT INTO cycle_results(profile_id, cycle_id, cycle_version, day,
-             rule_version, step, threshold, score)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             rule_version, step, threshold, score, due_day)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             owner.as_str(),
             cycle.id.as_str(),
@@ -34,7 +34,8 @@ pub(super) fn record(
             attempt.step.rules().number(),
             attempt.step.day(),
             attempt.step.threshold().percent(),
-            attempt.score.percent()
+            attempt.score.percent(),
+            cycle.due.map(|d| d.to_string())
         ],
     )?;
     // Un cycle fini garde son dernier palier, sans échéance.
