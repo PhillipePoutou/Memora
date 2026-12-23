@@ -9,7 +9,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Charge | Sept plafonds et redistribution acceptée par l’élève | Une bulle regroupée compte-t-elle pour un ou plusieurs J ? Proposition : compter les cycles. Définir priorité des déplacements manuels et conflits insolubles |
 | Contenu | Matière et chapitre obligatoires, checklist libre et indépendante du score, aide sur difficulté | Les notions signalées ont-elles un cycle autonome ou une répétition ciblée dans le cours ? Saisie en masse à confirmer |
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
-| Archives | Conserver et ressortir les J finis | Palier de réactivation à décider. Le J160 a été retiré |
+| Archives | Conserver et ressortir les J finis | Cycle d’entretien distinct depuis J1 (#45). Le J160 a été retiré |
 | Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
 | Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
@@ -240,7 +240,7 @@ Options réversibles, à confirmer.
 | Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message, et le clavier quitte le champ. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Contrôles (#14) | Écran à part, après Planning. Prochains contrôles, annulés compris, puis les passés, le plus récent en tête, pour corriger une date mal saisie. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
-| Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule |
+| Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule. Limite connue : aperçu et écriture ne sont pas atomiques, une préparation acceptée dans une autre fenêtre entre les deux serait retirée sans avoir été montrée |
 | Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Contrôles, sans confirmation ni retour en arrière |
 | Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
@@ -332,7 +332,7 @@ Options prudentes et réversibles, à confirmer.
 | Filtre par chapitre | Réunit les cycles du chapitre, de ses cours et de leurs notions |
 | Titres et rattachement | Ceux d'aujourd'hui : une archive suit les renommages de sa matière, de son chapitre et de son cours |
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
-| Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
+| Réactivation | Préparée d'abord : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution est décrite dans les [choix de l'entretien](#choix-provisoires-de-lentretien-45) |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
 | Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
 
@@ -491,7 +491,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Sujet | Choix provisoire |
 |---|---|
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
-| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
+| Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un chapitre, cours ou notion suivi est sous le seuil (tous cycles confondus : un entretien arrêté pèse jusqu'à la restitution suivante, #45). Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
 | Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
 | Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange. Tant qu'il reste des places, aucun échange n'est fait pour éviter un J du chapitre : ce chevauchement est seulement signalé |
 | J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
@@ -523,5 +523,25 @@ Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer
 | Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
 | Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
 | Bulles | Comme la redistribution : chaque J se déplace seul. Parti du jour, il n'est plus attendu par les autres scores du chapitre. Limite connue : déplacer un J non noté, lire la liste des autres puis annuler permet de le noter après avoir vu le contenu commun |
+
+## Choix provisoires de l’entretien (#45)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Première révision | Le J1 d'entretien est à faire le jour même de la réactivation, sans J0 |
+| Adaptation | Coefficients, fenêtre et marge de la règle 2. Les essais d'entretien et d'apprentissage ne se mêlent pas dans le profil, leurs seuils différant |
+| Jour léger | Au plus un J ou une préparation (#19) restant à faire aujourd'hui, retards compris, et une place sous le plafond du jour. Ce qui est déjà fait ne compte pas, comme pour les plafonds (#13) |
+| Vacances | Memora ne les connaît pas : l'élève les déclare à la demande, sans que ce soit enregistré. Les congés des plafonds restent des jours indisponibles, pas des vacances |
+| Années passées | Dernier palier validé avant le 1er janvier de l'année en cours (année civile, comme le filtre des J finis) |
+| Cours proposés | Un par cible, pour sa fin la plus récente, sans cycle en cours, du plus ancien au plus récent, sans limite de nombre |
+| Refus | Rien n'est écrit, pas même le refus : la proposition revient à la prochaine demande |
+| Demande répétée | Refusée tant que la cible a un cycle en cours. Une demande gardée au-delà de la fin de ce cycle reste valable |
+| Difficultés répétées | Trois échecs de suite sur le cycle d'entretien, comme l'aide (#46). La reprise reste proposée tant qu'aucune séance n'est réussie |
+| Reprise en apprentissage | L'entretien s'arrête, avec son historique mais hors des J finis, et un cycle d'apprentissage s'ouvre avec son J0 le jour même. Une séance restée ouverte est perdue, score confirmé compris |
+| Fin d'un entretien | Le J100 validé, il rejoint les J finis à côté du J d'origine et peut être réactivé à son tour |
+| Version | L'entretien est la version 3 des règles : ni table, ni colonne, ni migration. Une version de Memora antérieure refuse une archive qui en contient, et ne sait plus lire une partie des données d'un profil de la base qui contient un entretien, en cours, fini ou arrêté (planning, J finis, historique et séances de la matière). À revoir avant une première diffusion |
+| Historique par palier | Un même palier réunit apprentissage et entretien ; chaque réussite reste jugée à son propre seuil |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
