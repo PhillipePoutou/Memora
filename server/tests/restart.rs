@@ -17,6 +17,8 @@ use tokio::{
 use uuid::Uuid;
 
 const A: &str = "eleve-a@exemple.test";
+/// Nom des connexions du service à la base, pour les distinguer de celles de l'essai.
+const SERVICE: &str = "memora-essai-relance";
 
 struct Running {
     process: Child,
@@ -27,7 +29,10 @@ fn command(db: &TestDb, mails: &Path, action: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_memora-server"));
     command
         .arg(action)
-        .env("DATABASE_URL", db.url())
+        .env(
+            "DATABASE_URL",
+            format!("{}?application_name={SERVICE}", db.url()),
+        )
         .env("MEMORA_SECRET_KEY", KEY)
         .env("MEMORA_LISTEN", "127.0.0.1:0")
         .env("MEMORA_MAIL_DIR", mails)
@@ -74,6 +79,32 @@ async fn call(
     Some((status, serde_json::from_str(body).ok()?))
 }
 
+/// Attend que la base compte `count` connexions du service qui remplissent `filter`.
+async fn until(db: &TestDb, filter: &'static str, count: i64) {
+    let sql = format!(
+        "SELECT count(*) FROM pg_stat_activity
+         WHERE datname = current_database() AND application_name = $1 AND {filter}"
+    );
+    let start = Instant::now();
+    loop {
+        let found: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.clone()))
+            .bind(SERVICE)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        if found == count {
+            return;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{filter} : {found}"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// PostgreSQL finit une écriture déjà reçue, même si le service meurt entre-temps. Elle
+/// est retenue ici par un verrou, pour que la coupure tombe toujours sur elle.
 #[tokio::test]
 async fn acknowledged_writes_survive_a_brutal_stop() {
     let db = TestDb::new().await;
@@ -121,13 +152,28 @@ async fn acknowledged_writes_survive_a_brutal_stop() {
         }
     });
     tokio::time::sleep(Duration::from_millis(700)).await;
+    let mut lock = db.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM profiles FOR UPDATE")
+        .fetch_all(&mut *lock)
+        .await
+        .unwrap();
+    until(&db, "wait_event_type = 'Lock'", 1).await;
     running.process.start_kill().unwrap();
     running.process.wait().await.unwrap();
     let acknowledged = writing.await.unwrap();
     assert!(acknowledged > 1, "aucune écriture avant la coupure");
+    // Rien n'est encore écrit de plus que ce qui a été annoncé.
+    let stored: i64 = sqlx::query_scalar("SELECT version FROM profiles")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, acknowledged);
+    lock.commit().await.unwrap();
+    // Sans cette attente, deux lectures de suite pourraient encadrer la dernière écriture.
+    until(&db, "true", 0).await;
 
-    // Relance : la même session lit au moins la dernière version annoncée, et au plus
-    // l'écriture dont la réponse s'est perdue.
+    // Relance : la même session lit les écritures annoncées, et celle dont la réponse
+    // s'est perdue.
     let running = start(&db, &mails).await;
     let at = running.address.clone();
     let (status, kept) = call(&at, "GET", &path, &session.access, &Value::Null)
@@ -135,7 +181,7 @@ async fn acknowledged_writes_survive_a_brutal_stop() {
         .unwrap();
     assert_eq!(status, 200);
     let version = kept["version"].as_i64().unwrap();
-    assert!((acknowledged..=acknowledged + 1).contains(&version));
+    assert_eq!(version, acknowledged + 1);
     assert_eq!(kept["name"], (version - 1).to_string());
     // Le rattachement répété ne crée pas de second profil.
     let (status, again) = call(&at, "POST", "/v1/profiles", &session.access, &attach)
