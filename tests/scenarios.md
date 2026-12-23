@@ -92,6 +92,34 @@ Automatisés avec des données fictives : V01 à V16 dans `server/tests`, sur un
 | V20 | Révision d’un profil rattaché, session expirée | Même résultat que sans compte |
 | V21 | Sauvegarde d’un profil rattaché, puis restauration. Compte supprimé | Copie locale, aucun identifiant dans l’archive. Profils gardés, redevenus locaux |
 
+## Documents privés et extraction (#28)
+
+Automatisés dans `tests/document.rs`, `tests/extraction.rs` et `tests/backup.rs`, avec un fournisseur fictif et des images dessinées.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| D01 | Pages ajoutées, déplacées, retirées, puis ordre incomplet | Ordre gardé après relance. Ordre faux et version dépassée refusés |
+| D02 | PDF, GIF, PNG tronqué ou aux pixels illisibles, 4 097 pixels, 11 pages | Refus, rien n’est écrit |
+| D03 | Nom masqué puis page recadrée | Aucun pixel du nom dans la copie à envoyer. Original intact |
+| D04 | Photo couchée, avec lieu et appareil | Redressée, zones bien placées, métadonnées absentes |
+| D05 | Compte B sur chaque opération visant un document ou une analyse de A (T16) | « Introuvable », comme un absent. A peut supprimer le sien |
+| D06 | Document supprimé | Ni ligne, ni image, ni texte dans le fichier de la base |
+| D07 | Analyse coupée, moins de 15 ans, âge non dit, aucun fournisseur, aperçu refusé | Aucun envoi. Le texte se saisit à la main |
+| D08 | Aperçu accepté | La demande contient les images montrées, à l’octet près, le but et une clé aléatoire |
+| D09 | Page, ordre ou zone changés après l’accord | Tâche annulée, accord refusé, rien ne part |
+| D10 | Réponse perdue, puis relance de l’application | Réponse retrouvée par sa clé, un seul envoi |
+| D11 | Arrêt juste avant l’envoi. Fournisseur qui ne sait pas répondre | Un seul envoi. Puis arrêt sans renvoi, nouvel accord demandé |
+| D12 | Hors ligne, occupé, refus, aucune réponse en 24 heures | Reprise ou échec expliqué. Document et texte intacts |
+| D13 | Copie peu lisible, note incertaine (T20) | Passages signalés, page muette dite illisible, « à vérifier ». Aucune note créée |
+| D14 | Consigne piégée dans une copie | Gardée comme texte, aucun autre effet |
+| D15 | Réponse démesurée ou citant une page inconnue | Refusée en entier |
+| D16 | Suppression, annulation ou coupure pendant l’échange | Réponse jetée, effacement demandé au fournisseur jusqu’à réussir |
+| D17 | Huit fils sur la même tâche, départ lent, horloge reculée de deux heures | Un seul envoi |
+| D18 | Sauvegarde sans, puis avec les documents. Archive abîmée | Absents, puis identiques à l’arrivée, sans accord ni tâche. Refus, base intacte |
+| D19 | Zones d’une page abîmées dans la base | Sa tâche échoue, les autres avancent. Document visible et réparable |
+| D20 | Analyse coupée puis réactivée | L’accord pas encore utilisé ne vaut plus |
+| D21 | Fournisseur retiré, remplacé ou hors ligne, avec une tâche ou un effacement dû | L’heure du prochain essai avance toujours, jusqu’à l’abandon |
+
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
 Profil fictif avec une matière et un cours du jour.

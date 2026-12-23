@@ -8,6 +8,7 @@
 //! pas finir dans un journal (docs/confidentialite.md).
 #![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
+pub mod analysis;
 pub mod domain;
 pub mod school;
 pub mod storage;
