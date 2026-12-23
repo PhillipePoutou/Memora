@@ -16,8 +16,10 @@ use memora::{
         preparation::{self, Preparation, PreparationId, Scheduled},
         profile::{Invalid, Profile, ProfileDetails, ProfileId, ProfileSummary},
         redistribution::Proposal,
+        reminder::{Kind, Setting, Settings},
         reschedule::{Postponement, Preview},
         review::{self as reviewing, Finished, Review, ReviewId},
+        subject::IconId,
         subject::{Subject, SubjectDetails, SubjectId},
     },
     storage::{Store, StoreError},
@@ -29,7 +31,7 @@ use memora::{
         new_course, planning, preparations,
         profiles::{self, Profiles},
         redistribution::{self, Outcome},
-        reschedule, review, subjects,
+        reminders, reschedule, review, subjects,
     },
 };
 use std::{
@@ -267,6 +269,25 @@ impl Session {
 
     pub fn add_subject(&self, details: SubjectDetails) -> Result<Subject, Problem> {
         subjects::create(&self.store, self.owner()?, details)
+    }
+
+    /// Seul le pictogramme change. `version` est celle de la matière lue.
+    pub fn change_icon(
+        &self,
+        id: &SubjectId,
+        version: i64,
+        icon: &IconId,
+    ) -> Result<Subject, Problem> {
+        let owner = self.owner()?;
+        subjects::change_icon(&self.store, owner, id, version, icon.as_str())
+    }
+
+    pub fn reminders(&self) -> Result<Settings, Problem> {
+        reminders::settings(&self.store, self.owner()?)
+    }
+
+    pub fn set_reminder(&self, kind: Kind, setting: Setting) -> Result<(), Problem> {
+        reminders::set(&self.store, self.owner()?, kind, setting)
     }
 
     pub fn chapters(&self, subject: &SubjectId) -> Result<Vec<Chapter>, Problem> {

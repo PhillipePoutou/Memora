@@ -68,7 +68,7 @@ Options prudentes et réversibles, à confirmer.
 
 ## Choix provisoires des icônes de matières (#35)
 
-Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage relèvent de #38.
+Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage sont faits (#38).
 
 | Sujet | Choix provisoire |
 |---|---|
@@ -79,6 +79,9 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 | Identifiant inconnu | `generic` à l’affichage, l’identifiant enregistré est gardé. Un identifiant bien formé mais hors catalogue est accepté à l’écriture |
 | Texte de remplacement | « Pictogramme de … », sans le nom de la matière, qui reste montré à côté |
 | Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
+| Choix à l’écran | Dans Matières, après l’ajout : la saisie d’une matière ne propose pas d’icône. Rien n’est écrit avant « Enregistrer l’icône » |
+| Taille | 16 px au zoom 100 %, comme le texte. Sur un bouton, posé sur le fond de la fenêtre pour que la couleur reste lisible |
+| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, J finis, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -226,7 +229,7 @@ Options réversibles, à confirmer.
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
-| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant l’affichage des pictogrammes du catalogue (#35) dans le client |
+| Icône de matière | Le pictogramme du catalogue (#35) dans Aujourd’hui, Planning, Statistiques et Matières. Une pastille de couleur ailleurs. Toujours avec le nom |
 | Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
 | Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
 | Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
@@ -523,11 +526,12 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires des rappels (#33)
 
-Options prudentes et réversibles, à confirmer. L'écran relève de #38 ; l'envoi réel reste à faire sur chaque plateforme.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit que rien n'est envoyé ; l'envoi réel reste à faire sur chaque plateforme.
 
 | Sujet | Choix provisoire |
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
+| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Aucune autorisation n’est demandée au système tant que l’envoi n’existe pas |
 | Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |

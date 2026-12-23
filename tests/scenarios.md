@@ -70,7 +70,7 @@ Profil fictif avec deux matières.
 | R38-19 | Avec un cours annulé aujourd’hui, ouvrir les suggestions, les fermer, les revoir, les préparer | Cours annulé absent. Planning inchangé. Lignes non confirmées, rien de créé |
 | R38-20 | Trois lignes dont une avec une date illisible, en confirmer deux, créer, corriger, recréer | La ligne créée est verrouillée, les autres gardent leur saisie, un seul J de plus au second essai |
 | R38-21 | Commencer un contrôle, un créneau, un cours et une saisie groupée, changer d’écran et revenir | Saisies retrouvées, rien d’écrit |
-| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à treize entrées utilisable, focus visible, rien hors de l’écran |
+| R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à quatorze entrées utilisable, focus visible, rien hors de l’écran |
 
 ## Recette à l’écran, client ordinateur : cartes et fiches
 
@@ -107,3 +107,16 @@ Profil fictif avec une matière, un J et une fiche illustrée.
 | R38-42 | Avec un profil volumineux, lancer l’export vers une clé, changer d’écran, tenter un enregistrement, revenir | Fenêtre fluide, « en cours » affiché, enregistrement refusé avec la saisie gardée, résultat présent au retour |
 | R38-43 | Exporter puis restaurer sur un volume plein | Message de place insuffisante, aucun fichier entamé, base intacte |
 | R38-44 | Refaire R38-37 à R38-41 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, état « en cours » et résultat annoncés |
+
+## Recette à l’écran, client ordinateur : icônes et rappels (#35, #33)
+
+Profil fictif avec deux matières, un J et une note.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-45 | Changer l’icône d’une matière, annuler, recommencer et enregistrer | Aperçu avant écriture, couleur inchangée |
+| R38-46 | Regarder cette matière dans Aujourd’hui, Planning et Statistiques, dans les deux thèmes, à 100 % et 200 % | Même pictogramme partout, teinté, reconnaissable à 16 px, y compris sur un bouton choisi |
+| R38-47 | Parcourir les 18 pictogrammes dans le choix | Tous dessinés et distincts les uns des autres |
+| R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que rien n’est envoyé, et aucune notification ne part |
+| R38-49 | Refaire R38-45 et R38-48 au clavier, petite fenêtre, zoom 200 %, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, icônes et états annoncés |
+

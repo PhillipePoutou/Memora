@@ -4,7 +4,7 @@ use crate::{
     labels,
     orbit::Area,
     ui::{
-        controls::{reveal_on_focus, ring, swatch},
+        controls::{reveal_on_focus, ring, subject_icon},
         palette::{Palette, paint},
     },
 };
@@ -13,7 +13,9 @@ use gpui::{
     Pixels, Point, RenderOnce, Role, SharedString, Window, canvas, div, ease_in_out, point,
     prelude::*, rems,
 };
-use memora::domain::{color::Color, group::Group, preferences::CardSize, today::Surface};
+use memora::domain::{
+    color::Color, group::Group, preferences::CardSize, subject::IconId, today::Surface,
+};
 use std::{f32::consts::TAU, time::Duration};
 
 /// Du départ du J terminé à sa place libérée.
@@ -210,6 +212,7 @@ pub struct Bubble {
     spoken: SharedString,
     subject: SharedString,
     color: Color,
+    icon: IconId,
     step: SharedString,
     late: bool,
     chapter: SharedString,
@@ -233,6 +236,7 @@ impl Bubble {
             spoken: labels::group(group).into(),
             subject: card.subject_name.clone().into(),
             color: card.subject_color,
+            icon: card.subject_icon.clone(),
             step: labels::short_step(group).into(),
             late: group.items.iter().any(|item| item.measures.days_late > 0),
             chapter: card.chapter_title.clone().into(),
@@ -286,7 +290,7 @@ impl RenderOnce for Bubble {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .child(swatch(self.color, c).size(rems(0.7)))
+                    .child(subject_icon(&self.icon, self.color, c))
                     .child(div().min_w_0().truncate().child(written(self.subject))),
             )
             .child(

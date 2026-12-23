@@ -12,15 +12,15 @@ use crate::{
     session::{Agenda, DayPreparation},
     state::{AppState, Landing, Loaded},
     ui::{
-        controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
+        controls::{Button, back_to_top, focus_on, heading, named_icon, panel, paragraph},
         palette::Palette,
     },
     window::page_size,
 };
 use chrono::NaiveDate;
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, Stateful,
-    Subscription, Task, Window, div, prelude::*, relative, rems,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, Entity, FocusHandle, Role, SharedString,
+    Stateful, Subscription, Task, Window, div, prelude::*, relative, rems,
 };
 use memora::domain::{
     color::Color,
@@ -29,6 +29,7 @@ use memora::domain::{
     planning::{Day, Entry},
     preferences::CardSize,
     preparation::PreparationId,
+    subject::IconId,
     today::{Surface, visible_capacity},
 };
 
@@ -238,7 +239,7 @@ impl Today {
             let open = Self::opener(&group.chapter, cx);
             Button::new(("a-faire", rank), labels::group(group), colors, open)
                 .when_some(group.items.first(), |button, item| {
-                    button.swatch(item.card.subject_color)
+                    button.icon(item.card.subject_icon.clone(), item.card.subject_color)
                 })
         });
         let buttons: Vec<_> = buttons.collect();
@@ -543,8 +544,9 @@ pub(super) fn preparation_line(
     found: &DayPreparation,
     colors: Palette,
 ) -> Div {
-    let color = found.scheduled.subject_color;
-    line_of(id, color, labels::preparation(found), colors)
+    let scheduled = &found.scheduled;
+    let mark = (&scheduled.subject_icon, scheduled.subject_color);
+    line_of(id, mark, labels::preparation(found), colors)
 }
 
 pub(super) fn plural(count: usize) -> &'static str {
@@ -552,19 +554,25 @@ pub(super) fn plural(count: usize) -> &'static str {
 }
 
 pub(super) fn line(id: (&'static str, usize), entry: &Entry, text: String, colors: Palette) -> Div {
-    line_of(id, entry.card.subject_color, text, colors)
+    let mark = (&entry.card.subject_icon, entry.card.subject_color);
+    line_of(id, mark, text, colors)
 }
 
-/// Un J avec la pastille de sa matière.
+/// Un J avec le pictogramme de sa matière.
 pub(super) fn line_of(
     id: (&'static str, usize),
-    color: Color,
+    (icon, color): (&IconId, Color),
     text: String,
     colors: Palette,
 ) -> Div {
     row()
         .flex_nowrap()
-        .child(swatch(color, colors))
+        .child(named_icon(
+            SharedString::from(format!("image-{}-{}", id.0, id.1)),
+            icon,
+            color,
+            colors,
+        ))
         .child(paragraph(id, text).min_w_0())
 }
 

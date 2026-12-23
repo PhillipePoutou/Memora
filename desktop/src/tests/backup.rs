@@ -101,7 +101,9 @@ async fn an_export_never_replaces_a_file_and_can_be_given_up(cx: &mut TestAppCon
     let (state, mut window) = saving(&folder, cx).await;
     let w = &mut window;
     choose(w, "Choisir où enregistrer…");
-    w.run_until_parked();
+    // Rien n'est encore en cours tant que le nom n'est pas choisi.
+    sees(w, &["Choix du fichier…"]);
+    misses(w, "en cours");
     w.simulate_new_path_selection(|_| None);
     w.run_until_parked();
     assert!(state.read_with(w, |s, _| !s.desk().busy() && s.desk().exported().is_none()));
@@ -263,9 +265,11 @@ async fn while_saving_nothing_is_written_nor_started_twice(cx: &mut TestAppConte
 #[gpui::test]
 async fn every_menu_entry_stays_on_screen(cx: &mut TestAppContext) {
     let (folder, _) = ready();
-    let (_, mut window) = launch(&folder, cx).await;
-    for height in [624., 660., 700., 740.] {
+    let (state, mut window) = launch(&folder, cx).await;
+    // Les plus basses fenêtres où le menu reste vertical, un message affiché au-dessus.
+    for height in [688., 720., 760.] {
         window.simulate_resize(size(px(1180.), px(height)));
+        window.update(|_, cx| state.update(cx, |s, cx| s.refuse("un message", cx)));
         reach(&mut window, "Affichage");
         window.run_until_parked();
         let entry = window.debug_bounds("focus").expect("menu visible");

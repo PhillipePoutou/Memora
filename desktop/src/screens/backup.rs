@@ -111,6 +111,7 @@ impl Backup {
         };
         // Le bouton reste, pour garder le clavier, et dit ce qui se passe.
         let label = match desk.asked() {
+            Some(Asked::Save) if desk.working().is_none() => Some("Choix du fichier…"),
             Some(Asked::Save) => Some("Sauvegarde en cours…"),
             Some(Asked::Open) => None,
             None if desk.busy() => None,
@@ -240,6 +241,7 @@ impl Backup {
                  Son contenu s’affiche avant toute écriture.",
             ));
         let label = match desk.asked() {
+            Some(Asked::Open) if desk.working().is_none() => Some("Choix du fichier…"),
             Some(Asked::Open) => Some("Lecture en cours…"),
             Some(Asked::Save) => None,
             None if desk.working() == Some(Work::Restore) => Some("Restauration en cours…"),
@@ -283,16 +285,17 @@ fn count(number: usize, word: &str) -> String {
 
 /// Taille en unités décimales, comme le système l'affiche sur macOS.
 fn size(bytes: u64) -> String {
-    let tenths = |unit: u64| {
-        let value = (bytes + unit / 20) / (unit / 10);
-        format!("{},{}", value / 10, value % 10)
-    };
-    match bytes {
-        0..1_000 => format!("{bytes} o"),
-        1_000..1_000_000 => format!("{} ko", tenths(1_000)),
-        1_000_000..1_000_000_000 => format!("{} Mo", tenths(1_000_000)),
-        _ => format!("{} Go", tenths(1_000_000_000)),
+    if bytes < 1_000 {
+        return format!("{bytes} o");
     }
+    let tenths = |unit: u64| (bytes + unit / 20) / (unit / 10);
+    // Arrondie à mille, une taille passe à l'unité suivante.
+    let (value, name) = [(1_000, "ko"), (1_000_000, "Mo")]
+        .into_iter()
+        .map(|(unit, name)| (tenths(unit), name))
+        .find(|(value, _)| *value < 10_000)
+        .unwrap_or_else(|| (tenths(1_000_000_000), "Go"));
+    format!("{},{} {name}", value / 10, value % 10)
 }
 
 impl Render for Backup {
@@ -346,6 +349,9 @@ mod tests {
         assert_eq!(size(999), "999 o");
         assert_eq!(size(1_250), "1,3 ko");
         assert_eq!(size(12_000_000), "12,0 Mo");
+        assert_eq!(size(999_949), "999,9 ko");
+        assert_eq!(size(999_950), "1,0 Mo");
+        assert_eq!(size(999_950_000), "1,0 Go");
         assert_eq!(count(1, "image"), "1 image");
         assert_eq!(count(2, "cours"), "2 cours");
         assert_eq!(count(3, "carte ou fiche"), "3 cartes et fiches");

@@ -34,8 +34,9 @@ pub fn contents(
     }
     let moved = (!moves.is_empty()).then(|| {
         let lines = moves.iter().enumerate().map(|(rank, change)| {
-            let color = change.item.card.subject_color;
-            line_of(("deplacement", rank), color, labels::moved(change), colors)
+            let card = &change.item.card;
+            let mark = (&card.subject_icon, card.subject_color);
+            line_of(("deplacement", rank), mark, labels::moved(change), colors)
         });
         panel(colors)
             .child(heading(
@@ -65,7 +66,7 @@ pub fn contents(
         let days = conflicts.iter().enumerate().map(|(rank, conflict)| {
             let choices = conflict.choices.iter().enumerate();
             let choices = choices.map(|(rank, choice)| {
-                let color = choice.item.card.subject_color;
+                let card = &choice.item.card;
                 div()
                     .flex()
                     .flex_col()
@@ -73,7 +74,7 @@ pub fn contents(
                     .gap_1()
                     .child(line_of(
                         ("a-trancher", rank),
-                        color,
+                        (&card.subject_icon, card.subject_color),
                         labels::choice(choice),
                         colors,
                     ))

@@ -43,7 +43,7 @@ const SMALLEST: Size<Pixels> = size(px(420.), px(420.));
 /// Largeur du menu vertical, en rem.
 const MENU: f32 = 14.;
 /// En dessous, en rem, le menu passe au-dessus de l'écran et défile avec lui.
-const ROOMY: Size<f32> = size(46., 39.);
+const ROOMY: Size<f32> = size(46., 43.);
 const BASE: f32 = 16.;
 
 pub fn run(folder: Option<PathBuf>, clock: Clock) {
