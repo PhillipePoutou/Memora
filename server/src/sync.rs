@@ -1,0 +1,665 @@
+//! Synchronisation d'un profil rattaché : accords, envoi et lecture des objets.
+//!
+//! Le service range des objets sans les comprendre. Il n'accepte une écriture que si
+//! l'appareil connaissait la dernière révision : départager deux résultats revient à
+//! l'élève, dans l'application, jamais au service.
+use crate::{
+    App,
+    crypto::token_hash,
+    error::Failure,
+    http::{Body, Id},
+    sessions::Session,
+};
+use axum::{
+    Json,
+    extract::{Query, State},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::PgConnection;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+/// Taille d'une requête d'envoi, d'un objet, et contenu d'une page de lecture.
+pub const LARGEST_REQUEST: usize = 8 * 1024 * 1024;
+const LARGEST_OBJECT: usize = 2 * 1024 * 1024;
+const PAGE_BYTES: i64 = 4 * 1024 * 1024;
+const PAGE: i64 = 200;
+const MOST_OPERATIONS: usize = 200;
+/// Contenu gardé pour un profil, avec un forfait par objet.
+const LARGEST_PROFILE: i64 = 256 * 1024 * 1024;
+const OBJECT_COST: i64 = 200;
+
+/// Genres couverts par l'accord sur les J. Un genre inconnu est refusé.
+const REVIEW_KINDS: &[&str] = &[
+    "capacity", "chapter", "course", "cycle", "deck", "exam", "notion", "picture", "profile",
+    "subject", "support",
+];
+/// Genres couverts par l'accord sur les copies : pièces et tout ce qui en dérive.
+const DOCUMENT_KINDS: &[&str] = &["document"];
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Usage {
+    Reviews,
+    Documents,
+}
+
+impl Usage {
+    fn purpose(self) -> &'static str {
+        match self {
+            Self::Reviews => "sync_reviews",
+            Self::Documents => "sync_documents",
+        }
+    }
+}
+
+struct Settings {
+    reviews: bool,
+    documents: bool,
+    epoch: Uuid,
+    head: i64,
+    purged: i64,
+    bytes: i64,
+}
+
+fn shown(settings: Option<&Settings>) -> Value {
+    json!({
+        "reviews": settings.is_some_and(|s| s.reviews),
+        "documents": settings.is_some_and(|s| s.documents),
+        "epoch": settings.map(|s| s.epoch),
+        "head": settings.map_or(0, |s| s.head),
+    })
+}
+
+/// Réglages du profil, s'il est à ce compte. La ligne reste verrouillée : une écriture à
+/// la fois par profil, donc des révisions visibles dans leur ordre.
+async fn locked(
+    db: &mut PgConnection,
+    account: Uuid,
+    profile: Uuid,
+) -> Result<Option<Settings>, Failure> {
+    let owned: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM profiles WHERE account_id = $1 AND id = $2)",
+    )
+    .bind(account)
+    .bind(profile)
+    .fetch_one(&mut *db)
+    .await?;
+    if !owned {
+        return Err(Failure::NotFound);
+    }
+    let found: Option<(bool, bool, Uuid, i64, i64, i64)> = sqlx::query_as(
+        "SELECT reviews, documents, epoch, head, purged, bytes FROM sync_profiles
+         WHERE profile_id = $1 FOR UPDATE",
+    )
+    .bind(profile)
+    .fetch_optional(db)
+    .await?;
+    Ok(found.map(
+        |(reviews, documents, epoch, head, purged, bytes)| Settings {
+            reviews,
+            documents,
+            epoch,
+            head,
+            purged,
+            bytes,
+        },
+    ))
+}
+
+/// Les mêmes, si l'accord sur les J est actif et si l'appareil suit la même époque.
+async fn active(
+    db: &mut PgConnection,
+    account: Uuid,
+    profile: Uuid,
+    epoch: Uuid,
+) -> Result<Settings, Failure> {
+    let settings = locked(db, account, profile).await?;
+    let settings = settings.filter(|s| s.reviews);
+    let settings = settings.ok_or(Failure::Closed("sync_inactive"))?;
+    if settings.epoch != epoch {
+        return Err(Failure::Outdated("epoch_changed"));
+    }
+    Ok(settings)
+}
+
+pub async fn show(
+    State(app): State<App>,
+    session: Session,
+    Id(profile): Id,
+) -> Result<Json<Value>, Failure> {
+    let mut tx = app.db.begin().await?;
+    let settings = locked(&mut tx, session.account, profile).await?;
+    Ok(Json(shown(settings.as_ref())))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agreement {
+    usage: Usage,
+    consent_version: String,
+}
+
+/// Verrou commun aux changements d'accord, dans l'ordre de la suppression du compte.
+async fn lock_account(db: &mut PgConnection, account: Uuid) -> Result<(), Failure> {
+    let known = sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
+        .bind(account)
+        .execute(db)
+        .await?;
+    if known.rows_affected() == 0 {
+        return Err(Failure::Refused("session_required"));
+    }
+    Ok(())
+}
+
+/// Accord donné pour un seul usage. Le répéter ne change rien.
+pub async fn agree(
+    State(app): State<App>,
+    session: Session,
+    Id(profile): Id,
+    Body(body): Body<Agreement>,
+) -> Result<Json<Value>, Failure> {
+    let mut tx = app.db.begin().await?;
+    lock_account(&mut tx, session.account).await?;
+    let before = locked(&mut tx, session.account, profile).await?;
+    if body.consent_version != app.rules.consent_version {
+        return Err(Failure::Invalid("consent_version"));
+    }
+    let given = before.is_some_and(|s| match body.usage {
+        Usage::Reviews => s.reviews,
+        Usage::Documents => s.documents,
+    });
+    if !given {
+        sqlx::query(
+            "INSERT INTO sync_profiles (profile_id, reviews, documents, epoch)
+             VALUES ($1, $2, NOT $2, $3) ON CONFLICT (profile_id) DO UPDATE SET
+                 reviews = sync_profiles.reviews OR excluded.reviews,
+                 documents = sync_profiles.documents OR excluded.documents",
+        )
+        .bind(profile)
+        .bind(body.usage == Usage::Reviews)
+        .bind(Uuid::new_v4())
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO consents (account_id, purpose, version, given_utc, profile_id)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (account_id, purpose, profile_id, given_utc)
+             DO UPDATE SET withdrawn_utc = NULL",
+        )
+        .bind(session.account)
+        .bind(body.usage.purpose())
+        .bind(body.consent_version)
+        .bind(app.now())
+        .bind(profile)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let after = locked(&mut tx, session.account, profile).await?;
+    tx.commit().await?;
+    Ok(Json(shown(after.as_ref())))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Withdrawal {
+    usage: Usage,
+    /// Efface aussi ce que le service garde. Toujours vrai pour les copies.
+    erase: bool,
+}
+
+/// Retrait d'un accord : plus aucun transfert dès la réponse, pour tous les appareils.
+pub async fn withdraw(
+    State(app): State<App>,
+    session: Session,
+    Id(profile): Id,
+    Body(body): Body<Withdrawal>,
+) -> Result<Json<Value>, Failure> {
+    let mut tx = app.db.begin().await?;
+    lock_account(&mut tx, session.account).await?;
+    if locked(&mut tx, session.account, profile).await?.is_some() {
+        // Arrêter les J suspend les copies sans changer leur réglage.
+        let column = match body.usage {
+            Usage::Reviews => "UPDATE sync_profiles SET reviews = FALSE WHERE profile_id = $1",
+            Usage::Documents => "UPDATE sync_profiles SET documents = FALSE WHERE profile_id = $1",
+        };
+        sqlx::query(column).bind(profile).execute(&mut *tx).await?;
+        match body.usage {
+            // Sans les cours, plus rien ne rattache les pièces : elles partent aussi.
+            Usage::Reviews if body.erase => {
+                erase(&mut tx, profile, &[REVIEW_KINDS, DOCUMENT_KINDS].concat()).await?;
+            }
+            Usage::Reviews => {}
+            Usage::Documents => erase(&mut tx, profile, DOCUMENT_KINDS).await?,
+        }
+        end_consent(
+            &mut tx,
+            session.account,
+            profile,
+            Some(body.usage),
+            app.now(),
+        )
+        .await?;
+    }
+    let after = locked(&mut tx, session.account, profile).await?;
+    tx.commit().await?;
+    Ok(Json(shown(after.as_ref())))
+}
+
+/// Note la fin des accords d'un profil, tous usages confondus sans `usage`.
+pub async fn end_consent(
+    db: &mut PgConnection,
+    account: Uuid,
+    profile: Uuid,
+    usage: Option<Usage>,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE consents SET withdrawn_utc = $4
+         WHERE account_id = $1 AND profile_id = $2 AND withdrawn_utc IS NULL
+             AND ($3::text IS NULL OR purpose = $3)",
+    )
+    .bind(account)
+    .bind(profile)
+    .bind(usage.map(Usage::purpose))
+    .bind(now)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Retire ces genres sans laisser de marque : les appareils gardent les leurs, une marque
+/// les leur ferait supprimer. L'époque change pour qu'un retour reparte d'une relecture.
+async fn erase(db: &mut PgConnection, profile: Uuid, kinds: &[&str]) -> Result<(), sqlx::Error> {
+    let gone = sqlx::query("DELETE FROM sync_objects WHERE profile_id = $1 AND kind = ANY ($2)")
+        .bind(profile)
+        .bind(kinds)
+        .execute(&mut *db)
+        .await?;
+    if gone.rows_affected() == 0 {
+        return Ok(());
+    }
+    sqlx::query("DELETE FROM sync_operations WHERE profile_id = $1")
+        .bind(profile)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "UPDATE sync_profiles SET epoch = $2, bytes = (
+             SELECT coalesce(sum(octet_length(content)::bigint + $3), 0)::bigint
+             FROM sync_objects WHERE profile_id = $1 AND content IS NOT NULL)
+         WHERE profile_id = $1",
+    )
+    .bind(profile)
+    .bind(Uuid::new_v4())
+    .bind(OBJECT_COST)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Batch {
+    epoch: Uuid,
+    operations: Vec<Operation>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Operation {
+    /// Tirée par l'appareil, gardée tant que la réponse n'est pas arrivée.
+    key: Uuid,
+    kind: String,
+    id: String,
+    /// Révision connue de l'appareil, 0 pour un objet neuf.
+    base: i64,
+    /// `null` supprime. Obligatoire : son oubli ne doit pas valoir une suppression.
+    #[serde(deserialize_with = "present")]
+    content: Option<Value>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Value>, D::Error> {
+    Option::deserialize(from)
+}
+
+/// Lettres, chiffres, point et tiret : ni texte libre, ni nom de fichier.
+fn valid_id(id: &str) -> bool {
+    (1..=80).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+}
+
+/// Applique les opérations dans l'ordre. Une opération en conflit n'écrit rien et
+/// n'empêche pas les autres.
+pub async fn push(
+    State(app): State<App>,
+    session: Session,
+    Id(profile): Id,
+    Body(body): Body<Batch>,
+) -> Result<Json<Value>, Failure> {
+    let mut tx = app.db.begin().await?;
+    let mut settings = active(&mut tx, session.account, profile, body.epoch).await?;
+    if body.operations.len() > MOST_OPERATIONS {
+        return Err(Failure::Invalid("operations"));
+    }
+    let mut keys = HashSet::new();
+    let mut results = Vec::with_capacity(body.operations.len());
+    for operation in body.operations {
+        if DOCUMENT_KINDS.contains(&&*operation.kind) {
+            if !settings.documents {
+                return Err(Failure::Closed("documents_inactive"));
+            }
+        } else if !REVIEW_KINDS.contains(&&*operation.kind) {
+            return Err(Failure::Invalid("kind"));
+        }
+        if !valid_id(&operation.id) {
+            return Err(Failure::Invalid("id"));
+        }
+        if operation.base < 0 || !keys.insert(operation.key) {
+            return Err(Failure::Invalid("operations"));
+        }
+        let key = operation.key;
+        let (status, revision) =
+            apply(&mut tx, profile, &mut settings, operation, app.now()).await?;
+        results.push(json!({ "key": key, "status": status, "revision": revision }));
+    }
+    sqlx::query("UPDATE sync_profiles SET head = $2, bytes = $3 WHERE profile_id = $1")
+        .bind(profile)
+        .bind(settings.head)
+        .bind(settings.bytes)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(Json(json!({ "results": results })))
+}
+
+async fn apply(
+    db: &mut PgConnection,
+    profile: Uuid,
+    settings: &mut Settings,
+    operation: Operation,
+    now: i64,
+) -> Result<(&'static str, i64), Failure> {
+    let Operation {
+        key,
+        kind,
+        id,
+        base,
+        content,
+    } = operation;
+    let done: Option<i64> = sqlx::query_scalar(
+        "SELECT revision FROM sync_operations WHERE profile_id = $1 AND key = $2",
+    )
+    .bind(profile)
+    .bind(key)
+    .fetch_optional(&mut *db)
+    .await?;
+    if let Some(revision) = done {
+        return Ok(("accepted", revision));
+    }
+    let known: Option<(i64, Option<i64>)> = sqlx::query_as(
+        "SELECT revision, octet_length(content)::bigint FROM sync_objects
+         WHERE profile_id = $1 AND kind = $2 AND object_id = $3",
+    )
+    .bind(profile)
+    .bind(&kind)
+    .bind(&id)
+    .fetch_optional(&mut *db)
+    .await?;
+    let mark = object_mark(profile, &kind, &id);
+    let (revision, size) = known.unwrap_or((0, None));
+    if known.is_none() {
+        // Effacé, puis marque purgée de la suite ou base restaurée : il ne revient pas.
+        let erased: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM deletions WHERE kind = 'object' AND object_id = $1)",
+        )
+        .bind(mark)
+        .fetch_one(&mut *db)
+        .await?;
+        if erased {
+            return Ok(("deleted", 0));
+        }
+    }
+    if revision != base {
+        return Ok(("conflict", revision));
+    }
+    // Supprimer ce que le service n'a jamais eu : rien à garder.
+    if known.is_none() && content.is_none() {
+        return Ok(("accepted", 0));
+    }
+    let content = content.map(|value| value.to_string());
+    let cost = |size: Option<i64>| size.map_or(0, |size| size + OBJECT_COST);
+    let length = content.as_ref().map(String::len);
+    if length.is_some_and(|length| length > LARGEST_OBJECT) {
+        return Err(Failure::Invalid("too_large"));
+    }
+    let length = length.and_then(|length| i64::try_from(length).ok());
+    settings.bytes += cost(length) - cost(size);
+    if length.is_some() && settings.bytes > LARGEST_PROFILE {
+        return Err(Failure::Invalid("too_much_data"));
+    }
+    settings.head += 1;
+    sqlx::query(
+        "INSERT INTO sync_objects
+             (profile_id, kind, object_id, revision, content, mark, changed_utc)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (profile_id, kind, object_id) DO UPDATE SET
+             revision = excluded.revision, content = excluded.content,
+             changed_utc = excluded.changed_utc",
+    )
+    .bind(profile)
+    .bind(&kind)
+    .bind(&id)
+    .bind(settings.head)
+    .bind(&content)
+    .bind(mark)
+    .bind(now)
+    .execute(&mut *db)
+    .await?;
+    // Un appareil qui connaît la suppression peut recréer l'objet, une image par exemple.
+    let marked = if content.is_none() {
+        "INSERT INTO deletions (kind, object_id, deleted_utc) VALUES ('object', $1, $2)
+         ON CONFLICT (kind, object_id) DO UPDATE SET deleted_utc = excluded.deleted_utc"
+    } else {
+        "DELETE FROM deletions WHERE kind = 'object' AND object_id = $1 AND $2 > 0"
+    };
+    sqlx::query(marked)
+        .bind(mark)
+        .bind(now)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO sync_operations (profile_id, key, revision, done_utc) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(profile)
+    .bind(key)
+    .bind(settings.head)
+    .bind(now)
+    .execute(db)
+    .await?;
+    Ok(("accepted", settings.head))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cursor {
+    epoch: Uuid,
+    after: i64,
+}
+
+/// Objets changés depuis `after`, du plus ancien changement au plus récent.
+pub async fn pull(
+    State(app): State<App>,
+    session: Session,
+    Id(profile): Id,
+    cursor: Result<Query<Cursor>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Value>, Failure> {
+    let Query(cursor) = cursor.map_err(|_| Failure::Invalid("cursor"))?;
+    let mut tx = app.db.begin().await?;
+    let settings = active(&mut tx, session.account, profile, cursor.epoch).await?;
+    if !(0..=settings.head).contains(&cursor.after) {
+        return Err(Failure::Invalid("cursor"));
+    }
+    // Des suppressions ont pu être oubliées depuis : relire tout.
+    if cursor.after > 0 && cursor.after < settings.purged {
+        return Err(Failure::Outdated("cursor_expired"));
+    }
+    let mut kinds = REVIEW_KINDS.to_vec();
+    if settings.documents {
+        kinds.extend(DOCUMENT_KINDS);
+    }
+    // Au moins un objet par page, même plus gros qu'elle.
+    let rows: Vec<(String, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT kind, object_id, revision, content FROM (
+             SELECT *, sum(coalesce(octet_length(content), 0)) OVER (ORDER BY revision)
+                 - coalesce(octet_length(content), 0) AS before
+             FROM (SELECT * FROM sync_objects
+                   WHERE profile_id = $1 AND revision > $2 AND kind = ANY ($3)
+                   ORDER BY revision LIMIT $4) page) sized
+         WHERE before < $5 ORDER BY revision",
+    )
+    .bind(profile)
+    .bind(cursor.after)
+    .bind(kinds)
+    .bind(PAGE)
+    .bind(PAGE_BYTES)
+    .fetch_all(&mut *tx)
+    .await?;
+    let last = rows.last().map(|row| row.2);
+    let mut objects = Vec::with_capacity(rows.len());
+    for (kind, id, revision, content) in rows {
+        let content: Option<Value> = content
+            .map(|text| serde_json::from_str(&text))
+            .transpose()
+            .map_err(|_| Failure::internal("objet synchronisé illisible"))?;
+        objects.push(json!({
+            "kind": kind, "id": id, "revision": revision, "content": content,
+        }));
+    }
+    // Page vide : tout est lu jusqu'à `head`, y compris d'éventuelles pièces masquées.
+    let next = last.unwrap_or(settings.head);
+    Ok(Json(json!({
+        "objects": objects, "next": next, "more": last.is_some() && next < settings.head,
+    })))
+}
+
+/// Accords et taille de la copie de chaque profil, pour l'export du compte. Les objets se
+/// lisent par `pull`, page par page.
+pub async fn of(db: &sqlx::PgPool, account: Uuid) -> Result<Vec<Value>, Failure> {
+    let rows: Vec<(Uuid, bool, bool, i64)> = sqlx::query_as(
+        "SELECT s.profile_id, s.reviews, s.documents, (
+             SELECT count(*) FROM sync_objects o
+             WHERE o.profile_id = s.profile_id AND o.content IS NOT NULL)
+         FROM sync_profiles s JOIN profiles p ON p.id = s.profile_id
+         WHERE p.account_id = $1 ORDER BY p.created_utc, p.id",
+    )
+    .bind(account)
+    .fetch_all(db)
+    .await?;
+    let shown = rows.into_iter().map(|(id, reviews, documents, objects)| {
+        json!({
+            "profile_id": id, "reviews": reviews, "documents": documents, "objects": objects,
+        })
+    });
+    Ok(shown.collect())
+}
+
+/// Oublie les suppressions et les clés trop anciennes, profil par profil.
+pub async fn purge(app: &App) -> Result<(), Failure> {
+    let marks = app.now() - app.rules.deletion_marks;
+    let keys = app.now() - app.rules.idle_session;
+    sqlx::query(
+        "DELETE FROM sync_operations WHERE ctid = ANY (ARRAY(
+             SELECT ctid FROM sync_operations WHERE done_utc <= $1 FOR UPDATE SKIP LOCKED))",
+    )
+    .bind(keys)
+    .execute(&app.db)
+    .await?;
+    let profiles: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT profile_id FROM sync_objects
+         WHERE content IS NULL AND changed_utc <= $1",
+    )
+    .bind(marks)
+    .fetch_all(&app.db)
+    .await?;
+    for profile in profiles {
+        let mut tx = app.db.begin().await?;
+        // Même ordre que l'envoi : le profil, puis ses objets.
+        sqlx::query("SELECT FROM sync_profiles WHERE profile_id = $1 FOR UPDATE")
+            .bind(profile)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "WITH gone AS (
+                 DELETE FROM sync_objects
+                 WHERE profile_id = $1 AND content IS NULL AND changed_utc <= $2
+                 RETURNING revision)
+             UPDATE sync_profiles
+             SET purged = greatest(purged, (SELECT coalesce(max(revision), 0) FROM gone))
+             WHERE profile_id = $1",
+        )
+        .bind(profile)
+        .bind(marks)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+/// Rejoue une suppression sur une base restaurée.
+pub async fn erase_again(db: &mut PgConnection, mark: Uuid, at: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sync_objects SET content = NULL, changed_utc = $2 WHERE mark = $1")
+        .bind(mark)
+        .bind(at)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO deletions (kind, object_id, deleted_utc) VALUES ('object', $1, $2)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(mark)
+    .bind(at)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Après une restauration, les révisions données depuis la sauvegarde n'existent plus :
+/// chaque appareil relit tout et renvoie ce qui manque.
+pub async fn restarted(db: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM sync_operations")
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "UPDATE sync_profiles s SET epoch = gen_random_uuid(), bytes = (
+             SELECT coalesce(sum(octet_length(content)::bigint + $1), 0)::bigint
+             FROM sync_objects o WHERE o.profile_id = s.profile_id AND content IS NOT NULL)",
+    )
+    .bind(OBJECT_COST)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+fn object_mark(profile: Uuid, kind: &str, id: &str) -> Uuid {
+    let hash = token_hash(&format!("{profile} {kind} {id}"));
+    let mut mark = [0; 16];
+    mark.copy_from_slice(&hash[..16]);
+    Uuid::from_bytes(mark)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_identifier_never_carries_a_file_name() {
+        assert!(valid_id("0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f") && valid_id("a.1"));
+        for refused in ["", "copie de maths", "photo/1", "é", &"a".repeat(81)] {
+            assert!(!valid_id(refused), "{refused:?}");
+        }
+    }
+}

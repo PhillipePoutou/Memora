@@ -755,3 +755,17 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |
 | Accord de rattachement (cœur) | Un accord par profil et par compte. Profil modifié depuis l’aperçu : aperçu montré de nouveau. Un profil a un seul compte à la fois |
 | Rattachement et sauvegarde | Absent de l’archive (schéma 19) : une copie restaurée n’est rattachée à aucun compte |
+
+## Choix provisoires de la synchronisation, côté service (#44)
+
+À confirmer. Contrat dans [Service facultatif](serveur.md#synchroniser-un-profil).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Accord | Un par profil et par usage, distinct du compte. Le retirer arrête tous les appareils du profil |
+| Arrêt de la synchronisation des J | L’élève choisit de garder ou d’effacer la copie du service. Garder est réversible |
+| Arrêt de la synchronisation des copies | Efface toujours les pièces du service, jamais celles des appareils |
+| Chiffrement | Le service peut lire ce qu’il garde. Pas de chiffrement de bout en bout : à trancher avant une ouverture |
+| Clés des envois | Gardées 90 jours, sans contenu |
+| Tailles | 2 Mio par objet, 256 Mio par profil |
+| Export du compte | Les objets se lisent page par page, hors du fichier d’export |

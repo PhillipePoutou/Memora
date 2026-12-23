@@ -8,6 +8,7 @@ use crate::{
     mail::Message,
     profiles,
     sessions::{self, Session},
+    sync,
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
@@ -193,10 +194,13 @@ async fn account(db: &PgPool, id: Uuid) -> Result<Value, Failure> {
     }))
 }
 
+/// Usage, version du texte, accord, retrait, et profil visé par une synchronisation.
+type Consent = (String, String, i64, Option<i64>, Option<Uuid>);
+
 /// Tout ce que le service garde pour ce compte, sans secret ni empreinte.
 pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
-    let consents: Vec<(String, String, i64, Option<i64>)> = sqlx::query_as(
-        "SELECT purpose, version, given_utc, withdrawn_utc FROM consents
+    let consents: Vec<Consent> = sqlx::query_as(
+        "SELECT purpose, version, given_utc, withdrawn_utc, profile_id FROM consents
          WHERE account_id = $1 ORDER BY given_utc, purpose",
     )
     .bind(session.account)
@@ -204,10 +208,10 @@ pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Val
     .await?;
     let consents: Vec<Value> = consents
         .into_iter()
-        .map(|(purpose, version, given, withdrawn)| {
+        .map(|(purpose, version, given, withdrawn, profile)| {
             json!({
                 "purpose": purpose, "version": version,
-                "given_utc": given, "withdrawn_utc": withdrawn,
+                "given_utc": given, "withdrawn_utc": withdrawn, "profile_id": profile,
             })
         })
         .collect();
@@ -245,6 +249,7 @@ pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Val
         "sessions": sessions::of(&app, &session).await?,
         "renewals": renewals,
         "profiles": profiles::of(&app.db, session.account).await?,
+        "sync": sync::of(&app.db, session.account).await?,
         "journal": journal,
     })))
 }

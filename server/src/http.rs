@@ -1,8 +1,8 @@
 //! Routes `/v1`, lecture des requêtes et protections communes.
-use crate::{App, accounts, error::Failure, journal, profiles, sessions};
+use crate::{App, accounts, error::Failure, journal, profiles, sessions, sync};
 use axum::{
     Json, Router,
-    extract::{ConnectInfo, FromRequest, FromRequestParts, Path, Request, State},
+    extract::{ConnectInfo, DefaultBodyLimit, FromRequest, FromRequestParts, Path, Request, State},
     http::{HeaderValue, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::Response,
@@ -16,11 +16,15 @@ use std::{
 use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer};
 use uuid::Uuid;
 
-/// Aucune requête actuelle n'approche cette taille.
+/// Seul l'envoi d'objets synchronisés, sous session, en accepte davantage.
 const LARGEST_BODY: usize = 16 * 1024;
 const LONGEST_REQUEST: Duration = Duration::from_secs(30);
 
 pub fn router(app: App) -> Router {
+    let large = Router::new()
+        .route("/v1/profiles/{id}/operations", post(sync::push))
+        .layer(DefaultBodyLimit::max(sync::LARGEST_REQUEST))
+        .layer(RequestBodyLimitLayer::new(sync::LARGEST_REQUEST));
     Router::new()
         .route("/v1/health", get(health))
         .route("/v1/accounts", post(accounts::sign_up))
@@ -42,9 +46,13 @@ pub fn router(app: App) -> Router {
                 .put(profiles::change)
                 .delete(profiles::detach),
         )
+        .route("/v1/profiles/{id}/sync", get(sync::show).post(sync::agree))
+        .route("/v1/profiles/{id}/sync/withdrawal", post(sync::withdraw))
+        .route("/v1/profiles/{id}/objects", get(sync::pull))
+        .layer(RequestBodyLimitLayer::new(LARGEST_BODY))
+        .merge(large)
         .fallback(async || Failure::NotFound)
         .method_not_allowed_fallback(async || Failure::Unreadable(StatusCode::METHOD_NOT_ALLOWED))
-        .layer(RequestBodyLimitLayer::new(LARGEST_BODY))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::SERVICE_UNAVAILABLE,
             LONGEST_REQUEST,

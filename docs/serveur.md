@@ -1,10 +1,10 @@
-# Service facultatif (#43)
+# Service facultatif (#43, #44)
 
-Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQL. **Aucun service n’est ouvert**, et les [contrôles avant mise en service](confidentialite.md#contrôles-avant-toute-mise-en-service) restent à faire. Sans compte, Memora fonctionne en entier : une session expirée n’empêche aucune révision.
+Crate `server` : comptes, sessions, profils rattachés et leur synchronisation, en Rust avec PostgreSQL. **Aucun service n’est ouvert**, et les [contrôles avant mise en service](confidentialite.md#contrôles-avant-toute-mise-en-service) restent à faire. Sans compte, Memora fonctionne en entier : une session expirée n’empêche aucune révision.
 
 ## Règles communes
 
-- JSON en UTF-8, 16 Kio au plus par requête. Un champ inconnu est refusé. Instants en secondes Unix UTC.
+- JSON en UTF-8, 16 Kio au plus par requête, 8 Mio pour l’envoi d’objets synchronisés. Un champ inconnu est refusé. Instants en secondes Unix UTC.
 - `Authorization: Bearer <access_token>`. Le compte vient toujours de la session, jamais de la requête.
 - Un échec répond `{"error": "<code>"}`, sans répéter la saisie. Une coupure par taille (413) ou par durée (503 après 30 secondes) peut n’avoir aucun corps JSON.
 - Aucune réponse ne se garde en cache.
@@ -13,10 +13,10 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 |---|---|
 | 400, 405, 413, 415 | `unreadable_request` : requête illisible, méthode, taille ou type refusés |
 | 401 | `session_required`, `session_expired`, `invalid_credentials` |
-| 403 | `parental_consent_unavailable`, `wrong_password` |
+| 403 | `parental_consent_unavailable`, `wrong_password`, `sync_inactive`, `documents_inactive` |
 | 404 | `not_found` : absent, **ou à un autre compte**, sans distinction |
-| 409 | `version_conflict` : l’objet a changé depuis sa lecture, rien n’est écrit |
-| 422 | Valeur refusée, rien n’est écrit. Le code nomme le champ : `email`, `password`, `age_band`, `consent_version`, `label`, `name`, ou bien `body`, `confirmation`, `too_many_profiles` |
+| 409 | `version_conflict` : l’objet a changé depuis sa lecture, rien n’est écrit. `epoch_changed`, `cursor_expired` : relire toute la synchronisation |
+| 422 | Valeur refusée, rien n’est écrit. Le code nomme le champ : `email`, `password`, `age_band`, `consent_version`, `label`, `name`, ou bien `body`, `confirmation`, `too_many_profiles`, `kind`, `id`, `operations`, `cursor`, `too_large`, `too_much_data` |
 | 429 | `too_many_attempts`, avec `Retry-After` en secondes |
 | 500 | `internal` : défaut du service |
 | 503 | `unavailable` : base ou messagerie indisponible, à réessayer |
@@ -29,7 +29,7 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | `POST /accounts` | `email`, `password`, `age_band` (`under_15` ou `15_or_over`), `consent_version` | 202 `{"status":"check_email"}`, que l’adresse soit connue ou non |
 | `POST /accounts/confirm` | `token` reçu par message, `password` de l’inscription | 204, compte créé. Valable 24 heures et une fois |
 | `GET /account` | — | `id`, `email`, `age_band`, `created_utc`, `last_seen_utc`, `warned_utc` (avertissement d’inactivité) |
-| `GET /account/export` | — | `account`, `consents`, `sessions`, `renewals` (instants de renouvellement), `profiles`, `journal` |
+| `GET /account/export` | — | `account`, `consents`, `sessions`, `renewals` (instants de renouvellement), `profiles`, `sync` (accords et nombre d’objets par profil), `journal` |
 | `POST /account/deletion` | `password` | 204, tout est effacé |
 | `POST /sessions` | `email`, `password`, `label` facultatif | 201, jetons |
 | `POST /sessions/refresh` | `refresh_token` | 200, nouveaux jetons. Les précédents ne valent plus |
@@ -39,7 +39,12 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | `POST /profiles` | `request_key` (UUID tiré par l’appareil), `name` | 201, profil. Le même envoi répété rend 200 et le profil déjà créé, ou 404 s’il a été effacé depuis |
 | `GET /profiles`, `GET /profiles/{id}` | — | `id`, `request_key`, `name`, `version`, `created_utc`, `updated_utc` |
 | `PUT /profiles/{id}` | `version` lue, `name` | 200, version suivante |
-| `DELETE /profiles/{id}` | — | 204, copie du service effacée |
+| `DELETE /profiles/{id}` | — | 204, copie du service effacée, synchronisation comprise |
+| `GET /profiles/{id}/sync` | — | `reviews`, `documents` (accords actifs), `epoch`, `head` |
+| `POST /profiles/{id}/sync` | `usage` (`reviews` ou `documents`), `consent_version` | 200, même forme. Accord daté, un par usage |
+| `POST /profiles/{id}/sync/withdrawal` | `usage`, `erase` | 200, même forme. Accord retiré pour tous les appareils |
+| `GET /profiles/{id}/objects?epoch=…&after=…` | révision déjà lue, 0 au départ | `objects` (`kind`, `id`, `revision`, `content` ou `null` si supprimé), `next`, `more` |
+| `POST /profiles/{id}/operations` | `epoch`, `operations` : `key`, `kind`, `id`, `base`, `content` ou `null` | `results` : `key`, `status`, `revision` |
 
 Jetons : `session_id`, `account_id`, `access_token`, `access_expires_utc`, `refresh_token`, `refresh_expires_utc`.
 
@@ -73,6 +78,21 @@ Le cœur (`usecases::accounts`) prépare et garde le rattachement, sans rien env
 Chercher et effacer la copie se fait avec une session **du compte donné par `link`**, pas d’un autre : le service y répondrait comme si elle n’existait pas. Sans cette session, dire à l’élève que son nom peut rester sur ce compte avant de détacher.
 
 `detach` oublie le rattachement : envoyer `DELETE /profiles/{id}` avant, sans quoi la copie resterait sur le service. `forget` fait de même pour tous les profils d’un compte supprimé. Une déconnexion n’appelle ni l’un ni l’autre.
+
+## Synchroniser un profil
+
+Le service garde le dernier état de chaque objet et le numérote. **Il ne lit pas le contenu et ne départage jamais deux résultats** : cela revient à l’élève, dans l’application.
+
+- **Accords.** Créer un compte ou rattacher un profil n’autorise aucun envoi. Les J (`reviews`) et les copies (`documents`) ont chacun leur accord. Une pièce ne part que si les deux sont actifs, sinon l’envoi entier est refusé. Arrêter les J suspend les copies sans changer leur réglage. Arrêter les copies les efface toujours du service.
+- **Écriture.** `base` est la révision connue de l’appareil, 0 pour un objet neuf. Si elle n’est plus la dernière, `status` vaut `conflict` et rien n’est écrit : relire, fusionner, renvoyer avec une nouvelle clé. Les autres opérations de l’envoi passent.
+- **Reprise.** Une `key` déjà aboutie rend la même révision pendant 90 jours, sans rien écrire. Sans réponse, renvoyer la même opération à l’identique.
+- **Lecture.** Garder `next` comme curseur une fois la page enregistrée, et continuer tant que `more` est vrai.
+- **Suppression.** Le contenu part aussitôt, une marque sans contenu reste 12 mois. `deleted` : l’objet a été supprimé et sa marque purgée de la suite, ne pas le renvoyer. `cursor_expired` : l’appareil est absent depuis plus longtemps.
+- **Époque.** Elle change après un effacement ou une restauration. `epoch_changed` : relire depuis 0, puis renvoyer ce qui manque.
+
+Limites : 200 opérations par envoi, 2 Mio par objet, 256 Mio par profil. Un identifiant n’accepte que lettres, chiffres, point et tiret : jamais un nom de fichier.
+
+L’export du compte ne contient pas les objets : ils se lisent en entier par `GET /profiles/{id}/objects?after=0`. Après un arrêt sans effacement, il faut redonner l’accord pour les lire, ou les effacer.
 
 ## Protection
 

@@ -11,6 +11,7 @@ use std::time::Duration;
 const MIGRATIONS: &[(&str, &str)] = &[
     ("accounts", include_str!("../migrations/0001_accounts.sql")),
     ("profiles", include_str!("../migrations/0002_profiles.sql")),
+    ("sync", include_str!("../migrations/0003_sync.sql")),
 ];
 
 pub async fn connect(options: PgConnectOptions) -> Result<PgPool, sqlx::Error> {
@@ -50,7 +51,7 @@ mod tests {
 
     /// Débuts d'empreinte SHA-256. Ajouter une ligne par migration, ne jamais en
     /// changer une.
-    const DELIVERED: &[&str] = &["6e8320cfe0cf0d22", "8e37522ea88ef49a"];
+    const DELIVERED: &[&str] = &["6e8320cfe0cf0d22", "8e37522ea88ef49a", "1a255d586d5b93ed"];
 
     #[test]
     fn delivered_migrations_are_frozen() {
