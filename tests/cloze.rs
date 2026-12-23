@@ -316,7 +316,7 @@ fn another_profile_reveals_and_edits_nothing() {
     let db = TempDb::new("cloze-isolation");
     let store = Store::open(db.path()).unwrap();
     let (owner, subject, _) = pupil(&store);
-    let (other, other_subject, _) = pupil(&store);
+    let (other, _, _) = pupil(&store);
     let new = draft(&subject, cloze(&[hidden(SECRET)]), &[]);
     let card = supports::create(&store, &owner, new).unwrap();
     let missing = Some(Error::NotFound);
@@ -331,10 +331,6 @@ fn another_profile_reveals_and_edits_nothing() {
     assert_eq!(edited.err(), missing);
     let elsewhere = draft(&subject, cloze(&[hidden("x")]), &[]);
     assert_eq!(supports::create(&store, &other, elsewhere).err(), missing);
-    let listed = Filter {
-        subject: Some(other_subject),
-        ..Filter::default()
-    };
-    let listed = supports::library(&store, &other, Kind::Card, &listed);
+    let listed = supports::library(&store, &other, Kind::Card, &Filter::default());
     assert_eq!(listed, Ok(vec![]));
 }

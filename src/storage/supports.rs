@@ -391,6 +391,9 @@ pub(super) fn kind_of(face: &Face) -> Kind {
     }
 }
 
+/// `back` d'un texte à trous : jamais lu, mais 0012 le veut non vide.
+const UNUSED_BACK: &str = "-";
+
 /// Colonnes `front`, `back` et `gaps`.
 fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
     match content {
@@ -398,13 +401,11 @@ fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
         Content::Sheet { title, body } => (title.into(), body.into(), None),
         Content::Cloze { segments } => {
             let (text, gaps) = layout(segments);
-            let solutions: Vec<&str> = gaps.iter().map(|gap| &text[gap.clone()]).collect();
-            let solutions = solutions.join("\n");
             let gaps: Vec<String> = gaps
                 .iter()
                 .map(|gap| format!("{}-{}", gap.start, gap.end))
                 .collect();
-            (text.into(), solutions.into(), Some(gaps.join(",")))
+            (text.into(), UNUSED_BACK.into(), Some(gaps.join(",")))
         }
     }
 }
@@ -798,7 +799,9 @@ mod tests {
     #[test]
     fn damaged_gaps_are_refused() {
         let (store, a, id) = upgraded();
-        for gaps in ["", "x", "0-", "3-1", "0-99", "0-0", "2-4,0-1", "1-2"] {
+        for gaps in [
+            "", "x", "0-", "3-1", "0-99", "0-0", "2-3,0-2", "0-3,2-3", "1-2",
+        ] {
             // « é » occupe deux octets : « 1-2 » le couperait.
             let damaged = store.0.execute(
                 "UPDATE support_versions SET front = 'été', gaps = ?",
