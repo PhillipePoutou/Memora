@@ -1,6 +1,9 @@
 //! Séances des J d'un chapitre : la fiche, un score par J, puis une liste et une fin par J.
 //! Rien du contenu ne s'affiche avant le dernier score. Affichées par l'écran Aujourd'hui.
-use super::row;
+use super::{
+    card::{CardViewer, Left},
+    row,
+};
 use crate::{
     labels,
     session::{Bubble, Problem, Section, Session},
@@ -23,7 +26,7 @@ use memora::domain::{
     help::{Help, Tip},
     profile::Invalid,
     review::{Finished, Item, Review, ReviewId, Sheet, Status},
-    support::{Face, Piece},
+    support::{Face, Support, SupportId},
 };
 use memora::usecases::maintenance::Relearning;
 
@@ -51,6 +54,13 @@ pub struct ReviewView {
     /// J qui porte `main`, au lieu du premier.
     main_in: Option<ReviewId>,
     _slider: Subscription,
+    /// Cartes et fiches de chaque J de `sections`, vides avant le dernier score.
+    supports: Vec<Vec<Support>>,
+    /// Carte ou fiche affichée à la place de la séance, qui reste telle quelle.
+    reading: Option<(Entity<CardViewer>, Subscription)>,
+    /// J et support ouverts en dernier : le clavier revient sur leur bouton.
+    opened: Option<(ReviewId, SupportId)>,
+    opener: FocusHandle,
 }
 
 /// Un J terminé ici.
@@ -84,6 +94,10 @@ impl ReviewView {
             main: cx.focus_handle().tab_stop(true),
             main_in: None,
             _slider: changes,
+            supports: Vec::new(),
+            reading: None,
+            opened: None,
+            opener: cx.focus_handle().tab_stop(true),
         };
         view.show(bubble, cx);
         view
@@ -100,6 +114,50 @@ impl ReviewView {
             (self.slider, self._slider) = new_slider(cx);
             self.scoring = scoring;
         }
+        self.load_supports(cx);
+        cx.notify();
+    }
+
+    /// Un J redevenu sans score les masque de nouveau, même celui qu'on lisait.
+    fn load_supports(&mut self, cx: &mut Context<Self>) {
+        if self.unscored().is_some() {
+            self.supports.clear();
+            self.reading = None;
+            return;
+        }
+        let state = self.state.read(cx);
+        let supports = self.sections.iter().map(|section| {
+            let found = state.load_with(|s| s.review_supports(&section.session.review.id));
+            // Illisibles pour l'instant, la liste à cocher reste utilisable.
+            found.unwrap_or_default()
+        });
+        self.supports = supports.collect();
+    }
+
+    fn read(&mut self, review: ReviewId, rank: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self
+            .sections
+            .iter()
+            .position(|s| s.session.review.id == review);
+        let Some(supports) = found.and_then(|at| self.supports.get(at)).cloned() else {
+            return;
+        };
+        let Some(support) = supports.get(rank) else {
+            return;
+        };
+        self.opened = Some((review, support.id.clone()));
+        let state = self.state.clone();
+        let back = "Revenir à la séance";
+        let viewer = cx.new(|cx| CardViewer::new(state, supports, rank, back, cx));
+        let closed = cx.subscribe_in(&viewer, window, |this, _, _: &Left, window, cx| {
+            this.reading = None;
+            back_to_top(cx);
+            focus_on(&this.opener, window, cx);
+            cx.notify();
+        });
+        back_to_top(cx);
+        viewer.update(cx, |viewer, cx| viewer.focus(window, cx));
+        self.reading = Some((viewer, closed));
         cx.notify();
     }
 
@@ -112,6 +170,9 @@ impl ReviewView {
     /// Place le clavier sur ce qu'il y a à faire.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.main_in = None;
+        if let Some((viewer, _)) = &self.reading {
+            return viewer.update(cx, |viewer, cx| viewer.focus(window, cx));
+        }
         let control = match self.unscored() {
             Some(_) => self.slider.read(cx).focus_handle(cx),
             None => self.main.clone(),
@@ -255,6 +316,10 @@ impl ReviewView {
                 let date = finished.attempt.date;
                 state.update(cx, |state, _| state.count_finished(date));
                 let section = self.sections.remove(rank);
+                // Avec sa section : une relecture en échec ne les décale pas.
+                if rank < self.supports.len() {
+                    self.supports.remove(rank);
+                }
                 self.results.push(Outcome {
                     course_date: section.course_date,
                     finished,
@@ -458,12 +523,52 @@ impl ReviewView {
             )
     }
 
+    /// Cartes et fiches du J, ouvertes à la demande, sans rien valider.
+    fn linked(
+        &self,
+        review: &ReviewId,
+        supports: &[Support],
+        colors: Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        if supports.is_empty() {
+            return None;
+        }
+        let buttons = supports.iter().enumerate().map(|(rank, support)| {
+            let id = review.clone();
+            let open = cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if is_first(event) {
+                    this.read(id.clone(), rank, window, cx);
+                }
+            });
+            let key = format!("support-{}-{}", review.as_str(), support.id.as_str());
+            let label = labels::support(&support.face);
+            let button = Button::new(SharedString::from(key), label, colors, open);
+            let last = self.opened.as_ref();
+            if last.is_some_and(|(of, id)| of == review && *id == support.id) {
+                button.tracked(&self.opener)
+            } else {
+                button
+            }
+        });
+        let buttons: Vec<_> = buttons.collect();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(heading("titre-supports", 2, "Cartes et fiches de ce cours"))
+                .child(row().children(buttons)),
+        )
+    }
+
     /// Liste et fin d'un J. `first` porte le premier contrôle à atteindre.
     fn section(
         &self,
         section: &Section,
         first: bool,
         name: &str,
+        supports: &[Support],
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -525,6 +630,7 @@ impl ReviewView {
                 None => paragraph("sans-notion", "Ce cours n’a pas de notion à cocher."),
             })
             .children(targeted)
+            .children(self.linked(&review.id, supports, colors, cx))
             .child(row().child(if only_finish {
                 finish.tracked(&self.main)
             } else {
@@ -562,16 +668,7 @@ impl ReviewView {
                     .iter()
                     .filter_map(|card| match &card.face {
                         Face::Card { front } => Some(front.clone()),
-                        // En toutes lettres : un lecteur d'écran peut taire des points.
-                        Face::Cloze { pieces } => Some(
-                            pieces
-                                .iter()
-                                .map(|piece| match piece {
-                                    Piece::Text(text) => text.as_str(),
-                                    Piece::Gap => "[trou]",
-                                })
-                                .collect(),
-                        ),
+                        Face::Cloze { pieces } => Some(labels::pieces(pieces)),
                         Face::Sheet { .. } => None,
                     })
                     .collect(),
@@ -669,6 +766,9 @@ fn result(rank: usize, outcome: &Outcome, colors: Palette) -> Stateful<Div> {
 impl Render for ReviewView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.state.read(cx).colors();
+        if let Some((viewer, _)) = &self.reading {
+            return div().child(viewer.clone());
+        }
         self.slider
             .update(cx, |slider, cx| slider.set_colors(colors, cx));
         let mut results = Vec::new();
@@ -710,7 +810,8 @@ impl Render for ReviewView {
                 });
                 for (rank, section) in self.sections.iter().enumerate() {
                     let first = rank == main.unwrap_or(0);
-                    sections.push(self.section(section, first, &names[rank], colors, cx));
+                    let supports = self.supports.get(rank).map_or(&[][..], Vec::as_slice);
+                    sections.push(self.section(section, first, &names[rank], supports, colors, cx));
                 }
                 page.children(sections)
             }

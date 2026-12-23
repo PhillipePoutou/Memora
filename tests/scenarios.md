@@ -71,3 +71,17 @@ Profil fictif avec deux matières.
 | R38-20 | Trois lignes dont une avec une date illisible, en confirmer deux, créer, corriger, recréer | La ligne créée est verrouillée, les autres gardent leur saisie, un seul J de plus au second essai |
 | R38-21 | Commencer un contrôle, un créneau, un cours et une saisie groupée, changer d’écran et revenir | Saisies retrouvées, rien d’écrit |
 | R38-22 | Refaire R38-15 à R38-21 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Menu à onze entrées utilisable, focus visible, rien hors de l’écran |
+
+## Recette à l’écran, client ordinateur : cartes et fiches
+
+Profil fictif avec une matière, deux chapitres et un J0 à faire.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R38-23 | Créer une carte sur deux lignes, liée au chapitre, avec un nouveau paquet ; la retourner, la cacher | Entrée passe à la ligne. Verso absent avant le retournement, avec un lecteur d’écran aussi. Animation de dépliage |
+| R38-24 | Créer un texte à trous long de plusieurs paragraphes, masquer trois passages au clavier puis à la souris, le corriger | Passages surlignés et soulignés, mise en page gardée, solutions intactes après correction |
+| R38-25 | Retourner une carte avec les animations réduites | Le verso s’affiche d’un coup |
+| R38-26 | Dans la séance, avant puis après le score, cocher une case, ouvrir une carte et une fiche, revenir | Rien avant le score. Au retour, cases et score inchangés, J non terminé |
+| R38-27 | Filtrer par cours, décocher ses liaisons sous la carte, retirer le filtre | La carte quitte le cours et reste dans la bibliothèque |
+| R38-28 | Commencer une carte, changer d’écran, revenir, puis annuler | Saisie retrouvée, rien d’écrit |
+| R38-29 | Refaire R38-23 à R38-28 au clavier, petite fenêtre, zoom 200 %, dans les deux thèmes | Focus visible, curseur toujours à l’écran pendant la saisie d’un long texte, rien hors de l’écran |

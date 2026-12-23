@@ -1,4 +1,4 @@
-//! Champ de texte d'une ligne.
+//! Champ de texte, d'une ligne ou de plusieurs (voir `area`).
 //!
 //! Adapté de `examples/input.rs` de GPUI 0.3.0, Copyright 2022-2025 Zed
 //! Industries, Inc., licence Apache-2.0 (voir `desktop/licenses/GPUI-APACHE-2.0`).
@@ -18,6 +18,8 @@ use memora::domain::preferences::Theme;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
+mod area;
+
 actions!(
     text_field,
     [
@@ -35,10 +37,21 @@ actions!(
         Paste,
         Cut,
         Copy,
+        Up,
+        Down,
+        SelectUp,
+        SelectDown,
+        Newline,
+        WordLeft,
+        WordRight,
+        SelectWordLeft,
+        SelectWordRight,
     ]
 );
 
-const CONTEXT: Option<&str> = Some("TextField");
+const CONTEXT: Option<&str> = Some("TextField || TextArea");
+/// Ce qui n'a de sens que sur plusieurs lignes. Entrée n'y valide pas le formulaire.
+const AREA: Option<&str> = Some("TextArea");
 
 pub fn key_bindings() -> Vec<KeyBinding> {
     let mut keys = vec![
@@ -53,7 +66,30 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("end", End, CONTEXT),
         KeyBinding::new("shift-home", SelectHome, CONTEXT),
         KeyBinding::new("shift-end", SelectEnd, CONTEXT),
+        KeyBinding::new("up", Up, AREA),
+        KeyBinding::new("down", Down, AREA),
+        KeyBinding::new("shift-up", SelectUp, AREA),
+        KeyBinding::new("shift-down", SelectDown, AREA),
+        KeyBinding::new("enter", Newline, AREA),
+        KeyBinding::new("shift-enter", Newline, AREA),
     ];
+    // Mot à mot : Option sur macOS, Contrôle ailleurs.
+    let word = if cfg!(target_os = "macos") {
+        ["alt-left", "alt-right", "alt-shift-left", "alt-shift-right"]
+    } else {
+        [
+            "ctrl-left",
+            "ctrl-right",
+            "ctrl-shift-left",
+            "ctrl-shift-right",
+        ]
+    };
+    keys.extend([
+        KeyBinding::new(word[0], WordLeft, CONTEXT),
+        KeyBinding::new(word[1], WordRight, CONTEXT),
+        KeyBinding::new(word[2], SelectWordLeft, CONTEXT),
+        KeyBinding::new(word[3], SelectWordRight, CONTEXT),
+    ]);
     if cfg!(target_os = "macos") {
         keys.extend([
             KeyBinding::new("cmd-left", Home, CONTEXT),
@@ -91,6 +127,14 @@ pub struct TextField {
     /// Partie du texte sortie par la gauche.
     scroll: Pixels,
     selecting: bool,
+    multiline: bool,
+    /// Passages masqués d'un texte à trous, en octets, dans l'ordre et sans
+    /// chevauchement. Ils suivent les modifications du texte.
+    gaps: Vec<Range<usize>>,
+    /// Lignes mises en page d'un champ de plusieurs lignes.
+    rows: area::Rows,
+    /// Le curseur vient de bouger : la page doit le suivre.
+    follow_caret: bool,
 }
 
 impl TextField {
@@ -107,6 +151,62 @@ impl TextField {
             bounds: None,
             scroll: px(0.),
             selecting: false,
+            multiline: false,
+            gaps: Vec::new(),
+            rows: area::Rows::default(),
+            follow_caret: false,
+        }
+    }
+
+    /// Champ de plusieurs lignes, où les retours à la ligne sont gardés.
+    pub fn area(label: impl Into<SharedString>, content: &str, cx: &mut Context<Self>) -> Self {
+        Self {
+            multiline: true,
+            ..Self::new(label, content, cx)
+        }
+    }
+
+    pub fn gaps(&self) -> &[Range<usize>] {
+        &self.gaps
+    }
+
+    /// Remplace le texte et ses passages masqués.
+    pub fn set_masked(&mut self, text: &str, gaps: Vec<Range<usize>>, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        self.gaps = gaps;
+    }
+
+    /// Masque la sélection, avec les trous qu'elle chevauche. Faux sans sélection.
+    pub fn mask_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        let mut masked = self.selected.clone();
+        if masked.is_empty() {
+            return false;
+        }
+        self.gaps.retain(|gap| {
+            let apart = gap.end <= masked.start || gap.start >= masked.end;
+            if !apart {
+                masked = masked.start.min(gap.start)..masked.end.max(gap.end);
+            }
+            apart
+        });
+        let rank = self.gaps.partition_point(|gap| gap.start < masked.start);
+        self.gaps.insert(rank, masked);
+        cx.notify();
+        true
+    }
+
+    /// Rend le clavier au champ en ne montrant que son curseur : un long texte ne
+    /// revient pas à son début.
+    pub fn focus_caret(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.follow_caret = true;
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    pub fn unmask(&mut self, rank: usize, cx: &mut Context<Self>) {
+        if rank < self.gaps.len() {
+            self.gaps.remove(rank);
+            cx.notify();
         }
     }
 
@@ -120,6 +220,7 @@ impl TextField {
         self.selected = text.len()..text.len();
         self.reversed = false;
         self.marked = None;
+        self.gaps.clear();
         cx.notify();
     }
 
@@ -141,6 +242,7 @@ impl TextField {
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         self.selected = offset..offset;
         self.reversed = false;
+        self.follow_caret = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -155,6 +257,7 @@ impl TextField {
             self.reversed = !self.reversed;
             self.selected = self.selected.end..self.selected.start;
         }
+        self.follow_caret = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -202,19 +305,97 @@ impl TextField {
     }
 
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, window, cx);
+        self.move_to(self.line_start(), window, cx);
     }
 
     fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(self.content.len(), window, cx);
+        self.move_to(self.line_end(), window, cx);
     }
 
     fn select_home(&mut self, _: &SelectHome, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(0, window, cx);
+        self.select_to(self.line_start(), window, cx);
     }
 
     fn select_end(&mut self, _: &SelectEnd, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_to(self.content.len(), window, cx);
+        self.select_to(self.line_end(), window, cx);
+    }
+
+    /// Début de la ligne saisie où se trouve le curseur.
+    fn line_start(&self) -> usize {
+        if !self.multiline {
+            return 0;
+        }
+        self.content[..self.cursor()]
+            .rfind('\n')
+            .map_or(0, |at| at + 1)
+    }
+
+    fn line_end(&self) -> usize {
+        if !self.multiline {
+            return self.content.len();
+        }
+        let cursor = self.cursor();
+        let found = self.content[cursor..].find('\n');
+        found.map_or(self.content.len(), |at| cursor + at)
+    }
+
+    fn word_before(&self) -> usize {
+        let cursor = self.cursor();
+        let mut words = self.content.unicode_word_indices().rev();
+        words.find(|(at, _)| *at < cursor).map_or(0, |(at, _)| at)
+    }
+
+    fn word_after(&self) -> usize {
+        let cursor = self.cursor();
+        let mut ends = self.content.unicode_word_indices();
+        let found = ends.find(|(at, word)| at + word.len() > cursor);
+        found.map_or(self.content.len(), |(at, word)| at + word.len())
+    }
+
+    fn word_left(&mut self, _: &WordLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.word_before(), window, cx);
+    }
+
+    fn word_right(&mut self, _: &WordRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.word_after(), window, cx);
+    }
+
+    fn select_word_left(
+        &mut self,
+        _: &SelectWordLeft,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_to(self.word_before(), window, cx);
+    }
+
+    fn select_word_right(
+        &mut self,
+        _: &SelectWordRight,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.select_to(self.word_after(), window, cx);
+    }
+
+    fn up(&mut self, _: &Up, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.vertically(-1.), window, cx);
+    }
+
+    fn down(&mut self, _: &Down, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.vertically(1.), window, cx);
+    }
+
+    fn select_up(&mut self, _: &SelectUp, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(self.vertically(-1.), window, cx);
+    }
+
+    fn select_down(&mut self, _: &SelectDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(self.vertically(1.), window, cx);
+    }
+
+    fn newline(&mut self, _: &Newline, window: &mut Window, cx: &mut Context<Self>) {
+        self.insert(None, "\n", window, cx);
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -233,7 +414,8 @@ impl TextField {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.insert(None, &text.replace("\r\n", " "), window, cx);
+            let joined = if self.multiline { "\n" } else { " " };
+            self.insert(None, &text.replace("\r\n", joined), window, cx);
         }
     }
 
@@ -272,6 +454,9 @@ impl TextField {
     }
 
     fn offset_at(&self, position: Point<Pixels>) -> usize {
+        if self.multiline {
+            return self.row_offset_at(position);
+        }
         match (&self.bounds, &self.line) {
             (Some(bounds), Some(line)) if line.text == self.content => {
                 line.closest_index_for_x(position.x - bounds.left() + self.scroll)
@@ -304,17 +489,23 @@ impl TextField {
     }
 
     /// Remplace la plage donnée, sinon la composition en cours, sinon la sélection.
-    /// Rend le début du texte inséré. Un saut de ligne, même dicté, devient une
-    /// espace de même longueur.
-    fn splice(&mut self, range: Option<Range<usize>>, text: &str) -> usize {
-        let text = text.replace(['\n', '\r'], " ");
+    /// Rend le début du texte inséré et sa longueur. Sur une seule ligne, un saut de
+    /// ligne, même dicté, devient une espace de même longueur.
+    fn splice(&mut self, range: Option<Range<usize>>, text: &str) -> (usize, usize) {
+        let text = if self.multiline {
+            text.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            text.replace(['\n', '\r'], " ")
+        };
         let range = range
             .map(|range| self.range_utf8(&range))
             .or(self.marked.take())
             .unwrap_or(self.selected.clone());
         let (head, tail) = (&self.content[..range.start], &self.content[range.end..]);
         self.content = format!("{head}{text}{tail}").into();
-        range.start
+        shift(&mut self.gaps, &range, text.len());
+        self.follow_caret = true;
+        (range.start, text.len())
     }
 
     fn insert(
@@ -324,7 +515,8 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let end = self.splice(range, text) + text.len();
+        let (start, length) = self.splice(range, text);
+        let end = start + length;
         self.selected = end..end;
         self.reversed = false;
         self.marked = None;
@@ -413,9 +605,9 @@ impl EntityInputHandler for TextField {
         if self.is_reset(&range, text) {
             return;
         }
-        let start = self.splice(range, text);
-        let end = start + text.len();
-        self.marked = (!text.is_empty()).then_some(start..end);
+        let (start, length) = self.splice(range, text);
+        let end = start + length;
+        self.marked = (length > 0).then_some(start..end);
         // La sélection demandée est relative au texte inséré.
         self.selected = selected.map_or(end..end, |inner| {
             let base = self.utf16(start);
@@ -434,8 +626,11 @@ impl EntityInputHandler for TextField {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let line = self.line.as_ref().filter(|l| l.text == self.content)?;
         let range = self.range_utf8(&range);
+        if self.multiline {
+            return self.row_bounds(&range, bounds);
+        }
+        let line = self.line.as_ref().filter(|l| l.text == self.content)?;
         let x = |offset| bounds.left() - self.scroll + line.x_for_index(offset);
         Some(Bounds::from_corners(
             point(x(range.start), bounds.top()),
@@ -487,10 +682,18 @@ impl Render for TextField {
             .child(
                 div()
                     .id("champ")
-                    .role(Role::TextInput)
+                    .role(if self.multiline {
+                        Role::MultilineTextInput
+                    } else {
+                        Role::TextInput
+                    })
                     .aria_label(self.label.clone())
                     .aria_value(self.content.clone())
-                    .key_context("TextField")
+                    .key_context(if self.multiline {
+                        "TextArea"
+                    } else {
+                        "TextField"
+                    })
                     .track_focus(&self.focus)
                     .cursor(CursorStyle::IBeam)
                     .relative()
@@ -516,14 +719,53 @@ impl Render for TextField {
                     .on_action(cx.listener(Self::paste))
                     .on_action(cx.listener(Self::cut))
                     .on_action(cx.listener(Self::copy))
+                    .on_action(cx.listener(Self::up))
+                    .on_action(cx.listener(Self::down))
+                    .on_action(cx.listener(Self::select_up))
+                    .on_action(cx.listener(Self::select_down))
+                    .on_action(cx.listener(Self::newline))
+                    .on_action(cx.listener(Self::word_left))
+                    .on_action(cx.listener(Self::word_right))
+                    .on_action(cx.listener(Self::select_word_left))
+                    .on_action(cx.listener(Self::select_word_right))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::mouse_up))
                     .on_mouse_move(cx.listener(Self::mouse_move))
-                    .child(Line(cx.entity()))
+                    .map(|el| {
+                        if self.multiline {
+                            el.child(area::Area(cx.entity()))
+                        } else {
+                            el.child(Line(cx.entity()))
+                        }
+                    })
                     .child(reveal_on_focus(self.focus.clone(), window)),
             )
     }
+}
+
+/// Déplace les passages masqués quand `replaced` devient `length` octets. Une
+/// saisie dans un trou le complète, une saisie à son bord reste visible, et un
+/// trou vidé disparaît.
+fn shift(gaps: &mut Vec<Range<usize>>, replaced: &Range<usize>, length: usize) {
+    let (a, b) = (replaced.start, replaced.end);
+    gaps.retain_mut(|gap| {
+        let (start, end) = (gap.start, gap.end);
+        *gap = if b <= start {
+            start - b + a + length..end - b + a + length
+        } else if a >= end {
+            start..end
+        } else if a >= start && b <= end {
+            start..end - (b - a) + length
+        } else if a < start && b < end {
+            a + length..end - b + a + length
+        } else if a > start {
+            start..a
+        } else {
+            a..a
+        };
+        gap.start < gap.end
+    });
 }
 
 /// Texte, curseur et sélection, avec l'accès à la saisie du système.
@@ -648,6 +890,24 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
 
+    #[test]
+    fn hidden_passages_follow_what_is_typed() {
+        let after = |replaced: Range<usize>, length| {
+            let mut gaps: Vec<_> = std::iter::once(4..8).collect();
+            shift(&mut gaps, &replaced, length);
+            gaps.first().cloned()
+        };
+        assert_eq!(after(0..0, 2), Some(6..10)); // avant
+        assert_eq!(after(4..4, 1), Some(5..9)); // au bord gauche
+        assert_eq!(after(8..8, 1), Some(4..8)); // au bord droit
+        assert_eq!(after(6..6, 3), Some(4..11)); // dedans
+        assert_eq!(after(4..8, 2), Some(4..6)); // corrigé en entier
+        assert_eq!(after(4..8, 0), None); // effacé
+        assert_eq!(after(2..6, 1), Some(3..5)); // à cheval à gauche
+        assert_eq!(after(6..10, 1), Some(4..6)); // à cheval à droite
+        assert_eq!(after(2..10, 1), None);
+    }
+
     #[gpui::test]
     fn an_input_method_reset_keeps_the_selection(cx: &mut TestAppContext) {
         let (field, cx) = cx.add_window_view(|_, cx| TextField::new("Nom", "Zoé", cx));
@@ -671,6 +931,56 @@ mod tests {
             field.select_all(&SelectAll, window, cx);
             field.delete(&Delete, window, cx);
             assert_eq!(field.text(), "");
+        });
+    }
+
+    #[gpui::test]
+    fn an_area_keeps_its_lines_and_moves_through_them(cx: &mut TestAppContext) {
+        let (field, cx) =
+            cx.add_window_view(|_, cx| TextField::area("Texte", "un deux\ntrois quatre", cx));
+        cx.run_until_parked();
+        field.update_in(cx, |field, window, cx| {
+            field.up(&Up, window, cx);
+            assert!(field.cursor() <= "un deux".len());
+            field.down(&Down, window, cx);
+            assert!(field.cursor() > "un deux".len());
+            field.home(&Home, window, cx);
+            assert_eq!(field.cursor(), "un deux\n".len());
+            field.word_left(&WordLeft, window, cx);
+            assert_eq!(field.cursor(), "un ".len());
+            field.select_word_right(&SelectWordRight, window, cx);
+            assert_eq!(field.selected, 3..7);
+
+            // Un trou chevauché est absorbé, un saut de ligne collé est gardé.
+            assert!(field.mask_selection(cx));
+            field.selected = 5..11;
+            assert!(field.mask_selection(cx));
+            assert_eq!(field.gaps(), std::slice::from_ref(&(3..11)));
+            field.end(&End, window, cx);
+            field.insert(None, "\r\n!", window, cx);
+            assert_eq!(field.text(), "un deux\ntrois quatre\n!");
+
+            // Un clic sous le texte vise sa dernière ligne, pas son début.
+            field.set_text("abc", cx);
+        });
+        cx.run_until_parked();
+        field.update_in(cx, |field, window, cx| {
+            let bounds = field.bounds.unwrap();
+            let below = point(bounds.right() - px(1.), bounds.bottom() - px(1.));
+            assert_eq!(field.offset_at(below), 3);
+
+            field.set_text(&"mot ".repeat(400), cx);
+            field.move_to(0, window, cx);
+        });
+        cx.run_until_parked();
+        field.update_in(cx, |field, window, cx| {
+            // Au repli, le curseur descend ligne par ligne.
+            field.down(&Down, window, cx);
+            let first = field.cursor();
+            field.down(&Down, window, cx);
+            assert!(first > 0 && field.cursor() == first * 2, "{first}");
+            field.up(&Up, window, cx);
+            assert_eq!(field.cursor(), first);
         });
     }
 }
