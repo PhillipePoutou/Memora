@@ -605,6 +605,23 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
 
+## Choix provisoires de la liaison Swift et Kotlin (#39)
+
+Options prudentes et réversibles, à confirmer. Détail dans [Liaison Swift et Kotlin](liaison-mobile.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Outil | UniFFI 0.33.0, version exacte, licence MPL-2.0. Kotlin passe par JNA : le générateur JNI est encore expérimental |
+| Étendue | Premiers écrans mobiles seulement : profil, matière, nouveau J, bulles du jour, séance, planning, simulation. Le reste est listé dans la documentation |
+| Séance | Ouverte par sa bulle, même pour un seul J, pour ne pas révéler une checklist avant le dernier score |
+| Fil de la base | Un fil Rust par base ouverte, opérations une à une. Une longue opération retarde les suivantes, sans bloquer l’écran |
+| Annulation | Une opération commencée va à son terme. Une coroutine Kotlin annulée retire celle qui attendait, une tâche Swift annulée ne change rien |
+| Fermeture | L’opération en cours se termine, celles qui attendent sont refusées |
+| Version | Version de la crate et empreinte du contrat, exigées à l’ouverture. Toute modification de `mobile/src`, même d’un commentaire, change l’empreinte |
+| Interfaces générées | Non versionnées dans Git, régénérées avec la bibliothèque |
+| Refus sans nom | Une erreur du cœur absente du contrat arrive en `Other`, avec son texte : ajouter une erreur au cœur n’oblige pas à changer la liaison |
+| Contrôles | Rust et Kotlin en CI sous Linux, Swift à la main sur un Mac |
+
 ## Choix provisoires des cartes et fiches dans le client ordinateur (#38)
 
 Options prudentes et réversibles, à confirmer. La première tranche saisit les cartes et lit les fiches, la seconde ajoute l’éditeur de fiches en blocs, les images, l’export, l’import et l’impression.

@@ -1,0 +1,53 @@
+# Vecteurs communs J3 et J100, rejoués à l'identique en Rust, Swift et Kotlin (#39).
+# Écrits à la main d'après docs/moteur.md et tests/scenarios.md, jamais produits par le code.
+#
+# Colonnes séparées par des tabulations :
+#   scénario, date de la séance, score, palier, seuil, motif, palier suivant, date suivante, palier perdu
+# Un scénario part d'un profil neuf (Europe/Paris), avec un cours daté de sa première ligne.
+# Les séances ont lieu à midi UTC. « - » : sans objet. Motif « RecallScore » : score refusé,
+# rien n'est écrit et la ligne suivante reprend la même séance.
+
+J3-insuffisant (T02)	2026-10-01	0	0	0	Learned	1	2026-10-02	-
+J3-insuffisant (T02)	2026-10-02	50	1	50	Passed	3	2026-10-04	-
+J3-insuffisant (T02)	2026-10-04	-1	3	60	RecallScore	-	-	-
+J3-insuffisant (T02)	2026-10-04	101	3	60	RecallScore	-	-	-
+J3-insuffisant (T02)	2026-10-04	256	3	60	RecallScore	-	-	-
+J3-insuffisant (T02)	2026-10-04	40	3	60	BelowThreshold	3	2026-10-05	-
+J3-insuffisant (T02)	2026-10-05	55	3	60	BelowThreshold	3	2026-10-06	-
+J3-insuffisant (T02)	2026-10-06	60	3	60	Passed	7	2026-10-10	-
+
+J3-en-retard (T03)	2026-10-01	80	0	0	Learned	1	2026-10-02	-
+J3-en-retard (T03)	2026-10-02	50	1	50	Passed	3	2026-10-04	-
+J3-en-retard (T03)	2026-10-07	60	3	60	Passed	7	2026-10-11	-
+
+J3-excellent (T06)	2026-10-01	0	0	0	Learned	1	2026-10-02	-
+J3-excellent (T06)	2026-10-02	50	1	50	Passed	3	2026-10-04	-
+J3-excellent (T06)	2026-10-04	100	3	60	Passed	7	2026-10-09	-
+
+J3-zero	2026-10-01	0	0	0	Learned	1	2026-10-02	-
+J3-zero	2026-10-02	50	1	50	Passed	3	2026-10-04	-
+J3-zero	2026-10-04	0	3	60	Forgotten	1	2026-10-05	3
+J3-zero	2026-10-05	50	1	50	Recovering	3	2026-10-06	3
+J3-zero	2026-10-06	60	3	60	Passed	7	2026-10-10	-
+
+J100-insuffisant (T05)	2027-11-20	0	0	0	Learned	1	2027-11-21	-
+J100-insuffisant (T05)	2027-11-21	50	1	50	Passed	3	2027-11-23	-
+J100-insuffisant (T05)	2027-11-23	60	3	60	Passed	7	2027-11-27	-
+J100-insuffisant (T05)	2027-11-27	70	7	70	Passed	15	2027-12-05	-
+J100-insuffisant (T05)	2027-12-05	80	15	80	Passed	30	2027-12-20	-
+J100-insuffisant (T05)	2027-12-20	90	30	90	Passed	60	2028-01-19	-
+J100-insuffisant (T05)	2028-01-19	95	60	95	Passed	100	2028-02-28	-
+J100-insuffisant (T05)	2028-02-28	101	100	97	RecallScore	-	-	-
+J100-insuffisant (T05)	2028-02-28	-1	100	97	RecallScore	-	-	-
+J100-insuffisant (T05)	2028-02-28	85	100	97	BelowThreshold	100	2028-02-29	-
+J100-insuffisant (T05)	2028-02-29	97	100	97	Finished	-	-	-
+
+J100-zero	2027-11-20	0	0	0	Learned	1	2027-11-21	-
+J100-zero	2027-11-21	50	1	50	Passed	3	2027-11-23	-
+J100-zero	2027-11-23	60	3	60	Passed	7	2027-11-27	-
+J100-zero	2027-11-27	70	7	70	Passed	15	2027-12-05	-
+J100-zero	2027-12-05	80	15	80	Passed	30	2027-12-20	-
+J100-zero	2027-12-20	90	30	90	Passed	60	2028-01-19	-
+J100-zero	2028-01-19	95	60	95	Passed	100	2028-02-28	-
+J100-zero	2028-02-28	0	100	97	Forgotten	1	2028-02-29	100
+J100-zero	2028-02-29	50	1	50	Recovering	3	2028-03-01	100

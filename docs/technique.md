@@ -1,6 +1,6 @@
 # Architecture native
 
-Voir la [décision d’architecture](adr-001.md). Les contrats HTTP ci-dessous concernent les futurs services facultatifs. Les révisions locales passent directement par les cas d’usage Rust.
+Voir la [décision d’architecture](adr-001.md). Les contrats HTTP ci-dessous concernent les futurs services facultatifs. Les révisions locales passent directement par les cas d’usage Rust, à travers la [liaison](liaison-mobile.md) pour Swift et Kotlin.
 
 ## Modèle logique
 

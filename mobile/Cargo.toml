@@ -1,0 +1,38 @@
+[package]
+name = "memora-mobile"
+# Version commune aux interfaces Swift et Kotlin et à la bibliothèque : `build.rs` y
+# ajoute l'empreinte du contrat.
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+# cdylib : Android, JVM et tests Swift. staticlib : iPhone. lib : tests Rust.
+crate-type = ["cdylib", "staticlib", "lib"]
+
+[[bin]]
+name = "memora-bindgen"
+path = "bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# Générateur Swift et Kotlin, jamais lié à la bibliothèque livrée.
+bindgen = ["uniffi/bindgen", "dep:anyhow"]
+# Panique volontaire, pour les seuls tests de la frontière. Jamais dans une application.
+provoked-panic = []
+
+[dependencies]
+memora = { path = ".." }
+anyhow = { version = "1", optional = true }
+chrono = { version = "0.4", default-features = false }
+# Réponse du fil de la base. MIT ou Apache-2.0, déjà compilée pour GPUI.
+futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+# MPL-2.0. Version exacte : le code généré et la bibliothèque en dépendent ensemble.
+uniffi = { version = "=0.33.0", default-features = false, features = ["macro-scaffolding"] }
+
+[build-dependencies]
+sha2 = "0.11"
+
+[dev-dependencies]
+futures-executor = "0.3"
+rusqlite = "0.37"
