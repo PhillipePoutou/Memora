@@ -53,10 +53,10 @@ impl Schools for Store {
                 // Reste d'une connexion qui n'a pas abouti : ne pas en ajouter un autre.
                 tx.execute(
                     "DELETE FROM schools AS s WHERE profile_id = ? AND connected = 0
-                         AND last_success_utc IS NULL AND retry_utc IS NULL AND NOT EXISTS(
+                         AND last_success_utc IS NULL AND coalesce(retry_utc, 0) <= ? AND NOT EXISTS(
                              SELECT 1 FROM school_subjects l
                              WHERE l.profile_id = s.profile_id AND l.school_id = s.id)",
-                    [owner.as_str()],
+                    params![owner.as_str(), now_utc],
                 )?;
                 let id: Option<String> = tx
                     .query_row(
@@ -114,6 +114,7 @@ impl Schools for Store {
             return Ok(false);
         }
         if data == Imported::Erase {
+            lift_cancellations(&tx, owner, id)?;
             for sql in [
                 "DELETE FROM exams WHERE profile_id = ?1 AND source = 'school' AND id IN (
                      SELECT exam_id FROM school_grades WHERE profile_id = ?1 AND school_id = ?2)",
@@ -326,6 +327,39 @@ fn around(day: NaiveDate) -> (NaiveDate, NaiveDate) {
     )
 }
 
+/// Retire les annulations posées par l'import : sans ses cours, plus rien ne les
+/// lèverait, et l'élève pourrait manquer un cours rétabli.
+fn lift_cancellations(db: &Connection, owner: &ProfileId, school: &SchoolId) -> Result<()> {
+    let imposed: Vec<(String, String)> = db
+        .prepare(
+            "SELECT DISTINCT slot_id, day FROM school_lessons
+             WHERE profile_id = ? AND school_id = ? AND imposed = 1 AND slot_id IS NOT NULL",
+        )?
+        .query_map([owner.as_str(), school.as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for (slot, day) in imposed {
+        let day = day
+            .parse()
+            .map_err(|_| StoreError::Unreadable("jour importé"))?;
+        let Some(slot) = timetable::read(db, owner, &slot)? else {
+            continue;
+        };
+        if slot.exceptions.get(&day) == Some(&Change::Cancelled) {
+            accepted(timetable::except(
+                db,
+                owner,
+                &slot.id,
+                slot.version,
+                day,
+                None,
+            )?)?;
+        }
+    }
+    Ok(())
+}
+
 /// Un import en cours, dans sa transaction.
 struct Run<'a> {
     db: &'a Connection,
@@ -504,7 +538,7 @@ impl Run<'_> {
         manual.retain(|s| s.source == SlotSource::Manual);
         let mut follows = self.slot_answers()?;
         let mut touched: BTreeSet<(String, NaiveDate)> = BTreeSet::new();
-        // Créneaux saisis et jours qu'un cours d'état inconnu occupe aussi.
+        // Créneaux et jours qu'un cours d'état inconnu occupe aussi.
         let mut doubtful: HashSet<(String, NaiveDate)> = HashSet::new();
         for lesson in lessons {
             let Some(subject) = self.linked.get(&lesson.subject).cloned() else {
@@ -553,6 +587,9 @@ impl Run<'_> {
             }
             let cancelled = lesson.cancelled.unwrap_or(row.cancelled);
             if let Some(id) = &row.slot {
+                if lesson.cancelled.is_none() {
+                    doubtful.insert((id.as_str().to_owned(), lesson.day));
+                }
                 touched.insert((id.as_str().to_owned(), lesson.day));
                 self.refresh_slot(id, &row, lesson)?;
             }
@@ -570,8 +607,9 @@ impl Run<'_> {
             }
             self.save_lesson(lesson, &subject, row.slot.as_ref(), cancelled)?;
         }
-        for (slot, day) in touched.difference(&doubtful.into_iter().collect()) {
-            self.settle_cancellation(&SlotId::new(slot), *day, &weeks)?;
+        for at in touched {
+            let doubt = doubtful.contains(&at);
+            self.settle_cancellation(&SlotId::new(at.0), at.1, doubt, &weeks)?;
         }
         Ok(())
     }
@@ -737,11 +775,13 @@ impl Run<'_> {
     }
 
     /// Montre l'annulation d'un jour dont tous les cours lus sont annulés, ou retire
-    /// celle que l'import avait posée. Ce que l'élève a changé ce jour-là reste.
+    /// celle que l'import avait posée. Ce que l'élève a changé ce jour-là reste. Un
+    /// `doubt` sur l'un des cours empêche de poser l'annulation, pas de la lever.
     fn settle_cancellation(
         &mut self,
         id: &SlotId,
         day: NaiveDate,
+        doubt: bool,
         weeks: &WeekCalendar,
     ) -> Result<()> {
         let date = day.to_string();
@@ -753,7 +793,7 @@ impl Run<'_> {
                  WHERE profile_id = ? AND school_id = ? AND slot_id = ? AND day = ?",
             )?
             .query_row(key, |r| Ok((r.get(0)?, r.get(1)?)))?;
-        if cancelled == imposed.is_some() {
+        if cancelled == imposed.is_some() || (cancelled && doubt) {
             return Ok(());
         }
         let slot = self.slot(id)?;
@@ -800,7 +840,7 @@ impl Run<'_> {
         let mut left = Vec::new();
         for ((subject, day), grades) in groups {
             let subject = SubjectId::new(subject);
-            for grade in self.recognized(&subject, day, grades)? {
+            for grade in self.recognized(&subject, day, grades, batch)? {
                 left.push((grade, subject.clone()));
             }
         }
@@ -816,6 +856,7 @@ impl Run<'_> {
         subject: &SubjectId,
         day: NaiveDate,
         grades: Vec<&'g Grade>,
+        batch: &Batch,
     ) -> Result<Vec<&'g Grade>> {
         let (owner, school) = (self.owner.as_str(), self.school);
         let mut rows = grade_rows(
@@ -834,7 +875,11 @@ impl Run<'_> {
         }
         // Une seule note avant et après, sous le même identifiant : elle est corrigée.
         // À plusieurs, l'identifiant ne suffit pas, car le rang a pu se décaler.
-        let alone = rows.len() == 1 && grades.len() == 1;
+        // Pas si la même note paraît un autre jour : elle a sans doute été redatée.
+        let alone = match (&rows[..], &grades[..]) {
+            ([row], [_]) => !self.redated(row, subject, batch)?,
+            _ => false,
+        };
         let mut pairs: Vec<(&Grade, GradeRow)> = Vec::new();
         let mut left = grades;
         // D'abord ce qui n'a pas changé, de préférence sous le même identifiant.
@@ -880,6 +925,25 @@ impl Run<'_> {
             }
         }
         Ok(left)
+    }
+
+    /// Le lot contient-il, à quelques jours près, une note encore inconnue de même
+    /// valeur que celle-ci ?
+    fn redated(&self, row: &GradeRow, subject: &SubjectId, batch: &Batch) -> Result<bool> {
+        let (from, to) = around(row.day);
+        for grade in &batch.grades {
+            if grade.day != row.day
+                && (from..=to).contains(&grade.day)
+                && grade.received == row.received
+                && self.linked.get(&grade.subject) == Some(subject)
+            {
+                let same = params![self.owner.as_str(), self.school, grade.remote];
+                if grade_rows(self.db, "remote = ?3", same)?.is_empty() {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn refresh_grade(&mut self, grade: &Grade, subject: &SubjectId, row: GradeRow) -> Result<()> {

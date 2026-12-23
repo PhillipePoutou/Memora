@@ -26,7 +26,9 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 
 ## Contrats proposés
 
-API sous /v1. Déduire le compte de la session authentifiée. Dates métier au format AAAA-MM-JJ, instants techniques UTC. Les noms ci-dessous définissent les responsabilités, sans prétendre que le serveur existe.
+Comptes, sessions et profils rattachés existent : leur contrat est dans [Service facultatif](serveur.md). Les opérations ci-dessous restent des propositions.
+
+API sous /v1. Déduire le compte de la session authentifiée. Dates métier au format AAAA-MM-JJ, instants techniques UTC. Les noms ci-dessous définissent les responsabilités, sans prétendre que ces routes existent.
 
 | Opération | Entrée | Résultat |
 |---|---|---|

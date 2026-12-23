@@ -123,7 +123,8 @@ fn key(id: &str) -> Option<String> {
 
 fn label(text: &str) -> Option<String> {
     let text: String = spaced(text).chars().take(MAX_LABEL).collect();
-    let text = text.trim_end().to_owned();
+    // La coupe peut ne laisser que des signes invisibles.
+    let text = spaced(&text);
     (!text.is_empty()).then_some(text)
 }
 

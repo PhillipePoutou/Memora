@@ -22,6 +22,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0016_sheets.sql"),
     include_str!("migrations/0018_preparations.sql"),
     include_str!("migrations/0019_reminders.sql"),
+    include_str!("migrations/0022_account_links.sql"),
+    // Livrée après la 0022, donc jouée après elle.
     include_str!("migrations/0021_school_import.sql"),
 ];
 
@@ -80,6 +82,7 @@ mod tests {
         11882756526524608889,
         5356932520463390890,
         16238398091742457465,
+        9881221123431554461,
         4986795363973951979,
     ];
 

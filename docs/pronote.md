@@ -149,12 +149,12 @@ Rien ne démarre seul : ni minuterie ni tâche de fond. L’écran décide quand
 - Une évaluation ou un créneau retiré par l’élève ne revient pas.
 - Ce qui manque dans une lecture n’est ni supprimé ni annulé. Un cours que Pronote retire sans l’annuler reste donc affiché.
 - Un cours qui change d’heure dans Pronote paraît nouveau, car son identifiant contient l’heure. L’ancien reste, annulé si Pronote le dit. Si les deux suivent un même créneau saisi, l’annulation du nouveau n’y est donc pas reportée.
-- Une note retirée par l’enseignant puis remplacée par une autre, le même jour, dans la même matière et au même rang, ne se distingue pas d’une correction : l’évaluation prend la nouvelle valeur.
+- Une note retirée par l’enseignant puis remplacée par une autre, le même jour, dans la même matière et au même rang, ne se distingue pas d’une correction : l’évaluation prend la nouvelle valeur. Si l’élève avait retiré cette évaluation, la note reste écartée, sans être comptée. Si l’ancienne valeur paraît à un autre jour proche, Memora demande.
 - L’import ne lève que les annulations qu’il a posées. Celle de l’élève reste, même si Pronote a aussi annulé puis rétabli le cours.
 - Corriger une évaluation importée demande de lui choisir un chapitre, comme pour toute évaluation saisie.
 
 ### En base
 
-Migration 0021 : établissements (référence locale aléatoire, sans nom ni adresse), correspondances des matières, cours et notes, réponses sur les créneaux. Les correspondances restent après une déconnexion, pour qu’une reconnexion ne crée pas de doublon. `Imported::Erase` retire les évaluations et créneaux créés par l’import, avec les chapitres et préparations que l’élève y a ajoutés ; les matières restent, faute de suppression possible, ainsi que les notes et annulations reportées sur ses propres saisies.
+Migration 0021 : établissements (référence locale aléatoire, sans nom ni adresse), correspondances des matières, cours et notes, réponses sur les créneaux. Les correspondances restent après une déconnexion, pour qu’une reconnexion ne crée pas de doublon. `Imported::Erase` retire les évaluations et créneaux créés par l’import, avec les chapitres et préparations que l’élève y a ajoutés ; les matières restent, faute de suppression possible, ainsi que les notes reportées sur ses propres évaluations. Les annulations posées par l’import sur ses créneaux sont retirées.
 
 La sauvegarde emporte les correspondances et la date du dernier succès, jamais l’accord, la connexion ni l’attente : un profil restauré est déconnecté.

@@ -1172,5 +1172,128 @@ fn a_connection_that_failed_leaves_no_school_behind() {
     for _ in 0..3 {
         import::declare_consent(&store, &owner, None, NOW).unwrap();
     }
+    // Même après un « trop d'essais » dont l'attente est finie.
+    for turn in 0..3 {
+        let now = NOW + turn * 7200;
+        let id = import::declare_consent(&store, &owner, None, now)
+            .unwrap()
+            .id;
+        import::postpone(&store, &owner, &id, Duration::from_secs(3600), now).unwrap();
+    }
     assert_eq!(import::schools(&store, &owner).unwrap().len(), 1);
+}
+
+/// Seconde relecture de #114 : sans ses cours, rien ne lèverait plus l'annulation.
+#[test]
+fn erasing_also_lifts_the_cancellations_of_the_import() {
+    let pupil = Pupil::new("erase-cancelled");
+    let maths = pupil.subject("Mathématiques");
+    pupil.subject("Anglais");
+    let first = date("2029-09-03");
+    let typed = pupil.slot(SlotDetails::new(
+        maths,
+        Weekday::Mon,
+        hours("08:00", "09:00"),
+        first,
+    ));
+    let (store, owner) = (&pupil.store, &pupil.owner);
+    let own = date("2030-01-14");
+    timetable::change(
+        store,
+        owner,
+        &typed.id,
+        typed.version,
+        own,
+        Change::Cancelled,
+    )
+    .unwrap();
+    let mut cancelled = usual();
+    if let Ok(Reading::Available(lessons)) = &mut cancelled.lessons {
+        lessons[0].cancelled = Some(true);
+        lessons[1].cancelled = Some(true);
+    }
+    assert_eq!(pupil.done(&cancelled).cancelled, 1);
+    import::disconnect(store, owner, &pupil.school, Imported::Erase).unwrap();
+    assert_eq!(pupil.day("2030-01-07")[0].status, Status::Planned);
+    // Celle de l'élève reste.
+    assert_eq!(pupil.day("2030-01-14")[0].status, Status::Cancelled);
+}
+
+#[test]
+fn a_doubt_prevents_a_cancellation_but_never_keeps_one() {
+    let pupil = Pupil::new("doubt");
+    let maths = pupil.subject("Mathématiques");
+    let typed = pupil.slot(SlotDetails::new(
+        maths,
+        Weekday::Mon,
+        hours("08:00", "10:00"),
+        date("2029-09-03"),
+    ));
+    let on = |states: &[Option<bool>]| {
+        let times = [("08:00", "09:00"), ("09:00", "10:00")];
+        let lessons = states.iter().zip(times).map(|(state, (start, end))| {
+            let mut lesson = lesson("2030-01-07", start, end, "maths");
+            lesson.cancelled = *state;
+            lesson
+        });
+        source(lessons.collect(), vec![])
+    };
+    let choices = Choices {
+        slots: [(typed.id, SlotChoice::Follow)].into(),
+        ..Choices::default()
+    };
+    let status = || pupil.day("2030-01-07")[0].status;
+    pupil.decided(&on(&[Some(true)]), &choices);
+    assert_eq!(status(), Status::Cancelled);
+    // Rétabli, pendant qu'un autre cours paraît sans état connu.
+    assert_eq!(pupil.done(&on(&[Some(false), None])).restored, 1);
+    assert_eq!(status(), Status::Planned);
+    pupil.done(&on(&[Some(true), Some(false)]));
+    assert_eq!(pupil.done(&on(&[None, Some(true)])).cancelled, 0);
+    assert_eq!(status(), Status::Planned);
+    assert_eq!(pupil.done(&on(&[Some(true), Some(true)])).cancelled, 1);
+}
+
+#[test]
+fn a_grade_moved_and_replaced_the_same_day_is_asked() {
+    let pupil = Pupil::new("moved-replaced");
+    pupil.done(&source(vec![], vec![grade("2030-01-07", "maths", 0, 15.0)]));
+    let first = pupil.exams().remove(0);
+    let next = source(
+        vec![],
+        vec![
+            grade("2030-01-07", "maths", 0, 8.0),
+            grade("2030-01-08", "maths", 0, 15.0),
+        ],
+    );
+    assert_eq!(pupil.asked(&next, &Choices::default()).questions.len(), 2);
+    let choices = Choices {
+        grades: [
+            ("2030-01-07|maths|0".into(), GradeChoice::New),
+            (
+                "2030-01-08|maths|0".into(),
+                GradeChoice::Same(first.id.clone()),
+            ),
+        ]
+        .into(),
+        ..Choices::default()
+    };
+    assert_eq!(pupil.decided(&next, &choices).grades_added, 1);
+    let after = exams::exam(&pupil.store, &pupil.owner, &first.id).unwrap();
+    assert_eq!(score(&after), Some(1500));
+    assert_eq!(after.details.date, date("2030-01-08"));
+    assert_eq!(pupil.exams().len(), 2);
+    assert_eq!(pupil.done(&next), Report::default());
+}
+
+#[test]
+fn an_invisible_subject_name_does_not_block_the_import() {
+    let pupil = Pupil::new("invisible");
+    let mut source = usual();
+    if let Ok(Reading::Available(subjects)) = &mut source.subjects {
+        subjects[1].label = format!("{}A", "\u{200d}".repeat(130));
+    }
+    let report = pupil.done(&source);
+    assert_eq!((report.lessons_added, report.grades_added), (2, 1));
+    assert_eq!(report.skipped, 2);
 }

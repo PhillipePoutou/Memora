@@ -463,7 +463,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses ch
 | Sujet | Choix provisoire |
 |---|---|
 | Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser. Il s'écrit et se lit ligne à ligne |
-| Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
+| Chiffrement | Facultatif, par phrase secrète, au format `age` : [détail](#chiffrement-de-la-sauvegarde-42). Sans phrase, l'archive se lit avec un éditeur de texte. L'écran ne le propose pas encore |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
 | Contenu | Tout le profil choisi : programmes, préférences connues, réglages des rappels, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
 | Images des fiches | Au choix à l'export : avec ou sans. Leur nombre et leur poids dans l'archive sont donnés avant d'écrire. L'écran propose la case décochée, comme pour les pièces (S2), et dit ce que l'élève perd ainsi |
@@ -479,6 +479,23 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses ch
 | Export | L'archive est écrite dans le fichier choisi puis relue comme à l'import : un profil aux données incohérentes n'est pas exporté, et le fichier entamé est retiré. Une application fermée en plein export peut laisser un fichier incomplet, que la restauration refuse |
 | Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
 | Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
+
+### Chiffrement de la sauvegarde (#42)
+
+Options prudentes et réversibles, **à confirmer**. Emploi par un écran : [sauvegarde chiffrée](sauvegarde-chiffree.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Format | [`age`](https://age-encryption.org), mode phrase secrète, autour de l'archive inchangée. Le fichier s'ouvre aussi sans Memora, avec l'outil `age` |
+| Bibliothèque | `age` 0.13.0 (projet `rage`), publiée le 1er décembre 2026, dépôt actif, licence MIT ou Apache 2.0. Encore en version 0 : ses auteurs la disent bêta. Elle ajoute 65 paquets à `Cargo.lock`, tous sous licence permissive, sans faille connue dans la base OSV au 23 décembre 2026 |
+| Phrase | 12 caractères au moins, espaces non comptés, sur une ligne. Exigé pour écrire seulement : un fichier préparé avec l'outil `age` et une phrase plus courte s'ouvre |
+| Accents | Ramenés à leur forme composée (NFC), pour qu'une même phrase marche d'un système à l'autre. Une phrase créée hors de Memora avec des accents décomposés, cas rare, ne s'ouvrirait pas |
+| Oubli | Aucune récupération, et l'élève doit en être averti avant d'écrire |
+| Coût de la phrase | 2^18 à l'écriture, comme l'outil `age` : environ une seconde et 256 Mio. Fixe, pour qu'un ordinateur rapide n'écrive pas un fichier qu'un téléphone n'ouvrirait pas. À essayer sur de vrais téléphones |
+| Coût accepté | 2^19 au plus, soit 512 Mio et deux fois plus de temps. Au-delà, refus immédiat, y compris d'un fichier légitime écrit avec un coût plus élevé par un autre outil. La bibliothèque réserve cette mémoire d'un bloc, et en manquer arrêterait Memora : à essayer sur de vrais téléphones. Relever ce plafond plus tard ne casse rien |
+| Phrase fausse | Même message qu'une clé abîmée dans l'en-tête : le format ne permet pas de les distinguer. Les autres dégâts sont annoncés comme un fichier abîmé, sauf dans la signature du fichier (« pas une archive ») et dans sa version ou son genre de clé (« chiffré d'une façon que Memora ne sait pas lire »), ou s'il gonfle le coût inscrit (« demanderait trop de calcul ») |
+| Nom du fichier | `.memora`, chiffré ou non : Memora reconnaît le contenu, pas le nom |
+| Force de la phrase | Seule la longueur est jugée. Une phrase longue mais facile à deviner est acceptée |
 
 ### Écran de sauvegarde (#38)
 
@@ -526,13 +543,13 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires des rappels (#33)
 
-Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit que rien n'est envoyé ; l'envoi réel reste à faire sur chaque plateforme.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envoi est fait sur ordinateur, tant que Memora est ouverte ; restent l'application fermée et le mobile.
 
 | Sujet | Choix provisoire |
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
-| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Aucune autorisation n’est demandée au système tant que l’envoi n’existe pas |
-| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
+| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Il dit quand les rappels partent et ce que le système permet |
+| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : un changement de fuseau passe par celui du profil |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
 | Réorganisation | Seulement la redistribution (#17) avec au moins un déplacement à accepter. Un jour en conflit sans déplacement possible, et les préparations à reproposer, ne rappellent rien. Un seul rappel à venir par profil, à la prochaine heure choisie : ni répétition programmée, ni insistance tant que l'application reste fermée |
@@ -545,7 +562,17 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit
 | Texte | Fixe, un par type, sans détail scolaire : « Tes J t’attendent. », « Un contrôle se prépare. », « Une réorganisation attend ta réponse. » |
 | Heure ou fuseau changé après l'envoi | Pas de second rappel du même type ce jour, si le client redonne les identifiants partis depuis la veille. Entre profils réglés à des heures différentes, celui qui n'était pas encore programmé est aussi retenu |
 | Heure passée, pas encore délivré | Gardé tant qu'il reste utile, annulé sinon |
-| Horloge reculée | Un rappel déjà parti dont l'heure redevient future est reprogrammé |
+| Horloge reculée | Sur ordinateur, un identifiant déjà parti ne repart jamais, même si son heure redevient future. Le cœur, lui, permettrait de le reprogrammer |
+| Envoi sur ordinateur | Seulement tant que Memora est ouverte. Ni démarrage automatique, ni rappels programmés auprès du système (#56) |
+| Système | Linux et Windows : `notify-rust` (MIT ou Apache-2.0). macOS : `osascript`, car `notify-rust` sans paquet d'application se fait passer pour le Finder par une API abandonnée, ou exige un `.app` |
+| Nom affiché | « Éditeur de script » sur macOS, « Windows PowerShell » sur Windows, tant qu'il n'y a pas d'installateur (#56) |
+| Autorisation sur ordinateur | Memora n'en demande aucune. Windows dit si les notifications sont coupées ; macOS et Linux ne le disent pas, et l'écran ne prétend pas le savoir. Sans rappel activé, le système n'est pas interrogé |
+| Heure passée sur ordinateur | Ne part que ce qui a été vu à venir pendant ce lancement : ni au démarrage après l'heure, ni en choisissant une heure passée. Après une veille, seulement le même jour, une fois par type |
+| Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
+| Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu en principe après une minute d'éveil ; macOS peut ralentir une application masquée |
+| Système muet ou données illisibles | Un envoi est abandonné après 10 secondes. L'écran le dit dans les deux cas, et les données sont relues chaque minute |
+| Fuseau sur ordinateur | Le client ne corrige pas encore le fuseau d'un profil : il reste celui choisi à la création. Un élève qui change de fuseau est rappelé à l'heure de l'ancien |
+| Fuseau changé, jour voisin | Le jour d'un envoi passé se relit dans le fuseau actuel du profil : après un grand décalage, le rappel du lendemain peut manquer |
 
 ## Choix provisoires des préparations ciblées (#19)
 
@@ -739,4 +766,30 @@ Options prudentes et réversibles, à confirmer. Détail dans [Import dans Memor
 | Actualisation | À la demande seulement, sans tâche de fond |
 | Établissement | L’élève dit s’il s’agit du même : l’adresse n’est pas gardée en base. Un seul est connecté à la fois par profil |
 | Déconnexion | Garder ou effacer les données importées. L’accord parental est à déclarer de nouveau |
-| Sauvegarde | Correspondances comprises, accord et connexion exclus. Archives au schéma 19 |
+| Sauvegarde | Correspondances comprises, accord et connexion exclus. Archives au schéma 20 |
+
+## Choix provisoires du service et du compte (#43)
+
+À confirmer. Contrat et exploitation dans [Service facultatif](serveur.md). Aucun service n’est ouvert.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Bibliothèques | `axum`, `tokio`, `sqlx` et `argon2`, sous licences permissives. Hébergeur et exploitant non choisis |
+| Confirmation d’inscription | Par message, avec le mot de passe redemandé. Aucun envoi réel n’est branché : sans messagerie, l’inscription répond 503 |
+| Adresse déjà inscrite | Même réponse qu’une adresse neuve. Le titulaire l’apprend par message |
+| Adresses acceptées | Caractères ASCII seulement |
+| Mot de passe | 12 à 128 caractères, sans signes imposés. Argon2id. Ni changement, ni oubli pour l’instant : **manque à combler avant ouverture** |
+| Moins de 15 ans | Compte fermé. Aucun réglage ne permet de l’ouvrir tant que l’accord parental n’existe pas. Sans réponse, même règle |
+| Session | Jeton d’accès de 15 minutes, renouvellement à usage unique, 90 jours sans usage. Une réponse perdue se redemande pendant 60 secondes |
+| Jeton de renouvellement réutilisé | Session fermée : il en existe peut-être une copie |
+| Essais de connexion | 10 par quart d’heure pour une adresse depuis un réseau, 50 par réseau, 100 par adresse. Un tiers obstiné peut donc retarder une nouvelle connexion, pas une session ouverte |
+| Inscriptions | 5 par heure et par adresse, 20 par réseau. **Un collège entier derrière un seul réseau peut atteindre cette limite**. Un tiers obstiné peut retarder l’inscription d’une adresse |
+| Six mois, douze mois | 180 et 365 jours |
+| Preuve de l’accord après suppression du compte | 12 mois, sans adresse. Durée à fixer par un juriste |
+| Journal technique | Dans la base, compté par heure et par route, avec l’identifiant aléatoire du compte. Effacé avec le compte |
+| Restauration d’une sauvegarde | Toutes les sessions sont fermées, chacun se reconnecte |
+| Rattachement d’un profil | N’envoie que son nom. Le reste attend la synchronisation (#44) et son propre accord. 20 profils par compte au plus |
+| Détacher un profil | Efface sa copie du service, l’appareil garde la sienne |
+| Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |
+| Accord de rattachement (cœur) | Un accord par profil et par compte. Profil modifié depuis l’aperçu : aperçu montré de nouveau. Un profil a un seul compte à la fois |
+| Rattachement et sauvegarde | Absent de l’archive (schéma 19) : une copie restaurée n’est rattachée à aucun compte |
