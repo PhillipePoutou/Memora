@@ -15,6 +15,7 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur. Pictogramme de chacune, choisi avec un aperçu, repris dans Aujourd’hui, Planning et Statistiques |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
 | Rappels | Par type : activé ou non, et une heure. L’écran dit qu’aucune notification n’est encore envoyée |
+| Sons | Sons facultatifs, coupés au départ : activer, volume, aperçu de la validation d’un J et de la fin de journée |
 | Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
@@ -30,7 +31,7 @@ Un menu vertical, avec le logo, la bascule du thème et une icône en couleur pa
 | Cours | Mes cours | Matières, Nouveau J |
 | Cours | Emploi du temps, Évaluations | Un chacune |
 | Mémoriser | Flashcards, Fiches mémo | Un chacune |
-| En bas | Réglages | Affichage, Profils, Plafonds, Rappels, Sauvegarde |
+| En bas | Réglages | Affichage, Profils, Plafonds, Rappels, Sons, Sauvegarde |
 
 Deux rubriques du produit n’ont pas encore d’écran et ne s’affichent pas : Agenda et Écho. « Mes cours » ne montre pas encore la liste des cours par matière et chapitre. Dans une petite fenêtre, le menu passe au-dessus de la page, icônes et noms gardés.
 
@@ -109,7 +110,7 @@ Le menu de l’application n’existe que sur macOS. Ailleurs, les raccourcis et
 
 ### Sons et mode silencieux
 
-Memora joue sur la sortie audio par défaut, comme un lecteur de musique. Le volume et la coupure du système s’appliquent donc. Les modes « Ne pas déranger » ou « Concentration » ne sont pas consultés : ils concernent les notifications, et Memora n’a pas de moyen portable de les lire. L’écran Sons le dit, et les sons sont coupés au départ. Sans périphérique, ou si la sortie refuse de s’ouvrir, Memora reste muet, sans message.
+Memora joue sur la sortie audio par défaut, et sur elle seule, comme un lecteur de musique. Le volume et la coupure du système s’appliquent donc. Les modes « Ne pas déranger » ou « Concentration » ne sont pas consultés : ils concernent les notifications, et Memora n’a pas de moyen portable de les lire. L’écran Sons le dit, et les sons sont coupés au départ. Sans périphérique, ou si la sortie refuse de s’ouvrir, Memora reste muet, sans message.
 
 Les sons se réécoutent hors de l’application, en fichiers WAV :
 

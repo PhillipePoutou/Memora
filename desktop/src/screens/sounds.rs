@@ -27,7 +27,7 @@ const CATALOGUE: [(Sound, &str, &str); 2] = [
     (
         Sound::DayEnd,
         "Fin de journée",
-        "Quatre notes à la place, quand c’était le dernier J à faire.",
+        "Quatre notes à la place, la première fois de la journée que tu n’as plus de J à faire.",
     ),
 ];
 

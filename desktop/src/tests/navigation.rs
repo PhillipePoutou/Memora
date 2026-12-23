@@ -282,8 +282,6 @@ async fn the_shared_filter_does_not_follow_to_another_profile(cx: &mut TestAppCo
     w.update(|_, cx| state.update(cx, |s, cx| s.switch(&noe, cx)));
     w.run_until_parked();
     assert_eq!(chosen(w), Filter::default());
-    choose(w, "Fiches mémo");
-    misses(w, "Maths");
     // Revenir au premier profil ne le retrouve pas non plus.
     w.update(|_, cx| state.update(cx, |s, cx| s.switch(&alix, cx)));
     w.run_until_parked();

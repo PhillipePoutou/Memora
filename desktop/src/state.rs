@@ -363,7 +363,7 @@ impl AppState {
         }
     }
 
-    /// Aperçu demandé par l'élève, même sons coupés. Ne lit ni n'écrit aucune donnée.
+    /// Aperçu demandé par l'élève, même sons coupés. N'écrit rien.
     pub fn preview(&self, sound: Sound, cx: &mut Context<Self>) {
         let Ok(session) = &self.session else { return };
         let volume = session.sounds().map(|s| s.volume).unwrap_or_default();

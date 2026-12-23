@@ -163,11 +163,11 @@ Profil fictif avec deux J à faire aujourd’hui, et un second profil.
 |---|---|---|
 | R37-1 | Ouvrir Réglages, puis Sons, sur un profil neuf | Sons coupés, 40 % choisi |
 | R37-2 | Terminer un J sons coupés | Aucun son, J enregistré |
-| R37-3 | Activer les sons, écouter les deux aperçus à 20 % puis à 100 % | Deux sons distincts, brefs, sans claquement, le second volume nettement plus fort. Planning inchangé |
+| R37-3 | Activer les sons, écouter les deux aperçus à 20 % puis à 100 % | Deux sons distincts, brefs, sans claquement, le second volume nettement plus fort, fin non coupée, y compris au casque sans fil. Planning inchangé |
 | R37-4 | Terminer l’avant-dernier J du jour, puis le dernier | Un seul son à chaque fois : validation, puis fin de journée |
 | R37-5 | Double-cliquer sur « Terminer » | Un seul son |
 | R37-6 | Couper le son du système, puis le baisser, et terminer un J | Rien, puis plus faible |
-| R37-7 | Sans périphérique de sortie, ou sortie débranchée pendant un son, terminer un J | Validation immédiate, sans message ni blocage |
+| R37-7 | Sans périphérique de sortie, ou sortie débranchée pendant un son, terminer un J | Validation immédiate, sans message ni blocage, et aucun son sur un autre périphérique que la sortie par défaut |
 | R37-8 | Changer de profil, puis revenir | Chaque profil retrouve ses réglages, aussi après redémarrage |
 | R37-9 | Parcourir l’écran Sons au clavier, petite fenêtre, zoom 200 %, deux thèmes, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, états annoncés |
 | R37-10 | Refaire R37-3 à R37-7 sous Windows et Linux | Même résultat |

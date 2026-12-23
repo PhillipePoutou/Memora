@@ -109,7 +109,11 @@ impl Output for Speakers {
 /// Ouvre la sortie par défaut le temps d'un son : le choix d'un casque branché entre
 /// temps est suivi, et rien ne reste ouvert. Sans périphérique, silence.
 fn sound_card(sound: Sound, volume: Volume) {
-    let Ok(mut device) = DeviceSinkBuilder::open_default_sink() else {
+    // Pas `open_default_sink` : en échec, il joue sur un autre périphérique, par exemple
+    // les haut-parleurs alors que l'élève écoute au casque.
+    let opened = DeviceSinkBuilder::from_default_device()
+        .and_then(|builder| builder.open_sink_or_fallback());
+    let Ok(mut device) = opened else {
         return;
     };
     device.log_on_drop(false);
