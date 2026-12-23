@@ -235,7 +235,7 @@ async fn while_saving_nothing_is_written_nor_started_twice(cx: &mut TestAppConte
             s.set_preferences(preferences, cx);
             assert_eq!(s.theme(), Theme::Dark);
             assert!(!s.create(details("Noé"), cx));
-            assert!(s.notice().unwrap().text.contains("Sauvegarde en cours"));
+            assert!(s.notice().unwrap().text.contains("rien ne s’enregistre"));
             // Lire reste possible.
             assert!(s.consult(cx, |session| session.today()).is_ok());
             // Changer d'écran n'abandonne rien.
@@ -264,4 +264,51 @@ async fn every_menu_entry_stays_on_screen(cx: &mut TestAppContext) {
         let entry = window.debug_bounds("focus").expect("menu visible");
         assert!(entry.bottom() <= px(height), "{height} : {entry:?}");
     }
+}
+
+#[gpui::test]
+async fn another_profile_sees_nothing_of_a_backup_left_behind(cx: &mut TestAppContext) {
+    let (folder, chosen) = ready();
+    let mut session = folder.session();
+    let alix = session.current().unwrap().id.clone();
+    session.create(details("Noé")).unwrap();
+    let noe = session.current().unwrap().id.clone();
+    session.switch(&alix).unwrap();
+    let (state, mut window) = saving(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Emporter les images");
+    let file = chosen.0.join("alix.memora");
+    choose(w, "Choisir où enregistrer…");
+    save_as(w, &file);
+    // Profil changé pendant que le nom se choisit.
+    choose(w, "Choisir où enregistrer…");
+    w.run_until_parked();
+    w.update(|_, cx| state.update(cx, |s, cx| s.switch(&noe, cx)));
+    sees(w, &["aucune sauvegarde n’a été enregistrée"]);
+    assert!(state.read_with(w, |s, _| {
+        let desk = s.desk();
+        !desk.busy() && desk.exported().is_none() && !desk.with_pictures()
+    }));
+    choose(w, "Sauvegarde");
+    misses(w, "Sauvegarde enregistrée");
+}
+
+#[gpui::test]
+async fn the_keyboard_stays_near_what_was_just_done(cx: &mut TestAppContext) {
+    let (folder, chosen) = ready();
+    let file = chosen.0.join("alix.memora");
+    let (_, mut window) = saving(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Choisir où enregistrer…");
+    save_as(w, &file);
+    assert_eq!(focused(w).as_deref(), Some("Choisir où enregistrer…"));
+    choose(w, "Choisir une sauvegarde…");
+    pick(w, &file);
+    assert_eq!(focused(w).as_deref(), Some("Choisir une sauvegarde…"));
+    choose(w, "Garder les deux…");
+    assert_eq!(focused(w).as_deref(), Some("Oui, garder les deux"));
+    press(w, "enter");
+    w.run_until_parked();
+    assert_eq!(focused(w).as_deref(), Some("Choisir une sauvegarde…"));
+    assert_eq!(names(&folder).len(), 2);
 }

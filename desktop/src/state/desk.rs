@@ -20,8 +20,16 @@ pub enum Work {
     Restore,
 }
 
+/// Ce que l'élève a lancé, du dialogue jusqu'au résultat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    Save,
+    Open,
+}
+
 #[derive(Default)]
 pub struct Desk {
+    asked: Option<Asked>,
     working: Option<Work>,
     /// Dialogue ouvert ou travail en cours : rien d'autre ne se lance.
     pending: Option<Task<()>>,
@@ -42,6 +50,10 @@ impl Desk {
 
     pub fn busy(&self) -> bool {
         self.pending.is_some()
+    }
+
+    pub fn asked(&self) -> Option<Asked> {
+        self.asked.filter(|_| self.busy())
     }
 
     /// Vrai pendant qu'une écriture figerait la fenêtre avant d'échouer.
@@ -79,10 +91,19 @@ impl AppState {
         &self.desk
     }
 
-    /// Ce qu'affichait un profil ne passe pas au suivant. Un travail lancé continue.
+    /// Ce qu'affichait un profil ne passe pas au suivant. Un travail lancé, comme le choix
+    /// d'une sauvegarde à lire, continue. Un enregistrement dont le nom n'est pas encore
+    /// choisi est abandonné, et cela se dit.
     pub fn clear_desk(&mut self) {
-        if self.desk.working.is_none() {
-            self.desk = Desk::default();
+        let left = std::mem::take(&mut self.desk);
+        if left.working.is_some() || left.asked() == Some(Asked::Open) {
+            self.desk.working = left.working;
+            self.desk.asked = left.asked;
+            self.desk.pending = left.pending;
+        } else if left.busy() {
+            self.notice = Some(Notice::bad(
+                "Le profil a changé : aucune sauvegarde n’a été enregistrée.",
+            ));
         }
     }
 
@@ -107,6 +128,10 @@ impl AppState {
     }
 
     pub fn include_pictures(&mut self, included: bool, cx: &mut Context<Self>) {
+        // Le choix d'un export lancé est déjà fait : la case continue de le montrer.
+        if self.desk.busy() {
+            return;
+        }
         self.desk.with_pictures = included;
         cx.notify();
     }
@@ -129,6 +154,7 @@ impl AppState {
         let home = paths::home_dir().unwrap_or_default();
         // Le nom que donne le cœur, sans celui de l'élève.
         let chosen = cx.prompt_for_new_path(&home, Some(&format!("memora-{now}.memora")));
+        self.desk.asked = Some(Asked::Save);
         self.desk.pending = Some(cx.spawn(async move |this, cx| {
             let path = match chosen.await {
                 Ok(Ok(path)) => Ok(path),
@@ -192,6 +218,7 @@ impl AppState {
             multiple: false,
             prompt: Some("Lire cette sauvegarde".into()),
         });
+        self.desk.asked = Some(Asked::Open);
         self.desk.pending = Some(cx.spawn(async move |this, cx| {
             let path = match chosen.await {
                 Ok(Ok(paths)) => Ok(paths.and_then(|paths| paths.into_iter().next())),
@@ -259,10 +286,11 @@ impl AppState {
         if self.desk.busy() {
             return;
         }
-        let Some((mut file, _)) = self.desk.found.take() else {
+        let Some((mut file, preview)) = self.desk.found.take() else {
             return;
         };
         self.desk.confirming = false;
+        self.desk.asked = None;
         self.start(Work::Restore, cx);
         self.desk.pending = Some(cx.spawn(async move |this, cx| {
             let (file, restored) = cx
@@ -291,7 +319,13 @@ impl AppState {
                     let text = "Un profil ressemblant existe. Rien n’a été modifié.";
                     this.finish(Some((text.into(), false)), cx);
                 }
-                Err(error) => this.fail_restore(&error, cx),
+                Err(error) => {
+                    // Passager, comme une base occupée : l'aperçu reste pour réessayer.
+                    if matches!(error, BackupError::Storage(_)) {
+                        this.desk.found = Some((file, preview));
+                    }
+                    this.fail_restore(&error, cx);
+                }
             });
         }));
         cx.notify();

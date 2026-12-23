@@ -411,6 +411,13 @@ impl Supports {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Lue pendant une sauvegarde, elle ne peut pas être gardée : le dire.
+        if self.state.read(cx).desk().blocks_writes() {
+            return self.refuse(
+                "la fiche n’a pas été importée : recommence après la sauvegarde",
+                cx,
+            );
+        }
         let created = self.state.update(cx, |state, cx| {
             state.run(cx, |session| session.create_sheet(subject, sheet, &[]))
         });

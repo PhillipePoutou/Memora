@@ -92,9 +92,9 @@ La compilation et les tests simulés ne valent pas recette. Restent à faire sur
 |---|---|
 | Enregistrer | Nombre et poids des images affichés, case décochée. Fichier `memora-<instant>.memora` proposé, sans le nom de l’élève. Un fichier existant n’est jamais remplacé, même si le dialogue du système propose de le faire |
 | Restaurer | Le fichier est lu et vérifié, puis son contenu et les profils ressemblants s’affichent. Rien n’est écrit avant « Restaurer ce profil », ou « Garder les deux… » puis sa confirmation. Le profil restauré ne s’ouvre pas seul |
-| Pendant l’opération | Elle tourne hors du fil d’affichage et ne se lance pas deux fois. On peut changer d’écran et lire. Tout enregistrement est refusé avec un message, la saisie restant en place. Une séance déjà affichée n’est pas relue. Pendant la dernière étape d’une restauration, une lecture peut attendre jusqu’à cinq secondes puis échouer |
+| Pendant l’opération | Elle tourne hors du fil d’affichage et ne se lance pas deux fois. On peut changer d’écran et lire. Tout enregistrement est refusé avec un message, la saisie restant en place, et une séance ne s’ouvre pas. Une séance déjà affichée n’est pas relue avant la fin. Une fiche importée dont la lecture finit pendant ce temps est à importer de nouveau. Pendant une restauration, surtout à la fin ou avec beaucoup d’images, une lecture peut attendre jusqu’à cinq secondes puis échouer |
 
-Il n’y a ni bouton d’arrêt ni durée limite. Quitter Memora pendant un export peut laisser un fichier incomplet, que la restauration refusera ; pendant une restauration, rien n’est ajouté. Le résultat reste affiché jusqu’au changement de profil ou à la fermeture.
+Il n’y a ni bouton d’arrêt ni durée limite. Quitter Memora pendant un export peut laisser un fichier incomplet, que la restauration refusera ; pendant une restauration, rien n’est ajouté. Le résultat reste affiché jusqu’au changement de profil ou à la fermeture. Changer de profil avant d’avoir choisi le nom du fichier abandonne l’enregistrement, avec un message.
 
 ## Fichiers des fiches
 

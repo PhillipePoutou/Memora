@@ -128,6 +128,10 @@ impl Archives {
             return;
         };
         let request = request.clone();
+        // Pendant une sauvegarde, la demande reste : elle se confirme ensuite.
+        if self.state.update(cx, AppState::writes_blocked) {
+            return;
+        }
         // Refusée, la demande ne reste pas : le message dit pourquoi.
         self.state.update(cx, |state, cx| {
             if state
