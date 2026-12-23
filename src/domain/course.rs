@@ -63,6 +63,8 @@ pub struct CourseDetails {
     pub title: Option<String>,
     pub description: Option<String>,
     pub date: NaiveDate,
+    /// Jour où le cours doit être su, par exemple celui d'un contrôle.
+    pub deadline: Option<NaiveDate>,
 }
 
 impl CourseDetails {
@@ -71,6 +73,7 @@ impl CourseDetails {
             title: None,
             description: None,
             date,
+            deadline: None,
         }
     }
 
@@ -83,6 +86,7 @@ impl CourseDetails {
                 .filter(|title| !title.is_empty()),
             description: self.description.as_deref().and_then(text),
             date: self.date,
+            deadline: self.deadline,
         }
     }
 

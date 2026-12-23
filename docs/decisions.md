@@ -93,4 +93,18 @@ Options prudentes et réversibles, à confirmer.
 | Date d'un cycle | Jour J0 donné à l'ouverture. Corriger ensuite la date du cours ne le déplace pas |
 | Suppression et déplacement | Ni suppression de chapitre, de cours ou de notion, ni changement de parent, tant que l'effet sur les cycles et l'historique n'est pas décidé |
 
+## Choix provisoires de la saisie rapide (#6)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Échéance | Date facultative à laquelle le cours doit être su (un contrôle, par exemple), jamais avant la date du cours. Elle ne planifie rien. Les évaluations gardent leur propre ticket |
+| Cycle prérempli | Un seul J0, sur le cours, à sa date. Suivre aussi le chapitre ou une notion reste un choix à part. Les paliers suivants relèvent de #7 |
+| Date proposée | Le jour courant dans le fuseau du profil, modifiable, passé ou futur |
+| Chapitre saisi | S'il porte le titre d'un chapitre de la matière, le cours y est rattaché sans le modifier. Sinon le chapitre est créé avec le cours |
+| Brouillon | En mémoire seulement : fermer le formulaire ou l'application l'abandonne |
+| Double soumission | Une clé déjà aboutie rend le premier cours, même si le contenu renvoyé diffère. Une soumission refusée ou en échec ne consomme pas la clé |
+| Évaluation et supports | Absents du formulaire tant que leurs objets n'existent pas (évaluations, flashcards, fiches) |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
