@@ -2,8 +2,9 @@
 mod common;
 
 use common::{DAY, PASSWORD, Service, Tokens};
-use memora_server::mail::Message;
+use memora_server::mail::{Delivery, Mailer, Message, NoMailer};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 const A: &str = "eleve-a@exemple.test";
 const B: &str = "eleve-b@exemple.test";
@@ -329,12 +330,24 @@ async fn the_export_holds_everything_but_secrets() {
     s.end().await;
 }
 
+/// Messagerie qui ne répond jamais.
+struct Stuck;
+
+impl Mailer for Stuck {
+    fn send<'a>(&'a self, _: &'a str, _: Message) -> Delivery<'a> {
+        Box::pin(std::future::pending())
+    }
+}
+
 #[tokio::test]
 async fn a_message_that_cannot_leave_keeps_nothing() {
     let mut s = Service::new().await;
-    s.app.mailer = std::sync::Arc::new(memora_server::mail::NoMailer);
-    s.rebuild();
-    s.sign_up(A, PASSWORD).await.fails(503, "unavailable");
-    assert!(!s.dump().await.contains(A));
+    let mailers: [Arc<dyn Mailer>; 2] = [Arc::new(NoMailer), Arc::new(Stuck)];
+    for mailer in mailers {
+        s.app.mailer = mailer;
+        s.rebuild();
+        s.sign_up(A, PASSWORD).await.fails(503, "unavailable");
+        assert!(!s.dump().await.contains(A));
+    }
     s.end().await;
 }

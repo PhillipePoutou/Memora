@@ -86,6 +86,8 @@ Après une restauration : `replay-deletions` avec les marques les plus récentes
 
 Migrations dans `server/migrations`, mêmes règles que celles du cœur : numérotées, jamais modifiées, chacune entière ou absente. Une base plus récente que le service est refusée.
 
+À l’arrêt demandé, les requêtes en cours ont 5 secondes pour finir, puis elles sont coupées.
+
 À la charge de l’exploitant : relais HTTPS avec ses propres limites de durée, de connexions et de débit, chiffrement au repos, sauvegardes, et journaux de PostgreSQL. Régler `log_error_verbosity = terse` et ne pas journaliser les requêtes, pour qu’aucune valeur n’y figure.
 
 ## Essayer et tester

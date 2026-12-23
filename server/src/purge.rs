@@ -90,7 +90,7 @@ async fn warn_inactive(app: &App, now: i64) -> Result<(), Failure> {
         let days = app.rules.notice / DAY;
         // Sans message parti, le délai ne commence pas.
         let message = Message::InactiveAccount { days };
-        if app.mailer.send(&email, message).await.is_err() {
+        if app.send(&email, message).await.is_err() {
             crate::report("avertissement d'inactivité", "message non parti");
             continue;
         }

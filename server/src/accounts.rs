@@ -80,7 +80,7 @@ pub async fn sign_up(
             token: token.reveal(),
         }
     };
-    let sent = app.mailer.send(&email, message).await;
+    let sent = app.send(&email, message).await;
     if sent.is_err() {
         // Sans jeton reçu, cette demande ne servira jamais.
         sqlx::query("DELETE FROM signups WHERE token_hash = $1")
