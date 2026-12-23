@@ -190,6 +190,8 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | P11 | Les correspondances (référence locale de l’établissement, source, identifiants distants) restent sur l’appareil, par profil. Après déconnexion, elles restent avec les données gardées, pour qu’une reconnexion ne crée pas de doublon | Test à deux profils, déconnexion puis nouvel import, puis contenu synchronisé (#44) |
 | P12 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
 
+État de la lecture (#27, [première partie](pronote.md)) : P1, P2 pour les erreurs et `Debug`, P5 pour les adresses et les redirections, P6, P7, P8 et P9 sont couvertes par les tests de `memora-pronote`, et P12 par relecture. P3 : testée avec un stockage en échec, sur le trousseau macOS à la main et sur Windows en CI ; à vérifier sous Linux. P4 : le jeton seul est gardé, jamais le mot de passe ; la case décochée relève de l’écran. **Manquent** : P2 dans la base et l’archive et P11, avec l’import ; l’attente de P9 d’un lancement à l’autre ; P10, avec l’écran. Ni domaine ENT ni annuaire : aucun n’est joint.
+
 ### #28 à #32 — IA et documents
 
 | ID | Exigence | Tickets | Vérification |
@@ -289,7 +291,7 @@ Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42)
 | `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, créneaux et jours de l’emploi du temps, cartes (recto ou texte troué seuls, jamais le verso ni les solutions), fiches et paquets (blocs compris, images réduites à leur taille), brouillons de saisie, lignes de saisie groupée (en mémoire, jamais enregistrées), suggestions du jour (calculées en mémoire, jamais enregistrées), bulles d’un chapitre et leurs séances (calculées, jamais enregistrées), jours de planning, courbes, J finis, rappels (type et instant seuls), demandes de réactivation, propositions de reprise en apprentissage, listes triées par priorité (composantes et explications), propositions de préparations (calculées, jamais enregistrées), préparations, propositions de redistribution et aperçus de déplacement (calculés, jamais enregistrés), aides après trois échecs (titres de notions, rectos et textes troués), aperçus de sauvegarde (nom du profil) et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Liaison mobile (#39) | Aucune donnée nouvelle, ni table. Ses erreurs ne contiennent ni saisie, ni chemin, ni SQL (`mobile/tests/api.rs`). Le message d’une panique, qui peut citer un texte de l’élève, n’est ni transmis ni écrit. Les objets rendus à Swift et à Kotlin s’affichent en entier s’ils sont écrits dans un journal : #40 et #41 ne doivent jamais le faire |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
-| Réseau | Aucune dépendance réseau. `SessionStatus` ne conditionne aucun cas d’usage local |
+| Réseau | Aucune dépendance réseau dans le cœur ni dans les clients. `memora-pronote` (#27) est la seule crate qui en a une, et aucun client ne l’utilise encore. `SessionStatus` ne conditionne aucun cas d’usage local |
 
 ## État des critères de #54
 

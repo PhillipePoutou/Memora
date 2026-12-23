@@ -152,7 +152,7 @@ Appréciations qualitatives, sans chiffrage en jours.
 
 ## Interface de lecture et faux fournisseur
 
-[`src/school.rs`](../src/school.rs) définit le port `SchoolSource`, [`src/school/fake.rs`](../src/school/fake.rs) le faux fournisseur. Aucun adaptateur réel, aucun accès réseau, aucune écriture en base.
+[`src/school.rs`](../src/school.rs) définit le port `SchoolSource`, [`src/school/fake.rs`](../src/school/fake.rs) le faux fournisseur. Le premier adaptateur réel est la crate [`memora-pronote`](pronote.md) (#27) ; le cœur reste sans accès réseau.
 
 | Situation | Valeur | Conduite attendue |
 |---|---|---|
@@ -169,7 +169,7 @@ Le faux fournisseur simule les sept lectures pour que les écrans et l'import pu
 
 Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), dont la clé d'import reste à définir dans MJ-SYNC-002, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
-Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. MJ-SYNC-002 devra compléter le port (salle, indicateurs bonus et facultatif des notes).
+Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. MJ-SYNC-002 a complété le port : salle, indicateurs bonus et facultatif des notes, mention réduite à « absent » ou « non noté ».
 
 ## Ce que MJ-SYNC-002 (#27) devra porter
 
