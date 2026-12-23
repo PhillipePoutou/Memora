@@ -33,6 +33,7 @@ mod planning;
 mod priority;
 mod profiles;
 mod redistribution;
+mod reschedule;
 mod review;
 mod subjects;
 mod supports;
