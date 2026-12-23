@@ -77,6 +77,17 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         .clone();
     courses::create_chapter(store, &owner, &maths, ChapterDetails::new("Limites")).unwrap();
 
+    // Une autre matière et un autre cours, cibles des liens faux.
+    let physics = SubjectDetails::new("Physique", PALETTE[1]);
+    let physics = subjects::create(store, &owner, physics).unwrap().id;
+    courses::create_chapter(store, &owner, &physics, ChapterDetails::new("Ondes")).unwrap();
+    let limits = courses::chapters(store, &owner, &maths).unwrap()[1]
+        .id
+        .clone();
+    let apart = CourseDetails::new(date("2026-12-20"));
+    let apart = courses::create_course(store, &owner, &limits, apart).unwrap();
+    courses::add_notion(store, &owner, &apart.id, NotionDetails::new("Asymptote")).unwrap();
+
     // Trois séances, pour des résultats, des scores et un ajustement d'intervalle.
     for (number, day) in [0, 1, 4].into_iter().enumerate() {
         let now = J0 + day * SECOND;
@@ -214,6 +225,25 @@ fn set(archive: &mut Archive, table: &str, row: usize, column: &str, value: Cell
     table.rows[row][column] = value;
 }
 
+/// Valeur d'une colonne dans la ligne dont `key` vaut `value`.
+fn find(archive: &Archive, table: &str, key: &str, value: &str, column: &str) -> Cell {
+    let table = archive.tables.iter().find(|t| t.name == table).unwrap();
+    let at = |name: &str| table.columns.iter().position(|c| c == name).unwrap();
+    let row = table.rows.iter().find(|row| row[at(key)] == text(value));
+    row.unwrap()[at(column)].clone()
+}
+
+/// Remplace un identifiant partout : les liens tiennent encore.
+fn rename(archive: &mut Archive, old: &Cell, new: Cell) {
+    for table in &mut archive.tables {
+        for row in &mut table.rows {
+            for cell in row.iter_mut().filter(|cell| *cell == old) {
+                *cell = new.clone();
+            }
+        }
+    }
+}
+
 fn text(value: &str) -> Cell {
     Cell::Text(value.into())
 }
@@ -285,7 +315,7 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
     }
     let chapters = courses::chapters(&source, &owner, &maths[0].id).unwrap();
     let course = courses::courses(&source, &owner, &chapters[0].id).unwrap()[0].clone();
-    let followed = Target::Course(course.id);
+    let followed = Target::Course(course.id.clone());
     let cycles = courses::cycles(&source, &owner, &followed).unwrap();
     assert_eq!(
         courses::cycles(&target, &restored.id, &followed).unwrap(),
@@ -296,6 +326,15 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
         engine::attempts(&source, &owner, &cycles[0].id)
     );
     // La saisie rejouée rend le même cours, et la révision suivante se fait.
+    let replayed = NewCourse {
+        key: RequestKey::new("saisie-1"),
+        subject: Some(maths[0].id.clone()),
+        chapter: ChapterChoice::Titled("Suites".into()),
+        course: CourseDetails::new(date("2026-12-21")),
+        notions: vec![],
+    };
+    let replayed = new_course::submit(&target, &restored.id, replayed).unwrap();
+    assert_eq!(replayed.course, course);
     let due = cycles[0].due.unwrap();
     let days = (due - date("2026-12-21")).num_days();
     review::open(&target, &restored.id, &cycles[0].id, J0 + days * SECOND).unwrap();
@@ -352,13 +391,86 @@ fn inconsistent_content_is_refused_even_with_valid_checksums() {
     fn cell<'a>(table: &'a str, column: &'a str, value: Cell) -> Change<'a> {
         Box::new(move |a| set(a, table, 0, column, value))
     }
+    fn renamed<'a>(new: Cell) -> Change<'a> {
+        Box::new(move |a| {
+            let old = find(a, "subjects", "name", "Mathématiques", "id");
+            rename(a, &old, new);
+        })
+    }
+    fn relinked<'a>(
+        table: &'a str,
+        row: usize,
+        column: &'a str,
+        (other, key, value): (&'a str, &'a str, &'a str),
+    ) -> Change<'a> {
+        Box::new(move |a| {
+            let target = find(a, other, key, value, "id");
+            set(a, table, row, column, target);
+        })
+    }
     let cases: Vec<Change> = vec![
         // Liens rompus, ou vers un autre profil.
         cell("chapters", "subject_id", text(&absent)),
         cell("chapters", "subject_id", text(foreign.as_str())),
-        // Identifiants mal formés.
-        cell("subjects", "id", text("../../etc/passwd")),
-        cell("subjects", "id", Cell::Integer(1)),
+        // Identifiants mal formés, liens intacts.
+        renamed(text("../../etc/passwd")),
+        renamed(text(&"A".repeat(32))),
+        // Liens que les clés étrangères ne voient pas.
+        relinked(
+            "exam_chapters",
+            0,
+            "chapter_id",
+            ("chapters", "title", "Ondes"),
+        ),
+        relinked(
+            "support_links",
+            1,
+            "chapter_id",
+            ("chapters", "title", "Ondes"),
+        ),
+        relinked(
+            "review_items",
+            0,
+            "notion_id",
+            ("notions", "title", "Asymptote"),
+        ),
+        relinked(
+            "course_requests",
+            0,
+            "course_id",
+            ("courses", "day", "2026-12-20"),
+        ),
+        // Séance restée ouverte sur une version que le cycle n'a pas atteinte.
+        Box::new(|a| {
+            for column in ["request_key", "reason", "next_step", "next_due"] {
+                set(a, "reviews", 0, column, Cell::Null);
+            }
+            set(a, "reviews", 0, "cycle_version", Cell::Integer(99));
+        }),
+        // Résultats sur des versions que le cycle, sans séance, n'a pas passées.
+        Box::new(|a| {
+            for name in ["review_items", "reviews"] {
+                let table = a.tables.iter_mut().find(|t| t.name == name).unwrap();
+                table.rows.clear();
+            }
+            set(a, "cycles", 0, "version", Cell::Integer(1));
+        }),
+        cell("reviews", "score", Cell::Null),
+        cell("reviews", "next_step", Cell::Integer(2)),
+        cell("cycles", "version", Cell::Integer(1 << 53)),
+        Box::new(|a| {
+            // Séance terminée dont le résultat a disparu, avec son motif.
+            for name in ["interval_adjustments", "cycle_results"] {
+                let table = a.tables.iter_mut().find(|t| t.name == name).unwrap();
+                table.rows.clear();
+            }
+        }),
+        // Séance ouverte sans score mais avec sa checklist.
+        Box::new(|a| {
+            for column in ["score", "request_key", "reason", "next_step", "next_due"] {
+                set(a, "reviews", 0, column, Cell::Null);
+            }
+        }),
         // Valeurs que les lecteurs ne comprendraient pas.
         cell("subjects", "color", text("rouge")),
         cell("subjects", "coefficient", text("beaucoup")),
@@ -548,4 +660,29 @@ fn files_are_never_replaced_nor_followed() {
         let mode = std::fs::metadata(&private).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
     }
+}
+
+/// Archive écrite au schéma 13, que toute version suivante doit savoir restaurer.
+/// Données fictives.
+#[test]
+fn an_archive_of_the_first_schema_is_still_restored() {
+    let db = TempDb::new("first-schema");
+    let store = Store::open(db.path()).unwrap();
+    let bytes = include_bytes!("data/schema-13.memora");
+    assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(13));
+    let restored = backup::restore(&store, bytes, OnDuplicate::Refuse).unwrap();
+    let preview = backup::inspect(&store, bytes).unwrap();
+    assert_eq!(restored.name, "Élève");
+    assert_eq!((preview.summary.results, preview.summary.supports), (3, 2));
+}
+
+#[test]
+#[ignore = "écrit la référence, une seule fois par schéma"]
+fn write_reference_archive() {
+    let db = TempDb::new("reference");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-13.memora.new");
+    backup::write::<()>(&exported(&store, &owner), &path).unwrap();
 }
