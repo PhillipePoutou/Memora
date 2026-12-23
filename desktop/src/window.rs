@@ -1,6 +1,7 @@
 //! Fenêtre principale : menus, raccourcis, navigation et cadre des écrans.
 use crate::{
     audio, files, motion,
+    reminders::{self, Service},
     screens::{self, Section},
     session::Clock,
     state::{AppState, Notice},
@@ -15,11 +16,14 @@ use crate::{
 };
 use gpui::{
     Action, AnyView, App, Bounds, Context, Div, Entity, FocusHandle, KeyBinding, Menu, MenuItem,
-    Pixels, QuitMode, Rems, Role, Size, Stateful, Subscription, Window, WindowBounds,
+    Pixels, QuitMode, Rems, Role, Size, Stateful, Subscription, Task, Window, WindowBounds,
     WindowOptions, actions, canvas, div, prelude::*, px, relative, rems, size,
 };
 use memora::domain::{preferences::Theme, profile::ProfileId, support::Filter};
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 actions!(
     memora,
@@ -58,6 +62,8 @@ pub fn run(folder: Option<PathBuf>, clock: Clock) {
             prepare(cx);
             // Les tests ne passent pas par ici : ils ne font aucun bruit.
             cx.set_global(audio::Outlet(Box::new(audio::Speakers::new())));
+            // Ni aucune notification.
+            cx.set_global(reminders::Outlet(Arc::new(reminders::System)));
             cx.set_reduce_motion(motion::reduced_by_system());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, START, cx))),
@@ -139,7 +145,40 @@ pub struct Shell {
     screens: Vec<Option<AnyView>>,
     shown: usize,
     owner: Option<ProfileId>,
+    rounds: Option<Rounds>,
     _subscriptions: [Subscription; 3],
+}
+
+/// Les passages du service de rappels : un à chaque changement de données, puis à
+/// l'heure du prochain rappel.
+struct Rounds {
+    service: Arc<Mutex<Service>>,
+    revision: u64,
+    /// En attente. La remplacer relance un passage.
+    _next: Task<()>,
+}
+
+fn round(
+    service: Arc<Mutex<Service>>,
+    state: Entity<AppState>,
+    cx: &mut Context<Shell>,
+) -> Task<()> {
+    cx.spawn(async move |_, cx| {
+        loop {
+            let checked = service.clone();
+            let (status, wait) = cx
+                .background_executor()
+                .spawn(async move {
+                    let mut service = checked.lock().unwrap_or_else(PoisonError::into_inner);
+                    service.check()
+                })
+                .await;
+            if let Some(status) = status {
+                state.update(cx, |state, cx| state.set_delivery(status, cx));
+            }
+            cx.background_executor().timer(wait).await;
+        }
+    })
 }
 
 impl Shell {
@@ -163,7 +202,17 @@ impl Shell {
             std::future::ready(())
         })
         .detach();
+        let notifier = cx.try_global::<reminders::Outlet>().map(|o| o.0.clone());
+        let service = folder
+            .clone()
+            .zip(notifier)
+            .map(|(folder, notifier)| Arc::new(Mutex::new(Service::new(folder, clock, notifier))));
         let state = cx.new(|_| AppState::open(folder, clock));
+        let rounds = service.map(|service| Rounds {
+            revision: state.read(cx).revision(),
+            _next: round(service.clone(), state.clone(), cx),
+            service,
+        });
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let content = cx.focus_handle();
@@ -187,6 +236,7 @@ impl Shell {
             content,
             sections,
             owner,
+            rounds,
             _subscriptions: subscriptions,
         }
     }
@@ -202,6 +252,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Les données ont pu changer : la file des rappels est reprise.
+        let revision = state.read(cx).revision();
+        if let Some(rounds) = &mut self.rounds
+            && rounds.revision != revision
+        {
+            rounds.revision = revision;
+            rounds._next = round(rounds.service.clone(), state.clone(), cx);
+        }
         let owner = state.read(cx).profile().map(|p| p.id.clone());
         if owner != self.owner {
             // Rien de ce qu'affichait un profil ne passe au suivant.

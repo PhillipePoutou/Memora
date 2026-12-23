@@ -135,8 +135,23 @@ Profil fictif avec deux matières, un J et une note.
 | R38-45 | Changer l’icône d’une matière, annuler, recommencer et enregistrer | Aperçu avant écriture, couleur inchangée |
 | R38-46 | Regarder cette matière dans Aujourd’hui, Planning et Statistiques, dans les deux thèmes, à 100 % et 200 % | Même pictogramme partout, teinté, reconnaissable à 16 px, y compris sur un bouton choisi |
 | R38-47 | Parcourir les 18 pictogrammes dans le choix | Tous dessinés et distincts les uns des autres |
-| R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que rien n’est envoyé, et aucune notification ne part |
+| R38-48 | Activer un rappel, changer son heure, le couper, relancer Memora | Réglages retrouvés, heure gardée. L’écran dit que les rappels partent quand Memora est ouverte. Coupé, aucune notification ne part |
 | R38-49 | Refaire R38-45 et R38-48 au clavier, petite fenêtre, zoom 200 %, puis avec un lecteur d’écran | Focus visible, rien hors de l’écran, icônes et états annoncés |
+
+## Recette sur système réel, client ordinateur : envoi des rappels (#33)
+
+Profil fictif avec un J du jour. L’envoi est couvert par `desktop/src/tests/reminders.rs` avec un système factice ; ce qui suit se fait sur macOS, Windows et Linux.
+
+| ID | Geste | Résultat vérifiable |
+|---|---|---|
+| R33-01 | Activer le rappel des J deux minutes plus tard, laisser Memora ouverte | Une seule notification, « Tes J t’attendent. », sans matière ni nom |
+| R33-02 | Relancer Memora juste après, reculer l’horloge avant l’heure | Aucune seconde notification |
+| R33-03 | Couper le rappel, ou faire le J, avant l’heure | Rien ne part |
+| R33-04 | Mettre l’ordinateur en veille avant l’heure, le réveiller le même jour, puis refaire en le réveillant le lendemain | Une notification dans la minute le même jour ; rien pour la veille |
+| R33-05 | Couper les notifications dans les réglages du système | Windows : l’écran dit qu’elles sont coupées. macOS et Linux : rien ne s’affiche, Memora reste utilisable |
+| R33-06 | Linux sans service de notification | L’écran dit qu’un rappel n’est pas parti, le reste fonctionne |
+| R33-07 | Aucun rappel activé, premier lancement | Aucune demande d’autorisation du système |
+| R33-08 | Memora ouverte sans rappel proche, observer le moniteur d’activité | Pas de processeur consommé en continu |
 
 ## Recette à l’écran, client ordinateur : navigation et thèmes (#51)
 

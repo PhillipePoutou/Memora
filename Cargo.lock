@@ -3441,6 +3441,7 @@ dependencies = [
  "iana-time-zone",
  "image",
  "memora",
+ "notify-rust",
  "objc2-app-kit 0.3.2",
  "rodio",
  "rusqlite",
