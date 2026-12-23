@@ -33,6 +33,7 @@ impl Priorities for Store {
                 subject: chapter.subject_id,
                 difficult: difficult(&tx, owner, &cycle.target)?,
                 exam: next_exam(&tx, owner, chapter.id.as_str(), today)?,
+                chapter: chapter.id,
                 card,
                 cycle,
             });
