@@ -351,3 +351,25 @@ R56-1 à R56-4 sont joués par le workflow `Paquets`, sur une machine jetable et
 | R56-5 | Ajouter une dépendance sous licence non admise | La fabrication s’arrête |
 | R56-6 | Installer sur une vraie machine un paquet téléchargé, puis restaurer une sauvegarde | À la main, pas encore fait |
 | R56-7 | Installer sous Windows, laisser partir un rappel | Raccourci identifié (automatisé), notification au nom de « Memora » (à la main, pas encore fait) |
+
+## Photo du cahier (#29)
+
+Automatisés dans `tests/course_draft.rs`, avec un fournisseur fictif. La prise de vue et les écrans ne sont pas faits.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| PC1 | Copie transcrite avec matière, chapitre, phrases et puces | Brouillon rempli, aucun cours ni J |
+| PC2 | Texte saisi à la main, sans analyse ni matière reconnue | Brouillon proposé, matière à choisir avant d’accepter |
+| PC3 | Passages incertains et illisibles | Notion marquée, passages joints |
+| PC4 | Notion retirée, champs corrigés, relance, puis acceptation | Seul le contenu corrigé est créé, avec un J0. Version dépassée refusée |
+| PC5 | Arrêt juste après la création, puis nouvelle validation | Même cours, un seul cycle |
+| PC6 | Abandon | Ni chapitre, ni cours, ni notion, ni J |
+| PC7 | Même titre déjà présent dans la matière | Signalé, créé seulement après confirmation |
+| PC8 | Autre profil, ou matière d’un autre profil | Introuvable, rien ne change |
+| PC9 | Consigne écrite sur la copie | Elle reste du texte, rien n’est créé ni envoyé |
+| PC10 | 30 jours sans changement, ou document supprimé | Brouillon effacé. Accepté, il reste tant que le document existe |
+| PC11 | Page masquée après le brouillon | Signalé dépassé, à relire avant d’accepter. L’ancien texte n’est pas reproposé |
+| PC12 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
+| PC13 | Modification ou abandon pendant une acceptation | Refusée, rien n’est créé |
+| PC14 | Page retirée après le brouillon | Aucun texte de la page ne reste dans le brouillon |
+| PC15 | Chapitre d’une autre matière, ligne « Matière : » au milieu d’une copie | Chapitre refusé, ligne gardée dans le résumé |

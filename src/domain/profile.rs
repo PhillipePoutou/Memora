@@ -186,6 +186,14 @@ pub enum Invalid {
     ParentalConsent,
     /// Ce qui partirait n'est plus ce que l'aperçu montrait.
     PreviewChanged,
+    /// Ni texte lu ni texte saisi à jour : rien à proposer.
+    NoDocumentText,
+    /// Le cours de ce brouillon est créé : il ne change plus.
+    DraftAccepted,
+    /// Un cours de la matière porte déjà ce titre : à confirmer.
+    PossibleDuplicate,
+    /// Les pages ont changé depuis le brouillon : le relire et l'enregistrer.
+    OutdatedDraft,
 }
 
 impl ProfileDetails {
@@ -277,6 +285,10 @@ impl fmt::Display for Invalid {
             Self::NoAnalyst => "aucun service d'analyse n'est disponible",
             Self::ParentalConsent => "l'analyse demande d'avoir 15 ans ou plus",
             Self::PreviewChanged => "le document a changé : l'aperçu est à revoir",
+            Self::NoDocumentText => "le document n'a pas de texte à jour",
+            Self::DraftAccepted => "le cours de ce brouillon est déjà créé",
+            Self::PossibleDuplicate => "un cours porte déjà ce titre",
+            Self::OutdatedDraft => "le document a changé : relis le brouillon",
         })
     }
 }

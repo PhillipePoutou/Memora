@@ -9,6 +9,7 @@ pub mod averages;
 pub mod backup;
 pub mod batch;
 pub mod capacity;
+pub mod course_drafts;
 pub mod courses;
 pub mod documents;
 pub mod engine;

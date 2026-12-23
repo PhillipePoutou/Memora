@@ -41,6 +41,13 @@ where
     })
 }
 
+/// Le formulaire mis au propre et contrôlé, avant toute écriture.
+pub(super) fn prepared<E>(form: NewCourse) -> Result<NewCourse, Error<E>> {
+    let form = form.normalized().map_err(Error::Invalid)?;
+    courses::dated(&form.course)?;
+    Ok(form)
+}
+
 /// Soumet le formulaire. En cas d'échec rien n'est écrit, et le même brouillon,
 /// corrigé au besoin, peut être soumis à nouveau.
 pub fn submit<S: NewCourses>(
@@ -48,7 +55,6 @@ pub fn submit<S: NewCourses>(
     owner: &ProfileId,
     form: NewCourse,
 ) -> Result<CreatedCourse, Error<S::Error>> {
-    let form = form.normalized().map_err(Error::Invalid)?;
-    courses::dated(&form.course)?;
+    let form = prepared(form)?;
     courses::written(store.insert_new_course(owner, &form))
 }

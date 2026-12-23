@@ -918,7 +918,7 @@ fn erasures_are_asked_even_if_a_task_is_unreadable() {
     Connection::open(desk.db.path())
         .unwrap()
         .execute_batch(
-            "UPDATE extractions SET purpose = 'inconnu';
+            "UPDATE extractions SET attempts = 'illisible';
              INSERT INTO extraction_erasures
              SELECT profile_id, 'due', analyst, NULL, consented_utc, consented_utc
              FROM extractions",

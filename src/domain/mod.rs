@@ -7,6 +7,7 @@ pub mod batch;
 pub mod capacity;
 pub mod color;
 pub mod course;
+pub mod course_draft;
 pub mod cycle;
 pub mod document;
 pub mod engine;
