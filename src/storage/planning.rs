@@ -88,7 +88,7 @@ fn attempt(row: &rusqlite::Row<'_>, from: usize) -> Result<Attempt> {
     })
 }
 
-fn card(db: &Connection, owner: &ProfileId, cycle: &Cycle) -> Result<Card> {
+pub(super) fn card(db: &Connection, owner: &ProfileId, cycle: &Cycle) -> Result<Card> {
     let (chapter, course) = lineage(db, owner, &cycle.target)?;
     let subject = subjects::require(db, owner, &chapter.subject_id)?.details;
     Ok(Card {
