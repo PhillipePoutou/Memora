@@ -14,7 +14,7 @@ use memora::{
         program::{CollegeGrade, Program},
         review::{ReviewId, Session},
         subject::{PALETTE, SubjectDetails, SubjectId},
-        support::{Content, Draft, Face},
+        support::{Content, Draft, Face, Piece, Segment},
     },
     storage::Store,
     usecases::{
@@ -263,6 +263,11 @@ fn help_shows_the_flagged_notions_and_the_reachable_cards() {
     // Liées au chapitre et à une notion : proposées. Une fiche n'est pas une carte.
     add(card("Chapitre"), Target::Chapter(l.chapter.clone()));
     add(card("Notion"), Target::Notion(l.notions[0].clone()));
+    let segments = vec![Segment::Hidden("Réponse".into())];
+    add(
+        Content::Cloze { segments },
+        Target::Course(l.course.clone()),
+    );
     let sheet = Content::Sheet {
         title: "Fiche".into(),
         body: "Texte".into(),
@@ -288,7 +293,11 @@ fn help_shows_the_flagged_notions_and_the_reachable_cards() {
     let front = |front: &str| Face::Card {
         front: front.into(),
     };
-    assert_eq!(fronts, [front("Chapitre"), front("Notion")]);
+    // Un texte à trous y arrive troué, sans ses solutions.
+    let holed = Face::Cloze {
+        pieces: vec![Piece::Gap],
+    };
+    assert_eq!(fronts, [front("Chapitre"), front("Notion"), holed]);
     assert_eq!(offered.tips().last(), Some(&Tip::Cards));
 }
 

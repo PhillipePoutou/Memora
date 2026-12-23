@@ -29,7 +29,7 @@ const HEAD: &str = r#"<!doctype html>
 @page { size: A4; margin: 15mm; }
 body { font-family: system-ui, sans-serif; font-size: 11pt; margin: 0; }
 h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
-p, figcaption { white-space: pre-wrap; overflow-wrap: anywhere; }
+h2, h3, h4, p, figcaption { white-space: pre-wrap; overflow-wrap: anywhere; }
 .serif { font-family: Georgia, serif; }
 .mono { font-family: ui-monospace, monospace; }
 mark { background: #fff19c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

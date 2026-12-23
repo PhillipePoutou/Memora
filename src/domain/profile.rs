@@ -121,6 +121,12 @@ pub enum Invalid {
     OrphanedException,
     EmptyCardFront,
     EmptyCardBack,
+    /// Texte à trous sans aucun fragment masqué.
+    NoGap,
+    /// Fragment masqué qui ne montre aucun caractère.
+    EmptyGap,
+    /// Bord d'un trou au milieu d'un caractère composé.
+    SplitCharacter,
     EmptySheetTitle,
     EmptySheetBody,
     EmptyDeckName,
@@ -198,6 +204,9 @@ impl fmt::Display for Invalid {
             Self::OrphanedException => "une annulation ou un déplacement ne serait plus rattaché",
             Self::EmptyCardFront => "le recto est vide",
             Self::EmptyCardBack => "le verso est vide",
+            Self::NoGap => "aucun fragment n'est masqué",
+            Self::EmptyGap => "un fragment masqué est vide",
+            Self::SplitCharacter => "un trou coupe un caractère en deux",
             Self::EmptySheetTitle => "le titre de la fiche est vide",
             Self::EmptySheetBody => "la fiche est vide",
             Self::EmptyDeckName => "le nom du paquet est vide",
