@@ -23,6 +23,8 @@ mod capacity;
 mod courses;
 mod engine;
 mod exams;
+mod group;
+mod help;
 mod history;
 mod migrations;
 mod new_course;

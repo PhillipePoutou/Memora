@@ -75,7 +75,7 @@ impl Capacities for Store {
     }
 }
 
-fn read(db: &Connection, id: &ProfileId) -> Result<Option<CapacitySettings>> {
+pub(super) fn read(db: &Connection, id: &ProfileId) -> Result<Option<CapacitySettings>> {
     let version = db
         .query_row(
             "SELECT coalesce(v.version, 0) FROM profiles p
