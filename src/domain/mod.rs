@@ -9,6 +9,7 @@ pub mod color;
 pub mod course;
 pub mod cycle;
 pub mod engine;
+pub mod envelope;
 pub mod exam;
 pub mod group;
 pub mod help;
