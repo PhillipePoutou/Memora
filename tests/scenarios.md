@@ -314,6 +314,6 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-17 | Service vidé, puis rempli d’abord par un appareil en retard | Aucun résultat ni texte perdu |
 | S44-18 | Fiche de douze grandes images, envoi coupé, puis fiche supprimée | Plusieurs envois sous la limite. Aucune image ne reste sur le service |
 | S44-19 | Service plein | La lecture continue, supprimer passe, tout repart quand il y a de la place |
-| S44-20 | Dernière séance contradictoire d’un J repris depuis | Quel que soit l’appareil qui synchronise le premier, les deux cycles restent séparés. Le choix aboutit, la sauvegarde aussi, seule la date du J repris compte. Même chose pour un entretien quitté pour un nouvel apprentissage |
+| S44-20 | Dernière séance contradictoire d’un J repris depuis | Quel que soit l’appareil qui synchronise le premier, les deux cycles restent séparés. Le choix aboutit, la sauvegarde aussi, seule la date du J repris compte. Même chose pour un entretien quitté pour un nouvel apprentissage, même s’il a été réuni entre-temps à l’entretien d’un autre appareil |
 | S44-21 | Fiche très longue liée depuis l’autre appareil | L’appareil d’origine garde ses anciennes rédactions |
 | S44-22 | Fiche créée puis supprimée après la sauvegarde que le service a restaurée | Elle ne revient pas d’un appareil en retard. Son image peut servir dans une autre fiche |

@@ -810,4 +810,4 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Plus d’un an d’absence | L’élève garde ou retire les objets disparus du service |
 | Copie restaurée à côté du profil synchronisé | Reste à part, sans compte. Un appareil qui a déjà une copie du profil venue d’une archive refuse de recevoir ce profil |
 | Objet de plus de 2 Mio | Reste sur l’appareil, compté dans l’attente. Une fiche trop longue part sans ses plus anciennes rédactions, gardées sur l’appareil qui les a |
-| Sauvegarde | Les résultats à départager y sont (schéma 20), pas le journal ni les accords. Le lien entre un cycle et celui qui le reprend est retrouvé à la restauration |
+| Sauvegarde | Les résultats à départager et les liens entre les cycles d’une même cible y sont (schéma 20), pas le journal ni les accords |

@@ -282,10 +282,12 @@ const SCHEMA_18: &[Spec] = &{
     all
 };
 
-/// Résultats contradictoires d'un même J, en attente d'un choix (#44). Les réglages et le
+/// Résultats contradictoires d'un même J, en attente d'un choix, et liens entre les cycles
+/// d'une même cible (#44). Les réglages et le
 /// journal de synchronisation restent sur l'appareil, avec les choix déjà faits.
 const SCHEMA_20: &[Spec] = &{
-    let mut all = [table("cycle_disputes", "id cycle_id content"); SCHEMA_18.len() + 1];
+    let mut all = [table("cycle_disputes", "id cycle_id content"); SCHEMA_18.len() + 2];
+    all[SCHEMA_18.len() + 1] = keyed("cycle_links", "cycle_id previous_id joined");
     let mut index = 0;
     while index < SCHEMA_18.len() {
         all[index] = SCHEMA_18[index];
@@ -1187,7 +1189,7 @@ mod tests {
             );
             // Ce qui ne concerne que cet appareil et son compte.
             tables.retain(|table| {
-                !["account_links", "settled_lines", "cycle_resumes"].contains(&table.as_str())
+                !["account_links", "settled_lines"].contains(&table.as_str())
                     && !table.starts_with("sync_")
             });
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();

@@ -37,7 +37,7 @@ Après un effacement ou une restauration du service, l’état commun n’est pl
 
 Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. La marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question.
 
-Deux cycles ouverts hors ligne pour la même cible sont réunis. Un cycle fini ou arrêté, puis repris dans un nouveau, ne l’est pas : le nouveau cycle retient celui qu’il reprend, et cette information voyage avec lui. L’ancien, même prolongé ailleurs et dans quelque ordre qu’ils arrivent, garde ses résultats et ses suites à départager, mais reste fini. Seule la date du nouveau compte.
+Deux cycles ouverts hors ligne pour la même cible sont réunis, et celui qui reste retient l’identifiant de l’autre. Un cycle fini ou arrêté, puis repris dans un nouveau, ne l’est pas : le nouveau cycle retient celui qu’il reprend, et cette information voyage avec lui. L’ancien, même prolongé ailleurs et dans quelque ordre qu’ils arrivent, garde ses résultats et ses suites à départager, mais reste fini. Seule la date du nouveau compte. Il en va de même si l’ancien a été réuni ailleurs à un autre cycle entre-temps.
 
 ## Tests
 

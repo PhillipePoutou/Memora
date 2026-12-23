@@ -411,12 +411,7 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     dump(db)
         .into_iter()
         .filter(|(table, _)| {
-            let kept = [
-                "active_profile",
-                "account_links",
-                "settled_lines",
-                "cycle_resumes",
-            ];
+            let kept = ["active_profile", "account_links", "settled_lines"];
             !kept.contains(&table.as_str()) && !table.starts_with("sync_")
         })
         .map(|(table, rows)| {
@@ -1199,7 +1194,8 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Le dernier J de l'élève a aussi été terminé ailleurs, avec 40 % (#44).
+/// Le dernier J de l'élève a aussi été terminé ailleurs, avec 40 % (#44). Son cycle en
+/// reprend un plus ancien.
 fn disputed(db: &TempDb, owner: &ProfileId) -> CycleId {
     let db = Connection::open(db.path()).unwrap();
     let id = |sql: &str| -> String {
@@ -1208,6 +1204,15 @@ fn disputed(db: &TempDb, owner: &ProfileId) -> CycleId {
     };
     let cycle = id("SELECT cycle_id FROM cycle_results WHERE profile_id = ? LIMIT 1");
     let notion = id("SELECT notion_id FROM review_items WHERE profile_id = ? LIMIT 1");
+    for sql in [
+        "INSERT INTO cycles(id, profile_id, chapter_id, course_id, notion_id, start_day, state)
+         SELECT ?2, profile_id, chapter_id, course_id, notion_id, '2026-09-01', 'archived'
+         FROM cycles WHERE id = ?1",
+        "INSERT INTO cycle_links(profile_id, cycle_id, previous_id)
+         SELECT profile_id, id, ?2 FROM cycles WHERE id = ?1",
+    ] {
+        assert_eq!(db.execute(sql, [&cycle, &"0d".repeat(16)]).unwrap(), 1);
+    }
     let mut results = db
         .prepare(
             "SELECT id, cycle_version, day, rule_version, step, threshold, due_day

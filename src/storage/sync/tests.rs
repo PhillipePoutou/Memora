@@ -39,7 +39,7 @@ const APART: &[Sorted] = &[
     ),
     ("cycle_disputes", "id cycle_id content", ""),
     ("settled_lines", "cycle_id line", ""),
-    ("cycle_resumes", "cycle_id previous_id", ""),
+    ("cycle_links", "cycle_id previous_id joined", ""),
     ("support_parts", "support_id number data", ""),
     ("capacity_versions", "", "version"),
     ("course_requests", "", "request_key course_id cycle_id"),

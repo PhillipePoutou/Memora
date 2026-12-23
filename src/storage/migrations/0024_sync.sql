@@ -93,28 +93,22 @@ CREATE TABLE settled_lines (
     FOREIGN KEY (profile_id, cycle_id) REFERENCES cycles(profile_id, id) ON DELETE CASCADE
 );
 
--- Cycles finis ou arrêtés que l'élève a repris dans celui-ci. Deux cycles ouverts hors
--- ligne pour la même cible sont réunis ; un cycle et celui qui le reprend, jamais.
-CREATE TABLE cycle_resumes (
+-- Cycles de même cible liés à celui-ci : ceux qu'il reprend, finis ou arrêtés (0), et ceux
+-- qui lui ont été réunis, ouverts hors ligne en même temps (1). Un cycle et celui qui le
+-- reprend ne sont jamais réunis.
+CREATE TABLE cycle_links (
     profile_id TEXT NOT NULL,
     cycle_id TEXT NOT NULL,
     previous_id TEXT NOT NULL CHECK(previous_id <> cycle_id),
+    joined INTEGER NOT NULL DEFAULT 0 CHECK(joined IN (0, 1)),
     PRIMARY KEY (profile_id, cycle_id, previous_id),
     FOREIGN KEY (profile_id, cycle_id) REFERENCES cycles(profile_id, id) ON DELETE CASCADE
 );
-INSERT INTO cycle_resumes(profile_id, cycle_id, previous_id)
+CREATE INDEX cycle_links_previous ON cycle_links(profile_id, previous_id);
+INSERT INTO cycle_links(profile_id, cycle_id, previous_id)
 SELECT c.profile_id, c.id, p.id FROM cycles c JOIN cycles p ON p.profile_id = c.profile_id
     AND p.chapter_id IS c.chapter_id AND p.course_id IS c.course_id
     AND p.notion_id IS c.notion_id AND p.rowid < c.rowid;
--- Un cycle reçu est créé fini, puis complété : seul un cycle ouvert ici passe par là.
-CREATE TRIGGER cycle_resumes_record AFTER INSERT ON cycles WHEN NEW.state = 'active'
-BEGIN
-    INSERT INTO cycle_resumes(profile_id, cycle_id, previous_id)
-    SELECT NEW.profile_id, NEW.id, p.id FROM cycles p
-    WHERE p.profile_id = NEW.profile_id AND p.id <> NEW.id
-        AND p.chapter_id IS NEW.chapter_id AND p.course_id IS NEW.course_id
-        AND p.notion_id IS NEW.notion_id;
-END;
 
 -- Chaque écriture d'un objet synchronisable le note dans le journal, dans la même
 -- transaction. Sans ligne dans `sync_profiles`, rien n'est noté.
@@ -742,7 +736,7 @@ BEGIN
     WHERE found.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sync_changes c
         WHERE c.profile_id = OLD.profile_id AND c.kind = 'cycle' AND c.object_id = found.id);
 END;
-CREATE TRIGGER sync_cycle_resumes_insert AFTER INSERT ON cycle_resumes
+CREATE TRIGGER sync_cycle_links_insert AFTER INSERT ON cycle_links
 WHEN EXISTS(SELECT 1 FROM sync_profiles WHERE profile_id = NEW.profile_id AND applying = 0)
 BEGIN
     INSERT INTO sync_changes(profile_id, kind, object_id)
@@ -750,7 +744,7 @@ BEGIN
     WHERE found.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sync_changes c
         WHERE c.profile_id = NEW.profile_id AND c.kind = 'cycle' AND c.object_id = found.id);
 END;
-CREATE TRIGGER sync_cycle_resumes_update AFTER UPDATE ON cycle_resumes
+CREATE TRIGGER sync_cycle_links_update AFTER UPDATE ON cycle_links
 WHEN EXISTS(SELECT 1 FROM sync_profiles WHERE profile_id = NEW.profile_id AND applying = 0)
 BEGIN
     INSERT INTO sync_changes(profile_id, kind, object_id)
@@ -758,7 +752,7 @@ BEGIN
     WHERE found.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sync_changes c
         WHERE c.profile_id = NEW.profile_id AND c.kind = 'cycle' AND c.object_id = found.id);
 END;
-CREATE TRIGGER sync_cycle_resumes_delete AFTER DELETE ON cycle_resumes
+CREATE TRIGGER sync_cycle_links_delete AFTER DELETE ON cycle_links
 WHEN EXISTS(SELECT 1 FROM sync_profiles WHERE profile_id = OLD.profile_id AND applying = 0)
 BEGIN
     INSERT INTO sync_changes(profile_id, kind, object_id)

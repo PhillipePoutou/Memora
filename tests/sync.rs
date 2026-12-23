@@ -34,6 +34,7 @@ use memora::{
 };
 use rusqlite::Connection;
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},
@@ -464,7 +465,7 @@ const SHARED: &[(&str, &str)] = &[
     ("review_items", "review_id notion_id position title checked"),
     ("cycle_disputes", "id cycle_id content"),
     ("settled_lines", "cycle_id line"),
-    ("cycle_resumes", "cycle_id previous_id"),
+    ("cycle_links", "cycle_id previous_id joined"),
     ("supports", "id subject_id deck_id kind version"),
     (
         "support_versions",
@@ -1518,7 +1519,7 @@ fn a_resumed_course_is_kept_whatever_the_order_of_arrival() {
         let links = |path: &std::path::Path| -> Vec<(String, String)> {
             let db = Connection::open(path).unwrap();
             let mut found = db
-                .prepare("SELECT cycle_id, previous_id FROM cycle_resumes")
+                .prepare("SELECT cycle_id, previous_id FROM cycle_links")
                 .unwrap();
             let found = found.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             found.map(Result::unwrap).collect()
@@ -1526,6 +1527,50 @@ fn a_resumed_course_is_kept_whatever_the_order_of_arrival() {
         assert_eq!(links(&db.path()).len(), 1);
         assert_eq!(links(&db.path()), links(&a.db.path()));
     }
+}
+
+/// Le même J fini est repris sur les deux appareils, puis l'un d'eux, resté hors ligne,
+/// quitte l'entretien pour un nouvel apprentissage. L'autre entretien, sous un autre
+/// identifiant, est la suite du sien : le nouveau départ garde sa date.
+#[test]
+fn a_relearning_survives_the_union_of_two_resumed_cycles() {
+    let mut orders = BTreeSet::new();
+    for turn in 0..24 {
+        let (cloud, a, b, l) = pair();
+        let last = finish(&cloud, &a, &b, &l.cycle);
+        a.sync(&cloud);
+        b.sync(&cloud);
+        let theirs = resume(&b, &l.cycle, last + 1);
+        let mine = resume(&a, &l.cycle, last + 1);
+        b.sync(&cloud);
+        a.run(&mine.id, last + 1, 70);
+        a.sync(&cloud);
+        for day in 1..=3 {
+            b.run(&theirs.id, last + day, 10);
+        }
+        let offer = maintenance::relearning(&b.store, &b.owner, &theirs.id).unwrap();
+        let new = maintenance::relearn(&b.store, &b.owner, &offer.unwrap(), on(last + 4)).unwrap();
+        let late = Device::other().agree();
+        if turn % 2 == 0 {
+            late.sync(&cloud);
+        }
+        converge(&cloud, &b, &a);
+        late.sync(&cloud);
+        converge(&cloud, &late, &b);
+        a.sync(&cloud);
+        for device in [&a, &b, &late] {
+            let all = courses::cycles(&device.store, &device.owner, &new.target).unwrap();
+            assert_eq!(all.len(), 3, "{turn}");
+            assert_eq!(device.cycle(&new.id).due, new.due, "{turn}");
+            assert!(device.scores(&new.id).is_empty());
+            assert_eq!(device.disputes().len(), 1);
+        }
+        orders.insert(mine.id.as_str() < theirs.id.as_str());
+        if orders.len() == 2 && turn >= 3 {
+            return;
+        }
+    }
+    panic!("un seul ordre d'identifiants essayé");
 }
 
 /// L'entretien est quitté ici pour un nouvel apprentissage, et poursuivi là-bas.

@@ -20,6 +20,7 @@ use crate::{
     usecases::{courses::Write, disputes::Disputes},
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 
 fn list<T>(
@@ -222,12 +223,16 @@ pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Op
         key,
         |r| r.get(0),
     )?;
-    let resumes = list(
-        db,
-        "SELECT previous_id FROM cycle_resumes WHERE profile_id = ? AND cycle_id = ?",
-        key,
-        |r| r.get(0),
-    )?;
+    let links = |joined: bool| -> Result<BTreeSet<String>> {
+        let found = list(
+            db,
+            "SELECT previous_id FROM cycle_links
+             WHERE profile_id = ? AND cycle_id = ? AND joined = ?",
+            params![owner.as_str(), id, joined],
+            |r| r.get(0),
+        )?;
+        Ok(found.into_iter().collect())
+    };
     let (chapter_id, course_id, notion_id, created_utc) = db.query_row(
         "SELECT chapter_id, course_id, notion_id, created_utc FROM cycles
          WHERE profile_id = ? AND id = ?",
@@ -246,7 +251,8 @@ pub(super) fn collect(db: &Connection, owner: &ProfileId, id: &str) -> Result<Op
             .map(|content| parsed(content))
             .collect::<Result<_>>()?,
         settled: settled.into_iter().collect(),
-        resumes: resumes.into_iter().collect(),
+        resumes: links(false)?,
+        joined: links(true)?,
     }))
 }
 
@@ -301,40 +307,35 @@ pub(super) fn rival(
         .optional()?)
 }
 
-/// Un autre cycle reprend celui-ci.
-pub(super) fn resumed(db: &Connection, owner: &ProfileId, id: &str) -> Result<bool> {
-    Ok(db
-        .prepare_cached(
-            "SELECT EXISTS(SELECT 1 FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?)",
-        )?
-        .query_row([owner.as_str(), id], |r| r.get(0))?)
-}
-
-/// `gone` a été réuni à `kept` : les cycles qui le reprenaient reprennent celui-ci. Rend
-/// ceux qui changent.
-pub(super) fn redirect(
+/// Un autre cycle reprend celui-ci, ou l'un de ceux qui lui ont été réunis.
+pub(super) fn resumed(
     db: &Connection,
     owner: &ProfileId,
-    gone: &str,
-    kept: &str,
-) -> Result<Vec<String>> {
-    let changed = list(
+    id: &str,
+    joined: &BTreeSet<String>,
+) -> Result<bool> {
+    let mut statement = db.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM cycle_links
+         WHERE profile_id = ? AND previous_id = ? AND joined = 0)",
+    )?;
+    for id in std::iter::once(id).chain(joined.iter().map(String::as_str)) {
+        if statement.query_row([owner.as_str(), id], |r| r.get(0))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Cycles présents ici sous cet identifiant, ou auxquels il a été réuni.
+pub(super) fn bearers(db: &Connection, owner: &ProfileId, id: &str) -> Result<Vec<String>> {
+    list(
         db,
-        "SELECT cycle_id FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?",
-        [owner.as_str(), gone],
+        "SELECT id FROM cycles WHERE profile_id = ?1 AND id = ?2
+         UNION SELECT cycle_id FROM cycle_links
+         WHERE profile_id = ?1 AND previous_id = ?2 AND joined = 1",
+        [owner.as_str(), id],
         |r| r.get(0),
-    )?;
-    db.execute(
-        "INSERT OR IGNORE INTO cycle_resumes(profile_id, cycle_id, previous_id)
-         SELECT profile_id, cycle_id, ?3 FROM cycle_resumes
-         WHERE profile_id = ?1 AND previous_id = ?2 AND cycle_id <> ?3",
-        [owner.as_str(), gone, kept],
-    )?;
-    db.execute(
-        "DELETE FROM cycle_resumes WHERE profile_id = ? AND previous_id = ?",
-        [owner.as_str(), gone],
-    )?;
-    Ok(changed)
+    )
 }
 
 /// L'élève a repris ce J dans un autre cycle, qui a déjà sa date : celui-ci garde ses
@@ -402,14 +403,17 @@ pub(super) fn write(db: &Connection, owner: &ProfileId, id: &str, shared: &Share
         )?;
     }
     db.execute(
-        "DELETE FROM cycle_resumes WHERE profile_id = ? AND cycle_id = ?",
+        "DELETE FROM cycle_links WHERE profile_id = ? AND cycle_id = ?",
         key,
     )?;
-    for previous in &shared.resumes {
-        db.execute(
-            "INSERT INTO cycle_resumes(profile_id, cycle_id, previous_id) VALUES (?, ?, ?)",
-            [owner.as_str(), id, previous],
-        )?;
+    for (joined, links) in [(false, &shared.resumes), (true, &shared.joined)] {
+        for previous in links {
+            db.execute(
+                "INSERT INTO cycle_links(profile_id, cycle_id, previous_id, joined)
+                 VALUES (?, ?, ?, ?)",
+                params![owner.as_str(), id, previous, joined],
+            )?;
+        }
     }
     Ok(())
 }
@@ -608,14 +612,21 @@ pub(super) fn fresh(db: &Connection) -> Result<String> {
     Ok(db.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?)
 }
 
-/// Cycle de même cible qui prend la suite d'un cycle retiré : celui en cours, sinon un
-/// cycle fini de même histoire. Un cycle qui le reprend n'est pas sa suite.
+/// Cycle de même cible qui prend la suite d'un cycle retiré : celui auquel il a été réuni,
+/// sinon celui en cours, sinon un cycle fini de même histoire. Un cycle qui le reprend
+/// n'est pas sa suite.
 pub(super) fn heir(
     db: &Connection,
     owner: &ProfileId,
     gone: &str,
     lost: &Shared,
 ) -> Result<Option<(String, Shared)>> {
+    for id in bearers(db, owner, gone)? {
+        let kept = collect(db, owner, &id)?.ok_or_else(unreadable)?;
+        if kept.target() == lost.target() {
+            return Ok(Some((id, kept)));
+        }
+    }
     let [chapter, course, notion] = lost.target();
     let ids: Vec<String> = list(
         db,
@@ -626,7 +637,7 @@ pub(super) fn heir(
     )?;
     for id in ids {
         let kept = collect(db, owner, &id)?.ok_or_else(unreadable)?;
-        if kept.resumes.contains(gone) {
+        if kept.resumes.contains(gone) || !kept.resumes.is_disjoint(&lost.joined) {
             continue;
         }
         if kept.line.state == "active" || kept.line.shared(&lost.line) > 0 {
@@ -762,8 +773,8 @@ fn choose(
         open.cycle_version = next;
     }
     chosen.version = next;
-    let taken =
-        resumed(db, owner, id.as_str())? || rival(db, owner, &shared, id.as_str())?.is_some();
+    let taken = resumed(db, owner, id.as_str(), &shared.joined)?
+        || rival(db, owner, &shared, id.as_str())?.is_some();
     let line = if !taken {
         recomputed(db, owner, id.as_str(), &chosen)?
     } else {
@@ -816,7 +827,7 @@ impl Disputes for Store {
             let lines: Vec<&Line> = std::iter::once(&shared.line)
                 .chain(&shared.others)
                 .collect();
-            let resumed = resumed(&tx, owner, cycle.id.as_str())?
+            let resumed = resumed(&tx, owner, cycle.id.as_str(), &shared.joined)?
                 || rival(&tx, owner, &shared, cycle.id.as_str())?.is_some();
             let mut choices = Vec::new();
             for (at, line) in lines.iter().enumerate() {

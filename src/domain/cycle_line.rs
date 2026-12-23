@@ -143,6 +143,8 @@ pub struct Shared {
     pub settled: BTreeSet<String>,
     /// Cycles finis ou arrêtés que l'élève a repris dans celui-ci.
     pub resumes: BTreeSet<String>,
+    /// Cycles ouverts en même temps sur un autre appareil, réunis à celui-ci.
+    pub joined: BTreeSet<String>,
 }
 
 impl Shared {
@@ -225,11 +227,17 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     }
     let mut distinct = distinct.into_iter();
     let line = distinct.next().unwrap_or_else(|| remote.line.clone());
+    let joined: BTreeSet<String> = local.joined.union(&remote.joined).cloned().collect();
+    let resumes = local.resumes.union(&remote.resumes);
     let mut merged = Shared {
         line,
         others: distinct.collect(),
         settled,
-        resumes: local.resumes.union(&remote.resumes).cloned().collect(),
+        resumes: resumes
+            .filter(|id| !joined.contains(*id))
+            .cloned()
+            .collect(),
+        joined,
         ..remote.clone()
     };
     merged.others.sort_by(|a, b| a.tail().cmp(&b.tail()));
@@ -303,6 +311,7 @@ mod tests {
             others: Vec::new(),
             settled: BTreeSet::new(),
             resumes: BTreeSet::new(),
+            joined: BTreeSet::new(),
         }
     }
 
