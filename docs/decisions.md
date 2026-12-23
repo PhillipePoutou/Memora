@@ -259,7 +259,7 @@ Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des
 | Donnée manquante avec les poids | Si un seul J dû n’a pas ses quatre composantes, toute la liste est triée en repli. À revoir avant activation : un J sans notion suffirait à écarter les poids |
 | Contrôle | Évaluations saisies (#14) seulement. L’échéance facultative d’un cours (#6) n’est pas lue. Imminent : moins de 14 jours, dans le tri de repli comme dans E |
 | Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
-| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
+| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle. Un déplacement (#17) ne la change pas : le J garde son tour |
 | Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
 | Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans plafond (#17). Le regroupement par chapitre vient ensuite (#16) |
 
@@ -332,7 +332,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
-| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible peut être choisi tant que #17 n'est pas livré |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
@@ -379,3 +379,24 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Nombre de lignes | Sans limite |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
+
+## Choix provisoires de la redistribution (#17)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jours examinés | Aujourd'hui et les six suivants. Une surcharge plus lointaine sera proposée à son approche |
+| Charge d'aujourd'hui | Les J qui restent à faire. Ceux déjà terminés ce jour ne prennent plus de place, comme pour les plafonds (#13) |
+| Destination | Un des sept jours qui suivent le jour surchargé, jamais plus tôt. Les plus proches qui suffisent, puis à chaque fois le moins chargé, le plus tardif à égalité : 10/3/4 donne 6/5/6 |
+| J déplacés | Les moins prioritaires selon le tri actif (#15), qui ont une place. Les jours sont traités du plus proche au plus lointain, sans chercher la meilleure répartition de toute la semaine |
+| J protégés | Jamais déplacés par une proposition : séance dont le score est confirmé, date choisie par l'élève (#18), contrôle du chapitre à moins de 14 jours du jour examiné, rattrapage en cours. Un simple retard ne protège pas, mais passe devant par sa date |
+| Échéance à ne pas franchir | Prochain contrôle du chapitre, et échéance facultative d'un cours (#6), que le tri des priorités ne lit pas : la révision reste avant ce jour. Une échéance de cours ne protège pas pour autant le J |
+| Sans place | Le jour reste en conflit : tous ses J sont rendus avec ce qui les retient et le premier jour libre pour chacun, s'il existe. L'élève tranche par un déplacement volontaire (#18). Une proposition peut contenir à la fois des déplacements et des conflits |
+| Accord | En bloc. Pas d'acceptation J par J |
+| Proposition | Jamais enregistrée. L'acceptation la recalcule sous verrou et l'exige identique : charge, versions, plafonds, contrôles, jour. Sinon rien n'est écrit et la nouvelle est rendue |
+| Refus | Rien n'est écrit, pas même le refus : la même proposition revient à la prochaine demande |
+| J déplacé | Sa nouvelle date devient la date prévue : planning, bulles, retard et charge la suivent. La suite du cycle part toujours du jour où la séance est faite. La date quittée est gardée. Un report accepté n'est donc pas compté comme un retard, même si le J était déjà en retard |
+| Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
+| Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
+| J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |

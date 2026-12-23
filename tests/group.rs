@@ -515,6 +515,7 @@ fn a_bubble_takes_the_place_of_its_first_review_and_keeps_their_order() {
         chapter: ChapterId::new(chapter),
         step: RuleVersion::V1.first(),
         due: "2026-12-21".parse().unwrap(),
+        initial: "2026-12-21".parse().unwrap(),
         retry: false,
         measures: Measures {
             exam_in: None,
