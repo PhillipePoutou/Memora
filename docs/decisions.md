@@ -719,10 +719,11 @@ Options réversibles, à confirmer, surtout les dessins : aucun modèle de réf�
 | Session | Jeton d’accès de 15 minutes, renouvellement à usage unique, 90 jours sans usage. Une réponse perdue se redemande pendant 60 secondes |
 | Jeton de renouvellement réutilisé | Session fermée : il en existe peut-être une copie |
 | Essais de connexion | 10 par quart d’heure pour une adresse depuis un réseau, 50 par réseau, 100 par adresse. Un tiers obstiné peut donc retarder une nouvelle connexion, pas une session ouverte |
-| Inscriptions | 5 par heure et par adresse, 20 par réseau. **Un collège entier derrière un seul réseau peut atteindre cette limite** |
+| Inscriptions | 5 par heure et par adresse, 20 par réseau. **Un collège entier derrière un seul réseau peut atteindre cette limite**. Un tiers obstiné peut retarder l’inscription d’une adresse |
 | Six mois, douze mois | 180 et 365 jours |
 | Preuve de l’accord après suppression du compte | 12 mois, sans adresse. Durée à fixer par un juriste |
-| Journal technique | Dans la base, avec l’identifiant aléatoire du compte. Cet identifiant disparaît avec le compte |
+| Journal technique | Dans la base, compté par heure et par route, avec l’identifiant aléatoire du compte. Effacé avec le compte |
+| Restauration d’une sauvegarde | Toutes les sessions sont fermées, chacun se reconnecte |
 | Rattachement d’un profil | N’envoie que son nom. Le reste attend la synchronisation (#44) et son propre accord. 20 profils par compte au plus |
 | Détacher un profil | Efface sa copie du service, l’appareil garde la sienne |
 | Suppression du compte | Immédiate, mot de passe redemandé, sans délai de remords |

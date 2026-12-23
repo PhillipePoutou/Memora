@@ -66,7 +66,7 @@ Automatisés avec des données fictives : V01 à V16 dans `server/tests`, sur un
 | V11 | Déconnexion, reconnexion, puis suppression du compte | Données retrouvées, puis absentes de toute la base. Restent la marque et la preuve de l’accord |
 | V12 | Requêtes portant des données marquées | Absentes du journal. Mots de passe et jetons absents de toute la base |
 | V13 | 180 jours, 12 mois, puis 30 jours de préavis | Journal purgé, avertissement, puis compte effacé. Une connexion pendant le préavis l’annule |
-| V14 | Marques rejouées sur une base restaurée, dont une ligne abîmée | Tout ou rien. Compte et profil effacés de nouveau |
+| V14 | Marques rejouées sur une base restaurée, dont une ligne abîmée | Tout ou rien. Compte et profil effacés de nouveau, sessions fermées, préavis repris à zéro |
 | V15 | Migrations depuis une base vide, depuis le schéma précédent, interrompues, base plus récente | Schéma courant, comptes gardés, reprise possible, refus sans changement |
 | V16 | Service tué pendant des écritures, puis relancé. Connexions coupées par la base | Aucune écriture annoncée perdue, session valable, aucun doublon. Reprise sans relance |
 | V17 | Aperçu du rattachement, fermé puis accepté | Rien d’écrit avant l’accord. Seuls une clé et le nom partent. Établissement et enseignants annoncés comme restant sur l’appareil |

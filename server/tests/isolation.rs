@@ -163,6 +163,11 @@ async fn a_stale_version_conflicts_and_an_invalid_value_changes_nothing() {
         .await
         .fails(404, "not_found");
     put(json!(3), "Trois").await.fails(404, "not_found");
+    // Un envoi resté en attente ne fait pas revenir un profil effacé.
+    let late = json!({ "request_key": profile["request_key"], "name": "Un" });
+    s.call("POST", "/v1/profiles", &a.access, late)
+        .await
+        .fails(404, "not_found");
     s.end().await;
 }
 

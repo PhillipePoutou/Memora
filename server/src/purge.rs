@@ -8,9 +8,12 @@ const DAY: i64 = 24 * 60 * 60;
 pub async fn run(app: &App) -> Result<(), Failure> {
     let now = app.now();
     let rules = &app.rules;
+    // Une ligne prise par une requête en cours attendra la purge suivante : la purge ne
+    // bloque jamais une suppression de compte.
     for (sql, oldest) in [
         (
-            "DELETE FROM journal WHERE at_utc <= $1",
+            "DELETE FROM journal WHERE ctid = ANY (ARRAY(
+                 SELECT ctid FROM journal WHERE hour_utc <= $1 FOR UPDATE SKIP LOCKED))",
             now - rules.journal,
         ),
         (
@@ -18,11 +21,14 @@ pub async fn run(app: &App) -> Result<(), Failure> {
             now - rules.signup,
         ),
         (
-            "DELETE FROM sessions WHERE last_used_utc <= $1",
+            "DELETE FROM sessions WHERE id IN (
+                 SELECT id FROM sessions WHERE last_used_utc <= $1 FOR UPDATE SKIP LOCKED)",
             now - rules.idle_session,
         ),
         (
-            "DELETE FROM refresh_tokens WHERE spent_utc <= $1",
+            "DELETE FROM refresh_tokens WHERE token_hash IN (
+                 SELECT token_hash FROM refresh_tokens WHERE spent_utc <= $1
+                 FOR UPDATE SKIP LOCKED)",
             now - rules.idle_session,
         ),
         (
@@ -55,14 +61,14 @@ async fn erase_inactive(app: &App, now: i64) -> Result<(), Failure> {
         .await?;
     for id in due {
         let mut tx = app.db.begin().await?;
+        accounts::lock(&mut tx, id).await?;
         // Une connexion a pu lever l'avertissement depuis la lecture.
-        let still: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM accounts WHERE id = $1 AND warned_utc <= $2 FOR UPDATE",
-        )
-        .bind(id)
-        .bind(warned_before)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let still: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM accounts WHERE id = $1 AND warned_utc <= $2")
+                .bind(id)
+                .bind(warned_before)
+                .fetch_optional(&mut *tx)
+                .await?;
         if still.is_some() {
             accounts::erase(&mut tx, id, now).await?;
             tx.commit().await?;
@@ -111,9 +117,17 @@ pub async fn deletions(app: &App) -> Result<String, Failure> {
 }
 
 /// Rejoue ces marques sur une base restaurée, en entier ou pas du tout. À faire avant
-/// de rouvrir le service.
+/// de rouvrir le service. Une session révoquée depuis la sauvegarde y serait de nouveau
+/// valable, et un avertissement levé y courrait encore : toutes les sessions sont fermées
+/// et les avertissements recommencent.
 pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
     let mut tx = app.db.begin().await?;
+    sqlx::query("DELETE FROM sessions")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE accounts SET warned_utc = NULL")
+        .execute(&mut *tx)
+        .await?;
     for line in marks.lines() {
         let mut parts = line.split(' ');
         let (Some(kind), Some(Ok(id)), Some(Ok(at)), None) = (
@@ -126,6 +140,16 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
         };
         match kind {
             "account" => accounts::erase(&mut tx, id, at).await?,
+            "request" => {
+                sqlx::query(
+                    "INSERT INTO deletions (kind, object_id, deleted_utc)
+                     VALUES ('request', $1, $2) ON CONFLICT DO NOTHING",
+                )
+                .bind(id)
+                .bind(at)
+                .execute(&mut *tx)
+                .await?;
+            }
             "profile" => {
                 sqlx::query(
                     "WITH gone AS (DELETE FROM profiles WHERE id = $1)

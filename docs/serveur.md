@@ -18,6 +18,7 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | 409 | `version_conflict` : l’objet a changé depuis sa lecture, rien n’est écrit |
 | 422 | Valeur refusée, rien n’est écrit. Le code nomme le champ : `email`, `password`, `age_band`, `consent_version`, `label`, `name`, ou bien `body`, `confirmation`, `too_many_profiles` |
 | 429 | `too_many_attempts`, avec `Retry-After` en secondes |
+| 500 | `internal` : défaut du service |
 | 503 | `unavailable` : base ou messagerie indisponible, à réessayer |
 
 ## Contrat `/v1`
@@ -27,7 +28,7 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | `GET /health` | — | 204 si la base répond |
 | `POST /accounts` | `email`, `password`, `age_band` (`under_15` ou `15_or_over`), `consent_version` | 202 `{"status":"check_email"}`, que l’adresse soit connue ou non |
 | `POST /accounts/confirm` | `token` reçu par message, `password` de l’inscription | 204, compte créé. Valable 24 heures et une fois |
-| `GET /account` | — | `id`, `email`, `age_band`, `created_utc`, `last_seen_utc` |
+| `GET /account` | — | `id`, `email`, `age_band`, `created_utc`, `last_seen_utc`, `warned_utc` (avertissement d’inactivité) |
 | `GET /account/export` | — | `account`, `consents`, `sessions`, `profiles`, `journal` |
 | `POST /account/deletion` | `password` | 204, tout est effacé |
 | `POST /sessions` | `email`, `password`, `label` facultatif | 201, jetons |
@@ -35,8 +36,8 @@ Crate `server` : comptes, sessions et profils rattachés, en Rust avec PostgreSQ
 | `GET /sessions` | — | `sessions` : `id`, `label`, `current`, `created_utc`, `last_used_utc` |
 | `DELETE /sessions/current` | — | 204, déconnexion. Le compte et ses données restent |
 | `DELETE /sessions/{id}` | — | 204, appareil révoqué aussitôt |
-| `POST /profiles` | `request_key` (UUID tiré par l’appareil), `name` | 201, profil. Le même envoi répété rend 200 et le profil déjà créé |
-| `GET /profiles`, `GET /profiles/{id}` | — | `id`, `name`, `version`, `created_utc`, `updated_utc` |
+| `POST /profiles` | `request_key` (UUID tiré par l’appareil), `name` | 201, profil. Le même envoi répété rend 200 et le profil déjà créé, ou 404 s’il a été effacé depuis |
+| `GET /profiles`, `GET /profiles/{id}` | — | `id`, `request_key`, `name`, `version`, `created_utc`, `updated_utc` |
 | `PUT /profiles/{id}` | `version` lue, `name` | 200, version suivante |
 | `DELETE /profiles/{id}` | — | 204, copie du service effacée |
 
@@ -66,9 +67,9 @@ Le cœur (`usecases::accounts`) prépare et garde le rattachement, sans rien env
 |---|---|
 | Mots de passe | Argon2id (19 Mio, 2 passes), sel par compte, quatre calculs à la fois |
 | Jetons | 256 bits au hasard, seule leur empreinte SHA-256 est gardée |
-| Existence d’un compte | Mêmes réponses et même calcul de mot de passe à l’inscription et à la connexion |
+| Existence d’un compte | Mêmes réponses, même calcul de mot de passe et mêmes écritures à l’inscription. Mêmes réponses et même calcul à la connexion |
 | Essais | Comptés en base avant vérification. Adresses visées et réseaux n’y figurent que par une empreinte à clé secrète, une heure environ |
-| Journal | Date, méthode, modèle de route, code, identifiant du compte. Ni corps, ni adresse, ni jeton, ni réseau |
+| Journal | Compté par heure : méthode, modèle de route, code, identifiant du compte. Effacé avec le compte. Ni corps, ni adresse, ni jeton, ni réseau |
 | Sortie d’erreur | Textes fixes et code PostgreSQL, jamais son message |
 
 ## Réglages
@@ -77,6 +78,7 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 
 - `MEMORA_UNDER_15` n’accepte que `closed` : l’accord parental n’existe pas.
 - `MEMORA_ACCESS_MINUTES` ne dépasse pas 15, délai de révocation promis.
+- `MEMORA_LOG_DAYS` ne dépasse pas 180.
 - `MEMORA_BACKUP_DAYS` décrit les sauvegardes de l’exploitant : le service n’en fait et n’en efface aucune. Il refuse seulement des marques de suppression plus courtes.
 - `MEMORA_TRUSTED_PROXY=yes` seulement derrière un relais qui complète `X-Forwarded-For`. Sans ce réglage derrière un relais, tous les élèves partagent les mêmes limites. Avec lui sans relais, chacun choisit son réseau.
 - Une base distante exige `sslmode=verify-full` ou `verify-ca` dans `DATABASE_URL`.
@@ -88,13 +90,13 @@ Tout passe par des variables d’environnement. [`server/.env.example`](../serve
 | `memora-server serve` | Migre la base, écoute, et purge toutes les heures |
 | `memora-server purge` | Purge une fois |
 | `memora-server deletions` | Écrit les marques de suppression, à garder **hors** des sauvegardes |
-| `memora-server replay-deletions` | Relit ces marques et efface de nouveau, en entier ou pas du tout |
+| `memora-server replay-deletions` | Relit ces marques et efface de nouveau, en entier ou pas du tout. Ferme aussi toutes les sessions |
 
-Après une restauration : `replay-deletions` avec les marques les plus récentes, **puis** `serve`. Une suppression faite après la dernière copie des marques reviendrait : les copier souvent.
+Après une restauration : `replay-deletions` avec les marques les plus récentes, **puis** `serve`. Même sans marque, cette étape est nécessaire : elle ferme les sessions, dont certaines ont pu être révoquées depuis la sauvegarde, et fait recommencer les préavis d’inactivité. Chacun se reconnecte. Une suppression faite après la dernière copie des marques reviendrait : les copier souvent.
 
 Migrations dans `server/migrations`, mêmes règles que celles du cœur : numérotées, jamais modifiées, chacune entière ou absente. Une base plus récente que le service est refusée.
 
-À la charge de l’exploitant : relais HTTPS avec ses propres limites de durée et de connexions, chiffrement au repos, sauvegardes, et journaux de PostgreSQL. Régler `log_error_verbosity = terse` et ne pas journaliser les requêtes, pour qu’aucune valeur n’y figure.
+À la charge de l’exploitant : relais HTTPS avec ses propres limites de durée, de connexions et de débit, chiffrement au repos, sauvegardes, et journaux de PostgreSQL. Régler `log_error_verbosity = terse` et ne pas journaliser les requêtes, pour qu’aucune valeur n’y figure.
 
 ## Essayer et tester
 

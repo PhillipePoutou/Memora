@@ -1,4 +1,4 @@
-//! Journal technique : date, méthode, modèle de route, code et identifiant de compte.
+//! Journal technique, compté par heure : méthode, modèle de route, code et identifiant de compte.
 //! Ni corps, ni adresse demandée, ni jeton, ni adresse réseau.
 use crate::{App, error::Failure};
 use axum::{
@@ -8,6 +8,8 @@ use axum::{
 };
 use std::sync::{Arc, OnceLock};
 use uuid::Uuid;
+
+const HOUR: i64 = 60 * 60;
 
 /// Compte reconnu pendant la requête, déposé par la lecture de la session.
 #[derive(Clone, Default)]
@@ -31,10 +33,12 @@ pub async fn record(State(app): State<App>, mut request: Request, next: Next) ->
     // Un journal en panne ne change pas la réponse déjà décidée. Le compte peut avoir
     // disparu pendant la requête.
     let written = sqlx::query(
-        "INSERT INTO journal (at_utc, method, route, status, account_id)
-         VALUES ($1, $2, $3, $4, (SELECT id FROM accounts WHERE id = $5 FOR KEY SHARE))",
+        "INSERT INTO journal AS j (hour_utc, method, route, status, account_id, count)
+         VALUES ($1, $2, $3, $4, (SELECT id FROM accounts WHERE id = $5 FOR KEY SHARE), 1)
+         ON CONFLICT (hour_utc, method, route, status, account_id)
+         DO UPDATE SET count = j.count + 1",
     )
-    .bind(app.now())
+    .bind(app.now() / HOUR * HOUR)
     .bind(method)
     .bind(route)
     .bind(status)

@@ -57,22 +57,24 @@ pub async fn sign_up(
         .bind(&email)
         .fetch_one(&app.db)
         .await?;
+    // Écrite dans les deux cas, pour le même travail. Avec un compte existant, son jeton
+    // n'est donné à personne et la confirmation la refuserait.
+    sqlx::query(
+        "INSERT INTO signups
+             (token_hash, email, password_hash, age_band, consent_version, created_utc)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(token.hash())
+    .bind(&email)
+    .bind(password_hash)
+    .bind(FULL_AGE)
+    .bind(body.consent_version)
+    .bind(app.now())
+    .execute(&app.db)
+    .await?;
     let message = if taken {
         Message::AlreadyRegistered
     } else {
-        sqlx::query(
-            "INSERT INTO signups
-                 (token_hash, email, password_hash, age_band, consent_version, created_utc)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(token.hash())
-        .bind(&email)
-        .bind(password_hash)
-        .bind(FULL_AGE)
-        .bind(body.consent_version)
-        .bind(app.now())
-        .execute(&app.db)
-        .await?;
         Message::ConfirmSignup {
             token: token.reveal(),
         }
@@ -104,26 +106,29 @@ pub async fn confirm(
     limits::count(&app, limits::CONFIRM_TOKEN, &[&body.token]).await?;
     let token = token_hash(&body.token);
     let oldest = app.now() - app.rules.signup;
-    let expected: Option<String> = sqlx::query_scalar(
-        "SELECT password_hash FROM signups WHERE token_hash = $1 AND created_utc > $2",
+    let pending: Option<(String, String)> = sqlx::query_as(
+        "SELECT email, password_hash FROM signups WHERE token_hash = $1 AND created_utc > $2",
     )
     .bind(&token)
     .bind(oldest)
     .fetch_optional(&app.db)
     .await?;
-    if !app.passwords.verify(body.password, expected).await? {
+    let (email, expected) = pending.unzip();
+    let same = app.passwords.verify(body.password, expected).await?;
+    let Some(email) = email.filter(|_| same) else {
         return Err(refused);
-    }
+    };
     let mut tx = app.db.begin().await?;
+    lock_email(&mut tx, &email).await?;
     let id = Uuid::new_v4();
-    let created: Option<(String, i64, String)> = sqlx::query_as(
+    let created: Option<(i64, String)> = sqlx::query_as(
         "WITH pending AS (DELETE FROM signups WHERE token_hash = $1 RETURNING *),
               created AS (
                   INSERT INTO accounts
                       (id, email, password_hash, age_band, created_utc, last_seen_utc)
                   SELECT $2, email, password_hash, age_band, $3, $3 FROM pending
                   ON CONFLICT (email) DO NOTHING RETURNING email)
-         SELECT pending.email, pending.created_utc, pending.consent_version
+         SELECT pending.created_utc, pending.consent_version
          FROM pending JOIN created USING (email)",
     )
     .bind(&token)
@@ -131,7 +136,7 @@ pub async fn confirm(
     .bind(app.now())
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((email, given, version)) = created else {
+    let Some((given, version)) = created else {
         return Err(refused);
     };
     sqlx::query(
@@ -151,21 +156,32 @@ pub async fn confirm(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Une seule confirmation ou suppression à la fois pour une adresse. À prendre avant tout
+/// autre verrou, sans quoi deux demandes s'attendraient l'une l'autre.
+async fn lock_email(tx: &mut PgConnection, email: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(email)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 pub async fn show(State(app): State<App>, session: Session) -> Result<Json<Value>, Failure> {
     Ok(Json(account(&app.db, session.account).await?))
 }
 
 async fn account(db: &PgPool, id: Uuid) -> Result<Value, Failure> {
-    let found: Option<(String, String, i64, i64)> = sqlx::query_as(
-        "SELECT email, age_band, created_utc, last_seen_utc FROM accounts WHERE id = $1",
+    let found: Option<(String, String, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT email, age_band, created_utc, last_seen_utc, warned_utc
+         FROM accounts WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(db)
     .await?;
-    let (email, age_band, created, seen) = found.ok_or(Failure::NotFound)?;
+    let (email, age_band, created, seen, warned) = found.ok_or(Failure::NotFound)?;
     Ok(json!({
         "id": id, "email": email, "age_band": age_band,
-        "created_utc": created, "last_seen_utc": seen,
+        "created_utc": created, "last_seen_utc": seen, "warned_utc": warned,
     }))
 }
 
@@ -187,16 +203,20 @@ pub async fn export(State(app): State<App>, session: Session) -> Result<Json<Val
             })
         })
         .collect();
-    let journal: Vec<(i64, String, String, i16)> = sqlx::query_as(
-        "SELECT at_utc, method, route, status FROM journal WHERE account_id = $1 ORDER BY id",
+    let journal: Vec<(i64, String, String, i16, i64)> = sqlx::query_as(
+        "SELECT hour_utc, method, route, status, count FROM journal
+         WHERE account_id = $1 ORDER BY hour_utc, route, method, status",
     )
     .bind(session.account)
     .fetch_all(&app.db)
     .await?;
     let journal: Vec<Value> = journal
         .into_iter()
-        .map(|(at, method, route, status)| {
-            json!({ "at_utc": at, "method": method, "route": route, "status": status })
+        .map(|(hour, method, route, status, count)| {
+            json!({
+                "hour_utc": hour, "method": method, "route": route,
+                "status": status, "count": count,
+            })
         })
         .collect();
     Ok(Json(json!({
@@ -236,14 +256,26 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Verrouille l'adresse puis le compte, dans cet ordre. Rend l'adresse.
+pub async fn lock(tx: &mut PgConnection, id: Uuid) -> Result<Option<String>, sqlx::Error> {
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM accounts WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(email) = &email {
+        lock_email(tx, email).await?;
+    }
+    sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    Ok(email)
+}
+
 /// Efface le compte et tout ce qui en dépend. Restent la marque de suppression et la
 /// preuve des accords, sans adresse. Sans effet sur un compte déjà effacé, hors marque.
 pub async fn erase(tx: &mut PgConnection, id: Uuid, now: i64) -> Result<(), sqlx::Error> {
-    let email: Option<String> =
-        sqlx::query_scalar("SELECT email FROM accounts WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let email = lock(tx, id).await?;
     sqlx::query(
         "INSERT INTO deletions (kind, object_id, deleted_utc)
          SELECT 'profile', id, $2 FROM profiles WHERE account_id = $1
@@ -265,7 +297,7 @@ pub async fn erase(tx: &mut PgConnection, id: Uuid, now: i64) -> Result<(), sqlx
         .bind(email)
         .execute(&mut *tx)
         .await?;
-    // Sessions, jetons et profils suivent par les clés étrangères.
+    // Sessions, jetons, profils et journal suivent par les clés étrangères.
     sqlx::query("DELETE FROM accounts WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)

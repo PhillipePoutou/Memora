@@ -113,23 +113,75 @@ async fn confirmation_needs_the_password_and_expires() {
     s.end().await;
 }
 
+/// Répété : un interblocage n'apparaît qu'une fois sur quelques-unes.
 #[tokio::test]
-async fn two_confirmations_at_once_create_one_account() {
+async fn confirmations_at_once_create_one_account() {
     let s = Service::new().await;
-    s.sign_up(A, PASSWORD).await.expect(202);
-    let first = s.signup_token(A);
-    s.sign_up(A, PASSWORD).await.expect(202);
-    let second = s.signup_token(A);
-    let (x, y, z) = tokio::join!(
-        s.confirm(&first, PASSWORD),
-        s.confirm(&second, PASSWORD),
-        s.confirm(&first, PASSWORD)
-    );
-    let mut codes = [x, y, z].map(|r| r.status.as_u16());
-    codes.sort_unstable();
-    assert_eq!(codes, [204, 422, 422]);
-    assert_eq!(s.count("accounts").await, 1);
-    assert_eq!(s.count("consents").await, 1);
+    for round in 0..12 {
+        let email = format!("eleve-{round}@exemple.test");
+        s.sign_up(&email, PASSWORD).await.expect(202);
+        let first = s.signup_token(&email);
+        s.sign_up(&email, PASSWORD).await.expect(202);
+        let second = s.signup_token(&email);
+        let (x, y, z) = tokio::join!(
+            s.confirm(&first, PASSWORD),
+            s.confirm(&second, PASSWORD),
+            s.confirm(&first, PASSWORD)
+        );
+        let mut codes = [x, y, z].map(|r| r.status.as_u16());
+        codes.sort_unstable();
+        assert_eq!(codes, [204, 422, 422]);
+        s.advance(15 * 60);
+    }
+    assert_eq!(s.count("accounts").await, 12);
+    assert_eq!(s.count("consents").await, 12);
+    s.end().await;
+}
+
+/// Détachements, inscription et confirmation pendant la suppression du compte.
+#[tokio::test]
+async fn deleting_an_account_never_waits_in_a_circle() {
+    let s = Service::new().await;
+    for round in 0..8 {
+        let email = format!("eleve-{round}@exemple.test");
+        s.sign_up(&email, PASSWORD).await.expect(202);
+        let spare = s.signup_token(&email);
+        s.sign_up(&email, PASSWORD).await.expect(202);
+        let used = s.signup_token(&email);
+        s.confirm(&used, PASSWORD).await.expect(204);
+        let a = Tokens::read(&s.log_in(&email, PASSWORD).await.expect(201));
+        let mut paths = Vec::new();
+        for _ in 0..4 {
+            let profile = s.attach(&a.access, "Profil factice").await;
+            paths.push(format!("/v1/profiles/{}", profile["id"].as_str().unwrap()));
+        }
+        let detach = |at: usize| s.call("DELETE", &paths[at], &a.access, Value::Null);
+        let body = json!({ "password": PASSWORD });
+        // Le calcul du mot de passe prend du temps : les autres partent un peu après.
+        let later = async |at: usize| {
+            tokio::time::sleep(std::time::Duration::from_millis(20 + 5 * at as u64)).await;
+            detach(at).await
+        };
+        let (gone, w, x, y, z, late) = tokio::join!(
+            s.call("POST", "/v1/account/deletion", &a.access, body),
+            later(0),
+            later(1),
+            later(2),
+            later(3),
+            s.confirm(&spare, PASSWORD)
+        );
+        gone.expect(204);
+        late.fails(422, "confirmation");
+        for reply in [w, x, y, z] {
+            assert!(
+                [204, 401, 404].contains(&reply.status.as_u16()),
+                "{}",
+                reply.body
+            );
+        }
+        s.advance(15 * 60);
+    }
+    assert_eq!(s.count("accounts").await, 0);
     s.end().await;
 }
 
@@ -218,6 +270,37 @@ async fn the_export_holds_everything_but_secrets() {
     assert_eq!(export["sessions"][0]["label"], "Appareil factice");
     assert_eq!(export["profiles"], json!([profile]));
     assert_eq!(export["journal"][0]["route"], "/v1/profiles");
+    // Chaque colonne tenue sur ce compte y figure, sauf les secrets.
+    for (table, held) in [
+        ("accounts", &export["account"]),
+        ("consents", &export["consents"][0]),
+        ("sessions", &export["sessions"][0]),
+        ("profiles", &export["profiles"][0]),
+        ("journal", &export["journal"][0]),
+    ] {
+        let columns: Vec<String> = sqlx::query_scalar(
+            "SELECT column_name::text FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = $1",
+        )
+        .bind(table)
+        .fetch_all(&s.db.pool)
+        .await
+        .unwrap();
+        for column in columns {
+            let left_out = [
+                "account_id",
+                "password_hash",
+                "access_hash",
+                "access_expires_utc",
+            ];
+            let shown = held.get(&column).is_some();
+            assert_ne!(
+                shown,
+                left_out.contains(&column.as_str()),
+                "{table}.{column}"
+            );
+        }
+    }
     let text = export.to_string();
     for absent in [B, PASSWORD, "argon2", "hash", &a.access, &a.refresh] {
         assert!(!text.contains(absent), "{absent}");

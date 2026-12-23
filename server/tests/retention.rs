@@ -1,7 +1,7 @@
 //! Durées de conservation, journal sans donnée, suppressions rejouées.
 mod common;
 
-use common::{DAY, PASSWORD, Service};
+use common::{DAY, PASSWORD, Service, Tokens};
 use memora_server::{mail::Message, purge};
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ async fn the_journal_holds_no_data_and_is_purged() {
         .expect(405);
     s.log_in(A, "phrase-ZZFAUSSE").await.expect(401);
 
-    let rows: Vec<String> = sqlx::query_scalar("SELECT j::text FROM journal j ORDER BY id")
+    let rows: Vec<String> = sqlx::query_scalar("SELECT j::text FROM journal j ORDER BY j::text")
         .fetch_all(&s.db.pool)
         .await
         .unwrap();
@@ -43,7 +43,19 @@ async fn the_journal_holds_no_data_and_is_purged() {
     ] {
         assert!(!text.contains(absent), "{absent} dans {text}");
     }
-    assert!(text.contains(&format!("GET,/v1/profiles/{{id}},200,{}", a.account)));
+    assert!(text.contains(&format!("GET,/v1/profiles/{{id}},200,{},1", a.account)));
+    // Une rafale ne fait pas grandir le journal.
+    for _ in 0..50 {
+        s.call("GET", "/v1/ZZCHEMIN", "", Value::Null)
+            .await
+            .expect(404);
+    }
+    assert_eq!(s.count("journal").await, rows.len() as i64);
+    let counted: i64 = sqlx::query_scalar("SELECT count FROM journal WHERE route = '?'")
+        .fetch_one(&s.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(counted, 51);
     // Mots de passe, jetons et adresse réseau ne sont en clair nulle part dans la base.
     let all = s.dump().await;
     for absent in ["ZZSECRET", "ZZFAUSSE", "192.0.2", &a.access, &a.refresh] {
@@ -151,6 +163,12 @@ async fn deletions_are_replayed_on_a_restored_backup() {
         a.account
     );
 
+    // Avertissement levé depuis par une connexion que la sauvegarde ignore.
+    sqlx::query("UPDATE accounts SET warned_utc = 1")
+        .execute(&s.db.pool)
+        .await
+        .unwrap();
+
     // Une ligne abîmée arrête tout, sans suppression partielle.
     for broken in ["profile x 1\n", "autre", "compte 1 2 3\n"] {
         let refused = purge::replay(&s.app, &format!("{marks}{broken}")).await;
@@ -162,6 +180,11 @@ async fn deletions_are_replayed_on_a_restored_backup() {
     }
     let left = s.dump().await;
     assert!(!left.contains(A) && !left.contains("ZZPROFIL"));
+    // Une session révoquée depuis la sauvegarde ne revient pas : chacun se reconnecte.
+    s.refresh(&b.refresh).await.fails(401, "session_expired");
+    let warned = s.count("accounts WHERE warned_utc IS NOT NULL").await;
+    assert_eq!(warned, 0);
+    let b = Tokens::read(&s.log_in(B, PASSWORD).await.expect(201));
     let kept = s
         .call("GET", "/v1/profiles", &b.access, Value::Null)
         .await
@@ -202,6 +225,8 @@ async fn real_deletions_leave_marks_for_later() {
     ] {
         assert!(marks.lines().any(|mark| mark == line), "{line}");
     }
-    assert_eq!(marks.lines().count(), 3);
+    // La quatrième garde la clé d'envoi du profil détaché.
+    assert_eq!(marks.lines().count(), 4);
+    assert!(marks.lines().any(|mark| mark.starts_with("request ")));
     s.end().await;
 }

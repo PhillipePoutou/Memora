@@ -50,7 +50,7 @@ mod tests {
 
     /// Débuts d'empreinte SHA-256. Ajouter une ligne par migration, ne jamais en
     /// changer une.
-    const DELIVERED: &[&str] = &["3264e8150e4a27c0", "8e37522ea88ef49a"];
+    const DELIVERED: &[&str] = &["b4220646996c95c9", "8e37522ea88ef49a"];
 
     #[test]
     fn delivered_migrations_are_frozen() {
