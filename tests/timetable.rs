@@ -130,6 +130,31 @@ fn day_and_week_agree_and_a_cancelled_lesson_is_identified() {
     )
     .unwrap();
     exams::create(&store, &a.owner, test_on(&a, "2026-12-24")).unwrap();
+    // Un jeudi reporté au vendredi, et celui de la semaine suivante avancé dans celle-ci.
+    let thursday = timetable::slots(&store, &a.owner).unwrap().remove(1);
+    let move_to = |on: &str| Change::Moved {
+        date: date(on),
+        hours: time("16:00", "17:00"),
+        place: None,
+    };
+    let thursday = timetable::change(
+        &store,
+        &a.owner,
+        &thursday.id,
+        thursday.version,
+        date("2026-12-24"),
+        move_to("2026-12-25"),
+    )
+    .unwrap();
+    timetable::change(
+        &store,
+        &a.owner,
+        &thursday.id,
+        thursday.version,
+        date("2026-12-31"),
+        move_to("2026-12-26"),
+    )
+    .unwrap();
 
     let week = timetable::week(&store, &a.owner, date("2026-12-24")).unwrap();
     assert_eq!(week.len(), 7);
@@ -159,7 +184,19 @@ fn day_and_week_agree_and_a_cancelled_lesson_is_identified() {
     assert_eq!(cancelled.color, PALETTE[0]);
     assert_eq!(week[3].entries.len(), 1);
     assert_eq!(week[3].exams.len(), 1);
-    assert_eq!(week.iter().map(|d| d.entries.len()).sum::<usize>(), 3);
+    assert!(matches!(
+        week[3].entries[0].status,
+        Status::MovedAway { .. }
+    ));
+    for (arrival, origin) in [(4, "2026-12-24"), (5, "2026-12-31")] {
+        assert_eq!(week[arrival].entries.len(), 1);
+        assert_eq!(week[arrival].entries[0].occurrence, date(origin));
+        assert!(matches!(
+            week[arrival].entries[0].status,
+            Status::Moved { .. }
+        ));
+    }
+    assert_eq!(week.iter().map(|d| d.entries.len()).sum::<usize>(), 5);
 }
 
 #[test]
