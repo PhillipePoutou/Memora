@@ -1,4 +1,4 @@
-//! Plafonds : combien de J au plus chaque jour de la semaine. Un jour laissé vide n'a pas
+//! Plafonds : combien de J et de préparations au plus chaque jour de la semaine. Un jour laissé vide n'a pas
 //! de limite, un jour à zéro est indisponible.
 use super::{
     FORM, Section, Submit, invite, planning, review::is_deliberate, row, today::plural, unreadable,
@@ -79,8 +79,8 @@ fn written(limit: Option<Limit>) -> String {
 fn meaning(limit: Option<Limit>) -> String {
     match limit.map(Limit::revisions) {
         None => "sans limite".into(),
-        Some(0) => "indisponible, aucun J ce jour-là".into(),
-        Some(count) => format!("{count}\u{a0}J au plus"),
+        Some(0) => "indisponible, ni J ni préparation ce jour-là".into(),
+        Some(count) => format!("{count} au plus, J et préparations comptés"),
     }
 }
 
@@ -271,8 +271,11 @@ impl Form {
                     el.child(paragraph("autres-effets", text))
                 })
                 .child(
-                    paragraph("rappel-effet", "Enregistrer ne déplace aucun J.")
-                        .text_color(colors.muted),
+                    paragraph(
+                        "rappel-effet",
+                        "Enregistrer ne déplace ni J ni préparation.",
+                    )
+                    .text_color(colors.muted),
                 ),
         )
     }
@@ -318,12 +321,12 @@ impl Render for Form {
                 .child(heading(
                     "titre-plafonds",
                     2,
-                    "Nombre de J par jour, au plus",
+                    "Nombre de J et de préparations par jour, au plus",
                 ))
                 .child(paragraph(
                     "aide",
-                    "Laisse un jour vide pour ne pas lui fixer de limite. Écris 0 pour un jour \
-                     où tu n’es pas disponible.",
+                    "Chaque J et chaque préparation prend une place. Laisse un jour vide pour ne \
+                     pas lui fixer de limite. Écris 0 pour un jour où tu n’es pas disponible.",
                 ))
                 .children(days)
                 .child(

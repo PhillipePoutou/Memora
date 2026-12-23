@@ -1,18 +1,21 @@
 //! Libellés français des valeurs du cœur.
 use crate::{
     draft::{Medicine, Stage},
-    session::PlannedDay,
+    session::{DayPreparation, PlannedDay},
 };
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
     capacity::{DayLoad, TaskKind},
     engine::{NextReview, Reason, Step},
+    exam::{Exam, ExamKind, ExamState},
     group::Group,
     planning::{Card, Entry, Mark},
     preferences::{CardSize, Theme},
+    preparation::{ChapterPlan, Preparation, Slot},
     priority::Item,
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
-    redistribution::{Choice, Conflict, DayPlan, Move},
+    redistribution::{Choice, Conflict, DayPlan, Move, Origin},
+    reschedule::{self, Postponement},
     review::Finished,
     subject::PALETTE,
 };
@@ -314,7 +317,7 @@ pub fn load(load: &DayLoad) -> String {
     };
     let preparations = preparations(load);
     let todo = match load.tasks.len() {
-        0 => "aucun J à faire".into(),
+        0 => "aucun J ni préparation à faire".into(),
         count => format!("{} à faire", amount(count, preparations)),
     };
     format!("{todo}, {limit}{}", excess(load.excess(), preparations > 0))
@@ -423,6 +426,154 @@ pub fn next_review(today: NaiveDate, next: Option<NextReview>) -> String {
             format!("Prochaine échéance : J{step}, {due}.")
         }
         None => "Aucune autre échéance pour ce cours.".into(),
+    }
+}
+
+pub fn exam_kind(kind: ExamKind) -> &'static str {
+    match kind {
+        ExamKind::Test => "Contrôle",
+        ExamKind::Quiz => "Interrogation",
+        ExamKind::Oral => "Oral",
+        ExamKind::Homework => "Devoir maison",
+        ExamKind::Mock => "Examen blanc",
+        ExamKind::Exam => "Examen",
+        ExamKind::Other => "Autre évaluation",
+    }
+}
+
+pub const EXAM_KINDS: [ExamKind; 7] = [
+    ExamKind::Test,
+    ExamKind::Quiz,
+    ExamKind::Oral,
+    ExamKind::Homework,
+    ExamKind::Mock,
+    ExamKind::Exam,
+    ExamKind::Other,
+];
+
+/// « Contrôle de Maths : Fractions, Aires »
+pub fn exam(exam: &Exam, subject: &str, chapters: &[&str]) -> String {
+    let kind = exam_kind(exam.details.kind);
+    let cancelled = match exam.details.state {
+        ExamState::Cancelled => " · annulé",
+        ExamState::Planned => "",
+    };
+    format!("{kind} · {subject} : {}{cancelled}", chapters.join(", "))
+}
+
+/// Où en est une préparation acceptée.
+pub fn preparation_state(preparation: &Preparation, today: NaiveDate) -> String {
+    let planned = long_date(preparation.date);
+    match (preparation.done, preparation.day(today)) {
+        (Some(done), _) => format!("faite le {}", long_date(done)),
+        (None, Some(day)) if day == preparation.date => format!("à faire le {planned}"),
+        (None, Some(_)) => format!("à faire aujourd’hui, prévue le {planned}"),
+        (None, None) => format!("non faite, prévue le {planned}"),
+    }
+}
+
+/// Les J du chapitre prévus le même jour, qui font seuls avancer leur cycle.
+fn advancing(steps: &[Step]) -> String {
+    let steps = steps.iter().map(|step| {
+        format!(
+            " Le J{} prévu ce jour reste à faire : lui seul fait avancer son cycle.",
+            step.day()
+        )
+    });
+    steps.collect()
+}
+
+/// Une préparation du jour.
+pub fn preparation(found: &DayPreparation) -> String {
+    let scheduled = &found.scheduled;
+    let preparation = &scheduled.preparation;
+    let done = if preparation.done.is_some() {
+        "Faite : préparation"
+    } else {
+        "Préparation"
+    };
+    format!(
+        "{done} · {} · {} · contrôle du {}.{}",
+        scheduled.subject_name,
+        scheduled.chapter_title,
+        short_date(preparation.exam_date),
+        advancing(&found.advancing)
+    )
+}
+
+/// Ce qui décide du nombre de préparations d'un chapitre.
+pub fn need(plan: &ChapterPlan) -> String {
+    let wanted = plan.need.wanted();
+    let mut text = format!("{wanted} préparation{} voulue{}", s(wanted), s(wanted));
+    let difficult = plan.need.difficult.count;
+    if difficult > 0 {
+        let many = s(difficult as usize);
+        text += &format!(", {difficult} notion{many} difficile{many}");
+    }
+    let fragile = plan.need.fragile.count;
+    if fragile > 0 {
+        text += &format!(", {fragile}\u{a0}J sous son seuil");
+    }
+    if plan.done > 0 {
+        text += &format!(", {} déjà faite{}", plan.done, s(plan.done));
+    }
+    text + "."
+}
+
+pub fn slot(slot: &Slot) -> String {
+    let kept = if slot.kept.is_some() {
+        "déjà acceptée, inchangée"
+    } else {
+        "nouvelle"
+    };
+    let steps: Vec<_> = slot.advancing.iter().map(|(_, step)| *step).collect();
+    format!(
+        "Préparation le {}, {kept}.{}",
+        long_date(slot.date),
+        advancing(&steps)
+    )
+}
+
+fn s(count: usize) -> &'static str {
+    if count > 1 { "s" } else { "" }
+}
+
+/// Ce que la date choisie pour un J contredit.
+pub fn move_conflict(conflict: &reschedule::Conflict) -> String {
+    use reschedule::Conflict;
+    match *conflict {
+        Conflict::Unavailable => "Ce jour est indisponible.".into(),
+        Conflict::OverLimit {
+            planned,
+            preparations,
+            limit,
+        } => format!(
+            "Avec ce J, {} ce jour, pour un plafond de {limit}.",
+            amount(planned, preparations)
+        ),
+        Conflict::Exam(date) => format!(
+            "La révision n’aurait plus lieu avant le contrôle du {}.",
+            long_date(date)
+        ),
+        Conflict::Deadline(date) => format!(
+            "La révision n’aurait plus lieu avant la date « à savoir pour le » : {}.",
+            long_date(date)
+        ),
+    }
+}
+
+/// D'où vient la date actuelle d'un J déplacé. Revenu à la date de Memora, il ne se dit
+/// pas reporté d'un jour au même.
+pub fn postponed(moved: &Postponement) -> String {
+    let (date, engine) = (long_date(moved.date), long_date(moved.engine));
+    let by = match moved.origin {
+        Origin::Manual => "Date que tu as choisie",
+        Origin::Redistribution => "Date issue d’une répartition que tu as acceptée",
+    };
+    if moved.date == moved.engine {
+        format!("{by} : {date}, celle que Memora avait prévue.")
+    } else {
+        format!("{by} : {date}. Memora avait prévu le {engine}.")
     }
 }
 
