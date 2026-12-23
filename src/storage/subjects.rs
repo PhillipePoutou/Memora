@@ -129,7 +129,7 @@ fn name_taken(
     Ok(false)
 }
 
-fn require(db: &Connection, owner: &ProfileId, id: &SubjectId) -> Result<Subject> {
+pub(super) fn require(db: &Connection, owner: &ProfileId, id: &SubjectId) -> Result<Subject> {
     read(db, owner, id)?.ok_or(StoreError::Unreadable("matière"))
 }
 
