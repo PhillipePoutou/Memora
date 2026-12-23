@@ -271,7 +271,7 @@ impl Remote for Session<'_> {
                     return (Verdict::Accepted, *revision);
                 }
                 let known = cloud.objects.get(&at).map(|(revision, _)| *revision);
-                if known.is_none() && cloud.erased.contains(&at) {
+                if known.is_none() && o.kind.name() != "picture" && cloud.erased.contains(&at) {
                     return (Verdict::Deleted, 0);
                 }
                 let revision = known.unwrap_or(0);
@@ -1412,42 +1412,97 @@ fn a_refused_send_blocks_neither_reading_nor_deleting() {
     assert_eq!(library(&b.store, &b.owner).len(), 1);
 }
 
-/// Dernière séance à 100 % ici et 40 % là, puis J repris ici avant le choix.
+/// Mène le J jusqu'à sa dernière séance, faite seulement sur `a`. Rend son jour.
+fn finish(cloud: &Rc<RefCell<Cloud>>, a: &Device, b: &Device, cycle: &CycleId) -> i64 {
+    loop {
+        a.sync(cloud);
+        b.sync(cloud);
+        let due = a.cycle(cycle).due.unwrap();
+        let day = (due - date("2026-12-21")).num_days();
+        a.run(cycle, day, 100);
+        if a.cycle(cycle).state == CycleState::Archived {
+            return day;
+        }
+    }
+}
+
+fn resume(device: &Device, cycle: &CycleId, day: i64) -> Cycle {
+    let done = device.cycle(cycle);
+    let request = Reactivation {
+        cycle_id: cycle.clone(),
+        target: done.target.clone(),
+        version: done.version,
+    };
+    maintenance::reactivate(&device.store, &device.owner, &request, on(day)).unwrap()
+}
+
+/// Dernière séance à 100 % ici et 40 % là, puis J repris ici avant le choix. Quel que soit
+/// l'appareil qui synchronise le premier, les deux cycles restent séparés.
 #[test]
 fn a_dispute_on_a_resumed_course_can_be_settled_and_saved() {
-    for kept in [40, 100] {
+    for (kept, a_first, again) in [
+        (40, true, false),
+        (100, false, false),
+        (40, false, true),
+        (100, true, true),
+    ] {
         let (cloud, a, b, l) = pair();
-        let due = |d: &Device| {
-            let due = d.cycle(&l.cycle).due.unwrap();
-            (due - date("2026-12-21")).num_days()
-        };
-        // Jusqu'à la dernière séance.
-        let last = loop {
-            converge(&cloud, &a, &b);
-            let day = due(&a);
-            a.run(&l.cycle, day, 100);
-            if a.cycle(&l.cycle).state == CycleState::Archived {
-                break day;
-            }
-        };
+        let last = finish(&cloud, &a, &b, &l.cycle);
         b.run(&l.cycle, last, 40);
-        let done = a.cycle(&l.cycle);
-        let request = Reactivation {
-            cycle_id: l.cycle.clone(),
-            target: done.target.clone(),
-            version: done.version,
-        };
-        let resumed = maintenance::reactivate(&a.store, &a.owner, &request, on(last + 1)).unwrap();
+        let mut resumed = resume(&a, &l.cycle, last + 1);
+        if again {
+            a.run(&resumed.id, last + 1, 80);
+            resumed = a.cycle(&resumed.id);
+        }
+        let results = a.scores(&l.cycle).len();
         // `converge` sauvegarde aussi chaque profil.
-        converge(&cloud, &a, &b);
-        assert_eq!(b.situation().disputes, 1);
+        if a_first {
+            converge(&cloud, &a, &b);
+        } else {
+            converge(&cloud, &b, &a);
+        }
+        for device in [&a, &b] {
+            assert_eq!(device.situation().disputes, 1);
+            assert_eq!(device.disputes()[0].choices.len(), 2);
+            assert_eq!(device.cycle(&resumed.id).due, resumed.due);
+        }
         b.choose(kept).unwrap();
         converge(&cloud, &a, &b);
         for device in [&a, &b] {
             assert_eq!(device.scores(&l.cycle).last(), Some(&kept));
+            assert_eq!(device.scores(&l.cycle).len(), results);
             assert_eq!(device.situation().disputes, 0);
             assert_eq!(device.cycle(&l.cycle).due, None);
             assert_eq!(device.cycle(&resumed.id).due, resumed.due);
+            assert_eq!(device.scores(&resumed.id).len(), usize::from(again));
+        }
+    }
+}
+
+/// L'entretien est quitté ici pour un nouvel apprentissage, et poursuivi là-bas.
+#[test]
+fn a_relearning_accepted_on_one_device_is_kept() {
+    for a_first in [true, false] {
+        let (cloud, a, b, l) = pair();
+        let last = finish(&cloud, &a, &b, &l.cycle);
+        let upkeep = resume(&a, &l.cycle, last + 1);
+        for day in 1..=3 {
+            a.run(&upkeep.id, last + day, 10);
+        }
+        converge(&cloud, &a, &b);
+        let offer = maintenance::relearning(&a.store, &a.owner, &upkeep.id).unwrap();
+        let offer = offer.unwrap();
+        let new = maintenance::relearn(&a.store, &a.owner, &offer, on(last + 4)).unwrap();
+        b.run(&upkeep.id, last + 4, 80);
+        if a_first {
+            converge(&cloud, &a, &b);
+        } else {
+            converge(&cloud, &b, &a);
+        }
+        for device in [&a, &b] {
+            assert_eq!(device.cycle(&new.id).due, new.due, "{a_first}");
+            assert_eq!(device.cycle(&upkeep.id).due, None);
+            assert_eq!(device.scores(&upkeep.id), [10, 10, 10, 80]);
         }
     }
 }
@@ -1482,4 +1537,37 @@ fn the_oldest_revisions_of_a_very_long_sheet_stay_on_their_device() {
     assert_eq!(versions(&a), 16);
     let linked = supports::support(&a.store, &a.owner, &made.id).unwrap();
     assert_eq!(linked.links, links);
+}
+
+/// Fiche créée puis supprimée après la sauvegarde que le service a restaurée : elle ne
+/// revient pas d'un appareil en retard, mais son image peut servir ailleurs.
+#[test]
+fn a_restored_service_refuses_what_was_deleted_since() {
+    let (cloud, a, b, l) = pair();
+    let before = cloud.borrow().objects.clone();
+    let make = |title: &str| {
+        let content = sheet(title, &[1]);
+        sheets::create(&a.store, &a.owner, &l.subject, content, &[]).unwrap()
+    };
+    let gone = make("Supprimée");
+    converge(&cloud, &a, &b);
+    supports::delete(&a.store, &a.owner, &gone.id, gone.version).unwrap();
+    a.sync(&cloud);
+    {
+        let mut cloud = cloud.borrow_mut();
+        let deleted = cloud.objects.iter().filter(|(_, (_, c))| c.is_none());
+        cloud.erased = deleted.map(|(at, _)| at.clone()).collect();
+        assert_eq!(cloud.erased.len(), 2);
+        cloud.restore(before);
+    }
+    // L'autre appareil l'a encore et essaie de la renvoyer.
+    b.sync(&cloud);
+    let found = supports::support(&b.store, &b.owner, &gone.id);
+    assert_eq!(found.err(), Some(Error::NotFound));
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 0);
+    let kept = make("Neuve");
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 1);
+    assert!(supports::support(&b.store, &b.owner, &kept.id).is_ok());
 }

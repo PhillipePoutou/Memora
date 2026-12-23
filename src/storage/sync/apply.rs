@@ -418,9 +418,12 @@ fn settle_cycle(
         Trust::Doubtful => None,
     };
     let local = cycles::collect(db, owner, id)?;
+    let ended = cycles::finished(&remote)
+        || local.as_ref().is_some_and(cycles::finished)
+        || base.as_ref().is_some_and(cycles::finished);
     remember(db, owner, Kind::Cycle, id, revision, Some(&sent))?;
     forget(db, owner, Kind::Cycle, id)?;
-    let merged = match &local {
+    let mut merged = match &local {
         // Supprimé ici depuis : la suppression partira.
         None if trust == Trust::Older => return mark(db, owner, Kind::Cycle, id),
         Some(local) if trust != Trust::Follows || marked(db, owner, Kind::Cycle, id)? => {
@@ -440,7 +443,29 @@ fn settle_cycle(
         }
         return agree(db, owner, Kind::Cycle, id, &sent);
     };
-    let other = cycles::collect(db, owner, &rival)?.ok_or_else(unreadable)?;
+    let mut other = cycles::collect(db, owner, &rival)?.ok_or_else(unreadable)?;
+    // Un cycle fini quelque part, puis prolongé ailleurs, a pour rival celui qui l'a repris :
+    // ils ne sont pas réunis.
+    let other_ended = cycles::finished(&other) || {
+        let base = known(db, owner, Kind::Cycle, &rival)?.and_then(|k| k.base);
+        let base: Option<Shared> = base
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| unreadable())?;
+        base.as_ref().is_some_and(cycles::finished)
+    };
+    if ended || other_ended {
+        let first = (merged.created_utc, id) < (other.created_utc, rival.as_str());
+        if ended && (first || !other_ended) {
+            cycles::close(&mut merged);
+        } else {
+            cycles::close(&mut other);
+            cycles::write(db, owner, &rival, &other)?;
+            mark(db, owner, Kind::Cycle, &rival)?;
+        }
+        cycles::write(db, owner, id, &merged)?;
+        return agree(db, owner, Kind::Cycle, id, &sent);
+    }
     let (kept, gone, joined) = if rival.as_str() < id {
         (rival.as_str(), id, unite(&other, &merged))
     } else {

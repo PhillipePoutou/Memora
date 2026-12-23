@@ -239,10 +239,13 @@ fn with_older(
     ) else {
         return Err(unreadable());
     };
-    // Même histoire seulement : la première rédaction reçue est aussi ici.
-    if let Some(at) = here.iter().position(|v| Some(v) == kept.first()) {
-        kept.splice(0..0, here[..at].iter().cloned());
-    }
+    // Rien n'a été laissé de côté si la première rédaction est là.
+    let first = kept.first().and_then(|v| v["version"].as_i64());
+    let first = first.ok_or_else(unreadable)?;
+    let older = here
+        .iter()
+        .filter(|v| v["version"].as_i64().is_some_and(|v| v < first));
+    kept.splice(0..0, older.cloned());
     Ok(support)
 }
 
@@ -318,19 +321,20 @@ pub(super) fn merge(
 ) -> Result<(Value, Option<String>)> {
     let shape = content::shape(Kind::Support).ok_or_else(unreadable)?;
     let texts = |support: &Value| support["support_versions"].clone();
-    let changed = |side: &Value| base.is_none_or(|base| texts(base) != texts(side));
+    // La dernière rédaction dit tout : les plus anciennes peuvent manquer à un envoi.
+    let last = |side: &Value| side["support_versions"].as_array()?.last().cloned();
+    let changed = |side: &Value| base.is_none_or(|base| last(base) != last(side));
     let holds = |side: &Value, last: Option<&Value>| {
         let versions = side["support_versions"].as_array();
         last.is_some_and(|last| versions.is_some_and(|v| v.contains(last)))
     };
-    let last = |side: &Value| side["support_versions"].as_array()?.last().cloned();
     let (here, there) = if doubt {
         let here = !holds(remote, last(local).as_ref());
         (here, !holds(local, last(remote).as_ref()))
     } else {
         (changed(local), changed(remote))
     };
-    let differ = texts(local) != texts(remote);
+    let differ = last(local) != last(remote);
     let copy = if differ && here && there {
         Some(duplicate(db, owner, id)?)
     } else {

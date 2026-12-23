@@ -294,6 +294,23 @@ pub(super) fn rival(
         .optional()?)
 }
 
+/// Une suite de ce cycle a été finie ou arrêtée.
+pub(super) fn finished(shared: &Shared) -> bool {
+    let mut lines = std::iter::once(&shared.line).chain(&shared.others);
+    lines.any(|line| line.state == "archived")
+}
+
+/// L'élève a repris ce J dans un autre cycle, qui a déjà sa date : celui-ci garde ses
+/// résultats, et ses suites à départager, mais reste fini.
+pub(super) fn close(shared: &mut Shared) {
+    if shared.line.state == "active" {
+        shared.line.version = shared.next_version();
+        shared.line.state = "archived".into();
+        shared.line.due_day = None;
+        shared.line.sittings.retain(|s| s.reason.is_some());
+    }
+}
+
 /// Range un cycle entier à la place de ce que l'appareil en avait.
 pub(super) fn write(db: &Connection, owner: &ProfileId, id: &str, shared: &Shared) -> Result<()> {
     sound(&shared.line)?;

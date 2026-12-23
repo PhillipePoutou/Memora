@@ -97,11 +97,15 @@ pub(super) fn shape(kind: Kind) -> Option<&'static Shape> {
         "subject_id created_utc title description",
         &[("subject_id", "subjects")],
     );
-    const COURSE: Shape = row(
-        "courses",
-        "chapter_id created_utc title description day deadline",
-        &[("chapter_id", "chapters")],
-    );
+    const COURSE: Shape = Shape {
+        // Une échéance n'est jamais avant le jour du cours.
+        groups: &[&["day", "deadline"]],
+        ..row(
+            "courses",
+            "chapter_id created_utc title description day deadline",
+            &[("chapter_id", "chapters")],
+        )
+    };
     const NOTION: Shape = row(
         "notions",
         "course_id created_utc position title difficult",

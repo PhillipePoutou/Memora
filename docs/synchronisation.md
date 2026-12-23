@@ -35,7 +35,9 @@ Chaque objet est comparé à son dernier état commun. Un champ changé d’un s
 
 Après un effacement ou une restauration du service, l’état commun n’est plus sûr. La révision reçue départage : la même, rien n’a bougé ; plus petite, le service est revenu en arrière et l’appareil garde ce qu’il a ; plus grande, un appareil en retard a pu remplir le service. Dans ce dernier cas, les deux histoires d’un cycle sont réunies, et les rédactions passées d’une carte ou d’une fiche disent laquelle est la plus récente.
 
-Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. Si l’élève a repris ce J entre-temps dans un nouveau cycle, le résultat choisi est gardé et l’ancien cycle reste fini : seule la date du nouveau compte. La marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question.
+Un cycle est une suite de résultats. Deux suites identiques, ou dont l’une prolonge l’autre, n’en font qu’une. Sinon les deux sont gardées en entier : la première reçue par le service reste en vigueur, l’autre attend. Le choix installe une suite, refait le calcul du moteur pour son dernier résultat et marque l’autre comme écartée. La marque suit le cycle, pour qu’un appareil en retard ne rouvre pas la question.
+
+Deux cycles ouverts hors ligne pour la même cible sont réunis. Un cycle fini ou arrêté sur un appareil, puis repris dans un nouveau, ne l’est pas, même s’il a été prolongé ailleurs : il garde ses résultats et ses suites à départager, mais reste fini. Seule la date du nouveau compte.
 
 ## Tests
 
