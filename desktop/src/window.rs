@@ -1,5 +1,6 @@
 //! Fenêtre principale : menus, raccourcis, navigation et cadre des écrans.
 use crate::{
+    motion,
     screens::{self, Section},
     session::Clock,
     state::{AppState, Notice},
@@ -50,6 +51,7 @@ pub fn run(folder: Option<PathBuf>, clock: Clock) {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
             prepare(cx);
+            cx.set_reduce_motion(motion::reduced_by_system());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, START, cx))),
                 window_min_size: Some(SMALLEST),

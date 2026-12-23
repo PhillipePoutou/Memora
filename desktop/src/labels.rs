@@ -260,6 +260,25 @@ pub fn group(group: &Group) -> String {
     }
 }
 
+/// L'étape d'une bulle, en peu de place : « J3 · retard 2 j », ou « 2 J » pour un chapitre.
+pub fn short_step(group: &Group) -> String {
+    let step = match group.items.as_slice() {
+        [item] => format!("J{}", item.step.day()),
+        items => format!("{}\u{a0}J", items.len()),
+    };
+    let late = group.items.iter().map(|item| item.measures.days_late);
+    match late.max().filter(|late| *late > 0) {
+        Some(late) => format!("{step} · retard {late}\u{a0}j"),
+        None => step,
+    }
+}
+
+/// « 1 J terminé sur 6 »
+pub fn progress(done: usize, total: usize) -> String {
+    let s = if done > 1 { "s" } else { "" };
+    format!("{done}\u{a0}J terminé{s} sur {total}")
+}
+
 fn excess(count: usize) -> String {
     match count {
         0 => String::new(),

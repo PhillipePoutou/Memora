@@ -16,8 +16,12 @@ pub mod planning;
 pub mod profiles;
 mod redistribution;
 mod review;
+mod scene;
 pub mod subjects;
 pub mod today;
+
+#[cfg(test)]
+pub use scene::FLIGHT;
 
 actions!(formulaire, [Submit]);
 
