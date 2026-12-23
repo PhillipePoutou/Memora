@@ -83,6 +83,16 @@ impl AppState {
         cx.notify();
     }
 
+    /// Suit les profils créés dans une autre fenêtre, sans effacer le message affiché.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if let Ok(session) = &mut self.session {
+            if let Err(problem) = session.refresh() {
+                self.notice = Some(message(&problem));
+            }
+            cx.notify();
+        }
+    }
+
     /// Vrai si le profil est créé, même s'il n'a pas pu s'ouvrir.
     pub fn create(&mut self, details: ProfileDetails, cx: &mut Context<Self>) -> bool {
         let Ok(session) = &mut self.session else {
