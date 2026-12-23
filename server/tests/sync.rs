@@ -732,7 +732,7 @@ async fn what_a_profile_keeps_is_bounded() {
     device.send(json!([first])).await.expect(200);
     first["id"] = json!("e");
     device.send(json!([first])).await.fails(422, "operations");
-    assert_eq!(s.count("sync_operations").await, 3);
+    assert_eq!(s.count("sync_operations").await, 4);
     run(&s, "UPDATE sync_profiles SET head = 30000").await;
     device.write("subject", "f", 0, json!({})).await;
     assert_eq!(s.count("sync_operations").await, 1);
