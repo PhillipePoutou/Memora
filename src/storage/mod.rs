@@ -18,6 +18,7 @@ macro_rules! done {
     };
 }
 
+mod archives;
 mod capacity;
 mod courses;
 mod engine;
@@ -26,6 +27,7 @@ mod history;
 mod migrations;
 mod new_course;
 mod planning;
+mod priority;
 mod profiles;
 mod review;
 mod subjects;

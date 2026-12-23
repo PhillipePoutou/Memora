@@ -237,6 +237,47 @@ Options prudentes et réversibles, à confirmer.
 | Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
 
+## Choix provisoires du tri des priorités (#15)
+
+Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des J](moteur.md#priorités-et-charge).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Poids | Calculables et testés, inactifs. Le tri actif est le tri de repli, jusqu’à arbitrage |
+| Donnée manquante avec les poids | Si un seul J dû n’a pas ses quatre composantes, toute la liste est triée en repli. À revoir avant activation : un J sans notion suffirait à écarter les poids |
+| Contrôle | Évaluations saisies (#14) seulement. L’échéance facultative d’un cours (#6) n’est pas lue. Imminent : moins de 14 jours, dans le tri de repli comme dans E |
+| Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
+| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
+| Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
+| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans regroupement par chapitre ni plafond (#17) |
+
+## Choix provisoires des suggestions du jour (#23)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour | Le jour courant du profil seulement. La date d’un brouillon reste modifiable |
+| Cours retenus | Tous ceux qui ont lieu ce jour, y compris plus tard dans la journée et ceux déplacés vers ce jour. Ni les annulés, ni ceux reportés à un autre jour |
+| Regroupement | Un brouillon par matière, dans l’ordre de son premier cours |
+| Préremplissage | Matière et date seulement. Ni chapitre, ni titre, ni échéance, même si une évaluation est prévue |
+| Cours déjà saisi | La matière reste proposée, sans rien masquer : une autre partie peut avoir été vue. Revalider le même cours est refusé comme doublon |
+| Fermeture | Rien n’est enregistré, pas même le fait d’avoir fermé : les suggestions reviennent à la prochaine ouverture |
+
+## Choix provisoires des J finis (#10)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Année du filtre | Année civile de la séance qui a validé le dernier palier, et non l'année scolaire, dont la date de bascule reste à choisir |
+| Filtre par chapitre | Réunit les cycles du chapitre, de ses cours et de leurs notions |
+| Titres et rattachement | Ceux d'aujourd'hui : une archive suit les renommages de sa matière, de son chapitre et de son cours |
+| Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
+| Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
+| Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
+| Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
+
 ## Choix provisoires des flashcards et fiches (#25)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38, la création assistée de #28 et suivants.
