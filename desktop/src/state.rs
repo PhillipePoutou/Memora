@@ -6,6 +6,7 @@ pub use desk::{Asked, Desk, Work};
 use crate::{
     audio::{self, Sound},
     labels::sentence,
+    reminders,
     session::{Clock, OpenError, Problem, Session},
     ui::{
         mascot::{Mascot, mascot},
@@ -95,6 +96,8 @@ pub struct AppState {
     chimes: audio::Chimes,
     /// Mascotte montrée ou masquée (#34), relue quand `revision` a changé.
     mascot_shown: Cell<(u64, bool)>,
+    /// Où en sont les envois de rappels, inconnu sans service.
+    delivery: Option<reminders::Status>,
     desk: Desk,
 }
 
@@ -116,6 +119,7 @@ impl AppState {
             shelf: Filter::default(),
             chimes: audio::Chimes::default(),
             mascot_shown: Cell::new((0, true)),
+            delivery: None,
             desk: Desk::default(),
         };
         state.load();
@@ -210,6 +214,18 @@ impl AppState {
 
     pub fn take_destination(&mut self) -> Option<&'static str> {
         self.destination.take()
+    }
+
+    pub fn delivery(&self) -> Option<&reminders::Status> {
+        self.delivery.as_ref()
+    }
+
+    /// Ne change pas `revision` : aucune donnée n'a changé.
+    pub fn set_delivery(&mut self, status: reminders::Status, cx: &mut Context<Self>) {
+        if self.delivery.as_ref() != Some(&status) {
+            self.delivery = Some(status);
+            cx.notify();
+        }
     }
 
     pub fn revision(&self) -> u64 {

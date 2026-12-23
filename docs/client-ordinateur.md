@@ -14,12 +14,12 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
 | Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur. Pictogramme de chacune, choisi avec un aperçu, repris dans Aujourd’hui, Planning et Statistiques |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
-| Rappels | Par type : activé ou non, et une heure. L’écran dit qu’aucune notification n’est encore envoyée |
+| Rappels | Par type : activé ou non, et une heure. Les rappels partent quand Memora est ouverte ; l’écran le dit, avec ce que le système permet. Sur macOS la notification porte le nom « Éditeur de script », sur Windows « Windows PowerShell » |
 | Sons | Sons facultatifs, coupés au départ : activer, volume, aperçu de la validation d’un J et de la fin de journée |
 | Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, mascotte montrée ou masquée, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, envoi des rappels, suppression des cartes et des fiches, renommage des paquets. D’une matière enregistrée, seul le pictogramme se change à l’écran ; un cours ne s’y corrige pas encore.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, rappels application fermée, suppression des cartes et des fiches, renommage des paquets. D’une matière enregistrée, seul le pictogramme se change à l’écran ; un cours ne s’y corrige pas encore.
 
 ## Navigation
 

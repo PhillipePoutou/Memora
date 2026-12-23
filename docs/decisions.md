@@ -526,13 +526,13 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires des rappels (#33)
 
-Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit que rien n'est envoyé ; l'envoi réel reste à faire sur chaque plateforme.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envoi est fait sur ordinateur, tant que Memora est ouverte ; restent l'application fermée et le mobile.
 
 | Sujet | Choix provisoire |
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
-| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Aucune autorisation n’est demandée au système tant que l’envoi n’existe pas |
-| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
+| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Il dit quand les rappels partent et ce que le système permet |
+| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : un changement de fuseau passe par celui du profil |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
 | Réorganisation | Seulement la redistribution (#17) avec au moins un déplacement à accepter. Un jour en conflit sans déplacement possible, et les préparations à reproposer, ne rappellent rien. Un seul rappel à venir par profil, à la prochaine heure choisie : ni répétition programmée, ni insistance tant que l'application reste fermée |
@@ -545,7 +545,17 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit
 | Texte | Fixe, un par type, sans détail scolaire : « Tes J t’attendent. », « Un contrôle se prépare. », « Une réorganisation attend ta réponse. » |
 | Heure ou fuseau changé après l'envoi | Pas de second rappel du même type ce jour, si le client redonne les identifiants partis depuis la veille. Entre profils réglés à des heures différentes, celui qui n'était pas encore programmé est aussi retenu |
 | Heure passée, pas encore délivré | Gardé tant qu'il reste utile, annulé sinon |
-| Horloge reculée | Un rappel déjà parti dont l'heure redevient future est reprogrammé |
+| Horloge reculée | Sur ordinateur, un identifiant déjà parti ne repart jamais, même si son heure redevient future. Le cœur, lui, permettrait de le reprogrammer |
+| Envoi sur ordinateur | Seulement tant que Memora est ouverte. Ni démarrage automatique, ni rappels programmés auprès du système (#56) |
+| Système | Linux et Windows : `notify-rust` (MIT ou Apache-2.0). macOS : `osascript`, car `notify-rust` sans paquet d'application se fait passer pour le Finder par une API abandonnée, ou exige un `.app` |
+| Nom affiché | « Éditeur de script » sur macOS, « Windows PowerShell » sur Windows, tant qu'il n'y a pas d'installateur (#56) |
+| Autorisation sur ordinateur | Memora n'en demande aucune. Windows dit si les notifications sont coupées ; macOS et Linux ne le disent pas, et l'écran ne prétend pas le savoir. Sans rappel activé, le système n'est pas interrogé |
+| Heure passée sur ordinateur | Ne part que ce qui a été vu à venir pendant ce lancement : ni au démarrage après l'heure, ni en choisissant une heure passée. Après une veille, seulement le même jour, une fois par type |
+| Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
+| Attente | Jusqu'au prochain rappel, et 60 secondes au plus : une veille ou un changement d'heure est vu en principe après une minute d'éveil ; macOS peut ralentir une application masquée |
+| Système muet ou données illisibles | Un envoi est abandonné après 10 secondes. L'écran le dit dans les deux cas, et les données sont relues chaque minute |
+| Fuseau sur ordinateur | Le client ne corrige pas encore le fuseau d'un profil : il reste celui choisi à la création. Un élève qui change de fuseau est rappelé à l'heure de l'ancien |
+| Fuseau changé, jour voisin | Le jour d'un envoi passé se relit dans le fuseau actuel du profil : après un grand décalage, le rappel du lendemain peut manquer |
 
 ## Choix provisoires des préparations ciblées (#19)
 
