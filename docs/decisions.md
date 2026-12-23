@@ -276,6 +276,22 @@ Options prudentes et réversibles, à confirmer.
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
 | Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
-| Fiches et cartes | N'existent pas encore (#25). L'archivage n'efface rien |
+| Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
+
+## Choix provisoires des flashcards et fiches (#25)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, la création assistée de #28 et suivants.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Matière | Obligatoire et non modifiable, une seule par support. Les liaisons vers chapitres, cours et notions restent dans cette matière : un support commun à deux matières se saisit deux fois |
+| Liaisons | Aucune n'est obligatoire. Détacher un cours ne retire que cette liaison, pas celles de ses notions ni de son chapitre. Sans liaison, le support reste dans sa bibliothèque |
+| Textes | Texte simple : recto et verso, ou titre et texte de la fiche, tous obligatoires. Doublons et double soumission ne sont pas détectés |
+| Paquets | Cartes seulement, un paquet au plus par carte, dans la même matière. Nom unique par matière. Le paquet n'a pas de liaison propre : ses cartes les portent. Le retirer garde les cartes. Ranger n’a pas de contrôle de version : le dernier rangement l’emporte. Les paquets liés aux erreurs attendent l'analyse de copie |
+| Versions | Chaque modification d'un texte ajoute une rédaction, gardée et lisible, sans retour arrière automatique. Lier ou ranger n'en ajoute pas |
+| Verso | Jamais dans une liste, un détail, un historique ou une séance : seulement sur demande de révélation. Une fiche se lit en entier |
+| Bibliothèques | Cartes d'un côté, fiches de l'autre, filtrées par matière, paquet, et chapitre, cours ou notion avec ce qu'il contient |
+| Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Limite : pour plusieurs cours d’un chapitre dus ensemble, le cœur ne retient pas les supports communs jusqu’au dernier score, comme le demandent les [parcours](produit.md) ; l’écran (#38) devra recueillir tous les scores avant de les demander |
+| Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
