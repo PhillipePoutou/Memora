@@ -32,6 +32,7 @@ mod planning;
 mod priority;
 mod profiles;
 mod review;
+mod sheets;
 mod subjects;
 mod supports;
 mod timetable;

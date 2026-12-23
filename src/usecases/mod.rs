@@ -18,6 +18,7 @@ pub mod planning;
 pub mod priority;
 pub mod profiles;
 pub mod review;
+pub mod sheets;
 pub mod subjects;
 pub mod suggestions;
 pub mod supports;

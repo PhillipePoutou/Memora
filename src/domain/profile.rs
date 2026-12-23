@@ -132,6 +132,17 @@ pub enum Invalid {
     NotACard,
     /// Une carte ne devient pas une fiche, ni l'inverse.
     SupportKind,
+    /// Fiche en blocs : la réécrire comme un texte simple en perdrait la structure.
+    StructuredSheet,
+    /// Bloc vide ou mal rempli, ou illustration sans description.
+    SheetBlock,
+    /// Image d'un autre format, abîmée ou trop grande.
+    SheetImage,
+    SheetTooLarge,
+    /// Fichier qui n'est pas une fiche Memora, ou qui est abîmé.
+    SheetFormat,
+    /// Fiche écrite par une version plus récente de Memora.
+    NewerSheet,
 }
 
 impl ProfileDetails {
@@ -194,6 +205,12 @@ impl fmt::Display for Invalid {
             Self::SupportSubject => "l'élément choisi appartient à une autre matière",
             Self::NotACard => "seule une carte se range dans un paquet",
             Self::SupportKind => "une carte et une fiche ne s'échangent pas",
+            Self::StructuredSheet => "cette fiche se modifie bloc par bloc",
+            Self::SheetBlock => "un bloc de la fiche est incomplet",
+            Self::SheetImage => "l'image n'est pas utilisable",
+            Self::SheetTooLarge => "la fiche est trop grande",
+            Self::SheetFormat => "ce fichier n'est pas une fiche lisible",
+            Self::NewerSheet => "cette fiche vient d'une version plus récente de Memora",
         })
     }
 }

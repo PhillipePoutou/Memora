@@ -5,9 +5,12 @@ edition = "2024"
 publish = false
 
 [dependencies]
+# Fiches en blocs (#48) : images en texte, et blocs inconnus gardés tels quels.
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { version = "0.10.4", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = { version = "1", features = ["raw_value"] }
 unicode-normalization = "0.1"
 
 # Le client ordinateur est un crate à part. `cargo test` seul ne vise que le cœur.

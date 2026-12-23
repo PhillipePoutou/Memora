@@ -294,6 +294,24 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Pour plusieurs J d’un chapitre dus ensemble, aucun support n’est proposé avant le dernier score (#16), même ceux propres au J noté |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
+## Choix provisoires des fiches en blocs (#48)
+
+Options prudentes et réversibles, à confirmer. L’éditeur et la feuille d’impression relèvent de #38. Format : [format-fiche.md](format-fiche.md).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Blocs | Titre (3 niveaux), texte, définition (terme facultatif), exemple, illustration, schéma, pictogramme. Pas de liste ni de tableau |
+| Schéma | Une image importée, avec description et légende. Aucun outil de dessin |
+| Pictogramme | Un nom et un libellé obligatoire. Six dessins connus du cœur, les autres noms s’impriment sans dessin |
+| Mise en forme | Gras, une seule couleur de surlignage, trois polices génériques (sans, serif, chasse fixe), par passage. Ni italique ni couleur de texte |
+| Images | PNG ou JPEG, 700 Kio et 4 096 pixels de côté au plus, 12 par fiche : le client réduit les photos. Description obligatoire. Métadonnées retirées, orientation JPEG gardée |
+| Fiches déjà saisies | S’ouvrent en un seul bloc de texte et ne sont réécrites qu’à la première modification |
+| Texte simple | La saisie de #25 reste possible pour une fiche sans blocs. Une fiche en blocs la refuse, pour ne pas perdre sa structure |
+| Enregistrement | La fiche entière à chaque fois, avec sa version ; chaque changement ajoute une rédaction. Pas de brouillon ni d’enregistrement automatique |
+| Images retirées | Gardées avec les anciennes rédactions, jusqu’à la suppression de la fiche |
+| Transfert | Un fichier par fiche. L’importer crée une nouvelle fiche, sans liaison, dans la matière choisie ; les doublons ne sont pas détectés |
+| Impression | Document HTML autonome en A4, sans script. Images jamais coupées, réduites à 220 mm de haut |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
