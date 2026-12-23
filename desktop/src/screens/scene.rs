@@ -295,7 +295,12 @@ impl RenderOnce for Bubble {
                     .when(self.late, |el| el.text_color(c.danger))
                     .child(written(self.step)),
             )
-            .children(chapter.map(|title| div().text_ellipsis().line_clamp(lines).child(written(title))))
+            .children(chapter.map(|title| {
+                div()
+                    .text_ellipsis()
+                    .line_clamp(lines)
+                    .child(written(title))
+            }))
             .child(reveal_on_focus(focus, window))
     }
 }

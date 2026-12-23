@@ -232,7 +232,10 @@ mod tests {
         for width in (0..1300).step_by(37) {
             for height in (0..1000).step_by(41) {
                 let [compact, standard, large] = counts(width as f32, height as f32);
-                assert!(compact >= standard && standard >= large, "{width} × {height}");
+                assert!(
+                    compact >= standard && standard >= large,
+                    "{width} × {height}"
+                );
             }
         }
     }
