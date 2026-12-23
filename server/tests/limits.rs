@@ -155,12 +155,43 @@ async fn renewing_a_session_never_takes_every_connection() {
     let body = json!({ "refresh_token": a.refresh });
     let running = together(&s, 30, "/v1/sessions/refresh", "", &body);
     others_are_served(&s, &theirs, &b.access).await;
-    // Deux demandes, et le journal des refus de ce compte.
-    assert!(waiting(&s).await <= 3);
+    // Une demande, et le journal des refus.
+    assert!(waiting(&s).await <= 2);
     held.close().await.unwrap();
     for (status, _) in running.join_all().await {
         assert!([200, 429].contains(&status.as_u16()), "{status}");
     }
+    s.end().await;
+}
+
+/// Un client qui coupe ses demandes et recommence : la place reste prise tant que la base
+/// n'a pas fini.
+#[tokio::test]
+async fn abandoned_requests_keep_their_place_until_the_database_is_done() {
+    let s = Service::new().await;
+    let (a, b) = (s.member(A).await, s.member(B).await);
+    let (mine, theirs) = (synced(&s, &a).await, synced(&s, &b).await);
+    let held = hold(
+        &s,
+        "SELECT FROM sync_profiles s JOIN profiles p ON p.id = s.profile_id
+         JOIN accounts a ON a.id = p.account_id
+         WHERE a.email = 'eleve-a@exemple.test' FOR UPDATE",
+    )
+    .await;
+    let body = json!({ "refresh_token": a.refresh });
+    for _ in 0..8 {
+        let mut reads = together(&s, 3, &mine, &a.access, &Value::Null);
+        let mut renewals = together(&s, 3, "/v1/sessions/refresh", "", &body);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        reads.abort_all();
+        renewals.abort_all();
+        while reads.join_next().await.is_some() || renewals.join_next().await.is_some() {}
+    }
+    assert!(waiting(&s).await <= 3);
+    others_are_served(&s, &theirs, &b.access).await;
+    held.close().await.unwrap();
+    // Les places reviennent avec les connexions.
+    others_are_served(&s, &mine, &a.access).await;
     s.end().await;
 }
 
@@ -242,7 +273,7 @@ async fn sent_content_is_counted_by_the_hour() {
 #[tokio::test]
 async fn an_account_has_one_total_for_all_its_profiles() {
     let s = Service::with(Rules {
-        account_bytes: 20_000,
+        account_bytes: 14_000,
         ..Rules::default()
     })
     .await;
@@ -263,14 +294,19 @@ async fn an_account_has_one_total_for_all_its_profiles() {
         let s = &s;
         async move { s.call("POST", &path, &token, body).await }
     };
-    // 4 002 octets par objet, forfait compris : quatre tiennent, pas cinq.
-    for round in 0..3 {
-        let id = format!("o{round}");
-        let (x, y) = tokio::join!(send(0, &id, &a), send(1, &id, &a));
-        for reply in [x, y] {
-            assert!([200, 422].contains(&reply.status.as_u16()));
-        }
-    }
+    // 4 002 octets par objet, forfait compris : trois tiennent. Une seule place reste au
+    // second tour, et les deux envois partent d'un même verrou relâché.
+    send(0, "o0", &a).await.expect(200);
+    send(1, "o0", &a).await.expect(200);
+    let held = hold(&s, "SELECT FROM sync_profiles FOR UPDATE").await;
+    let release = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        held.close().await.unwrap();
+    };
+    let (x, y, ()) = tokio::join!(send(0, "o1", &a), send(1, "o1", &a), release);
+    let mut statuses = [x.status.as_u16(), y.status.as_u16()];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 422]);
     let total: i64 = sqlx::query_scalar(
         "SELECT sum(s.bytes)::bigint FROM sync_profiles s JOIN profiles p ON p.id = s.profile_id
          JOIN accounts a ON a.id = p.account_id WHERE a.email = 'eleve-a@exemple.test'",
@@ -278,7 +314,7 @@ async fn an_account_has_one_total_for_all_its_profiles() {
     .fetch_one(&s.db.pool)
     .await
     .unwrap();
-    assert_eq!(total, 4 * 4002);
+    assert_eq!(total, 3 * 4002);
     send(0, "neuf", &a).await.fails(422, "too_much_data");
     send(2, "neuf", &b).await.expect(200);
     // Supprimer reste possible, et rend la place à l'autre profil.
