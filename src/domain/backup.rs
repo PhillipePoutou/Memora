@@ -13,7 +13,7 @@
 //!
 //! Le fichier s'écrit et se lit ligne à ligne : sa taille totale n'est pas bornée,
 //! pour qu'un profil riche en images s'exporte toujours. Ce qui reste borné est
-//! chaque enregistrement, leur nombre, et tout ce qui n'est pas une image.
+//! le nombre d'enregistrements, chaque image, et tout ce qui n'est pas une image.
 //!
 //! Les sommes de contrôle repèrent un fichier abîmé. Elles ne prouvent pas son
 //! origine : le contenu reste une saisie non fiable, à valider après lecture.
@@ -28,10 +28,12 @@ const FORMAT: &str = "1";
 
 /// Enregistrements d'une archive.
 pub const MAX_ROWS: usize = 500_000;
-/// Taille d'un enregistrement, donc d'un texte saisi ou d'une image.
+/// Taille d'un enregistrement de [`PARTS`] : une image ou un bloc gardé à part,
+/// que l'application borne sous cette valeur.
 pub const MAX_LINE: usize = 1024 * 1024;
 /// Taille de tous les enregistrements hors [`PARTS`] : des textes, que la
-/// vérification peut garder en mémoire.
+/// vérification peut garder en mémoire. Un seul peut l'occuper presque en entier :
+/// la saisie ne borne pas tous les textes, et ce qui est enregistré s'exporte.
 pub const MAX_TEXT_BYTES: u64 = 256 * 1024 * 1024;
 /// Table des images et blocs gardés à part (#48), jamais lue d'un bloc.
 pub(crate) const PARTS: &str = "support_parts";
@@ -170,8 +172,17 @@ fn digest(bytes: &[u8]) -> String {
     hex(Sha256::new_with_prefix(bytes))
 }
 
-/// Ligne d'un enregistrement, retour à la ligne compris.
-pub(crate) fn record(row: &[Cell]) -> Result<String, Refusal> {
+/// Plus longue ligne admise dans une table.
+fn longest(table: &str) -> u64 {
+    if table == PARTS {
+        MAX_LINE as u64
+    } else {
+        MAX_TEXT_BYTES
+    }
+}
+
+/// Ligne d'un enregistrement de `table`, retour à la ligne compris.
+pub(crate) fn record(table: &str, row: &[Cell]) -> Result<String, Refusal> {
     let values = row
         .iter()
         .map(|cell| match cell {
@@ -182,7 +193,7 @@ pub(crate) fn record(row: &[Cell]) -> Result<String, Refusal> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut line = Value::Array(values).to_string();
-    if line.len() > MAX_LINE {
+    if line.len() as u64 > longest(table) {
         return Err(Refusal::TooLarge);
     }
     line.push('\n');
@@ -384,13 +395,12 @@ pub(crate) fn section<E: From<Broken>>(
     let mut hash = Sha256::new();
     let (mut left, mut count) = (head.bytes, 0);
     while left > 0 {
-        let limit = left.min(MAX_LINE as u64 + 1) - 1;
+        let longest = longest(&head.name);
+        let limit = left.min(longest + 1) - 1;
         let record = line(input, limit as usize).map_err(|broken| {
             // Une ligne qui dépasse sa table n'est pas pour autant trop grande.
             match broken {
-                Broken::Refused(Refusal::TooLarge) if limit < MAX_LINE as u64 => {
-                    Refusal::Corrupted.into()
-                }
+                Broken::Refused(Refusal::TooLarge) if limit < longest => Refusal::Corrupted.into(),
                 other => other,
             }
         })?;
@@ -425,7 +435,7 @@ impl Archive {
         for table in &self.tables {
             let mut tally = Tally::new(&table.name, table.columns.clone());
             for row in &table.rows {
-                let line = record(row)?;
+                let line = record(&table.name, row)?;
                 tally.add(&line);
                 body.extend_from_slice(line.as_bytes());
             }
@@ -568,7 +578,12 @@ mod tests {
 
     #[test]
     fn bounds_each_record_and_the_announced_count() {
+        // Un texte dépasse la borne d'une image, pas une image la sienne.
+        let mut long = sample();
+        long.tables[0].rows[0][2] = Cell::Text("x".repeat(2 * MAX_LINE));
+        assert!(Archive::decode(&long.encode().unwrap()) == Ok(long));
         let mut huge = sample();
+        huge.tables[0].name = PARTS.into();
         huge.tables[0].rows[0][2] = Cell::Text("x".repeat(MAX_LINE));
         assert_eq!(huge.encode(), Err(Refusal::TooLarge));
         // Manifeste cohérent avec sa somme, mais qui annonce trop de lignes.
