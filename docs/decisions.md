@@ -195,6 +195,34 @@ Options prudentes et réversibles, à confirmer.
 | Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
 | Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
 
+## Choix provisoires du client ordinateur (#38)
+
+Options réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Version de GPUI | 0.3.0, depuis crates.io, sans correctif Git. Version antérieure à 1.0 : chaque mise à jour peut casser l’interface de programmation |
+| Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
+| Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
+| Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
+| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
+| Écran d’ouverture | Profils, tant qu’Aujourd’hui n’existe pas |
+| Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
+
+## Choix provisoires du planning et de la courbe (#9)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Vues | Jour, semaine du lundi au dimanche, mois civil. Elles montrent les séances faites et la prochaine révision de chaque cycle. Ni projections, ni contrôles |
+| Retard | Montré aujourd'hui seulement, avec sa date prévue |
+| Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |
+| Courbe | Celle du cycle du J choisi, pas des cycles précédents de la même cible |
+| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle |
+| Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
+| Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
+
 ## Choix provisoires de l'historique (#11)
 
 Options prudentes et réversibles, à confirmer.

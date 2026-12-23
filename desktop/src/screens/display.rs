@@ -1,0 +1,170 @@
+//! Affichage : thème, taille des bulles et zoom.
+use super::Section;
+use crate::{
+    labels, orbit,
+    state::AppState,
+    ui::controls::{Button, heading, options, panel, paragraph},
+    window::page_size,
+};
+use gpui::{
+    AppContext, Context, Div, Entity, Role, Stateful, Subscription, Window, div, prelude::*, px,
+    relative, rems,
+};
+use memora::domain::{
+    preferences::{CardSize, Preferences, Theme},
+    today::{Surface, visible_capacity},
+};
+
+pub const SECTION: Section = Section {
+    id: "ecran-affichage",
+    title: "Affichage",
+    order: 910,
+    build: |state, _, cx| cx.new(|cx| Display::new(state, cx)).into(),
+};
+
+struct Display {
+    state: Entity<AppState>,
+    _changes: Subscription,
+}
+
+impl Display {
+    fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
+        Self {
+            _changes: cx.observe(&state, |_, _, cx| cx.notify()),
+            state,
+        }
+    }
+
+    fn change(&self, edit: impl FnOnce(&mut Preferences), cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let mut preferences = state.preferences();
+            edit(&mut preferences);
+            state.set_preferences(preferences, cx);
+        });
+    }
+
+    /// Cerveau et bulles aux proportions de la fenêtre. N'écrit rien.
+    fn preview(&self, surface: Surface, size: CardSize, cx: &Context<Self>) -> Stateful<Div> {
+        let colors = self.state.read(cx).colors();
+        let (w, h) = (surface.width.max(1) as f32, surface.height.max(1) as f32);
+        let brain = surface.brain_diameter as f32;
+        let width = rems(32_f32.min(20. * w / h));
+        let cards = orbit::place(surface, size);
+        let label = format!("Aperçu : {}", visible(cards.len() as u32));
+        let at = |x: f32, y: f32, width: f32, height: f32| {
+            div()
+                .absolute()
+                .left(relative(x / w))
+                .top(relative(y / h))
+                .w(relative(width / w))
+                .h(relative(height / h))
+        };
+        div()
+            .id("apercu")
+            .role(Role::Image)
+            .aria_label(label)
+            .relative()
+            .w(width)
+            .h(width * (h / w))
+            .rounded_lg()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.background)
+            .child(
+                at((w - brain) / 2., (h - brain) / 2., brain, brain)
+                    .rounded_full()
+                    .border_2()
+                    .border_color(colors.accent)
+                    .bg(colors.accent.opacity(0.18)),
+            )
+            .children(cards.into_iter().map(|card| {
+                at(card.x, card.y, card.width, card.height)
+                    .rounded(px(6.))
+                    .bg(colors.accent)
+            }))
+    }
+}
+
+fn visible(count: u32) -> String {
+    match count {
+        0 => "aucun J visible, agrandis la fenêtre ou réduis le zoom".into(),
+        1 => "1 J visible à la fois".into(),
+        n => format!("{n} J visibles à la fois"),
+    }
+}
+
+impl Render for Display {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.state.read(cx);
+        let (colors, preferences) = (state.colors(), state.preferences());
+        let zoom = state.zoom_percent();
+        let page = page_size(window, cx);
+        let surface = orbit::surface(page.width, page.height);
+
+        let themes = [
+            (Theme::Dark, "theme-sombre"), //
+            (Theme::Light, "theme-clair"),
+        ]
+        .map(|(theme, id)| {
+            let choose = cx.listener(move |this, _, _, cx| this.change(|p| p.theme = theme, cx));
+            Button::new(id, labels::theme(theme), colors, choose).option(theme == preferences.theme)
+        });
+        let sizes = CardSize::ALL.map(|size| {
+            let choose = cx.listener(move |this, _, _, cx| this.change(|p| p.card_size = size, cx));
+            let count = visible_capacity(surface, size);
+            let label = format!("{} · {count}\u{a0}J", labels::card_size(size));
+            Button::new(("taille", size as usize), label, colors, choose)
+                .option(size == preferences.card_size)
+        });
+        let shown = visible_capacity(surface, preferences.card_size);
+        let zooming = |change: fn(&mut AppState, &mut Context<AppState>)| {
+            cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| {
+                this.state.update(cx, change);
+            })
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_5()
+            .child(heading("titre", 1, "Affichage"))
+            .child(panel(colors).child(options("theme", "Thème", colors, themes)))
+            .child(
+                panel(colors)
+                    .child(options("tailles", "Taille des bulles", colors, sizes))
+                    .child(paragraph(
+                        "nombre",
+                        labels::sentence(&format!("Dans cette fenêtre : {}", visible(shown))),
+                    ))
+                    .child(self.preview(surface, preferences.card_size, cx)),
+            )
+            .child(
+                panel(colors)
+                    .child(paragraph("zoom", format!("Zoom : {zoom} %")))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(Button::new(
+                                "reduire",
+                                "Réduire",
+                                colors,
+                                zooming(AppState::zoom_out),
+                            ))
+                            .child(Button::new(
+                                "agrandir",
+                                "Agrandir",
+                                colors,
+                                zooming(AppState::zoom_in),
+                            ))
+                            .child(Button::new(
+                                "normal",
+                                "Taille normale",
+                                colors,
+                                zooming(AppState::zoom_reset),
+                            )),
+                    ),
+            )
+    }
+}
