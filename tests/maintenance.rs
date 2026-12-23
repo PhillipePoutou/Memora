@@ -767,3 +767,51 @@ fn a_backup_restores_maintenance_cycles() {
         85
     );
 }
+
+/// L'état propre à la reprise : un entretien arrêté, avec sa séance restée ouverte
+/// et son déplacement.
+#[test]
+fn a_backup_restores_a_stopped_maintenance() {
+    let (first, second) = (
+        TempDb::new("maintenance-stopped-export"),
+        TempDb::new("maintenance-stopped-import"),
+    );
+    let source = Store::open(first.path()).unwrap();
+    let l = lesson(&source);
+    let id = reactivate(&source, &l, LATER);
+    for rank in 0..3 {
+        run(&source, &l.owner, &id, LATER + rank, 40);
+    }
+    let now = on(LATER + 3);
+    let shown = reschedule::preview(&source, &l.owner, &id, date(LATER + 5), now).unwrap();
+    reschedule::confirm(&source, &l.owner, &shown, true, now).unwrap();
+    let now = on(LATER + 5);
+    let open = review::open(&source, &l.owner, &id, now).unwrap();
+    review::confirm_score(&source, &l.owner, &open.review.id, score(90)).unwrap();
+    let offer = maintenance::relearning(&source, &l.owner, &id)
+        .unwrap()
+        .unwrap();
+    maintenance::relearn(&source, &l.owner, &offer, now).unwrap();
+
+    let export = backup::export(&source, &l.owner, now).unwrap();
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    let owner = restored.id;
+
+    assert_eq!(cycle(&target, &owner, &id), cycle(&source, &l.owner, &id));
+    let course = Target::Course(l.course.clone());
+    assert_eq!(
+        courses::cycles(&target, &owner, &course),
+        courses::cycles(&source, &l.owner, &course)
+    );
+    assert_eq!(
+        review::review(&target, &owner, &open.review.id),
+        review::review(&source, &l.owner, &open.review.id)
+    );
+    assert_eq!(
+        archives::list(&target, &owner, &Filter::default())
+            .unwrap()
+            .len(),
+        1
+    );
+}
