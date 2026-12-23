@@ -275,7 +275,12 @@ mod recorded {
             subject::{PALETTE, SubjectDetails},
         },
         storage::Store,
-        usecases::{Error, courses, engine::*, new_course, profiles, subjects},
+        usecases::{
+            Error,
+            courses::{self, Write},
+            engine::*,
+            new_course, profiles, subjects,
+        },
     };
     use rusqlite::Connection;
 
@@ -509,6 +514,21 @@ mod recorded {
             damaged.execute_batch("DROP TRIGGER panne").unwrap();
             review(&store, &owner, &cycle, 0, 80);
         }
+    }
+
+    /// Le stockage vérifie lui-même la version, sous son verrou.
+    #[test]
+    fn the_store_refuses_a_stale_transition() {
+        let db = TempDb::new("engine-stale");
+        let store = Store::open(db.path()).unwrap();
+        let owner = student(&store, "Europe/Paris");
+        let cycle = started(&store, &owner, START);
+        let neutral = LearnerProfile::Neutral;
+        let transition = next_step(&cycle, date(START), score(80), neutral, &[]).unwrap();
+        let save = || store.save_transition(&owner, &cycle.id, cycle.version, &transition);
+        assert!(matches!(save(), Ok(Write::Done(_))));
+        assert_eq!(save(), Ok(Write::Stale));
+        assert_eq!(attempts(&store, &owner, &cycle.id).unwrap().len(), 1);
     }
 
     #[test]
