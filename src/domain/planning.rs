@@ -10,6 +10,7 @@ use super::{
     engine::{
         Adjustment, Attempt, Context, NextReview, Reason, Score, Step, Transition, next_step,
     },
+    preparation::Scheduled,
     profile::Invalid,
     subject::IconId,
 };
@@ -94,6 +95,31 @@ pub struct Day {
     pub date: NaiveDate,
     /// Vide un jour sans J.
     pub entries: Vec<Entry>,
+    /// Préparations faites ou à faire ce jour. Elles prennent une place sans compter
+    /// parmi les J, ni faits ni à faire.
+    pub preparations: Vec<Scheduled>,
+}
+
+impl Day {
+    /// J du même chapitre ce jour-là : eux seuls font avancer leur cycle, pas la
+    /// préparation.
+    pub fn advancing(&self, preparation: &Scheduled) -> impl Iterator<Item = &Entry> {
+        let cycles = &preparation.cycles;
+        self.entries
+            .iter()
+            .filter(|entry| cycles.contains(&entry.card.cycle_id))
+    }
+}
+
+/// Ajoute à `days` les préparations de leur période. Celles qui n'ont pas été faites
+/// avant leur contrôle n'y sont plus.
+pub fn place(days: &mut [Day], today: NaiveDate, preparations: Vec<Scheduled>) {
+    for scheduled in preparations {
+        let date = scheduled.preparation.day(today);
+        if let Some(day) = days.iter_mut().find(|day| Some(day.date) == date) {
+            day.preparations.push(scheduled);
+        }
+    }
 }
 
 /// Jours de `first` à `last`, avec les séances faites puis les révisions prévues.
@@ -112,6 +138,7 @@ pub fn days(
         .map(|date| Day {
             date,
             entries: Vec::new(),
+            preparations: Vec::new(),
         })
         .collect();
     let mut place = |date: NaiveDate, entry| {
@@ -145,10 +172,19 @@ pub fn days(
     days
 }
 
-/// Révisions prévues après `today`, de la plus proche à la plus lointaine, sans les
-/// jours vides. Celles du jour et les retards sont dans [`days`].
-pub fn days_ahead(today: NaiveDate, open: Vec<(Card, Cycle)>) -> Vec<Day> {
+/// Révisions et préparations prévues après `today`, de la plus proche à la plus
+/// lointaine, sans les jours vides. Celles du jour et les retards sont dans [`days`].
+pub fn days_ahead(
+    today: NaiveDate,
+    open: Vec<(Card, Cycle)>,
+    preparations: Vec<Scheduled>,
+) -> Vec<Day> {
     let mut days: BTreeMap<NaiveDate, Vec<Entry>> = BTreeMap::new();
+    for scheduled in &preparations {
+        if let Some(date) = scheduled.preparation.day(today).filter(|day| *day > today) {
+            days.entry(date).or_default();
+        }
+    }
     for (card, cycle) in open {
         let Some(due) = cycle.due.filter(|due| *due > today) else {
             continue;
@@ -161,9 +197,16 @@ pub fn days_ahead(today: NaiveDate, open: Vec<(Card, Cycle)>) -> Vec<Day> {
             },
         });
     }
-    days.into_iter()
-        .map(|(date, entries)| Day { date, entries })
-        .collect()
+    let mut days: Vec<_> = days
+        .into_iter()
+        .map(|(date, entries)| Day {
+            date,
+            entries,
+            preparations: Vec::new(),
+        })
+        .collect();
+    place(&mut days, today, preparations);
+    days
 }
 
 /// Point réel de la courbe : le score d'une séance, son seuil et ce qui en a été
@@ -290,7 +333,7 @@ pub fn simulate(
 ) -> Result<Simulation, Invalid> {
     let date = date.unwrap_or_else(|| cycle.due.map_or(today, |due| due.max(today)));
     if date < today {
-        return Err(Invalid::Date);
+        return Err(Invalid::PastDate);
     }
     let transition = decide(cycle, date, score, context)?;
     let projection = projection(cycle, transition.next, date, context);

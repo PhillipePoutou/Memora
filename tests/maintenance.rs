@@ -12,6 +12,8 @@ use memora::{
         course::{ChapterDetails, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
         engine::{Reason, Score},
+        exam::{ExamDetails, ExamKind},
+        history::Ratio,
         planning::View,
         preferences::Preferences,
         profile::{Invalid, ProfileDetails, ProfileId},
@@ -21,8 +23,9 @@ use memora::{
     },
     storage::{Store, StoreError},
     usecases::{
-        Error, archives, averages, backup, capacity, courses, engine, help, history, maintenance,
-        planning, priority, profiles, redistribution, review, subjects,
+        Error, archives, averages, backup, capacity, courses, engine, exams, help, history,
+        maintenance, planning, preparations, priority, profiles, redistribution, reschedule,
+        review, subjects,
     },
 };
 use rusqlite::Connection;
@@ -619,6 +622,94 @@ fn existing_readings_treat_a_maintenance_cycle_as_a_running_j() {
     assert_eq!(grades(&store), before);
 }
 
+/// Déplacement volontaire (#18).
+#[test]
+fn a_maintenance_review_can_be_moved_and_the_move_undone() {
+    let db = TempDb::new("maintenance-move");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store);
+    let id = reactivate(&store, &l, LATER);
+    let original = archives::open(&store, &l.owner, &l.finished).unwrap();
+
+    let to = date(LATER + 2);
+    let shown = reschedule::preview(&store, &l.owner, &id, to, on(LATER)).unwrap();
+    assert!(shown.conflicts.is_empty(), "{shown}");
+    let moved = reschedule::confirm(&store, &l.owner, &shown, false, on(LATER));
+    assert_eq!(moved, Ok(reschedule::Outcome::Moved));
+    assert_eq!(cycle(&store, &l.owner, &id).due, Some(to));
+    let version = cycle(&store, &l.owner, &id).version;
+    let back = reschedule::undo(&store, &l.owner, &id, version).unwrap();
+    assert_eq!(back.due, Some(date(LATER)));
+    assert!(back.step.rules().is_maintenance());
+    assert_eq!(archives::open(&store, &l.owner, &l.finished), Ok(original));
+}
+
+/// Préparations d'un contrôle (#19).
+#[test]
+fn a_preparation_follows_the_maintenance_and_forgets_a_stopped_one() {
+    let db = TempDb::new("maintenance-preparation");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store);
+    let chapter = courses::course(&store, &l.owner, &l.course)
+        .unwrap()
+        .chapter_id;
+    let exam = ExamDetails::new(
+        l.subject.clone(),
+        vec![chapter],
+        ExamKind::Test,
+        date(LATER + 10),
+    );
+    let exam = exams::create(&store, &l.owner, exam).unwrap().id;
+    let fragile = |days| {
+        let proposal = preparations::preview(&store, &l.owner, &exam, on(days)).unwrap();
+        proposal.chapters[0].need.fragile
+    };
+
+    let id = reactivate(&store, &l, LATER);
+    for rank in 0..3 {
+        run(&store, &l.owner, &id, LATER + rank, 40);
+    }
+    // L'échec de l'entretien l'emporte sur la réussite de l'apprentissage.
+    assert_eq!(fragile(LATER + 3), Ratio { count: 1, total: 1 });
+    let offer = maintenance::relearning(&store, &l.owner, &id)
+        .unwrap()
+        .unwrap();
+    let new = maintenance::relearn(&store, &l.owner, &offer, on(LATER + 3)).unwrap();
+    run(&store, &l.owner, &new.id, LATER + 3, 0);
+    run(&store, &l.owner, &new.id, LATER + 4, 80);
+    assert_eq!(fragile(LATER + 4), Ratio { count: 0, total: 1 });
+}
+
+/// Une préparation à faire prend une place dans la journée.
+#[test]
+fn preparations_of_the_day_count_against_a_light_day() {
+    let db = TempDb::new("maintenance-light");
+    let store = Store::open(db.path()).unwrap();
+    let l = lesson(&store);
+    let chapter = courses::course(&store, &l.owner, &l.course)
+        .unwrap()
+        .chapter_id;
+    // La veille du contrôle : la préparation ne peut tomber que ce jour.
+    let exam = ExamDetails::new(
+        l.subject.clone(),
+        vec![chapter],
+        ExamKind::Test,
+        date(LATER + 1),
+    );
+    let exam = exams::create(&store, &l.owner, exam).unwrap().id;
+    let mut limits = Capacity::default();
+    limits.set_weekly(date(LATER).weekday(), Some(Limit::new(1)));
+    capacity::save(&store, &l.owner, 0, &limits).unwrap();
+    assert_eq!(
+        suggested(&store, &l, LATER, false),
+        std::slice::from_ref(&l.finished)
+    );
+
+    let proposal = preparations::preview(&store, &l.owner, &exam, on(LATER)).unwrap();
+    preparations::accept(&store, &l.owner, &proposal, on(LATER)).unwrap();
+    assert!(suggested(&store, &l, LATER, false).is_empty());
+}
+
 #[test]
 fn a_backup_restores_maintenance_cycles() {
     let (first, second) = (
@@ -629,6 +720,22 @@ fn a_backup_restores_maintenance_cycles() {
     let l = lesson(&source);
     let id = reactivate(&source, &l, LATER);
     run(&source, &l.owner, &id, LATER, 100);
+    // Avec un J d'entretien déplacé et une préparation de son chapitre.
+    let now = on(LATER);
+    let shown = reschedule::preview(&source, &l.owner, &id, date(LATER + 4), now).unwrap();
+    reschedule::confirm(&source, &l.owner, &shown, true, now).unwrap();
+    let chapter = courses::course(&source, &l.owner, &l.course)
+        .unwrap()
+        .chapter_id;
+    let exam = ExamDetails::new(
+        l.subject.clone(),
+        vec![chapter],
+        ExamKind::Test,
+        date(LATER + 6),
+    );
+    let exam = exams::create(&source, &l.owner, exam).unwrap().id;
+    let proposal = preparations::preview(&source, &l.owner, &exam, now).unwrap();
+    preparations::accept(&source, &l.owner, &proposal, now).unwrap();
 
     let export = backup::export(&source, &l.owner, on(LATER)).unwrap();
     let target = Store::open(second.path()).unwrap();
@@ -644,8 +751,14 @@ fn a_backup_restores_maintenance_cycles() {
         archives::open(&target, &owner, &l.finished),
         archives::open(&source, &l.owner, &l.finished)
     );
+    let moved = reschedule::current(&source, &l.owner, &id).unwrap();
+    assert!(moved.is_some());
+    assert_eq!(reschedule::current(&target, &owner, &id), Ok(moved));
+    let saved = preparations::for_exam(&source, &l.owner, &exam).unwrap();
+    assert!(!saved.is_empty());
+    assert_eq!(preparations::for_exam(&target, &owner, &exam), Ok(saved));
     assert_eq!(
-        review::open(&target, &owner, &id, on(LATER + 3))
+        review::open(&target, &owner, &id, on(LATER + 4))
             .unwrap()
             .sheet
             .step

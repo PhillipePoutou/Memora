@@ -10,8 +10,11 @@ use crate::{
 use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
 
 mod display;
+pub mod limits;
 pub mod new_course;
+pub mod planning;
 pub mod profiles;
+mod redistribution;
 mod review;
 pub mod subjects;
 pub mod today;
@@ -71,8 +74,10 @@ pub struct Section {
 pub fn sections() -> Vec<Section> {
     let mut all = vec![
         today::SECTION,
+        planning::SECTION,
         new_course::SECTION,
         subjects::SECTION,
+        limits::SECTION,
         profiles::SECTION,
         display::SECTION,
     ];

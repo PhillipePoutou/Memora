@@ -83,11 +83,16 @@ where
     let records = store
         .load_records(owner, today, today)
         .map_err(Error::Storage)?;
-    let due = records
+    let reviews = records
         .open
         .iter()
-        .filter(|(_, cycle)| cycle.due.is_some_and(|due| due <= today))
-        .count();
+        .filter(|(_, cycle)| cycle.due.is_some_and(|due| due <= today));
+    // Une préparation à faire prend une place, comme un J (#19).
+    let preparations = records.preparations.iter().filter(|scheduled| {
+        let preparation = &scheduled.preparation;
+        preparation.done.is_none() && preparation.day(today) == Some(today)
+    });
+    let due = reviews.count() + preparations.count();
     if !is_free_day(due, capacity.on(today), on_holiday) {
         return Ok(Vec::new());
     }

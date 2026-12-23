@@ -1,6 +1,7 @@
 use super::{
     Result, Store, StoreError,
     courses::{day, exists, read},
+    preparations,
 };
 use crate::{
     domain::{
@@ -125,6 +126,7 @@ impl Exams for Store {
                 [owner.as_str(), id.as_str()],
             )?;
             link(db, owner, id.as_str(), &details.chapters)?;
+            preparations::settle(db, owner, id)?;
             Ok(Write::Done(require_exam(db, owner, id.as_str())?))
         })
     }
@@ -137,7 +139,7 @@ impl Exams for Store {
             if current.version != version {
                 return Ok(Write::Stale);
             }
-            // Les liaisons partent avec elle, par la clé étrangère.
+            // Les liaisons et les préparations partent avec elle, par les clés étrangères.
             db.execute(
                 "DELETE FROM exams WHERE profile_id = ? AND id = ?",
                 [owner.as_str(), id.as_str()],
@@ -199,7 +201,7 @@ fn require_exam(db: &Connection, owner: &ProfileId, id: &str) -> Result<Exam> {
     read_exam(db, owner, id)?.ok_or(StoreError::Unreadable("évaluation"))
 }
 
-fn read_exam(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Exam>> {
+pub(super) fn read_exam(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Exam>> {
     let found = db
         .query_row(
             &format!("SELECT {COLUMNS} FROM exams WHERE profile_id = ? AND id = ?"),

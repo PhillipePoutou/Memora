@@ -56,8 +56,8 @@ pub struct Reactivation {
     pub version: i64,
 }
 
-/// PROVISOIRE : nombre de J restant à faire au-delà duquel un jour n'est plus
-/// léger.
+/// PROVISOIRE : nombre de J et de préparations restant à faire au-delà duquel un
+/// jour n'est plus léger.
 pub const LIGHT_DAY: usize = 1;
 
 /// Jour où proposer d'anciens cours : peu de J à faire et de la place sous le

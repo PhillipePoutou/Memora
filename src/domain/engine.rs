@@ -262,7 +262,7 @@ impl LearnerProfile {
 pub struct Context {
     /// Dans la matière du cycle.
     pub profile: LearnerProfile,
-    /// Révisions des autres cycles du profil.
+    /// Révisions des autres cycles du profil, et préparations à faire.
     pub load: Vec<DayLoad>,
 }
 
