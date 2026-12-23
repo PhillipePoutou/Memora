@@ -928,7 +928,7 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 
 | Sujet | Choix provisoire |
 |---|---|
-| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Un total annoncé plus petit que la somme des points lus, ou un barème détaillé sur une ligne, ne donne aucun total. Une somme n’est donnée que si tous les exercices, ou toutes les questions, portent leurs points. Une étude de document ou un schéma ne se reconnaît pas |
+| Lecture du format | **À confirmer.** Règles fixes sur l’appareil, sans rien envoyer. Un type, un total ou une durée qui ne se reconnaît pas manque, sans être deviné. Une durée ne se lit qu’avant la première question. Un total annoncé plus petit que la somme des points lus, ou un barème détaillé sur une ligne, ne donne aucun total. Une seule compétence « …/10 » en tête peut encore passer pour le total. Une somme n’est donnée que si tous les exercices, ou toutes les questions, portent leurs points. Une étude de document ou un schéma ne se reconnaît pas |
 | Origine d’une valeur | Observée, dite par l’élève ou supposée. L’observation l’emporte, puis ce que dit l’élève |
 | Exemples en désaccord | **À confirmer.** La valeur la plus fréquente. À égalité, celle de l’exemple choisi en dernier. Tous les types vus sont gardés |
 | Format générique | **À confirmer.** Questions de cours et exercices, 6 questions, 20 points, durée inconnue. Signalé sur le sujet imprimé |

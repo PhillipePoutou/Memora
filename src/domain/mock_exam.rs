@@ -14,6 +14,8 @@ use super::{
     subject::SubjectId,
 };
 
+use std::collections::HashSet;
+
 pub const MAX_CHOICES: usize = 8;
 /// En dessous de ce nombre de mots, une réponse retrouvée dans un énoncé ne prouve rien.
 const TELLING_WORDS: usize = 4;
@@ -181,8 +183,34 @@ impl MockQuestion {
     }
 }
 
-fn contains(text: &[String], run: &[String]) -> bool {
-    !run.is_empty() && text.windows(run.len()).any(|window| window == run)
+/// Un énoncé ou un choix plus long n'est pas une question. Les contrôles de texte restent
+/// ainsi rapides sur n'importe quelle réponse.
+const LONGEST: usize = 10_000;
+/// Distance, en octets, où une étiquette cherche sa phrase et sa réponse.
+const NEAR: usize = 400;
+
+/// Suite de termes en un seul texte, où une recherche ne coûte que sa longueur.
+fn flat(terms: &[String]) -> String {
+    terms
+        .iter()
+        .map(|term| format!("\u{1e}{term}\u{1f}"))
+        .collect()
+}
+
+fn end_of(text: &str) -> &str {
+    let mut at = text.len().saturating_sub(NEAR);
+    while !text.is_char_boundary(at) {
+        at += 1;
+    }
+    &text[at..]
+}
+
+fn start_of(text: &str) -> &str {
+    let mut at = text.len().min(NEAR);
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    &text[..at]
 }
 
 /// Mots qui introduisent une solution, sans accents. Les derniers sont aussi des mots
@@ -245,7 +273,7 @@ fn announces(text: &str) -> bool {
     let text = plain(text);
     let label = |(word, first): (&str, bool)| {
         text.match_indices(word).any(|(at, _)| {
-            let line = text[..at].rsplit('\n').next().unwrap_or("");
+            let line = end_of(&text[..at]).rsplit('\n').next().unwrap_or("");
             let before =
                 line.trim_end_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
             let placed = if first {
@@ -258,11 +286,14 @@ fn announces(text: &str) -> bool {
                 let phrase = line.rsplit(['.', '?', '!', ':']).next().unwrap_or("");
                 let phrase = words(phrase);
                 // « Barre la mauvaise réponse », mais « la barre » est un nom.
-                let offers = phrase.first().is_some_and(|word| word == "barre")
+                let object = phrase
+                    .get(1)
+                    .is_some_and(|word| ["la", "le", "les"].contains(&&**word));
+                let offers = (object && phrase[0] == "barre")
                     || (phrase.iter()).any(|word| OFFERS.iter().any(|verb| word.starts_with(verb)));
                 !line.ends_with(char::is_alphanumeric) && !offers
             };
-            let after = text[at + word.len()..]
+            let after = start_of(&text[at + word.len()..])
                 .trim_start_matches(|c: char| c.is_whitespace() || EMPHASIS.contains(&c));
             let Some(rest) = after.strip_prefix([':', '=']) else {
                 return false;
@@ -369,30 +400,29 @@ fn unformatted(text: &str) -> Vec<String> {
     terms(&kept)
 }
 
-fn occurrences(text: &[String], run: &[String]) -> usize {
-    text.windows(run.len().max(1))
-        .filter(|window| *window == run)
-        .count()
+fn occurrences(text: &str, run: &str) -> usize {
+    text.matches(run).count()
 }
 
 /// Vrai si une réponse ou une explication se lit dans un énoncé. Une solution reformulée,
 /// citée entre guillemets ou très courte ne se reconnaît pas. Les choix ne comptent pas :
 /// le bon y est toujours, et deux questions peuvent proposer les mêmes.
 fn leaks(questions: &[MockQuestion]) -> bool {
-    let statements: Vec<(Vec<String>, Vec<Vec<String>>)> = (questions.iter())
+    let statements: Vec<(String, Vec<String>)> = (questions.iter())
         .map(|q| {
             let text = q.statement.as_untrusted();
-            let quoted = quotations(text).into_iter().map(unformatted);
-            (unformatted(text), quoted.collect())
+            let quoted = quotations(text).into_iter();
+            let quoted = quoted.map(|text| flat(&unformatted(text)));
+            (flat(&unformatted(text)), quoted.collect())
         })
         .collect();
     // Excusée seulement si elle ne se lit que dans des citations.
-    let given = |(text, quoted): &(Vec<String>, Vec<Vec<String>>), run: &[String]| {
+    let given = |(text, quoted): &(String, Vec<String>), run: &str| {
         let excused: usize = quoted.iter().map(|text| occurrences(text, run)).sum();
         occurrences(text, run) > excused
     };
     let shown = |secret: &str, spared: Option<usize>| {
-        let run = unformatted(secret);
+        let run = flat(&unformatted(secret));
         words(secret).len() >= TELLING_WORDS
             && (statements.iter().enumerate())
                 .any(|(at, text)| Some(at) != spared && given(text, &run))
@@ -428,11 +458,11 @@ fn picks(choices: &[String], answer: &str) -> bool {
 }
 
 /// Vrai si la moitié au moins de l'énoncé se retrouve mot pour mot dans un exemple.
-fn copied(statement: &Untrusted, examples: &[Vec<String>]) -> bool {
+fn copied(statement: &Untrusted, examples: &HashSet<&[String]>) -> bool {
     let statement = words(statement.as_untrusted());
     let runs = statement.windows(RUN);
     let count = runs.len();
-    let found = runs.filter(|run| examples.iter().any(|text| contains(text, run)));
+    let found = runs.filter(|run| examples.contains(run));
     count > 0 && found.count() * 2 >= count
 }
 
@@ -465,6 +495,20 @@ fn sound(
     examples: &[Untrusted],
 ) -> Option<Vec<MockQuestion>> {
     if raw.len() != brief.questions {
+        return None;
+    }
+    let length = |text: &Untrusted| text.as_untrusted().len();
+    let long = |item: &Drafted| {
+        length(&item.statement) > LONGEST || item.choices.iter().any(|c| length(c) > LONGEST)
+    };
+    let size: usize = (raw.iter())
+        .map(|item| {
+            let choices: usize = item.choices.iter().map(length).sum();
+            length(&item.statement) + choices + length(&item.answer) + length(&item.explanation)
+        })
+        .sum();
+    // D'abord la taille : la suite relit chaque texte plusieurs fois.
+    if size > MAX_TEXT_BYTES || raw.iter().any(long) {
         return None;
     }
     let mut questions: Vec<MockQuestion> = Vec::new();
@@ -503,23 +547,16 @@ fn sound(
         });
     }
     let sum: u32 = questions.iter().map(|q| q.points.hundredths()).sum();
-    let size: usize = (questions.iter())
-        .map(|q| {
-            q.printed().map(str::len).sum::<usize>()
-                + q.answer.as_untrusted().len()
-                + q.explanation.as_untrusted().len()
-        })
-        .sum();
     let examples: Vec<_> = examples.iter().map(|t| words(t.as_untrusted())).collect();
+    let runs: HashSet<&[String]> = examples.iter().flat_map(|text| text.windows(RUN)).collect();
     let statements: Vec<Vec<String>> = (questions.iter())
         .map(|q| q.printed().map(exact).collect())
         .collect();
     let repeated = (statements.iter().enumerate()).any(|(at, one)| statements[..at].contains(one));
     let sound = sum == brief.total.hundredths()
-        && size <= MAX_TEXT_BYTES
         && !repeated
         && !leaks(&questions)
-        && !questions.iter().any(|q| copied(&q.statement, &examples));
+        && !questions.iter().any(|q| copied(&q.statement, &runs));
     sound.then_some(questions)
 }
 
@@ -749,21 +786,9 @@ fn answered(text: &str) -> Vec<String> {
     let bare = |line: &str| {
         let line = line.trim_start().to_owned();
         let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
-        // « 1°) » et « 1° Paris » sont des numéros, « 15°C » et « 90° » des réponses.
-        let ordinal = |rest: &&str| {
-            let next = rest.trim_start();
-            line.len() - next.len() > "1°".len()
-                && line.starts_with(|c: char| c.is_ascii_digit())
-                && line[1..].starts_with('°')
-                && next.starts_with(char::is_alphabetic)
-                && !["C", "F", "Celsius", "nord", "sud", "est", "ouest"]
-                    .iter()
-                    .any(|unit| next.split(|c: char| !c.is_alphabetic()).next() == Some(unit))
-        };
         let after = (rest.strip_prefix("°)"))
             .or_else(|| rest.strip_prefix("°."))
-            .or_else(|| rest.strip_prefix(['.', ')']))
-            .or_else(|| rest.strip_prefix('°').filter(ordinal));
+            .or_else(|| rest.strip_prefix(['.', ')']));
         match after {
             Some(after) if rest.len() < line.len() && !after.starts_with(char::is_numeric) => {
                 after.to_owned()
@@ -775,7 +800,7 @@ fn answered(text: &str) -> Vec<String> {
 }
 
 /// La citation se lit dans la copie, signes compris. « 3 » n'y est pas si l'élève a écrit
-/// « −3 », « 3/4 », « 3,5 » ou « ≠ 3 », ni « 10 » s'il a écrit « 10 000 ».
+/// « −3 », « 3/4 », « 3° », « 3,5 » ou « ≠ 3 », ni « 10 » s'il a écrit « 10 000 ».
 fn cites(copy: &[String], quoted: &[String]) -> bool {
     let value = |term: Option<&String>| {
         term.is_some_and(|term| {
@@ -789,7 +814,7 @@ fn cites(copy: &[String], quoted: &[String]) -> bool {
         let before = at.checked_sub(1).and_then(|at| copy.get(at));
         window == quoted
             && !(value(quoted.first()) && tied(before, "-/^√+×÷<>≤≥≈\u{338}"))
-            && !(value(quoted.last()) && tied(next, "/^×÷+-%"))
+            && !(value(quoted.last()) && tied(next, "/^×÷+-%°"))
     })
 }
 
@@ -798,6 +823,11 @@ fn cites(copy: &[String], quoted: &[String]) -> bool {
 /// question oubliée, des points au-dessus du barème, une citation absente de la copie,
 /// et des points donnés à une réponse vide.
 pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> Option<Vec<Mark>> {
+    let size =
+        |item: &Graded| item.answer.as_untrusted().len() + item.explanation.as_untrusted().len();
+    if raw.iter().map(size).sum::<usize>() > MAX_TEXT_BYTES {
+        return None;
+    }
     let copy: Vec<String> = copy
         .iter()
         .flat_map(|t| answered(t.as_untrusted()))
@@ -832,7 +862,7 @@ pub(crate) fn graded(raw: Vec<Graded>, asked: &[Asked], copy: &[Untrusted]) -> O
     let marks: Vec<Mark> = (marks.into_iter())
         .map(|mark| mark.unwrap_or_else(Mark::blank))
         .collect();
-    (marks.iter().map(Mark::size).sum::<usize>() <= MAX_TEXT_BYTES).then_some(marks)
+    Some(marks)
 }
 
 /// Contrôle les corrections de l'élève, une par question. Ce qu'il change sans le
@@ -995,6 +1025,7 @@ mod tests {
             "Donner la raison.\nSolution : 4",
             "Donner la raison.\n[x] trois cinquièmes",
             "Écrire 3/4 sous forme décimale. Réponse : 0,75",
+            "Barre de 3 m, réponse : 9",
             "Décrire l'expérience. Réponse : elle se trouble.",
             "Rédiger une phrase. Réponse : oui",
             "Calculer le barreau. Réponse : 4",
@@ -1039,6 +1070,30 @@ mod tests {
         let mut explained = pair("Diviser deux termes qui se suivent.", answer);
         explained[1].explanation = Untrusted::new("Diviser deux termes qui se suivent");
         assert_eq!(check(explained, &[]), None);
+    }
+
+    /// Une réponse démesurée ou répétitive est jugée sans délai. Un contrôle dont le coût
+    /// croît comme le carré du texte prendrait ici plusieurs minutes.
+    #[test]
+    fn a_huge_text_is_judged_at_once() {
+        let spaces = format!("1{}", " ".repeat(MAX_TEXT_BYTES - 2));
+        assert_eq!(terms(&spaces), ["1"]);
+        assert_eq!(check(pair(&spaces, "a"), &[]), None);
+        for text in ["rep:", "reponse ", "a ", "( ", "« "] {
+            let text = text.repeat(LONGEST / text.len());
+            let example = text.repeat(20);
+            let _ = check(pair(&text, &text), &[&example]);
+        }
+        let asked = Asked::from(&check(pair("Définir.", "R"), &[]).unwrap()[0]);
+        let mark = Graded {
+            question: 0,
+            answer: Untrusted::new(&"a".repeat(MAX_TEXT_BYTES + 1)),
+            points: None,
+            explanation: Untrusted::new(""),
+            fault: None,
+            certainty: Certainty::Sure,
+        };
+        assert_eq!(graded(vec![mark], &[asked], &[]), None);
     }
 
     #[test]

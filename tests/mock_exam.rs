@@ -1179,6 +1179,23 @@ fn cancelling_a_document_leaves_the_subject_running() {
     assert_eq!(cancel((&mock.id).into()), Ok(true));
 }
 
+/// Un exemple déplacé devient le dernier choisi de sa nouvelle matière.
+#[test]
+fn a_moved_example_is_the_last_chosen() {
+    let desk = Desk::new("moved");
+    let (store, owner) = (&desk.store, &desk.owner);
+    let moved = desk.example("Contrôle /40\n1. Citer");
+    let details = SubjectDetails::new("Histoire", PALETTE[1]);
+    let other = subjects::create(store, owner, details).unwrap().id;
+    let there = desk.document(Some("Contrôle /10\n1. Citer"));
+    for id in [&there, &moved] {
+        mock_exams::choose_example(store, owner, &other, id, NOW).unwrap();
+    }
+    let seen = mock_exams::format(store, owner, &other).unwrap();
+    assert_eq!(seen.examples, [moved, there]);
+    assert_eq!(seen.total[0].value, scale(4000));
+}
+
 /// Une copie corrigée admet plus de questions qu'un sujet blanc.
 #[test]
 fn a_long_example_is_brought_back_to_the_limit() {

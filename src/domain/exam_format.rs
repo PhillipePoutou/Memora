@@ -270,10 +270,15 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.nfd().collect();
     let digits = |from: usize| {
         (chars[from.min(chars.len())..].iter())
+            .take(4)
             .take_while(|c| c.is_ascii_digit())
             .count()
     };
-    for (at, &c) in chars.iter().enumerate() {
+    let space = |c: &char| matches!(c, ' ' | '\u{a0}' | '\u{2009}' | '\u{202f}');
+    let mut next = 0;
+    while let Some(&c) = chars.get(next) {
+        let at = next;
+        next += 1;
         // La barre de « ≠ » se décompose comme un accent : elle change pourtant le sens.
         if is_combining_mark(c) && c != '\u{338}' {
             continue;
@@ -298,12 +303,15 @@ pub(crate) fn terms(text: &str) -> Vec<String> {
             continue;
         }
         // « 10 000 » aussi, quelles que soient les espaces.
-        let thousands = |term: &String| number(term) && (grouped || term.len() <= 3);
-        let space = |c: &char| matches!(c, ' ' | '\u{a0}' | '\u{2009}' | '\u{202f}');
-        let gap = chars[at..].iter().take_while(|c| space(c)).count();
-        if joined && gap > 0 && digits(at + gap) == 3 && found.last().is_some_and(thousands) {
-            grouped = true;
-            continue;
+        let thousands =
+            |term: &String| term.len() <= 15 && number(term) && (grouped || term.len() <= 3);
+        if joined && space(&c) && found.last().is_some_and(thousands) {
+            let gap = chars[at..].iter().take_while(|c| space(c)).count();
+            if digits(at + gap) == 3 {
+                grouped = true;
+                next = at + gap;
+                continue;
+            }
         }
         joined = false;
         let sign = match c {
@@ -515,7 +523,8 @@ fn start(line: &[Token]) -> Option<Start> {
     let dated = line.get(1) == dash
         && number(2)
         && (line.len() == 3 || (line.get(3) == dash && number(4)) || is_word(line.get(3), &PAPERS));
-    let small = matches!(line.first(), Some(Token::Number(n)) if *n <= 100 * MAX_ASKED as u32);
+    // Un nombre à quatre chiffres est une année.
+    let small = matches!(line.first(), Some(Token::Number(n)) if *n < 100_000);
     (numbered(line.first()) && small && closed && !dated).then_some(Start::Number)
 }
 
@@ -555,6 +564,10 @@ fn summed(blocks: &[Block]) -> Option<u32> {
     let first = |start| blocks.iter().position(|block| block.start == start);
     let parted = matches!((first(Start::Part), first(Start::Exercise)),
         (Some(part), Some(exercise)) if part < exercise);
+    // Une partie qui porte des points, puis un exercice : dedans ou à côté, rien ne le dit.
+    if parted && (blocks.iter()).any(|b| b.start == Start::Part && b.points.is_some()) {
+        return None;
+    }
     let rank = |block: &Block| match block.start {
         Start::Exercise => u8::from(parted),
         Start::Part => u8::from(!parted),
@@ -620,6 +633,7 @@ impl Sample {
         let (mut heads, mut labelled, mut loose) = (Vec::new(), Vec::new(), Vec::new());
         let mut unclear = false;
         let mut headed = 0;
+        let mut maybe = Vec::new();
         let mut lasts = None;
         let mut prose = String::from(" ");
         for line in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
@@ -648,12 +662,12 @@ impl Sample {
                 // « Présentation : 1 point » n'est pas le total. « On note M le milieu
                 // (2 points) » est déjà une question.
                 let bare = !line.iter().any(|token| matches!(token, Token::Word(_)));
-                let named = has(&line, &["nom", "prenom", "classe"]);
-                // « Mathématiques …/20 » : sur 10 au moins, sinon « Présentation …/2 ».
-                let large = line.contains(&Token::Sign('/')) && found.iter().all(|n| *n >= 1000);
-                let titled = has(&line, &PAPERS) || bare || named || large;
-                if titled && !notation {
-                    heads.push(found);
+                let large = found.iter().all(|n| *n >= 1000);
+                if has(&line, &PAPERS) && !notation || bare {
+                    heads.extend(found);
+                } else if large && !notation && line.contains(&Token::Sign('/')) {
+                    // « Nom : … /20 » ou « Mathématiques …/20 ». Mais aussi une compétence.
+                    maybe.extend(found);
                 } else {
                     loose.extend(found);
                 }
@@ -691,10 +705,18 @@ impl Sample {
         // Un total annoncé doit être seul, et couvrir les points des questions. Sinon la
         // ligne détaille un barème, ou ne parle que d'une partie : le total manque.
         labelled.retain(|found: &Vec<u32>| !found.is_empty());
-        let told: Vec<u32> = if labelled.is_empty() { heads } else { labelled }.concat();
+        let labelled = labelled.concat();
+        let certain = !labelled.is_empty() || !heads.is_empty();
+        let told: Vec<u32> = match (labelled.is_empty(), heads.is_empty()) {
+            (false, _) => labelled,
+            (true, false) => heads,
+            (true, true) => maybe,
+        };
         let total = match told[..] {
             // Des points hors des questions, pour le soin par exemple, manquent à la somme.
             [] => sum.filter(|sum| loose.is_empty() || loose == [*sum]),
+            // Une grille de compétences : la ligne sur 10 n'est pas le total.
+            [one] if !certain && !loose.is_empty() => sum.filter(|sum| *sum == one),
             [one] => sum.is_none_or(|sum| one >= sum).then_some(one),
             // Répété : confirmé par la somme, ou rappel de l'en-tête.
             [one, ..] if told.iter().all(|other| *other == one) => {
@@ -865,9 +887,24 @@ mod tests {
             ("1. Un\nTotal : 10 points\n2. Deux\nTotal : 10 points", None),
             (
                 "Partie A (10 points)\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nPartie B (10 points)",
-                scale(2000),
+                None,
             ),
             ("1. Un (5 pts)\n2. Deux\nBonus (2 points)", None),
+            (
+                "Partie A (5 points)\nPartie B (5 points)\nExercice (10 points)",
+                None,
+            ),
+            (
+                "Partie A\nExercice 1 (10 pts)\nPartie B\nExercice 2 (10 pts)",
+                scale(2000),
+            ),
+            (
+                "Compréhension : …/10\nExpression : …/5\nLangue : …/5\n1. Citer",
+                None,
+            ),
+            ("Nom : … Prénom : … Présentation : …/1\n1. Citer", None),
+            ("Nom : … Soin : /2\n1. Citer", None),
+            ("Travail en classe : 2 points\n1. Citer", None),
             ("Rien de tout cela", None),
         ] {
             assert_eq!(read(text).total, total, "{text}");
@@ -894,6 +931,10 @@ mod tests {
         ] {
             assert_eq!(read(text).questions, Some(questions), "{text}");
         }
+        // Au-delà de 30 questions, le nombre manque et la somme reste juste.
+        let long: String = (1..=40).map(|n| format!("{n}. Citer (0,5 pt)\n")).collect();
+        let long = read(&long);
+        assert_eq!((long.questions, long.total), (None, scale(2000)));
         let none = read("Calculatrice autorisée");
         assert_eq!(
             (none.kinds, none.questions, none.minutes),
