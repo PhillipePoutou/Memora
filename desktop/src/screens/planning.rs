@@ -28,11 +28,13 @@ use gpui::{
 use memora::{
     domain::{
         cycle::CycleId,
+        engine::Step,
         planning::{Card, Mark, View},
         redistribution::Proposal,
     },
     usecases::redistribution::Outcome,
 };
+use std::collections::HashMap;
 
 pub const SECTION: Section = Section {
     id: "ecran-planning",
@@ -47,6 +49,21 @@ const GRID: f32 = 700.;
 const CHART: f32 = 9.;
 /// Part de cette hauteur prise par la barre la plus haute. Son nombre tient au-dessus.
 const TALLEST: f32 = 0.8;
+
+/// Noms des boutons « Déplacer », distincts même pour deux J d'un même chapitre.
+fn move_names<'a>(cards: impl Iterator<Item = (&'a Card, Step)>) -> HashMap<CycleId, String> {
+    let (cycles, names): (Vec<_>, Vec<_>) = cards
+        .map(|(card, step)| {
+            let step = labels::step_of(step, card.course_date);
+            let name = format!(
+                "Déplacer : {}, {}, {step}",
+                card.subject_name, card.chapter_title
+            );
+            (card.cycle_id.clone(), name)
+        })
+        .unzip();
+    cycles.into_iter().zip(labels::distinct(names)).collect()
+}
 
 /// Pourquoi une proposition en remplace une autre.
 fn outdated(latest: &Proposal) -> &'static str {
@@ -182,7 +199,7 @@ impl Planning {
     }
 
     /// Bouton qui ouvre le déplacement d'un J.
-    fn mover(card: &Card, colors: Palette, cx: &mut Context<Self>) -> Button {
+    fn mover(card: &Card, name: String, colors: Palette, cx: &mut Context<Self>) -> Button {
         let cycle = card.cycle_id.clone();
         let key = format!("deplacer-{}", cycle.as_str());
         let open = cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -190,7 +207,6 @@ impl Planning {
                 this.open_move(cycle.clone(), window, cx);
             }
         });
-        let name = format!("Déplacer : {}, {}", card.subject_name, card.chapter_title);
         Button::new(key, "Déplacer", colors, open).spoken(name)
     }
 
@@ -249,6 +265,8 @@ impl Planning {
         };
         let accept = label
             .map(|label| Button::new(("accepter", self.round), label, colors, accept).primary());
+        let choices = proposal.conflicts.iter().flat_map(|c| &c.choices);
+        let names = move_names(choices.map(|c| (&c.item.card, c.item.step)));
         div()
             .id("proposition")
             .role(Role::Group)
@@ -269,7 +287,11 @@ impl Planning {
                 proposal,
                 &self.state,
                 colors,
-                |choice| Self::mover(&choice.item.card, colors, cx),
+                |choice| {
+                    let card = &choice.item.card;
+                    let name = names.get(&card.cycle_id).cloned().unwrap_or_default();
+                    Self::mover(card, name, colors, cx)
+                },
             ))
             .child(
                 row()
@@ -355,6 +377,7 @@ impl Planning {
         &self,
         planned: &PlannedDay,
         today: NaiveDate,
+        names: &HashMap<CycleId, String>,
         colors: Palette,
         window: &Window,
         cx: &mut Context<Self>,
@@ -366,7 +389,10 @@ impl Planning {
             let done = matches!(entry.mark, Mark::Done { .. });
             let state = if done { "Terminé : " } else { "" };
             let text = format!("{state}{}", labels::entry(entry));
-            let mover = (!done).then(|| Self::mover(&entry.card, colors, cx));
+            let mover = (!done).then(|| {
+                let name = names.get(&entry.card.cycle_id).cloned();
+                Self::mover(&entry.card, name.unwrap_or_default(), colors, cx)
+            });
             row()
                 .justify_between()
                 .child(line(("j", rank), entry, text, colors).min_w_0())
@@ -736,7 +762,11 @@ impl Render for Planning {
             View::Month => page.child(self.month(calendar, width, colors, cx)),
             _ => {
                 let days = calendar.days.iter();
-                let days = days.map(|day| self.day(day, calendar.today, colors, window, cx));
+                let entries = calendar.days.iter().flat_map(|d| &d.day.entries);
+                let entries = entries.filter(|e| !matches!(e.mark, Mark::Done { .. }));
+                let names = move_names(entries.map(|e| (&e.card, e.step)));
+                let days =
+                    days.map(|day| self.day(day, calendar.today, &names, colors, window, cx));
                 page.children(days.collect::<Vec<_>>())
             }
         }

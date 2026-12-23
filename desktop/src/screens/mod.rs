@@ -9,8 +9,10 @@ use crate::{
 };
 use gpui::{AnyView, App, Div, Entity, KeyBinding, SharedString, Window, actions, div, prelude::*};
 
+pub mod archives;
 mod display;
 pub mod exams;
+mod history;
 pub mod limits;
 pub mod new_course;
 pub mod planning;
@@ -20,6 +22,7 @@ mod redistribution;
 mod reschedule;
 mod review;
 mod scene;
+pub mod statistics;
 pub mod subjects;
 pub mod today;
 
@@ -86,6 +89,8 @@ pub fn sections() -> Vec<Section> {
         new_course::SECTION,
         subjects::SECTION,
         limits::SECTION,
+        archives::SECTION,
+        statistics::SECTION,
         profiles::SECTION,
         display::SECTION,
     ];

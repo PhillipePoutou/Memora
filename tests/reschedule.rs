@@ -546,7 +546,8 @@ fn only_the_exams_the_planned_date_still_precedes_are_reported() {
     desk.limits(&[9, 9, 9, 9, 0]);
     let full = desk.preview(&id, 4, 0).unwrap();
     assert_eq!(full.conflicts, [Conflict::Unavailable]);
-    assert_eq!(full.first_free, Some(day(5)));
+    // Le jour 5 est la date actuelle du J : ce n'est pas une autre date à proposer.
+    assert_eq!(full.first_free, Some(day(6)));
     // Une échéance antérieure à la date prévue est ignorée ; un contrôle le jour
     // prévu reste signalé si le J passe après.
     let same_day = desk.chapter("Le jour même");
@@ -575,4 +576,15 @@ fn every_pending_move_can_be_seen_and_undone() {
     // Une proposition acceptée s'annule aussi.
     assert_eq!(desk.undo(&id), Ok(day(0)));
     assert_eq!(desk.current(&id), None);
+}
+
+#[test]
+fn the_first_free_day_is_never_the_date_the_review_already_has() {
+    let desk = Desk::new("reschedule-first-free");
+    let id = desk.plain("Seul", 1);
+    desk.limits(&[0]);
+    let preview = desk.preview(&id, 0, 0).unwrap();
+    assert_eq!((preview.from, preview.to), (day(1), day(0)));
+    assert_eq!(preview.conflicts, [Conflict::Unavailable]);
+    assert_eq!(preview.first_free, Some(day(2)));
 }

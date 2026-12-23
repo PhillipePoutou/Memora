@@ -143,7 +143,7 @@ pub fn preview(request: Request) -> Result<Preview, Invalid> {
             .skip(1)
             .take(WINDOW_DAYS)
             .take_while(|day| day.year() <= 9999 && ends.is_none_or(|end| *day < end))
-            .find(|day| !full(*day));
+            .find(|day| *day != from && !full(*day));
     }
     conflicts.extend(exam.filter(|exam| to >= *exam).map(Conflict::Exam));
     conflicts.extend(deadline.filter(|end| to >= *end).map(Conflict::Deadline));
