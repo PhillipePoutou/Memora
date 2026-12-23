@@ -29,6 +29,23 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | T23 | J fini réactivé, J1 d’entretien à 79 % puis 80 % | Même palier le lendemain, puis J3 au seuil 85 %. Le J d’origine est intact |
 | T24 | Ancien cours proposé puis ignoré ; réactivation demandée deux fois | Aucune écriture au refus. Un seul cycle en cours, aucun J160 |
 
+## Cas limites et attentes (#55)
+
+[La matrice](../docs/recette.md) relie chaque scénario à son ticket et à ses tests.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| Q01 | Un point sous chaque seuil, au seuil, puis 100 % | Sous le seuil, même palier demain. Au seuil, palier validé |
+| Q02 | Zéro au J15, puis zéro le lendemain | J1 demain, J15 reste le palier à reconquérir |
+| Q03 | Cours du 28 février, en 2027 et en 2028 | J1 le 1er mars en 2027, le 29 février en 2028 |
+| Q04 | Score −1 ou 101 | Refus sans écriture, puis le bon score est accepté |
+| Q05 | Aucun historique | Intervalles nominaux, aucun score absent compté comme zéro |
+| Q06 | Rappels et emploi du temps au changement d’heure | Aucun jour perdu ni doublé, heures locales gardées |
+| Q07 | Restauration d’une sauvegarde | Mêmes dates, scores et liaisons. Une restauration interrompue n’écrit rien |
+| Q08 | Animations réduites, puis des J terminés | Journée à jour sans attendre d’animation |
+| Q09 | Deux appareils donnent des résultats contradictoires | En attente de #44 |
+| Q10 | Recettes à l’écran ci-dessous | À la main |
+
 ## Liaison Swift et Kotlin (#39)
 
 Automatisés, sauf L09. « Trois langages » : Rust, Swift et Kotlin.

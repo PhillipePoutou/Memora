@@ -64,7 +64,19 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p memora --locked
+      # La recette (docs/recette.md) doit passer sans réseau : sous Linux, les tests
+      # tournent dans un espace réseau vide, une fois les dépendances compilées.
+      - run: cargo test -p memora --locked --no-run
+      - name: Tester sans réseau
+        if: runner.os == 'Linux'
+        run: |
+          # `sudo` ne transmet pas l'environnement : `env` le rend à l'identique.
+          mapfile -d '' variables < <(env -0)
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+            env "${variables[@]}" cargo test -p memora --locked --offline
+      - name: Tester
+        if: runner.os != 'Linux'
+        run: cargo test -p memora --locked
 
   # Contrat Swift et Kotlin (#39), rejoué en Rust et en Kotlin. `kotlinc` et `java` sont
   # déjà sur l'image. Swift se vérifie sur un Mac (docs/liaison-mobile.md).
@@ -85,7 +97,13 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy -p memora-mobile --all-targets --features bindgen,provoked-panic --locked -- -D warnings
-      - run: cargo test -p memora-mobile --features bindgen,provoked-panic --locked
+      - run: cargo test -p memora-mobile --features bindgen,provoked-panic --locked --no-run
+      - name: Tester sans réseau
+        run: |
+          # `sudo` ne transmet pas l'environnement : `env` le rend à l'identique.
+          mapfile -d '' variables < <(env -0)
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups \
+            env "${variables[@]}" cargo test -p memora-mobile --features bindgen,provoked-panic --locked --offline
       - run: mobile/tests/foreign.sh kotlin
 
   # Service facultatif (#43), sur un vrai PostgreSQL jetable. Les identifiants sont
