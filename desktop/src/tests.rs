@@ -7,7 +7,7 @@ use crate::{
     ui::controls::PageScroll,
     window::{self, Shell, page_size},
 };
-use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{Entity, Pixels, Point, TestAppContext, VisualTestContext, px, size};
 use memora::domain::{
     course::{CourseDetails, NotionDetails},
     engine::Score,
@@ -905,20 +905,25 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
 fn double_click(cx: &mut VisualTestContext) {
     let target = cx.debug_bounds("focus").unwrap().center();
     for click_count in [1, 2] {
-        cx.simulate_event(gpui::MouseDownEvent {
-            position: target,
-            button: gpui::MouseButton::Left,
-            modifiers: Default::default(),
-            click_count,
-            first_mouse: false,
-        });
-        cx.simulate_event(gpui::MouseUpEvent {
-            position: target,
-            button: gpui::MouseButton::Left,
-            modifiers: Default::default(),
-            click_count,
-        });
+        click(cx, target, click_count);
     }
+}
+
+fn click(cx: &mut VisualTestContext, position: Point<Pixels>, click_count: usize) {
+    let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
+    cx.simulate_event(gpui::MouseDownEvent {
+        position,
+        button,
+        modifiers,
+        click_count,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        position,
+        button,
+        modifiers,
+        click_count,
+    });
 }
 
 /// Quitte la fenêtre et y revient quelques jours plus tard.
@@ -1212,7 +1217,7 @@ async fn help_is_offered_at_the_third_failure_and_stays_closed(cx: &mut TestAppC
     w.simulate_keystrokes("shift-right");
     choose(w, "Confirmer 10 %");
     // Les cartes sans leur verso, les textes à trous sans leurs solutions.
-    sees(w, &["Un demi ?", "Même […]"]);
+    sees(w, &["Un demi ?", "Même [trou]"]);
     misses(w, "0,5");
     misses(w, "dénominateur");
     sees(
@@ -1250,6 +1255,14 @@ async fn a_double_click_acts_on_a_single_review(cx: &mut TestAppContext) {
     reach(w, "Terminer J0");
     double_click(w);
     assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
+    choose(w, "Terminer J0");
+    // Le résultat ne se referme pas avant d'avoir été lu.
+    reach(w, "Revenir à Aujourd’hui");
+    let back = w.debug_bounds("focus").unwrap().center();
+    click(w, back, 2);
+    sees(w, &["J0 terminé"]);
+    click(w, back, 1);
+    misses(w, "J0 terminé");
 }
 
 #[gpui::test]
