@@ -209,12 +209,12 @@ impl Reviews for Store {
 }
 
 /// Séance enregistrée et la version du cycle qu'elle révise.
-struct Stored {
-    review: Review,
-    cycle_version: i64,
+pub(super) struct Stored {
+    pub(super) review: Review,
+    pub(super) cycle_version: i64,
 }
 
-fn load(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Stored>> {
+pub(super) fn load(db: &Connection, owner: &ProfileId, id: &str) -> Result<Option<Stored>> {
     let row = db
         .query_row(
             "SELECT cycle_id, cycle_version, version, score, request_key IS NOT NULL

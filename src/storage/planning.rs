@@ -96,7 +96,7 @@ pub(super) fn attempts(
 }
 
 /// Lit `day, rule_version, step, score` à partir de la colonne `from`.
-fn attempt(row: &rusqlite::Row<'_>, from: usize) -> Result<Attempt> {
+pub(super) fn attempt(row: &rusqlite::Row<'_>, from: usize) -> Result<Attempt> {
     Ok(Attempt {
         date: day(row.get(from)?)?,
         step: step(row.get(from + 1)?, row.get(from + 2)?)?,
