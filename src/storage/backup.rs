@@ -9,8 +9,8 @@ use super::{Result, Store, StoreError, courses::step, migrations, profiles::PREF
 use crate::{
     domain::{
         backup::{
-            self, Broken, Cell, Duplicate, Head, Manifest, OnDuplicate, PARTS, PictureWeight,
-            Pictures, Preview, Refusal, Summary, Tally,
+            self, Broken, Cell, Duplicate, Head, Item, Manifest, NotExported, OnDuplicate,
+            Oversized, PARTS, PictureWeight, Pictures, Preview, Refusal, Summary, Tally,
         },
         course::{ChapterId, CourseId},
         cycle::CycleId,
@@ -361,6 +361,8 @@ fn is_generated(id: &str) -> bool {
 enum Stop {
     Store(StoreError),
     Broken(Broken),
+    /// À l'export seulement : un texte est à raccourcir.
+    TooLong(Oversized),
 }
 
 impl From<StoreError> for Stop {
@@ -402,6 +404,8 @@ fn answer<T>(
         Err(Stop::Broken(Broken::Refused(refusal))) => Ok(Err(refusal)),
         Err(Stop::Broken(Broken::File(kind))) => Err(Failure::File(kind)),
         Err(Stop::Store(error)) => Err(Failure::Storage(error)),
+        // La lecture ne le produit pas : une ligne trop longue y est refusée.
+        Err(Stop::TooLong(_)) => Ok(Err(Refusal::TooLarge)),
     }
 }
 
@@ -496,7 +500,7 @@ fn absent() -> String {
 /// Images que citent les fiches telles qu'elles sont aujourd'hui, par fiche et
 /// numéro, une fois par emplacement. Les autres sont celles que l'élève a
 /// retirées.
-fn current_pictures(db: &Connection, owner: &str) -> Result<Vec<(String, i64)>> {
+fn current_pictures(db: &Connection, owner: &str) -> Result<HashMap<(String, i64), usize>> {
     let mut sheets = db.prepare(
         "SELECT v.support_id, v.blocks FROM supports s
          JOIN support_versions v ON v.profile_id = s.profile_id AND v.support_id = s.id
@@ -508,7 +512,8 @@ fn current_pictures(db: &Connection, owner: &str) -> Result<Vec<(String, i64)>> 
          WHERE profile_id = ? AND support_id = ? AND number = ?",
     )?;
     let mut rows = sheets.query([owner])?;
-    let mut cited = Vec::new();
+    // Un compte par image, et non une entrée par citation.
+    let mut cited = HashMap::new();
     while let Some(row) = rows.next()? {
         let (support, blocks): (String, String) = (row.get(0)?, row.get(1)?);
         let mut failure = None;
@@ -523,7 +528,9 @@ fn current_pictures(db: &Connection, owner: &str) -> Result<Vec<(String, i64)>> 
         if let Some(error) = failure {
             return Err(error.into());
         }
-        cited.extend(numbers.into_iter().map(|number| (support.clone(), number)));
+        for number in numbers {
+            *cited.entry((support.clone(), number)).or_default() += 1;
+        }
     }
     Ok(cited)
 }
@@ -537,24 +544,68 @@ fn census(db: &Connection, owner: &str) -> Result<(PictureWeight, usize)> {
          WHERE profile_id = ?1 AND support_id = ?2 AND number = ?3",
     )?;
     let (mut weight, mut missing) = (PictureWeight::default(), 0);
-    let mut counted = HashSet::new();
-    for cited in current_pictures(db, owner)? {
-        let (support, number) = &cited;
+    // Une image citée des centaines de fois n'est mesurée qu'une fois.
+    for ((support, number), citations) in current_pictures(db, owner)? {
         let found: Option<(u64, bool)> = length
             .query_row(rusqlite::params![owner, support, number, absent], |r| {
                 Ok((r.get::<_, i64>(0)?.unsigned_abs(), r.get(1)?))
             })
             .optional()?;
         match found {
-            Some((_, true)) => missing += 1,
-            Some((bytes, false)) if counted.insert(cited) => {
+            Some((_, true)) => missing += citations,
+            Some((bytes, false)) => {
                 weight.count += 1;
                 weight.bytes += bytes;
             }
-            _ => {}
+            None => {}
         }
     }
     Ok((weight, missing))
+}
+
+/// Nomme l'élément d'une ligne trop longue, pour que l'élève le retrouve.
+fn oversized(db: &Connection, spec: &Spec, row: &[Cell]) -> Result<Oversized> {
+    let text = |column: &str| match names(spec).iter().position(|c| c == column) {
+        Some(at) => match &row[at] {
+            Cell::Text(text) => text.as_str(),
+            _ => "",
+        },
+        None => "",
+    };
+    let (item, label) = match spec.name {
+        "profiles" => (Item::Profile, text("name")),
+        "profile_program_items" => (Item::Profile, text("label")),
+        "subjects" => (Item::Subject, text("name")),
+        "chapters" => (Item::Chapter, text("title")),
+        "courses" => (Item::Course, text("title")),
+        "notions" | "review_items" => (Item::Notion, text("title")),
+        "exams" => (Item::Exam, text("day")),
+        "timetable_slots" => (Item::Lesson, text("first_day")),
+        "timetable_exceptions" => (Item::Lesson, text("day")),
+        "decks" => (Item::Deck, text("name")),
+        "support_versions" => {
+            // Le recto d'aujourd'hui, même si c'est une ancienne rédaction.
+            let (kind, front): (String, String) = db.query_row(
+                "SELECT s.kind, substr(v.front, 1, 40) FROM supports s
+                 JOIN support_versions v ON v.profile_id = s.profile_id
+                     AND v.support_id = s.id AND v.version = s.version
+                 WHERE s.id = ?",
+                [text("support_id")],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let item = if kind == "sheet" {
+                Item::Sheet
+            } else {
+                Item::Card
+            };
+            return Ok(Oversized { item, label: front });
+        }
+        _ => (Item::Other, ""),
+    };
+    Ok(Oversized {
+        item,
+        label: label.chars().take(40).collect(),
+    })
 }
 
 /// Écrit le profil en deux passes sur la même lecture : le manifeste, qui précède
@@ -577,7 +628,7 @@ fn write_archive(
     let schema = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let kept = match pictures {
         Pictures::Included => current_pictures(db, owner)?
-            .into_iter()
+            .into_keys()
             .collect::<HashSet<_>>(),
         Pictures::Omitted => HashSet::new(),
     };
@@ -591,7 +642,11 @@ fn write_archive(
         {
             data.clone_from(&absent);
         }
-        backup::record(spec.name, &row)
+        match backup::record(spec.name, &row) {
+            // Seule une ligne trop longue est refusée ainsi.
+            Err(Refusal::TooLarge) => Err(Stop::TooLong(oversized(db, spec, &row)?)),
+            other => Ok(other?),
+        }
     };
     let mut tallies = Vec::new();
     for spec in current()? {
@@ -913,8 +968,7 @@ fn check(store: &Store, owner: &ProfileId) -> Result<Option<String>> {
     }
     for id in ids("supports")? {
         let id = SupportId::new(id);
-        store.load_support(owner, &id)?;
-        store.list_revisions(owner, &id)?;
+        store.check_support(owner, &id)?;
         store.check_sheet(owner, &id)?;
     }
     Ok(Some(profile.details.name))
@@ -937,13 +991,14 @@ fn duplicates(db: &Connection, staged: &Staged) -> Result<Vec<Duplicate>> {
         }
         Ok(())
     })?;
+    let name = name_key(&staged.name);
     let mut statement = db.prepare("SELECT id, name FROM profiles ORDER BY created_utc, rowid")?;
     let mut rows = statement.query([])?;
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
         let id: String = row.get(0)?;
         let existing: String = row.get(1)?;
-        let same_name = name_key(&existing) == name_key(&staged.name);
+        let same_name = name_key(&existing) == name;
         let shared = shared.get(&id).copied().unwrap_or(0);
         if same_name || shared > 0 {
             found.push(Duplicate {
@@ -1035,20 +1090,24 @@ impl Backups for Store {
         now_utc: i64,
         pictures: Pictures,
         out: &mut dyn Medium,
-    ) -> std::result::Result<Option<std::result::Result<Summary, Refusal>>, Failure<StoreError>>
+    ) -> std::result::Result<Option<std::result::Result<Summary, NotExported>>, Failure<StoreError>>
     {
         let written = (|| {
             let tx = self.reading()?;
             write_archive(&tx, owner.as_str(), now_utc, pictures, out)
         })();
-        match answer(written)? {
+        let written = match written {
+            Err(Stop::TooLong(cause)) => return Ok(Some(Err(NotExported::TooLong(cause)))),
+            other => answer(other)?,
+        };
+        match written {
             Ok(false) => return Ok(None),
-            Err(refusal) => return Ok(Some(Err(refusal))),
+            Err(refusal) => return Ok(Some(Err(NotExported::Refused(refusal)))),
             Ok(true) => {}
         }
         // Ne jamais remettre à l'élève une archive qui ne se restaurerait pas.
         let read = Staged::load(out).and_then(|staged| Ok(staged.summary()?));
-        answer(read).map(Some)
+        Ok(Some(answer(read)?.map_err(NotExported::Refused)))
     }
 
     fn inspect_archive(

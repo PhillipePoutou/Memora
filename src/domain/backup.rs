@@ -32,9 +32,10 @@ pub const MAX_ROWS: usize = 500_000;
 /// Taille d'un enregistrement de [`PARTS`] : une image ou un bloc gardé à part,
 /// que l'application borne sous cette valeur.
 pub const MAX_LINE: usize = 1024 * 1024;
-/// Taille de tous les enregistrements hors [`PARTS`] : des textes, que la
-/// vérification peut garder en mémoire. Un seul peut l'occuper presque en entier :
-/// la saisie ne borne pas tous les textes, et ce qui est enregistré s'exporte.
+/// Taille d'un enregistrement de texte, hors [`PARTS`]. Aucun texte saisi à la
+/// main ne l'approche.
+pub const MAX_TEXT_LINE: usize = 16 * 1024 * 1024;
+/// Taille de tous les enregistrements hors [`PARTS`].
 pub const MAX_TEXT_BYTES: u64 = 256 * 1024 * 1024;
 /// Table des images et blocs gardés à part (#48), jamais lue d'un bloc.
 pub(crate) const PARTS: &str = "support_parts";
@@ -153,6 +154,72 @@ pub struct Preview {
     pub duplicates: Vec<Duplicate>,
 }
 
+/// Ce qui porte un texte trop long pour la sauvegarde.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item {
+    Profile,
+    Subject,
+    Chapter,
+    Course,
+    Notion,
+    Exam,
+    Lesson,
+    Deck,
+    Card,
+    Sheet,
+    Other,
+}
+
+/// Élément dont un texte dépasse [`MAX_TEXT_LINE`], à montrer à l'élève.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Oversized {
+    pub item: Item,
+    /// Début de son nom, titre ou recto, pour le retrouver. Peut être vide.
+    pub label: String,
+}
+
+/// Le libellé est une saisie de l'élève : il reste hors des mises au point.
+impl std::fmt::Debug for Oversized {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Oversized({:?})", self.item)
+    }
+}
+
+impl std::fmt::Display for Oversized {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = match self.item {
+            Item::Profile => "le profil",
+            Item::Subject => "la matière",
+            Item::Chapter => "le chapitre",
+            Item::Course => "le cours",
+            Item::Notion => "la notion",
+            Item::Exam => "le contrôle",
+            Item::Lesson => "le créneau",
+            Item::Deck => "le paquet",
+            Item::Card => "la carte",
+            Item::Sheet => "la fiche",
+            Item::Other => "un élément",
+        };
+        write!(f, "un texte trop long empêche la sauvegarde dans {name}")?;
+        if !self.label.is_empty() {
+            write!(f, " « {} »", self.label)?;
+        }
+        // Les anciennes rédactions sont gardées : raccourcir ne suffit pas.
+        f.write_str(match self.item {
+            Item::Card | Item::Sheet => " : recopiez-la en plus court, puis supprimez-la",
+            Item::Subject | Item::Notion => " : raccourcissez-la",
+            _ => " : raccourcissez-le",
+        })
+    }
+}
+
+/// Pourquoi un profil ne s'exporte pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotExported {
+    Refused(Refusal),
+    TooLong(Oversized),
+}
+
 /// Que faire quand des profils ressemblent à celui de l'archive. Aucune fusion
 /// n'existe : au mieux, la restauration ajoute un profil à côté.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -178,7 +245,7 @@ fn longest(table: &str) -> u64 {
     if table == PARTS {
         MAX_LINE as u64
     } else {
-        MAX_TEXT_BYTES
+        MAX_TEXT_LINE as u64
     }
 }
 
@@ -671,6 +738,9 @@ mod tests {
     /// Une table annonce plus qu'elle ne porte, ou une ligne dépasse la borne.
     #[test]
     fn bounds_each_line_of_a_table_as_it_is_read() {
+        let mut text = sample();
+        text.tables[0].rows[0][2] = Cell::Text("x".repeat(MAX_TEXT_LINE));
+        assert_eq!(text.encode(), Err(Refusal::TooLarge));
         let refused = |bytes: usize, body: &[u8]| {
             let manifest = format!(
                 r#"{{"schema":13,"created_utc":1,"tables":[{{"name":"{PARTS}","columns":[],"rows":1,"bytes":{bytes},"sha256":""}}]}}"#

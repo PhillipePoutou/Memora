@@ -8,7 +8,9 @@
 pub use super::picture::{MAX_IMAGE_BYTES, MAX_SIDE, Picture};
 use super::{profile::Invalid, subject::spaced};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
+use serde::de::{
+    DeserializeSeed, Deserializer, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor,
+};
 use serde_json::{Map, Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
@@ -463,27 +465,53 @@ impl Sheet {
 }
 
 /// Numéros des images que cite une rédaction enregistrée, directement ou par un
-/// bloc gardé à part, que `part` retrouve. Ce qui est illisible ne cite rien.
+/// bloc gardé à part, que `part` retrouve. Ce qui est illisible ne cite rien. Un
+/// bloc cité plusieurs fois n'est lu qu'une fois.
 pub(crate) fn cited_pictures(
     document: &str,
     part: &mut dyn FnMut(i64) -> Option<String>,
 ) -> Vec<i64> {
-    type Fields = BTreeMap<String, Box<RawValue>>;
-    let blocks: Option<Vec<Box<RawValue>>> = serde_json::from_str::<Fields>(document)
-        .ok()
-        .and_then(|fields| serde_json::from_str(fields.get("blocks")?.get()).ok());
-    let image = |raw: &str| -> Option<i64> {
-        let fields: Fields = serde_json::from_str(raw).ok()?;
-        serde_json::from_str(fields.get("image")?.get()).ok()
-    };
+    let blocks: Option<Vec<Box<RawValue>>> =
+        serde_json::from_str::<BTreeMap<String, Box<RawValue>>>(document)
+            .ok()
+            .and_then(|fields| serde_json::from_str(fields.get("blocks")?.get()).ok());
+    let mut kept = BTreeMap::new();
     blocks
         .unwrap_or_default()
         .iter()
         .filter_map(|block| match reference(block.get()) {
-            Some(number) => image(&part(number)?),
-            None => image(block.get()),
+            Some(number) => *kept
+                .entry(number)
+                .or_insert_with(|| image_of(&part(number)?)),
+            None => image_of(block.get()),
         })
         .collect()
+}
+
+/// Numéro de l'image d'un bloc, sans rien construire de ses autres champs.
+fn image_of(block: &str) -> Option<i64> {
+    struct Image;
+    impl<'de> Visitor<'de> for Image {
+        type Value = Option<i64>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("un bloc")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut image = None;
+            while let Some(key) = map.next_key::<String>()? {
+                if key == "image" {
+                    image = serde_json::from_str(map.next_value::<&RawValue>()?.get()).ok();
+                } else {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+            Ok(image)
+        }
+    }
+    let mut input = serde_json::Deserializer::from_str(block);
+    input.deserialize_map(Image).ok().flatten()
 }
 
 /// Un numéro de bloc, largement.
@@ -840,6 +868,13 @@ mod tests {
             _ => Some(r#"{"type":"video","image":{"data":""}}"#.to_owned()),
         };
         assert_eq!(cited_pictures(document, &mut { kept }), [1, 4]);
+        let mut read = 0;
+        let repeated = format!(r#"{{"blocks":[{}]}}"#, vec![r#"{"part":2}"#; 500].join(","));
+        let cited = cited_pictures(&repeated, &mut |number| {
+            read += 1;
+            kept(number)
+        });
+        assert_eq!((cited.len(), read), (500, 1));
         assert!(cited_pictures("abime", &mut { kept }).is_empty());
     }
 }

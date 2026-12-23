@@ -11,13 +11,13 @@ use crate::{
         subject::{SubjectId, name_key},
         support::{
             Answer, Content, Deck, DeckId, Draft, Face, Filter, Kind, Piece, Revision, Segment,
-            Support, SupportId, cut, layout,
+            Support, SupportId, cut, cut_with, layout,
         },
     },
     usecases::{courses::Write, supports::Supports},
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use std::borrow::Cow;
+use std::{borrow::Cow, ops::Range};
 
 impl Record for Deck {
     const TABLE: &'static str = "decks";
@@ -379,6 +379,45 @@ impl Supports for Store {
     }
 }
 
+impl Store {
+    /// Valide les liaisons et chaque rédaction sans rien en construire, pour la
+    /// sauvegarde (#42) : un texte à trous fabriqué peut en avoir des millions.
+    pub(super) fn check_support(&self, owner: &ProfileId, id: &SupportId) -> Result<()> {
+        let tx = self.reading()?;
+        let kind: String = tx.query_row(
+            "SELECT kind FROM supports WHERE profile_id = ? AND id = ?",
+            [owner.as_str(), id.as_str()],
+            |r| r.get(0),
+        )?;
+        let kind = kind_from(&kind)?;
+        links_of(&tx, owner, id.as_str())?;
+        let mut statement = tx.prepare_cached(
+            "SELECT front, gaps FROM support_versions WHERE profile_id = ? AND support_id = ?",
+        )?;
+        let mut rows = statement.query([owner.as_str(), id.as_str()])?;
+        while let Some(row) = rows.next()? {
+            let Some(gaps) = row.get::<_, Option<String>>(1)? else {
+                continue;
+            };
+            if kind == Kind::Sheet {
+                return Err(StoreError::Unreadable("fiche à trous"));
+            }
+            let front: String = row.get(0)?;
+            cut_with(&front, ranges(&gaps), |_, _| {})
+                .ok_or(StoreError::Unreadable("texte à trous"))?;
+        }
+        Ok(())
+    }
+}
+
+fn kind_from(code: &str) -> Result<Kind> {
+    match code {
+        "card" => Ok(Kind::Card),
+        "sheet" => Ok(Kind::Sheet),
+        _ => Err(StoreError::Unreadable("genre de support")),
+    }
+}
+
 fn profile_exists(db: &Connection, owner: &ProfileId) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
@@ -422,11 +461,15 @@ fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
 
 /// Texte à trous relu de ses colonnes `front` et `gaps`.
 fn segments(text: &str, gaps: &str) -> Result<Vec<Segment>> {
-    let gaps = gaps.split(',').map(|gap| {
+    cut(text, ranges(gaps)).ok_or(StoreError::Unreadable("texte à trous"))
+}
+
+/// Positions des trous telles qu'enregistrées.
+fn ranges(gaps: &str) -> impl Iterator<Item = Option<Range<usize>>> {
+    gaps.split(',').map(|gap| {
         let (start, end) = gap.split_once('-')?;
         Some(start.parse().ok()?..end.parse().ok()?)
-    });
-    cut(text, gaps).ok_or(StoreError::Unreadable("texte à trous"))
+    })
 }
 
 /// `back` n'est repris que pour une fiche, et les solutions d'un texte à trous ne
@@ -657,11 +700,7 @@ pub(super) fn read_support(
     let Some((subject, deck, kind, version, created_utc, front, back, gaps)) = row else {
         return Ok(None);
     };
-    let kind = match kind.as_str() {
-        "card" => Kind::Card,
-        "sheet" => Kind::Sheet,
-        _ => return Err(StoreError::Unreadable("genre de support")),
-    };
+    let kind = kind_from(&kind)?;
     Ok(Some(Support {
         id: SupportId::new(id),
         subject_id: SubjectId::new(subject),

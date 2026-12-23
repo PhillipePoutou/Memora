@@ -110,22 +110,40 @@ pub(crate) fn cut(
     gaps: impl IntoIterator<Item = Option<Range<usize>>>,
 ) -> Option<Vec<Segment>> {
     let mut segments = Vec::new();
+    cut_with(text, gaps, |piece, hidden| {
+        let piece = piece.to_owned();
+        segments.push(if hidden {
+            Segment::Hidden(piece)
+        } else {
+            Segment::Text(piece)
+        });
+    })?;
+    Some(segments)
+}
+
+/// [`cut`] sans rien construire : chaque morceau est montré à `each`, avec vrai
+/// pour un trou.
+pub(crate) fn cut_with(
+    text: &str,
+    gaps: impl IntoIterator<Item = Option<Range<usize>>>,
+    mut each: impl FnMut(&str, bool),
+) -> Option<()> {
     let mut done = 0;
     for gap in gaps {
         let gap = gap?;
         let before = text.get(done..gap.start)?;
         let hidden = text.get(gap.clone()).filter(|hidden| !hidden.is_empty())?;
         if !before.is_empty() {
-            segments.push(Segment::Text(before.to_owned()));
+            each(before, false);
         }
-        segments.push(Segment::Hidden(hidden.to_owned()));
+        each(hidden, true);
         done = gap.end;
     }
     let rest = text.get(done..)?;
     if !rest.is_empty() {
-        segments.push(Segment::Text(rest.to_owned()));
+        each(rest, false);
     }
-    Some(segments)
+    Some(())
 }
 
 /// Contrôle d'un texte à trous. Rien n'est retiré ni recomposé : la mise en page

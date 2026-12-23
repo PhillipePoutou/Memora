@@ -6,7 +6,9 @@ use chrono::{NaiveDate, Weekday};
 use common::TempDb;
 use memora::{
     domain::{
-        backup::{Archive, Cell, OnDuplicate, PictureWeight, Pictures, Preview, Refusal, Summary},
+        backup::{
+            Archive, Cell, Item, OnDuplicate, PictureWeight, Pictures, Preview, Refusal, Summary,
+        },
         capacity::{Capacity, Limit},
         course::{ChapterDetails, CourseDetails, NotionDetails},
         cycle::Target,
@@ -1058,9 +1060,9 @@ fn a_profile_without_content_travels_too() {
     assert_eq!(content(&second, &restored.id), content(&first, &owner));
 }
 
-/// La saisie ne borne pas ces textes : une fois enregistrés, ils doivent partir.
+/// Bien au-delà de ce qui se saisit à la main, et sous la borne.
 #[test]
-fn any_recorded_text_is_exported_however_long() {
+fn a_very_long_text_is_exported_and_restored() {
     let (from, to) = (TempDb::new("long"), TempDb::new("long-target"));
     let store = Store::open(from.path()).unwrap();
     // Guillemets et retours à la ligne doublent dans l'archive.
@@ -1106,6 +1108,50 @@ fn a_file_refused_once_written_is_removed() {
         Err(Error::Refused(Refusal::Inconsistent))
     ));
     assert!(!file.exists());
+}
+
+/// Un texte au-delà de la borne est refusé en nommant ce qui le porte, sans rien
+/// modifier.
+#[test]
+fn a_text_over_the_bound_names_what_to_shorten() {
+    let db = TempDb::new("over");
+    let store = Store::open(db.path()).unwrap();
+    let owner = profiles::create(&store, details("Élève")).unwrap().id;
+    let subject = SubjectDetails::new("Histoire", PALETTE[0]);
+    let subject = subjects::create(&store, &owner, subject).unwrap().id;
+    let card = Draft {
+        subject_id: subject,
+        deck_id: None,
+        content: Content::Card {
+            front: "La Révolution".into(),
+            back: "x".repeat(17 << 20),
+        },
+        links: vec![],
+    };
+    let card = supports::create(&store, &owner, card).unwrap();
+    // Corriger la carte ne suffit pas : l'ancienne rédaction reste.
+    let shorter = Content::Card {
+        front: "La Révolution".into(),
+        back: "1789".into(),
+    };
+    let card = supports::edit(&store, &owner, &card.id, card.version, shorter).unwrap();
+    let before = dump(&db);
+    let file = fresh(&db);
+    let write = || backup::export(&store, &owner, J0, Pictures::Included, &file);
+    let Err(Error::TooLong(found)) = write() else {
+        panic!("exporté");
+    };
+    assert_eq!((found.item, &*found.label), (Item::Card, "La Révolution"));
+    assert_eq!(
+        found.to_string(),
+        "un texte trop long empêche la sauvegarde dans la carte « La Révolution » : \
+         recopiez-la en plus court, puis supprimez-la"
+    );
+    assert!(!format!("{found:?}").contains("Révolution"));
+    assert!(!file.exists());
+    assert_eq!(dump(&db), before);
+    supports::delete(&store, &owner, &card.id, card.version).unwrap();
+    write().unwrap();
 }
 
 #[test]
