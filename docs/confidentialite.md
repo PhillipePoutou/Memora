@@ -117,8 +117,10 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 ### Export
 
 - **[Règle]** Droit d’accès à ses données dans tous les cas ([RGPD, art. 15][rgpd3]). Droit de recevoir dans un format structuré et lisible par machine les données que l’on a fournies, seulement si le traitement est automatisé et repose sur le consentement ou un contrat ([art. 20][rgpd3]).
-- L’archive de #42 remplit ce rôle pour les données locales. Le serveur doit fournir un export équivalent, avec les accords donnés.
-- Les secrets n’y figurent jamais. Les pièces sont un choix séparé. L’archive n’est pas chiffrée par défaut : l’application avertit qu’elle contient des données personnelles et que Memora ne pourra pas l’effacer.
+- L’archive de #42 remplit ce rôle pour les données locales : un fichier par profil, à un format documenté ([choix provisoires](decisions.md#choix-provisoires-de-la-sauvegarde-42)). Le serveur doit fournir un export équivalent, avec les accords donnés.
+- Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les pièces seront un choix séparé quand elles existeront (#28).
+- L’archive n’est pas chiffrée, et le chiffrement n’est pas encore proposé. L’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant et l’établissement, et que Memora ne pourra pas l’effacer.
+- Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés) : c’est l’élève qui la déplace, Memora n’envoie rien.
 
 ### Révocation
 
@@ -153,7 +155,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 |---|---|
 | Serveur | Chiffrée, 30 jours glissants, puis effacée. Une copie isolée du réseau. Restauration testée avant ouverture, puis chaque trimestre **[Provisoire]** |
 | Donnée effacée encore présente dans une sauvegarde | Jamais remise en service. Les marques de suppression, tenues hors de la sauvegarde et gardées 12 mois, sont rejouées avant de rouvrir après une restauration. Disparition totale en 31 jours au plus |
-| Archive exportée par l’élève (#42) | Sous son contrôle. Durée libre, aucun effacement possible par Memora |
+| Archive exportée par l’élève (#42) | Sous son contrôle. Durée libre, aucun effacement possible par Memora. La restaurer fait revenir ce qui avait été supprimé depuis |
 | Sauvegarde automatique du système (iCloud, Google, Time Machine) | Sur mobile, base et pièces exclues ou chiffrées sans la clé. Secrets toujours exclus. Sur ordinateur, informer l’élève |
 
 **[CNIL]** Protéger les sauvegardes comme les données d’origine, en isoler une hors ligne, tester la restauration, et prévoir les sauvegardes automatiques du système ([guide de sécurité CNIL][guide], fiches 17 et 23). La CNIL signale que la suppression dans les sauvegardes est une difficulté courante ([bilan][bilan]). Aucune durée chiffrée n’y a été trouvée : 30 jours est notre choix, à confirmer par un juriste.
@@ -204,12 +206,14 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 | ID | Exigence | Vérification |
 |---|---|---|
-| S1 | Aucun secret, jeton ni session dans l’archive | Recherche de secrets marqués dans l’archive |
+| S1 | Aucun secret, jeton ni session dans l’archive | Recherche de secrets marqués dans l’archive (`tests/backup.rs`) |
 | S2 | L’archive ne contient que le profil choisi. Les pièces sont décochées au départ et leur poids affiché | Test à deux profils |
 | S3 | Avertissement avant écriture. Chiffrement par mot de passe proposé, sans récupération possible **[Provisoire]** | Relecture de l’écran, test de l’archive chiffrée |
 | S4 | À l’import, refuser les chemins hors du dossier, les liens et les tailles excessives | Test avec archives piégées, base intacte |
 | S5 | L’import rattache tout au profil choisi. Un propriétaire inscrit dans l’archive n’est jamais cru | Test avec un identifiant d’un autre profil |
 | S6 | Les fichiers temporaires sont effacés, même après un échec | Test avec panne simulée |
+
+État au cœur (#42) : S1, S4 et S5 sont couvertes par `tests/backup.rs`, et S2 pour le seul profil choisi. L’archive n’a pas de chemin interne et un import ne crée aucun fichier. Aucun fichier temporaire n’est écrit (S6), et un fichier entamé est retiré si l’écriture échoue, ce qui n’est pas testé. **Manquent** : les pièces et leur poids (S2, avec #28), l’avertissement à l’écran et le chiffrement proposé (S3).
 
 ### #43 — Serveur
 
@@ -270,14 +274,14 @@ Rien n’est coché. « Local » : première version distribuée sans service. �
 
 ## Examen du code actuel
 
-Portée : `src` et `tests` au 23 décembre 2026, avec les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8), les J finis (#10), l’adaptation des intervalles (#12), le tri des priorités (#15), l’emploi du temps (#22), les suggestions du jour (#23), les flashcards et fiches (#25), les textes à trous (#47), l’aide après trois échecs (#46), le groupement par chapitre (#16), la saisie groupée (#24) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
+Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42), les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8), les J finis (#10), l’adaptation des intervalles (#12), le tri des priorités (#15), la redistribution (#17), l’emploi du temps (#22), les suggestions du jour (#23), les flashcards et fiches (#25), les textes à trous (#47), l’aide après trois échecs (#46), le groupement par chapitre (#16), la saisie groupée (#24) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
 
 | Point | Constat |
 |---|---|
-| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`), les chapitres, cours, notions et cycles aussi (`tests/course.rs`), comme les clés de saisie (`tests/new_course.rs`), la saisie groupée (`tests/batch.rs`), les évaluations (`tests/exam.rs`), l’emploi du temps (`tests/timetable.rs`), les suggestions du jour (`tests/suggestions.rs`), les résultats de révision (`tests/engine.rs`), l’historique par matière (`tests/history.rs`) et les séances (`tests/review.rs`), les cartes, fiches et paquets (`tests/support.rs`), les textes à trous (`tests/cloze.rs`), le planning, la courbe et la simulation (`tests/planning.rs`), le tri des priorités (`tests/priority.rs`), le groupement par chapitre (`tests/group.rs`), l’adaptation des intervalles (`tests/adaptation.rs`), les J finis (`tests/archive.rs`) et l’aide après trois échecs (`tests/help.rs`), ainsi que la redistribution (`tests/redistribution.rs`) et les préparations (`tests/preparation.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
+| Isolation entre profils | Chaque accès à un objet demande le propriétaire. Seuls la liste des profils et le profil actif n’en demandent pas, pour pouvoir changer de profil. Les matières d’un autre profil sont introuvables (`tests/subject.rs`), les plafonds sont propres à chaque profil (`tests/capacity.rs`), les chapitres, cours, notions et cycles aussi (`tests/course.rs`), comme les clés de saisie (`tests/new_course.rs`), la saisie groupée (`tests/batch.rs`), les évaluations (`tests/exam.rs`), l’emploi du temps (`tests/timetable.rs`), les suggestions du jour (`tests/suggestions.rs`), les résultats de révision (`tests/engine.rs`), l’historique par matière (`tests/history.rs`) et les séances (`tests/review.rs`), les cartes, fiches et paquets (`tests/support.rs`), les textes à trous (`tests/cloze.rs`), le planning, la courbe et la simulation (`tests/planning.rs`), le tri des priorités (`tests/priority.rs`), le groupement par chapitre (`tests/group.rs`), l’adaptation des intervalles (`tests/adaptation.rs`), les J finis (`tests/archive.rs`) et l’aide après trois échecs (`tests/help.rs`), ainsi que la redistribution (`tests/redistribution.rs`), les préparations (`tests/preparation.rs`) et la sauvegarde (`tests/backup.rs`). Ajout : un identifiant forgé n’ouvre rien, et un test refuse toute table future sans propriétaire ou reliée sans lui (`tests/privacy.rs`). Il ne voit pas une relation sans clé étrangère déclarée |
 | Erreurs | **Corrigé** : l’erreur d’ouverture de la base contenait son chemin, donc souvent le nom du compte système. Les autres erreurs testées ne répètent pas la saisie. Celles du port scolaire (`ReadError`) ne transportent aucun texte |
 | Journaux | Aucun. Clippy refuse désormais les écritures sur les sorties du programme dans le cœur |
-| `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, créneaux et jours de l’emploi du temps, cartes (recto ou texte troué seuls, jamais le verso ni les solutions), fiches et paquets, brouillons de saisie, lignes de saisie groupée (en mémoire, jamais enregistrées), suggestions du jour (calculées en mémoire, jamais enregistrées), bulles d’un chapitre et leurs séances (calculées, jamais enregistrées), jours de planning, courbes, J finis, listes triées par priorité (composantes et explications), propositions de redistribution et de préparations (calculées, jamais enregistrées), préparations, aides après trois échecs (titres de notions, rectos et textes troués) et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
+| `Debug` des objets | `Profile`, `Subject`, les chapitres, cours, notions, évaluations, cycles, résultats de révision, séances, créneaux et jours de l’emploi du temps, cartes (recto ou texte troué seuls, jamais le verso ni les solutions), fiches et paquets, brouillons de saisie, lignes de saisie groupée (en mémoire, jamais enregistrées), suggestions du jour (calculées en mémoire, jamais enregistrées), bulles d’un chapitre et leurs séances (calculées, jamais enregistrées), jours de planning, courbes, J finis, listes triées par priorité (composantes et explications), propositions de redistribution et de préparations (calculées, jamais enregistrées), préparations, aides après trois échecs (titres de notions, rectos et textes troués), aperçus de sauvegarde (nom du profil) et les objets lus par le port scolaire affichent leur contenu, ce qui sert aux tests. Ne jamais les écrire dans un journal |
 | Données de test | Fictives. Aucun nom, courriel, établissement ou secret réel trouvé dans `src` et `tests` |
 | Réseau | Aucune dépendance réseau. `SessionStatus` ne conditionne aucun cas d’usage local |
 

@@ -685,6 +685,25 @@ fn two_exams_never_prepare_the_same_chapter_twice_a_day() {
     assert_eq!(desk.preview(&third, 0).chapters[0].missing, 1);
 }
 
+/// Un chapitre qui laisse son jour évite encore ses propres J.
+#[test]
+fn an_exchange_still_avoids_an_overlap() {
+    let desk = Desk::new("prep-swap");
+    let (easy, hard) = (desk.chapter("Facile"), desk.chapter("Difficile"));
+    desk.difficult(&hard);
+    let failed = desk.course(&hard, -1);
+    desk.run(&failed, -1, 0);
+    desk.run(&failed, 0, 10);
+    desk.course(&easy, 4);
+    let exam = desk.exam(&[&easy, &hard], 5);
+    desk.limits(&[0, 0, 2, 4, 4]);
+    // Le J fragile est repris le 22, avant ces trois jours.
+    let plans = desk.preview(&exam, 1).chapters;
+    assert_eq!(days_of(&plans[0]), [day(2), day(3), day(4)]);
+    assert_eq!((plans[1].slots.len(), plans[1].missing), (1, 0));
+    assert!(plans[1].slots[0].advancing.is_empty());
+}
+
 /// Comparé à toutes les répartitions possibles de deux chapitres, dont un demande
 /// deux préparations, sur trois jours.
 #[test]

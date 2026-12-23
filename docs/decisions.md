@@ -366,6 +366,24 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Adaptation (#12) | Chaque section garde sa suite. Comme hors groupe, ses essais comptent dans le profil de la matière et sa date dans la charge des autres cycles : l'ordre de validation peut donc changer une date |
 | Enregistrement | Aucun : le groupe est recalculé à partir des J dus |
 
+## Choix provisoires de la sauvegarde (#42)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
+| Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
+| Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
+| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations et leurs préparations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
+| Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
+| Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
+| Limites | 64 Mio par archive, 500 000 enregistrements, 1 Mio par enregistrement. Un profil qui les dépasse n'est pas exporté |
+| Export | L'archive est relue comme à l'import avant d'être remise : un profil aux données incohérentes n'est pas exporté |
+| Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
+| Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
+
 ## Choix provisoires de la saisie groupée (#24)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38.
@@ -377,8 +395,6 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. De deux lignes identiques confirmées, une seule est créée. Le signalement avant envoi avertit sans bloquer |
 | Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
 | Nombre de lignes | Sans limite |
-
-Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
 
 ## Choix provisoires de la redistribution (#17)
 
@@ -410,7 +426,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
 | Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
 | Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
-| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent leurs jours pour n'en laisser aucune d'utile |
+| Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle. Si les places manquent, les chapitres échangent les jours nouvellement proposés pour en remplir le plus possible. Une préparation déjà acceptée ne participe pas à cet échange |
 | J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
 | Sans place | Signalé par chapitre, sans rien écrire |
 | Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
@@ -424,3 +440,5 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 | Charge | Une place par préparation à faire, dans la redistribution (#17) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
 | Redistribution | Elle ne déplace que des J, jamais une préparation : un J ordinaire arrivé plus tard sur un jour plein est donc celui qu'elle propose de déplacer. Reproposer les préparations du contrôle est l'autre solution. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
 | Retrait d'une seule préparation | Non proposé |
+
+Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
