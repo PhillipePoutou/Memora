@@ -30,6 +30,7 @@ jobs:
           rustup default stable
       - run: cargo fmt --all --check
 
+  # Le cœur se vérifie seul, sans attendre la compilation de GPUI (voir `client`).
   clippy:
     name: clippy
     runs-on: ubuntu-latest
@@ -43,7 +44,7 @@ jobs:
           rustup toolchain install stable --profile minimal --component clippy
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p memora --all-targets --locked -- -D warnings
 
   test:
     name: test (${{ matrix.os }})
@@ -63,4 +64,45 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test --workspace --locked
+      - run: cargo test -p memora --locked
+
+  client:
+    name: client (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Sans symboles de débogage : compilation et cache nettement plus légers.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Installer les bibliothèques demandées par GPUI
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libfontconfig-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxkbcommon-x11-dev
+      - name: Installer Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy -p memora-desktop --all-targets --locked -- -D warnings
+      - run: cargo test -p memora-desktop --locked
+      - run: cargo build -p memora-desktop --locked
+      # Sans manifeste Common Controls v6, Windows refuse de charger l'exécutable
+      # (TaskDialogIndirect introuvable).
+      - name: Démarrer l'exécutable
+        run: target/debug/memora-desktop --version
+      - name: Vérifier le manifeste Windows
+        if: runner.os == 'Windows'
+        run: grep --text --quiet "Microsoft.Windows.Common-Controls" target/debug/memora-desktop.exe
