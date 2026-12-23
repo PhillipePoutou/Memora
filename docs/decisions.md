@@ -360,6 +360,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Sujet | Choix provisoire |
 |---|---|
 | Jours examinés | Aujourd'hui et les six suivants. Une surcharge plus lointaine sera proposée à son approche |
+| Charge d'aujourd'hui | Les J qui restent à faire. Ceux déjà terminés ce jour ne prennent plus de place, comme pour les plafonds (#13) |
 | Destination | Un des sept jours qui suivent le jour surchargé, jamais plus tôt. Les plus proches qui suffisent, puis à chaque fois le moins chargé, le plus tardif à égalité : 10/3/4 donne 6/5/6 |
 | J déplacés | Les moins prioritaires selon le tri actif (#15), qui ont une place. Les jours sont traités du plus proche au plus lointain, sans chercher la meilleure répartition de toute la semaine |
 | J protégés | Jamais déplacés par une proposition : séance dont le score est confirmé, date choisie par l'élève (#18), contrôle du chapitre à moins de 14 jours du jour examiné, rattrapage en cours. Un simple retard ne protège pas, mais passe devant par sa date |
