@@ -502,6 +502,16 @@ async fn a_restored_backup_does_not_bring_a_deleted_object_back() {
     let (status, revision) = device.write("support", "b", 0, json!({})).await;
     assert_eq!(status, "accepted");
     assert!(revision > 1_000_000_000);
+    // La même sauvegarde remise une seconde fois ne redonne pas cette révision.
+    sqlx::query("UPDATE sync_profiles SET head = 3")
+        .execute(&s.db.pool)
+        .await
+        .unwrap();
+    s.advance(60);
+    purge::replay(&s.app, &marks).await.unwrap();
+    let device = device.again().await;
+    let (_, later) = device.write("support", "c", 0, json!({})).await;
+    assert!(later > revision);
     // Même la ligne disparue, la marque suffit.
     sqlx::query("DELETE FROM sync_objects WHERE object_id = 'a'")
         .execute(&s.db.pool)
@@ -658,6 +668,23 @@ async fn an_object_made_again_survives_an_older_deletion_and_the_quota_is_exact(
         .unwrap();
     let marks = format!("{marks}object {mark} {}\n", s.app.now());
     purge::replay(&s.app, &marks).await.unwrap();
+    // Sauvegarde d'avant la première image : la remettre reste permis.
+    let device = device.again().await;
+    run(&s, "DELETE FROM sync_objects WHERE object_id = 'q'").await;
+    assert_eq!(
+        device.write("picture", "q", 0, json!({ "v": 1 })).await.0,
+        "accepted"
+    );
+    let known: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT FROM deletions WHERE object_id = $1)")
+            .bind(mark)
+            .fetch_one(&s.db.pool)
+            .await
+            .unwrap();
+    assert!(!known);
+    let revision = device.state().await["head"].as_i64().unwrap();
+    device.write("picture", "q", revision, Value::Null).await;
+    purge::replay(&s.app, "").await.unwrap();
     let kept: Vec<(String, bool)> = sqlx::query_as(
         "SELECT object_id, content IS NOT NULL FROM sync_objects ORDER BY object_id",
     )
@@ -844,6 +871,14 @@ async fn a_hidden_deletion_is_told_once_documents_are_back() {
     let page = device.read(0).await.expect(200);
     assert_eq!(page["objects"][0]["id"], "d");
     assert_eq!(page["objects"][0]["content"], Value::Null);
+    // Marque purgée pendant l'arrêt : relire tout est le seul moyen de l'apprendre.
+    device.withdraw("documents", false).await;
+    run(&s, "UPDATE sync_objects SET changed_utc = 0").await;
+    memora_server::sync::purge(&s.app).await.unwrap();
+    assert_eq!(s.count("sync_objects").await, 0);
+    device.agree("documents").await;
+    assert_ne!(device.epoch().await, after);
+    let after = device.epoch().await;
     // Répéter l'accord, ou redonner celui des J, ne fait rien relire.
     device.agree("documents").await;
     device.withdraw("reviews", false).await;

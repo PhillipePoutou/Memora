@@ -179,7 +179,7 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
             _ => return Err(Failure::Invalid("marks")),
         }
     }
-    sync::restarted(&mut tx).await?;
+    sync::restarted(&mut tx, app.now()).await?;
     tx.commit().await?;
     Ok(())
 }
