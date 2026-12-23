@@ -80,7 +80,7 @@ impl HistoryView {
                 let name = subject.details.name.clone();
                 Button::new(("matiere", rank), name, colors, choose)
                     .option(board.subject.as_ref() == Some(&subject.id))
-                    .swatch(subject.details.color)
+                    .icon(subject.details.icon.clone(), subject.details.color)
             });
         let subjects: Vec<_> = subjects.collect();
         let chapters = board

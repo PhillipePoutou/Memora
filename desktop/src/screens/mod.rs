@@ -22,6 +22,7 @@ pub mod planning;
 mod preparations;
 pub mod profiles;
 mod redistribution;
+pub mod reminders;
 mod reschedule;
 mod review;
 mod scene;
@@ -103,6 +104,7 @@ pub fn sections() -> Vec<Section> {
         limits::SECTION,
         archives::SECTION,
         statistics::SECTION,
+        reminders::SECTION,
         profiles::SECTION,
         backup::SECTION,
         display::SECTION,

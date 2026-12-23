@@ -6,7 +6,7 @@ use crate::{
     session::Statistics,
     state::{AppState, Loaded},
     ui::{
-        controls::{Button, heading, options, panel, paragraph},
+        controls::{Button, heading, named_icon, options, panel, paragraph},
         palette::Palette,
     },
 };
@@ -171,10 +171,17 @@ impl StatisticsScreen {
             None => "Pas de moyenne sur cette durée : aucune note ne compte.".into(),
         };
         let subjects = averages.subjects.iter().enumerate().map(|(rank, subject)| {
-            let name = found.subjects.iter().find(|s| s.id == subject.subject);
-            let name = name.map_or("", |s| s.details.name.as_str());
+            let known = found.subjects.iter().find(|s| s.id == subject.subject);
+            let name = known.map_or("", |s| s.details.name.as_str());
             let value = labels::on_twenty(subject.average);
-            paragraph(("matiere", rank), format!("{name} : {value}."))
+            let icon = known.map(|s| {
+                let id = ("icone-matiere", rank);
+                named_icon(id, &s.details.icon, s.details.color, colors)
+            });
+            row()
+                .flex_nowrap()
+                .children(icon)
+                .child(paragraph(("matiere", rank), format!("{name} : {value}.")).min_w_0())
         });
         let left = averages.without_coefficient.iter().enumerate();
         let left = left.map(|(rank, id)| {

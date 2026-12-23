@@ -257,7 +257,7 @@ async fn a_mark_is_entered_and_an_absence_carries_no_number(cx: &mut TestAppCont
 }
 
 /// Contrôle de Maths, « Fractions », avec sa note éventuelle sur un barème, coefficient 1.
-fn add_note(folder: &Folder, session: &Session, date: &str, mark: Option<(u32, u32)>) {
+pub(super) fn add_note(folder: &Folder, session: &Session, date: &str, mark: Option<(u32, u32)>) {
     let subject = session.subjects().unwrap()[0].id.clone();
     let chapter = session.chapters(&subject).unwrap()[0].id.clone();
     let mut details = ExamDetails::new(subject, vec![chapter], ExamKind::Test, day(date));

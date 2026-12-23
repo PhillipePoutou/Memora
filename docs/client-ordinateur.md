@@ -1,6 +1,6 @@
 # Client ordinateur
 
-Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il enregistre le profil dans un fichier et en restaure un. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
+Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le parcours d’un J : ouvrir un profil, ajouter une matière, saisir un cours avec son J0, voir les J en retard, du jour et à venir, faire une séance, puis retrouver la prochaine échéance. Il montre aussi le planning et l’emploi du temps, propose les cours du jour, en saisit plusieurs à la fois, saisit les contrôles, leurs notes et leurs préparations, ouvre les J finis et les réactive, montre la moyenne générale et l’historique par matière, déplace un J, règle les plafonds et propose d’alléger un jour trop chargé. Il saisit les flashcards, les textes à trous et les fiches en blocs, les rouvre depuis leur bibliothèque ou depuis une séance, et exporte, importe et imprime les fiches. Il enregistre le profil dans un fichier et en restaure un. Il choisit le pictogramme de chaque matière et règle les rappels, qui ne sont pas encore envoyés. Il règle enfin le thème, la taille des bulles, les animations et le zoom.
 
 | Écran | Contenu |
 |---|---|
@@ -12,12 +12,13 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 | Statistiques | Moyenne générale et par matière sur 1 mois, 3 mois ou 1 an glissants, courbe et valeurs écrites, règles de calcul. À part, historique des J d’une matière ou d’un chapitre |
 | Cartes et fiches | Bibliothèques filtrées par matière, chapitre, cours ou notion et paquet. Carte retournée à la demande, texte à trous, fiche mise en forme. Saisie et correction des cartes et des fiches, images, export, import et impression d’une fiche, liaisons aux cours |
 | Nouveau J | Matière et chapitre suffisent. Date proposée, titre, description, notions et date « à savoir pour le ». Cours du jour proposés d’après l’emploi du temps. Plusieurs cours à la fois, confirmés ligne par ligne |
-| Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur |
+| Matières | Celles du profil, celles proposées pour le niveau, saisie libre avec couleur. Pictogramme de chacune, choisi avec un aperçu, repris dans Aujourd’hui, Planning et Statistiques |
 | Plafonds | Nombre de J et de préparations au plus, du lundi au dimanche. Vide : sans limite. 0 : jour indisponible. L’effet s’affiche avant d’enregistrer |
+| Rappels | Par type : activé ou non, et une heure. L’écran dit qu’aucune notification n’est encore envoyée |
 | Sauvegarde | Enregistrer le profil dans un fichier, avec ou sans les images, après un avertissement. Restaurer : contenu et doublons montrés avant toute écriture. Seul écran, avec Profils, ouvert sans profil |
 | Profils, Affichage | Profil ouvert, création, changement, thème, taille, animations, zoom |
 
-Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, suppression des cartes et des fiches, renommage des paquets. Une matière ou un cours enregistré ne se corrige pas encore à l’écran.
+Pas encore là : cerveau 3D (#52) et célébration du jour (#53), courbe et simulation d’un J, déplacement par glisser-déposer, congés datés, moyenne fournie par Pronote, envoi des rappels, suppression des cartes et des fiches, renommage des paquets. D’une matière enregistrée, seul le pictogramme se change à l’écran ; un cours ne s’y corrige pas encore.
 
 ## Lancer
 

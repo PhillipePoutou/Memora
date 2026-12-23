@@ -3,9 +3,9 @@ use super::palette::{Palette, paint};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, FocusHandle, Global, Pixels, RenderOnce,
     Role, ScrollHandle, SharedString, Size, Stateful, Toggled, Window, canvas, div, point,
-    prelude::*, px, rems,
+    prelude::*, px, rems, svg,
 };
-use memora::domain::color::Color;
+use memora::domain::{color::Color, subject::IconId, subject_icon::subject_mark};
 
 /// Zone défilante de la page, pour que Tab n'emmène jamais hors de l'écran.
 #[derive(Default)]
@@ -107,6 +107,7 @@ pub struct Button {
     in_page: bool,
     spoken: Option<SharedString>,
     swatch: Option<Color>,
+    icon: Option<(IconId, Color)>,
     focus: Option<FocusHandle>,
     colors: Palette,
     on_click: OnClick,
@@ -126,6 +127,7 @@ impl Button {
             in_page: true,
             spoken: None,
             swatch: None,
+            icon: None,
             focus: None,
             colors,
             on_click: Box::new(on_click),
@@ -156,6 +158,12 @@ impl Button {
     /// Pastille de la couleur d'une matière. Elle ne remplace jamais son nom.
     pub fn swatch(mut self, color: Color) -> Self {
         self.swatch = Some(color);
+        self
+    }
+
+    /// Pictogramme d'une matière, dans sa couleur. Il ne remplace jamais son nom.
+    pub fn icon(mut self, icon: IconId, color: Color) -> Self {
+        self.icon = Some((icon, color));
         self
     }
 
@@ -202,7 +210,7 @@ impl RenderOnce for Button {
             .gap_2()
             .max_w_full()
             .px_3()
-            // Les treize entrées du menu tiennent ainsi dans la plus basse fenêtre où il
+            // Les quatorze entrées du menu tiennent ainsi dans la plus basse fenêtre où il
             // reste vertical.
             .map(|el| match self.kind {
                 Kind::Link(_) => el.py_1(),
@@ -235,6 +243,11 @@ impl RenderOnce for Button {
             .focus(|style| style.border_color(c.focus).shadow(ring(c)))
             .on_click(self.on_click)
             .when_some(self.swatch, |el, color| el.child(swatch(color, c)))
+            // Sur son propre fond : la teinte reste lisible sur un bouton choisi.
+            .when_some(self.icon, |el, (icon, color)| {
+                let ground = div().flex_none().rounded_sm().p(rems(0.1)).bg(c.background);
+                el.child(ground.child(subject_icon(&icon, color, c)))
+            })
             .when_some(
                 match self.kind {
                     Kind::Check(checked) => Some(checked),
@@ -351,4 +364,32 @@ pub fn panel(colors: Palette) -> Div {
         .border_1()
         .border_color(colors.border)
         .bg(colors.panel)
+}
+
+/// Pictogramme d'une matière, de 16 px au zoom normal, le même sur tous les écrans.
+pub fn subject_icon(icon: &IconId, color: Color, colors: Palette) -> Div {
+    let mark = subject_mark(icon, color, colors.theme);
+    let id = mark.icon.id;
+    let drawing = svg().data(mark.icon.svg.as_bytes()).size_full();
+    div()
+        .flex_none()
+        .size(rems(1.))
+        .debug_selector(move || format!("icone-{id}"))
+        .child(drawing.text_color(paint(mark.tint)))
+}
+
+/// Le même, annoncé aux lecteurs d'écran là où aucun contrôle ne le porte.
+pub fn named_icon(
+    id: impl Into<ElementId>,
+    icon: &IconId,
+    color: Color,
+    colors: Palette,
+) -> Stateful<Div> {
+    let alt = subject_mark(icon, color, colors.theme).icon.alt;
+    div()
+        .id(id)
+        .flex_none()
+        .role(Role::Image)
+        .aria_label(alt)
+        .child(subject_icon(icon, color, colors))
 }

@@ -68,7 +68,7 @@ Options prudentes et réversibles, à confirmer.
 
 ## Choix provisoires des icônes de matières (#35)
 
-Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage relèvent de #38.
+Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l’affichage sont faits (#38).
 
 | Sujet | Choix provisoire |
 |---|---|
@@ -79,6 +79,9 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 | Identifiant inconnu | `generic` à l’affichage, l’identifiant enregistré est gardé. Un identifiant bien formé mais hors catalogue est accepté à l’écriture |
 | Texte de remplacement | « Pictogramme de … », sans le nom de la matière, qui reste montré à côté |
 | Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
+| Choix à l’écran | Dans Matières, après l’ajout : la saisie d’une matière ne propose pas d’icône. Rien n’est écrit avant « Enregistrer l’icône » |
+| Taille | 16 px au zoom 100 %, comme le texte. Sur un bouton, posé sur le fond de la fenêtre pour que la couleur reste lisible |
+| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -219,14 +222,14 @@ Options réversibles, à confirmer.
 | Couleurs | Fonds définis par le cœur (#4). Les autres teintes sont propres au client, contrastes contrôlés par un test. À remplacer par celles de la maquette |
 | Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Resserré jusqu’à 160 pixels si d’autres bulles y gagnent une place. Un simple disque en attendant #52 |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
-| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
+| Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 736 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
 | Aujourd’hui | Accueil décrit [plus bas](#choix-provisoires-de-laccueil-20). J à faire dans l’ordre des priorités (#15) |
 | Échéances d’un même chapitre | Une seule bulle et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la bulle entière est marquée en retard. Les nombres affichés comptent les J |
 | J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
 | Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
-| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant l’affichage des pictogrammes du catalogue (#35) dans le client |
+| Icône de matière | Le pictogramme du catalogue (#35) dans Aujourd’hui, Planning, Statistiques et Matières. Une pastille de couleur ailleurs. Toujours avec le nom |
 | Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
 | Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
 | Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
@@ -257,7 +260,7 @@ Options réversibles, à confirmer.
 | Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
 | Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
 | Score d’un J terminé | À confirmer : il reste visible dans Aujourd’hui et le Planning. Seule la moyenne générale est réservée à Statistiques (#21) |
-| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut |
+| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut, portés depuis à 46 rem avec l’écran Rappels |
 | Semaines A et B à l’écran | « Semaine A » ou « Semaine B » pose un repère sur la semaine affichée. « Retirer ce repère » n’apparaît que sur une semaine qui en porte un. Sans confirmation : un refus du cœur est expliqué |
 | Actions sur un cours | Annuler, déplacer et rétablir une date ; modifier ou retirer le créneau. Annuler et rétablir sans confirmation. Annuler un cours déplacé l’annule à sa date prévue, et le message la nomme. Retirer un créneau demande un accord, et le refuser rend la saisie |
 | Saisie des heures | « 08:30 », « 8:30 » ou « 8h30 » |
@@ -523,11 +526,12 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 ## Choix provisoires des rappels (#33)
 
-Options prudentes et réversibles, à confirmer. L'écran relève de #38 ; l'envoi réel reste à faire sur chaque plateforme.
+Options prudentes et réversibles, à confirmer. L'écran est fait (#38), et dit que rien n'est envoyé ; l'envoi réel reste à faire sur chaque plateforme.
 
 | Sujet | Choix provisoire |
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
+| Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Aucune autorisation n’est demandée au système tant que l’envoi n’existe pas |
 | Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
