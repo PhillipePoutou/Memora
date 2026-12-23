@@ -6,7 +6,7 @@ use super::{
 use crate::domain::{
     cycle::{Cycle, CycleId},
     engine::{Adjustment, Attempt, Context, NextReview, Score},
-    planning::{Card, Curve, Day, Simulation, View, days, place, points, projection},
+    planning::{Card, Curve, Day, Simulation, View, days, days_ahead, place, points, projection},
     preparation::Scheduled,
     profile::ProfileId,
 };
@@ -72,6 +72,19 @@ where
     let mut days = days(first, last, today, records.done, records.open);
     place(&mut days, today, records.preparations);
     Ok(days)
+}
+
+/// Prochaine révision de chaque cycle et préparations prévues après le jour du
+/// profil, aussi loin qu'elles soient. Les jours sans J ni préparation sont absents.
+pub fn upcoming<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<Vec<Day>, Error<E>>
+where
+    S: Planning<Error = E> + Profiles<Error = E>,
+{
+    let today = profiles::today(store, owner, now_utc)?;
+    let records = store
+        .load_records(owner, today, today)
+        .map_err(Error::Storage)?;
+    Ok(days_ahead(today, records.open, records.preparations))
 }
 
 fn history<S: Planning>(

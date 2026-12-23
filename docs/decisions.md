@@ -206,7 +206,18 @@ Options réversibles, à confirmer.
 | Cerveau | 55 % du plus petit côté de la zone, 420 pixels au plus. Un simple disque dans l’aperçu |
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
-| Écran d’ouverture | Profils, tant qu’Aujourd’hui n’existe pas |
+| Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
+| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite. J à faire dans l’ordre des priorités (#15) |
+| Échéances d’un même chapitre | Une seule ligne et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la ligne entière passe dans « En retard ». Les nombres affichés comptent les J |
+| J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action ou au retour dans la fenêtre, et demande son score. Les cases déjà cochées sont gardées |
+| Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Un texte à trous (#47) y montre « [trou] » à la place de chaque trou, sans révélation pour l’instant. Fermée, elle ne revient pas avant le prochain lancement de l’application |
+| Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
+| Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
+| Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
+| Dates | Saisies en JJ/MM/AAAA, année à quatre chiffres. Pas de calendrier à ouvrir |
+| Notions d’un nouveau cours | Dans un seul champ, séparées par des points-virgules |
+| Après la saisie d’un cours | Retour à Aujourd’hui avec la date du J0 |
+| Quitter une séance | À tout moment, sans confirmation, y compris en changeant d’écran : rien n’est validé, le score confirmé et les cases sont gardés. Un score non confirmé est perdu |
 | Fermeture | Fermer la fenêtre quitte l’application, y compris sur macOS |
 
 ## Choix provisoires du planning et de la courbe (#9)
@@ -215,6 +226,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 
 | Sujet | Choix provisoire |
 |---|---|
+| Prochaines échéances | Prochaine révision de chaque cycle après aujourd'hui, sans limite de durée. Les retards n'y figurent pas |
 | Vues | Jour, semaine du lundi au dimanche, mois civil. Elles montrent les séances faites et la prochaine révision de chaque cycle. Ni projections, ni contrôles |
 | Retard | Montré aujourd'hui seulement, avec sa date prévue |
 | Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |
@@ -320,7 +332,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
-| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles et de préparations à faire (#19) du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
@@ -397,18 +409,18 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, les ra
 |---|---|
 | Unité | Une préparation porte sur un chapitre d'un contrôle, un jour donné. Elle n'a ni score, ni palier, ni checklist : faite ou non |
 | Nombre | Une par chapitre, plus une si au moins une notion y est signalée difficile, plus une si la dernière restitution d'un de ses J est sous le seuil. Sans mesure, rien n'est supposé. La difficulté ressentie de la matière n'est pas lue |
-| Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre |
+| Jours possibles | Les sept jours avant le contrôle, aujourd'hui compris, jamais le jour même. Une seule par jour pour un même chapitre, tous contrôles confondus |
 | Jour choisi | Le chapitre le moins pourvu d'abord. Un jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle |
-| J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
+| J préservés | Aucun J n'est déplacé et aucun plafond n'est dépassé : une préparation ne prend qu'une place libre, et laisse celles où la redistribution (#17) proposerait de déplacer les J d'un jour surchargé. Seule la prochaine révision de chaque cycle est connue, pas les suivantes |
 | Sans place | Signalé par chapitre, sans rien écrire |
 | Accord | En bloc, par contrôle. La proposition n'est jamais enregistrée : l'acceptation la recalcule sous verrou et l'exige identique, comme pour #17. Refuser n'écrit rien |
-| Préparation déjà acceptée | Garde son jour tant qu'il convient. Elle est reproposée ailleurs si le jour dépasse son plafond, sort des sept jours ou n'est plus utile |
-| Date du contrôle modifiée | Les préparations de ce contrôle qui ne le précèdent plus partent aussitôt. Les autres restent jusqu'à ce que l'élève accepte les nouveaux jours proposés. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
+| Préparation déjà acceptée | Garde son jour tant qu'il convient. Elle est reproposée ailleurs si son jour dépasse son plafond ou si un J en surcharge a besoin de la place, et retirée si elle n'est plus utile |
+| Date du contrôle modifiée | Les préparations à faire de ce contrôle qui ne sont plus dans les sept jours qui le précèdent partent aussitôt, y compris une préparation manquée d'un contrôle reporté. De nouveaux jours sont proposés, les autres restent. Rien n'est replacé sans accord. Les autres contrôles ne changent pas |
 | Contrôle annulé ou retiré | Toutes ses préparations partent, même faites. Rétablir le contrôle demande une nouvelle proposition |
 | Résultat reçu, chapitre retiré | Les préparations restant à faire partent, celles déjà faites restent |
 | Préparation manquée | Montrée et comptée aujourd'hui jusqu'à la veille du contrôle, puis plus jamais. Elle ne peut plus être marquée faite le jour du contrôle |
 | Faite en avance | Autorisé : aucun intervalle n'en dépend. Le jour réel est gardé |
 | Même jour qu'un J du chapitre | Les deux restent et prennent chacun une place. Le J seul fait avancer son cycle, et il est nommé. Faire la préparation ne valide pas le J, ni l'inverse |
 | Charge | Une place par préparation à faire, dans la redistribution (#17) et dans la charge lue par l'adaptation (#12). Faite, elle n'en prend plus, comme un J terminé |
-| Redistribution | Elle ne déplace que des J, jamais une préparation. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
+| Redistribution | Elle ne déplace que des J, jamais une préparation : un J ordinaire arrivé plus tard sur un jour plein est donc celui qu'elle propose de déplacer. Reproposer les préparations du contrôle est l'autre solution. Un jour surchargé par des préparations seules est un conflit sans J à trancher |
 | Retrait d'une seule préparation | Non proposé |

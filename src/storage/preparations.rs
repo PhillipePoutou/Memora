@@ -4,7 +4,7 @@ use super::{
     exams::read_exam,
     history, planning,
     priority::difficult,
-    subjects,
+    redistribution, subjects,
 };
 use crate::{
     domain::{
@@ -12,7 +12,8 @@ use crate::{
         cycle::{CycleId, Target},
         exam::{ExamId, ExamState},
         preparation::{
-            Need, Preparation, PreparationId, Proposal, Scheduled, Situation, Topic, propose,
+            Need, PREPARATION_DAYS, Preparation, PreparationId, Proposal, Scheduled, Situation,
+            Topic, propose,
         },
         profile::{Invalid, ProfileId},
     },
@@ -117,17 +118,21 @@ impl Preparations for Store {
 }
 
 /// Retire les préparations qu'un contrôle corrigé rend impossibles : toutes s'il est
-/// annulé, sinon celles à faire qui ne le précèdent plus, dont le chapitre est sorti
+/// annulé, sinon celles à faire qui ne sont plus dans les jours qui le précèdent, dont le chapitre est sorti
 /// du programme, ou dont le résultat est déjà reçu.
 pub(super) fn settle(db: &Connection, owner: &ProfileId, exam: &ExamId) -> Result<()> {
     db.execute(
         "DELETE FROM preparations AS p WHERE p.profile_id = ?1 AND p.exam_id = ?2 AND EXISTS(
              SELECT 1 FROM exams e WHERE e.profile_id = p.profile_id AND e.id = p.exam_id
                  AND (e.state = 'cancelled' OR (p.done_day IS NULL AND (
-                     e.outcome IS NOT NULL OR p.day >= e.day OR NOT EXISTS(
+                     e.outcome IS NOT NULL OR p.day >= e.day OR p.day < date(e.day, ?3) OR NOT EXISTS(
                          SELECT 1 FROM exam_chapters l WHERE l.profile_id = p.profile_id
                              AND l.exam_id = p.exam_id AND l.chapter_id = p.chapter_id)))))",
-        [owner.as_str(), exam.as_str()],
+        [
+            owner.as_str(),
+            exam.as_str(),
+            &format!("-{PREPARATION_DAYS} days"),
+        ],
     )?;
     Ok(())
 }
@@ -259,7 +264,8 @@ fn situation(
         topics,
         capacity: settings.capacity,
         open: planning::open(db, owner)?,
-        others: others.map(|(day, _)| day).collect(),
+        others: others.map(|(day, p)| (day, p.chapter)).collect(),
+        reserved: redistribution::destinations(db, owner, today, &exam.id)?,
         exam: exam.id,
     }))
 }

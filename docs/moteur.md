@@ -15,7 +15,7 @@ Leur seule définition est `STAGES_V1`, dans `src/domain/engine.rs`. Les règles
 
 ## Transition pure proposée
 
-État au ticket #12 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les préparations, qui vivent hors du cycle (#19). L’arbitrage de charge (#17) vient après, sur accord de l’élève. `profil` porte les essais réels de l’élève dans la matière, `charge` les révisions prévues de ses autres cycles. Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
+État au ticket #12 : `next_step(cycle, date, score, profil, charge)` applique la transition ci-dessous, sauf les préparations, qui vivent hors du cycle (#19). L’arbitrage de charge (#17) vient après, sur accord de l’élève. `profil` porte les essais réels de l’élève dans la matière, `charge` les révisions prévues de ses autres cycles et ses préparations à faire (#19). Une séance antérieure à l’échéance est refusée ([choix provisoires](decisions.md#choix-provisoires-du-moteur-7)).
 
 Entrées : état du cycle, jour réel D, score entier S avant révision, type de séance, profil par matière et occupation par date. Sortie : nouvel état, date, seuil, justification et éventuelle demande d’arbitrage. Une simulation appelle le même calcul sans écrire ; la courbe et sa projection aussi (`src/domain/planning.rs`, [choix provisoires](decisions.md#choix-provisoires-du-planning-et-de-la-courbe-9)).
 
