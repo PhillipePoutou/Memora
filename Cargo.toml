@@ -24,10 +24,11 @@ unicode-segmentation = "1"
 # Efface de la mémoire la phrase secrète saisie (#42).
 zeroize = "1"
 
-# Le client ordinateur et la liaison Swift et Kotlin (#39) sont des crates à part.
+# Le client ordinateur, la liaison Swift et Kotlin (#39) et la lecture de Pronote (#27)
+# sont des crates à part.
 # `cargo test` seul ne vise que le cœur.
 [workspace]
-members = ["desktop", "mobile"]
+members = ["desktop", "mobile", "pronote"]
 
 # La dérivation d'une phrase secrète est lente exprès : sans optimisation, elle
 # prendrait plusieurs secondes à chaque essai.

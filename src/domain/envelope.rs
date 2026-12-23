@@ -226,11 +226,9 @@ mod tests {
                 let refusal = refused(&damaged);
                 let expected: &[Refusal] = if position < version {
                     &[Refusal::NotAnArchive]
-                } else if position < version + 3 {
+                } else if position < version + 3 || (kind..kind + 7).contains(&position) {
                     &[Refusal::UnsupportedEncryption, Refusal::Corrupted]
-                } else if (kind..kind + 6).contains(&position) {
-                    &[Refusal::UnsupportedEncryption, Refusal::Corrupted]
-                } else if (kind + 6..mac).contains(&position) {
+                } else if (kind + 7..mac).contains(&position) {
                     &[Refusal::WrongPassphrase, Refusal::Corrupted]
                 } else {
                     &[Refusal::Corrupted]
