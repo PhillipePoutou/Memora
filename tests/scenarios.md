@@ -298,7 +298,7 @@ Un profil neuf, et un profil fictif avec un J à faire aujourd’hui.
 
 ## Lecture de Pronote (#27)
 
-Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base (T18) viendra avec la suite de #27.
+Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L’import en base suit, sous P27-15 et au-delà.
 
 | ID | Situation | Résultat vérifiable |
 |---|---|---|
@@ -316,6 +316,27 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 | P27-10 | Stockage sécurisé indisponible | Session en mémoire, rien d’écrit, et `stays_connected` le dit |
 | P27-11 | Redirection, HTTP, hôte voisin, espace parent, réponse énorme, dates et textes piégés | Refusés ou ignorés, sans donnée secrète dans l’erreur |
 | P27-12 | À la main, sous Linux avec un Secret Service ouvert | Le secret fictif est écrit, relu puis effacé |
+
+## Import de Pronote (#27)
+
+Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/tests/import.rs`, sur données fictives. Aucun n’a été joué contre un vrai serveur Pronote.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| P27-15 | Même lecture importée deux fois, dans deux sessions | Aucun cours ni aucune note en double, rien d’écrit la seconde fois |
+| P27-16 | Cours importé, puis annulé, puis maintenu | Annulation visible à sa date, puis retirée |
+| P27-17 | Lecture coupée, ou panne au milieu de l’écriture | Base identique |
+| P27-18 | Déconnexion, puis arrivée d’un lot lu avant | Refusé. Se reconnecter ne crée aucun doublon |
+| P27-19 | Déconnexion avec effacement | Seuls les objets créés par l’import partent |
+| P27-20 | L’élève corrige, annule ou retire, puis importe | Sa correction reste, l’objet retiré ne revient pas |
+| P27-21 | Matière au nom différent, note proche d’une évaluation saisie, créneau chevauché | Question avant toute écriture, réponse retenue |
+| P27-22 | Une note s’ajoute le même jour dans la même matière, ou l’une d’elles change | Aucune autre note écrasée ; question si le doute reste |
+| P27-23 | Deux profils | L’établissement de l’un est introuvable pour l’autre |
+| P27-24 | « Trop d’essais », puis relance de Memora | L’attente continue, aucune requête |
+| P27-25 | Sauvegarde puis restauration | Profil déconnecté, sans accord ; réimporter n’ajoute rien |
+| P27-27 | Note redatée, ou matière renommée par l’établissement | Question, puis aucune seconde note |
+| P27-28 | Horloge en avance pendant l’attente, puis remise à l’heure | Bloqué un jour au plus |
+| P27-26 | Profil sans Pronote | Matières, évaluations et créneaux entièrement manuels |
 
 ## Paquets du client ordinateur (#56)
 

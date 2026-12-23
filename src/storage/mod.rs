@@ -42,6 +42,7 @@ mod redistribution;
 mod reminders;
 mod reschedule;
 mod review;
+mod school_import;
 mod sheets;
 mod sounds;
 mod subjects;

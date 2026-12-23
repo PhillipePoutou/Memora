@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels, documents avec leurs textes. L’analyse des documents existe dans le cœur, coupée et sans fournisseur. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels, documents avec leurs textes. Le cœur sait y ajouter l’import de Pronote (correspondances, accord déclaré, attente), qu’aucun écran n’utilise encore. L’analyse des documents existe dans le cœur, coupée et sans fournisseur. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 
@@ -71,7 +71,7 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Effacements dus au fournisseur : clé aléatoire et date, sans lien vers le document | Faire effacer une demande close | Appareil seulement, hors des sauvegardes | Jusqu’à l’effacement, 30 jours au plus | Seule la clé part | Automatique |
 | Pages ou passages envoyés pour analyse | Une seule analyse | Relais, fournisseur d’IA | Copie de travail effacée à la fin | Relais : 24 heures au plus, pour reprendre un échec. Fournisseur : aucune conservation, ou 30 jours au plus par contrat | Automatique |
 | Secrets et identifiant de connexion Pronote, adresse de l’instance | Lire l’emploi du temps et les champs retenus | Stockage sécurisé du système | Jusqu’à déconnexion | **Jamais envoyés** | Déconnexion |
-| Correspondances Pronote (référence locale de l’établissement, sans son adresse, source, identifiants distants) | Éviter les doublons, y compris après une reconnexion | Appareil seulement | Tant que l’objet importé existe | **Jamais envoyées** | Avec l’objet importé |
+| Correspondances Pronote (référence locale de l’établissement, sans son adresse, source, identifiants distants, dernières valeurs reçues, réponses de l’élève), date du dernier import et de l’accord déclaré, attente demandée par Pronote | Éviter les doublons, y compris après une reconnexion, reconnaître une correction, ne pas insister | Appareil seulement | Accord : jusqu’à la déconnexion. Correspondance : aussi après le retrait d’un objet, pour qu’il ne revienne pas | **Jamais envoyées** | Déconnexion avec effacement, sauf celles des matières |
 | Données importées de Pronote | Préremplir | Appareil, puis compte comme leurs équivalents saisis | Comme leurs équivalents saisis | Idem | Choix à la déconnexion : garder ou effacer |
 | Adresse de courriel du compte, sessions | Se connecter | Compte, équipe habilitée | Session dans le stockage sécurisé | Vie du compte. Session inactive : 90 jours | Avec le compte |
 | Tranche d’âge déclarée | Appliquer le bon parcours d’accord | Appareil, compte, équipe habilitée | Tant qu’un service externe est actif | Vie du compte | Avec le compte, ou au retrait du dernier service |
@@ -132,7 +132,7 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 - Les secrets n’y figurent jamais : les tables, colonnes et préférences exportées sont une liste fermée. Les images des fiches sont un choix séparé ; une image retirée d’une fiche ne part pas, sauf si elle est portée par un bloc d’une version plus récente, que le cœur ne sait pas lire et emporte entier, même sans les images. Les documents (#28) en sont un troisième : pages d’origine non masquées, zones et textes. Ni l’accord donné à l’analyse ni ses tâches ne partent.
 - L’archive peut être chiffrée par une phrase secrète ([sauvegarde chiffrée](sauvegarde-chiffree.md)). Le cœur le permet, l’écran ne le propose pas encore. Sans phrase, l’écran (#38) doit avertir avant d’écrire qu’elle contient en clair des données personnelles, dont le nom d’enseignant, l’établissement et les images des fiches. Dans les deux cas, Memora ne pourra pas l’effacer.
 - **Une phrase secrète oubliée rend la sauvegarde illisible, définitivement.** Memora ne l’enregistre pas et ne peut pas la retrouver. L’écran doit le dire avant d’écrire.
-- Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés) : c’est l’élève qui la déplace, Memora n’envoie rien.
+- Elle reprend ce que la matrice dit ne jamais envoyer (établissement, enseignants, emploi du temps, clés, correspondances Pronote) : c’est l’élève qui la déplace, Memora n’envoie rien.
 
 ### Révocation
 
@@ -197,7 +197,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 | P11 | Les correspondances (référence locale de l’établissement, source, identifiants distants) restent sur l’appareil, par profil. Après déconnexion, elles restent avec les données gardées, pour qu’une reconnexion ne crée pas de doublon | Test à deux profils, déconnexion puis nouvel import, puis contenu synchronisé (#44) |
 | P12 | Vecteurs de test entièrement fictifs. Aucune capture d’une vraie session dans le dépôt, une PR ou un ticket | Revue du diff |
 
-État de la lecture (#27, [première partie](pronote.md)) : P1, P2 pour les erreurs et `Debug`, P5 pour les adresses et les redirections, P6, P7, P8 et P9 sont couvertes par les tests de `memora-pronote`, et P12 par relecture. P3 : testée avec un stockage en échec, sur le trousseau macOS à la main et sur Windows en CI ; à vérifier sous Linux. P4 : le jeton seul est gardé, jamais le mot de passe ; la case décochée relève de l’écran. **Manquent** : P2 dans la base et l’archive et P11, avec l’import ; l’attente de P9 d’un lancement à l’autre ; P10, avec l’écran. Ni domaine ENT ni annuaire : aucun n’est joint.
+État de la lecture (#27, [première partie](pronote.md)) : P1, P2 pour les erreurs et `Debug`, P5 pour les adresses et les redirections, P6, P7, P8 et P9 sont couvertes par les tests de `memora-pronote`, et P12 par relecture. P3 : testée avec un stockage en échec, sur le trousseau macOS à la main et sur Windows en CI ; à vérifier sous Linux. P4 : le jeton seul est gardé, jamais le mot de passe ; la case décochée relève de l’écran. L’[import](pronote.md#import-dans-memora) couvre P2 dans la base, P11 (deux profils, déconnexion puis nouvel import) et l’attente de P9 d’un lancement à l’autre, par des tests sur données fictives. L’archive emporte les correspondances, qui ne contiennent ni adresse ni identifiant de connexion. **Manquent** : P10, avec l’écran, et P11 pour le contenu synchronisé (#44). Ni domaine ENT ni annuaire : aucun n’est joint.
 
 ### #28 à #32 — IA et documents
 

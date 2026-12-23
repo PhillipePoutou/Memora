@@ -2,7 +2,7 @@
 
 Matrice des scénarios de [`tests/scenarios.md`](../tests/scenarios.md), des tickets et des tests. Elle est vérifiée par `tests/recette.rs` : un test cité mais absent ou ignoré, un scénario T ou Q sans ligne ou un bilan faux font échouer la CI. Les scénarios L de la liaison et les recettes R à l'écran restent dans `scenarios.md`.
 
-**Bilan** : 27 scénarios automatisés, 3 partiels, 4 en attente.
+**Bilan** : 27 scénarios automatisés, 4 partiels, 3 en attente.
 
 Un scénario « partiel » a au moins une ligne en attente. Ni lui ni un scénario en attente ne sont comptés comme réussis.
 
@@ -56,7 +56,9 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T16 | Document d'un autre profil de l'appareil, et sa suppression | #28 | stockage | automatisé | `tests/document.rs::t16_another_profile_reaches_no_document_and_the_owner_can_delete_it`, `tests/extraction.rs::t16_another_profile_reaches_no_extraction`, `tests/document.rs::a_deleted_document_leaves_nothing_in_the_file` |
 | T16 | Document d'un autre compte | #43, #44 | intégration | en attente | Aucun document n’est envoyé au service. L’isolation des comptes et des profils est vérifiée par le job « serveur » |
 | T17 | Note très basse après une auto-évaluation élevée | #30 | IA | en attente | Aucune analyse de copie ni suggestion |
-| T18 | Import Pronote répété | #27 | intégration | en attente | Import Pronote pas encore livré |
+| T18 | Import Pronote répété, puis cours annulé | #27 | stockage | automatisé | `tests/school_import.rs::t18_a_repeated_import_adds_nothing_and_shows_a_cancellation`, `tests/school_import.rs::a_correction_by_the_student_survives_the_next_imports` |
+| T18 | Import Pronote répété, puis cours annulé | #27 | serveur fictif | automatisé | `pronote/src/tests/import.rs::t18_two_sessions_give_one_lesson_one_grade_then_a_visible_cancellation` |
+| T18 | Import depuis un vrai serveur Pronote | #27 | intégration | en attente | Aucun essai avec un vrai compte |
 | T19 | J fait au changement d'heure | #7 | stockage | automatisé | `tests/engine.rs::t19_tomorrow_is_the_next_civil_date_of_the_profile` |
 | T19 | J fait au changement d'heure | #7, #39 | cœur et liaison | automatisé | `mobile/tests/recette.rs::t19_tomorrow_stays_the_next_civil_date_across_clock_changes` |
 | T20 | Copie peu lisible, avec un fournisseur fictif | #28 | stockage | automatisé | `tests/extraction.rs::t20_an_unreadable_copy_stays_to_verify` |
