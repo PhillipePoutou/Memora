@@ -148,7 +148,7 @@ fn a_zero_simulation_shows_the_catch_up_and_writes_nothing() {
     let store = Store::open(db.path()).unwrap();
     let l = lesson(&store, "A");
     l.step(&store, 0, 100);
-    l.step(&store, 1, 100);
+    l.step(&store, 1, 60);
     let cycle = courses::cycle(&store, &l.owner, &l.cycle).unwrap();
     let curve = planning::curve(&store, &l.owner, &l.cycle, on(3)).unwrap();
     let saved = std::fs::read(db.path()).unwrap();
@@ -227,13 +227,22 @@ fn a_simulation_refuses_what_validation_refuses() {
     let late = date("+10000-01-01");
     assert_eq!(run(Some(late), 0), Err(Error::Invalid(Invalid::Date)));
 
-    for days in [1, 3, 7, 15, 30, 60, 100] {
+    // Au seuil : les intervalles restent nominaux.
+    for (days, percent) in [
+        (1, 50),
+        (3, 60),
+        (7, 70),
+        (15, 80),
+        (30, 90),
+        (60, 95),
+        (100, 100),
+    ] {
         if days == 100 {
             let last = planning::simulate(&store, &l.owner, &l.cycle, None, score(100), on(100));
             let last = last.unwrap().to_string();
             assert!(last.contains("Simulation : J terminé."), "{last}");
         }
-        l.step(&store, days, 100);
+        l.step(&store, days, percent);
     }
     // Les séances d'un cycle archivé restent au planning.
     let month = l.view(&store, View::Month, "2027-03-31", 100);
@@ -366,15 +375,7 @@ fn a_session_score_and_reason_match_the_curve() {
     let store = Store::open(db.path()).unwrap();
     let l = lesson(&store, "A");
     let mut finished = Vec::new();
-    for (days, percent) in [
-        (0, 0),
-        (1, 100),
-        (3, 0),
-        (4, 20),
-        (5, 100),
-        (6, 0),
-        (7, 100),
-    ] {
+    for (days, percent) in [(0, 0), (1, 60), (3, 0), (4, 20), (5, 100), (6, 0), (7, 100)] {
         let session = review::open(&store, &l.owner, &l.cycle, on(days)).unwrap();
         let id = &session.review.id;
         let ready = review::confirm_score(&store, &l.owner, id, score(percent)).unwrap();

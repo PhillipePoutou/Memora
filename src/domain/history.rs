@@ -40,7 +40,7 @@ impl Entry {
 
     /// Score au moins égal au seuil appliqué ce jour-là.
     pub fn passed(&self) -> bool {
-        self.attempt.score >= self.attempt.step.threshold()
+        self.attempt.passed()
     }
 
     /// Jours écoulés après la date prévue. Absent si elle n'est pas connue.
