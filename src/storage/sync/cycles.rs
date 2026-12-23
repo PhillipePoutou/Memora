@@ -5,7 +5,7 @@ use super::{
         Result, Store, StoreError,
         courses::{Record, day, exists, lineage, require, step},
         engine::{context, record},
-        review, subjects,
+        marked_copies, review, subjects,
     },
     content::{claim, unreadable},
 };
@@ -562,13 +562,18 @@ fn install(db: &Connection, owner: &ProfileId, id: &str, line: &Line) -> Result<
     Ok(())
 }
 
-/// Retire un cycle. Rend les saisies rapides qui l'ont ouvert, à rattacher à un autre.
-pub(super) fn remove(
-    db: &Connection,
-    owner: &ProfileId,
-    id: &str,
-) -> Result<Vec<(String, String)>> {
+/// Ce qui survit à un cycle retiré, à rattacher à celui qui prend sa suite.
+pub(super) struct Held {
+    /// Saisies rapides qui l'ont ouvert.
+    requests: Vec<(String, String)>,
+    /// Réponses de l'élève aux propositions tirées d'une copie (#30).
+    answers: Vec<marked_copies::Answered>,
+}
+
+/// Retire un cycle.
+pub(super) fn remove(db: &Connection, owner: &ProfileId, id: &str) -> Result<Held> {
     let key = [owner.as_str(), id];
+    let answers = marked_copies::answers(db, owner.as_str(), id)?;
     let requests = list(
         db,
         "SELECT request_key, course_id FROM course_requests WHERE profile_id = ? AND cycle_id = ?",
@@ -588,17 +593,13 @@ pub(super) fn remove(
         )?;
     }
     db.execute("DELETE FROM cycles WHERE profile_id = ? AND id = ?", key)?;
-    Ok(requests)
+    Ok(Held { requests, answers })
 }
 
-/// Rejouer une saisie rapide rendra ce cycle.
-pub(super) fn follow(
-    db: &Connection,
-    owner: &ProfileId,
-    requests: &[(String, String)],
-    id: &str,
-) -> Result<()> {
-    for (key, course) in requests {
+/// Rejouer une saisie rapide rendra ce cycle, et une réponse déjà donnée vaut pour lui.
+pub(super) fn follow(db: &Connection, owner: &ProfileId, held: &Held, id: &str) -> Result<()> {
+    marked_copies::follow(db, owner.as_str(), id, &held.answers)?;
+    for (key, course) in &held.requests {
         db.execute(
             "INSERT INTO course_requests(profile_id, request_key, course_id, cycle_id)
              VALUES (?, ?, ?, ?)",

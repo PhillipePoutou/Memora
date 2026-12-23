@@ -14,11 +14,13 @@ use super::{
 use crate::{
     analysis::{Analyst, Failure, Known, Progress},
     domain::{
-        document::{DocumentId, PageEdit, PageId, Passage},
+        course::NotionId,
+        document::{DocumentId, PageEdit, PageId, Passage, Untrusted},
         extraction::{
-            AgeBand, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT, MAX_REFERENCE_BYTES, Preview,
-            Purpose, State, Task, digest, passages, wait,
+            AgeBand, Answer, Cause, Consent, LEASE_SECONDS, LONGEST_WAIT, MAX_REFERENCE_BYTES,
+            Material, Preview, Purpose, State, Task, digest, passages, wait,
         },
+        marked_copy::{self, Question},
         new_course::RequestKey,
         picture::Picture,
         profile::{Invalid, ProfileId},
@@ -26,19 +28,28 @@ use crate::{
     },
 };
 
-/// Document prêt à être masqué, lu d'un seul tenant.
+/// Ce dont une demande est tirée. S'il change, ni l'envoi ni la réponse ne valent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stamp {
+    /// `content_version` du document.
+    Pages(i64),
+    /// Rattachement de la copie, `content_version`, et version du texte de l'élève.
+    Copy { key: String, pages: i64, text: i64 },
+}
+
+/// Document prêt à être masqué, ou copie prête à être analysée, lu d'un seul tenant.
 pub struct Outgoing {
-    pub content_version: i64,
-    /// `None` si l'image ou les zones d'une page ne se relisent plus.
+    pub stamp: Stamp,
+    /// `None` si l'image ou les zones d'une page ne se relisent plus. Vide pour une copie.
     pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
+    pub texts: Vec<Untrusted>,
+    pub notions: Vec<(NotionId, String)>,
 }
 
 /// Suite d'une tâche, à écrire si elle est encore là où elle a été lue.
 pub enum Step {
-    /// Juste avant l'envoi. Le document doit être resté à cette version.
-    Send {
-        content_version: i64,
-    },
+    /// Juste avant l'envoi. Rien ne doit avoir changé.
+    Send(Stamp),
     /// Rien n'est parti : de nouveau en attente d'envoi.
     Requeue,
     /// Échange coupé : même état, à vérifier plus tard.
@@ -47,6 +58,8 @@ pub enum Step {
         reference: Option<String>,
     },
     Finish(Vec<Passage>),
+    /// Questions d'une copie. Si elle a changé, la tâche échoue et rien n'est gardé.
+    Assess(Stamp, Vec<Question>),
     Fail(Cause),
 }
 
@@ -73,14 +86,22 @@ pub trait Extractions {
         &self,
         owner: &ProfileId,
         document: &DocumentId,
-    ) -> Result<Option<Outgoing>, Self::Error>;
+        purpose: Purpose,
+    ) -> Result<Write<Outgoing>, Self::Error>;
+    /// Origine de la réponse attendue d'une analyse de copie, et ses notions dans
+    /// l'ordre de l'envoi.
+    fn load_origin(
+        &self,
+        owner: &ProfileId,
+        key: &RequestKey,
+    ) -> Result<Option<(Stamp, Vec<NotionId>)>, Self::Error>;
     /// Enregistre l'accord et sa tâche. La même clé, ou une tâche semblable en cours,
     /// rend la tâche existante. Refusé si l'analyse est coupée ou le document modifié.
     fn insert_extraction(
         &self,
         owner: &ProfileId,
         consent: &Consent,
-        content_version: i64,
+        outgoing: &Outgoing,
         now_utc: i64,
     ) -> Result<Write<Task>, Self::Error>;
     /// Dernière tâche du document. `Ok(None)` si le document n'existe pas.
@@ -89,6 +110,7 @@ pub trait Extractions {
         owner: &ProfileId,
         document: &DocumentId,
     ) -> Result<Option<Option<Task>>, Self::Error>;
+    /// Ferme d'abord les demandes expirées d'un type que cette version ne connaît pas.
     /// Plus ancienne tâche en cours dont l'heure est venue, pour ce fournisseur, ou
     /// expirée.
     fn due_extraction(
@@ -186,15 +208,23 @@ fn allow<S: Extractions>(
     }
 }
 
-/// Pages telles qu'elles partiraient. `None` si l'une ne se lit plus.
-fn redacted(outgoing: &Outgoing) -> Option<Vec<Picture>> {
-    (outgoing.pages.as_ref()?.iter())
+/// Contenu tel qu'il partirait. `None` si une page ne se lit plus.
+fn redacted(outgoing: &Outgoing) -> Option<Material> {
+    let pages = (outgoing.pages.as_ref()?.iter())
         .map(|(_, picture, edit)| redaction::outgoing(picture, edit))
-        .collect()
+        .collect::<Option<_>>()?;
+    let titles = outgoing.notions.iter().map(|(_, title)| title.clone());
+    Some(Material {
+        pages,
+        texts: outgoing.texts.clone(),
+        notions: titles.collect(),
+    })
 }
 
 /// Montre exactement ce qui partirait. N'écrit et n'envoie rien : refuser, c'est
-/// abandonner l'aperçu. Le calcul est lourd.
+/// abandonner l'aperçu. Le calcul est lourd. Pour [`Purpose::Assess`], le document est
+/// rattaché à une évaluation et son texte relu par l'élève : seuls partent ce texte et
+/// les titres des notions.
 pub fn preview<S: Extractions>(
     store: &S,
     analyst: Option<&dyn Analyst>,
@@ -203,13 +233,10 @@ pub fn preview<S: Extractions>(
     purpose: Purpose,
 ) -> Result<Preview, Error<S::Error>> {
     // Le document d'un autre est introuvable avant toute autre réponse.
-    let outgoing = (store
-        .load_outgoing(owner, document)
-        .map_err(Error::Storage)?)
-    .ok_or(Error::NotFound)?;
+    let outgoing = written(store.load_outgoing(owner, document, purpose))?;
     let analyst = analyst.ok_or(Error::Invalid(Invalid::NoAnalyst))?;
     let grant = grant(store, owner)?.ok_or(Error::Invalid(Invalid::ExtractionOff))?;
-    let pages = redacted(&outgoing).ok_or(Error::Invalid(Invalid::DocumentPicture))?;
+    let material = redacted(&outgoing).ok_or(Error::Invalid(Invalid::DocumentPicture))?;
     let key = store.new_extraction_key().map_err(Error::Storage)?;
     Ok(Preview::new(
         key,
@@ -217,7 +244,7 @@ pub fn preview<S: Extractions>(
         document.clone(),
         analyst.name().to_owned(),
         purpose,
-        pages,
+        material,
     ))
 }
 
@@ -229,15 +256,13 @@ pub fn request<S: Extractions>(
     consent: &Consent,
     now_utc: i64,
 ) -> Result<Task, Error<S::Error>> {
-    let outgoing = (store.load_outgoing(owner, &consent.document))
-        .map_err(Error::Storage)?
-        .ok_or(Error::NotFound)?;
+    let outgoing = written(store.load_outgoing(owner, &consent.document, consent.purpose))?;
     let same = redacted(&outgoing)
-        .is_some_and(|pages| digest(&consent.analyst, consent.purpose, &pages) == consent.digest);
+        .is_some_and(|shown| digest(&consent.analyst, consent.purpose, &shown) == consent.digest);
     if !same {
         return Err(Error::Invalid(Invalid::PreviewChanged));
     }
-    written(store.insert_extraction(owner, consent, outgoing.content_version, now_utc))
+    written(store.insert_extraction(owner, consent, &outgoing, now_utc))
 }
 
 /// Dernière tâche du document, s'il y en a eu une.
@@ -315,9 +340,12 @@ fn exchange<S: Extractions>(
     let Some(analyst) = analyst.filter(|analyst| analyst.name() == task.analyst) else {
         return Ok(None);
     };
-    let outgoing = store.load_outgoing(owner, &task.document);
-    let Some(outgoing) = outgoing.map_err(Error::Storage)? else {
-        return Ok(None);
+    let outgoing = store.load_outgoing(owner, &task.document, task.purpose);
+    let outgoing = match outgoing.map_err(Error::Storage)? {
+        Write::Done(outgoing) => outgoing,
+        // Copie détachée, ou texte à relire.
+        Write::Refused(_) => return fail(&task, Cause::Changed),
+        Write::Missing | Write::Stale => return Ok(None),
     };
     // Une page abîmée arrête sa tâche, sans retenir celles des autres documents.
     let Some(pages) = &outgoing.pages else {
@@ -327,15 +355,21 @@ fn exchange<S: Extractions>(
     let queued = task.state == State::Queued;
     let (task, answer) = if queued {
         let ready = redacted(&outgoing)
-            .filter(|pages| digest(&task.analyst, task.purpose, pages) == task.digest);
+            .filter(|ready| digest(&task.analyst, task.purpose, ready) == task.digest);
         let Some(ready) = ready else {
             return fail(&task, Cause::Changed);
         };
+        // La réponse serait jetée : autant ne rien envoyer.
+        if task.purpose == Purpose::Assess {
+            let origin = store.load_origin(owner, &task.key);
+            let origin = origin.map_err(Error::Storage)?;
+            if origin.is_none_or(|(stamp, _)| stamp != outgoing.stamp) {
+                return fail(&task, Cause::Changed);
+            }
+        }
         // Écrit avant d'envoyer : un arrêt pendant l'envoi laisse une trace. Le délai
         // laissé à l'envoi part d'ici, pas du début du calcul.
-        let send = Step::Send {
-            content_version: outgoing.content_version,
-        };
+        let send = Step::Send(outgoing.stamp.clone());
         let start = clock();
         let Some(sending) = step(&task, send, start, start + LEASE_SECONDS)? else {
             return Ok(None);
@@ -355,9 +389,24 @@ fn exchange<S: Extractions>(
             }
             reference => (Step::Wait { reference }, later(None)),
         },
-        Ok(Known::Found(Progress::Done(reads))) => {
-            let step = passages(&ids, reads).map_or(Step::Fail(Cause::Incompatible), Step::Finish);
-            (step, now)
+        Ok(Known::Found(Progress::Done(answer))) => {
+            let step = match (task.purpose, answer) {
+                (Purpose::Transcribe, Answer::Text(reads)) => {
+                    passages(&ids, reads).map(Step::Finish)
+                }
+                (Purpose::Assess, Answer::Questions(raw)) => {
+                    let origin = store.load_origin(owner, &task.key);
+                    match origin.map_err(Error::Storage)? {
+                        Some((stamp, notions)) if stamp == outgoing.stamp => {
+                            marked_copy::questions(raw, &notions, &outgoing.texts)
+                                .map(|questions| Step::Assess(stamp, questions))
+                        }
+                        _ => Some(Step::Fail(Cause::Changed)),
+                    }
+                }
+                _ => None,
+            };
+            (step.unwrap_or(Step::Fail(Cause::Incompatible)), now)
         }
         // Jamais reçue : l'accord donné vaut encore, et rien n'a été traité.
         Ok(Known::Absent) if task.state == State::Sending => (Step::Requeue, now),

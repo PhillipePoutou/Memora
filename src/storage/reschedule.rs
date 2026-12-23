@@ -130,7 +130,7 @@ fn started(db: &Connection, owner: &ProfileId, cycle: &Cycle) -> Result<bool> {
 }
 
 /// L'aperçu, lu dans la transaction `db`.
-fn looked(
+pub(super) fn looked(
     db: &Connection,
     owner: &ProfileId,
     cycle: Cycle,

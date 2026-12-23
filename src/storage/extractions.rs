@@ -2,9 +2,11 @@ use super::{
     Result, Store, StoreError,
     courses::exists,
     documents::{ANALYSIS, picture, read_document, replace_text},
+    marked_copies::{assessable, replace_questions, stamp_of},
 };
 use crate::{
     domain::{
+        course::NotionId,
         document::DocumentId,
         extraction::{
             Cause, Consent, ERASURE_SECONDS, LEASE_SECONDS, LIFETIME_SECONDS, LONGEST_WAIT, NOTICE,
@@ -15,7 +17,7 @@ use crate::{
     },
     usecases::{
         courses::Write,
-        extractions::{Erasure, Extractions, Outgoing, Step},
+        extractions::{Erasure, Extractions, Outgoing, Stamp, Step},
     },
 };
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -121,6 +123,44 @@ pub(super) fn cancel(
     Ok(cancelled > 0)
 }
 
+/// Abandonne les demandes d'un type inconnu restées sans réponse : personne d'autre ne
+/// les fermerait.
+fn expire_unknown(db: &Connection, owner: &ProfileId, now_utc: i64) -> Result<()> {
+    let due = format!(
+        "profile_id = ? AND {RUNNING} AND NOT {} AND consented_utc <= ?",
+        known_purposes()
+    );
+    let limit = now_utc - LIFETIME_SECONDS;
+    let mut statement = db.prepare(&format!("SELECT request_key FROM extractions WHERE {due}"))?;
+    let keys = statement
+        .query_map(params![owner.as_str(), limit], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for key in keys {
+        owe_erasure(db, owner, None, Some(&RequestKey::new(key)), now_utc)?;
+    }
+    db.execute(
+        &format!("UPDATE extractions SET state = 'failed', cause = 'expired' WHERE {due}"),
+        params![owner.as_str(), limit],
+    )?;
+    Ok(())
+}
+
+/// Ce dont la demande est tirée est resté tel quel.
+fn unchanged(
+    db: &Connection,
+    owner: &ProfileId,
+    document: &DocumentId,
+    stamp: &Stamp,
+) -> Result<bool> {
+    let now = match stamp {
+        Stamp::Pages(_) => {
+            read_document(db, owner, document)?.map(|found| Stamp::Pages(found.content_version))
+        }
+        Stamp::Copy { .. } => stamp_of(db, owner, document)?,
+    };
+    Ok(now.as_ref() == Some(stamp))
+}
+
 /// Un accord donné sur un ancien texte d'information ne vaut plus.
 fn grant(db: &Connection, owner: &ProfileId) -> Result<Option<Option<String>>> {
     Ok(db
@@ -171,12 +211,20 @@ impl Extractions for Store {
         Ok(RequestKey::new(key))
     }
 
-    fn load_outgoing(&self, owner: &ProfileId, id: &DocumentId) -> Result<Option<Outgoing>> {
+    fn load_outgoing(
+        &self,
+        owner: &ProfileId,
+        id: &DocumentId,
+        purpose: Purpose,
+    ) -> Result<Write<Outgoing>> {
         let tx = self.reading()?;
         let Some(document) = read_document(&tx, owner, id)? else {
-            return Ok(None);
+            return Ok(Write::Missing);
         };
-        let content_version = document.content_version;
+        if purpose == Purpose::Assess {
+            return assessable(&tx, owner, id);
+        }
+        let stamp = Stamp::Pages(document.content_version);
         let mut data = tx.prepare(
             "SELECT data FROM document_pages
              WHERE profile_id = ? AND document_id = ? AND id = ?",
@@ -194,30 +242,60 @@ impl Extractions for Store {
                     .map(|(edit, image)| (page.id, image, edit)))
             })
             .collect::<Result<Option<_>>>()?;
-        Ok(Some(Outgoing {
-            content_version,
+        Ok(Write::Done(Outgoing {
+            stamp,
             pages,
+            texts: Vec::new(),
+            notions: Vec::new(),
         }))
+    }
+
+    fn load_origin(
+        &self,
+        owner: &ProfileId,
+        key: &RequestKey,
+    ) -> Result<Option<(Stamp, Vec<NotionId>)>> {
+        let row: Option<(Stamp, String)> = (self.0)
+            .query_row(
+                "SELECT copy_key, document_version, text_version, notions FROM extraction_copies
+                 WHERE profile_id = ? AND request_key = ?",
+                [owner.as_str(), key.as_str()],
+                |r| {
+                    let stamp = Stamp::Copy {
+                        key: r.get(0)?,
+                        pages: r.get(1)?,
+                        text: r.get(2)?,
+                    };
+                    Ok((stamp, r.get(3)?))
+                },
+            )
+            .optional()?;
+        row.map(|(stamp, notions)| {
+            let ids: Vec<String> = serde_json::from_str(&notions)
+                .map_err(|_| StoreError::Unreadable("notions d'une analyse"))?;
+            Ok((stamp, ids.into_iter().map(NotionId::new).collect()))
+        })
+        .transpose()
     }
 
     fn insert_extraction(
         &self,
         owner: &ProfileId,
         consent: &Consent,
-        content_version: i64,
+        outgoing: &Outgoing,
         now_utc: i64,
     ) -> Result<Write<Task>> {
         self.committed(|db| {
-            let Some(document) = read_document(db, owner, &consent.document)? else {
+            if !exists(db, "documents", owner, consent.document.as_str())? {
                 return Ok(Write::Missing);
-            };
+            }
             if let Some(same) = by_key(db, owner, &consent.key)? {
                 return Ok(Write::Done(same));
             }
             if grant(db, owner)?.flatten().as_ref() != Some(&consent.grant) {
                 return Ok(Write::Refused(Invalid::ExtractionOff));
             }
-            if document.content_version != content_version {
+            if !unchanged(db, owner, &consent.document, &outgoing.stamp)? {
                 return Ok(Write::Refused(Invalid::PreviewChanged));
             }
             // Deux aperçus acceptés coup sur coup ne font qu'un envoi.
@@ -258,6 +336,22 @@ impl Extractions for Store {
                     now_utc
                 ],
             )?;
+            if let Stamp::Copy { key, pages, text } = &outgoing.stamp {
+                let notions: Vec<&str> = outgoing.notions.iter().map(|(n, _)| n.as_str()).collect();
+                db.execute(
+                    "INSERT INTO extraction_copies(profile_id, request_key, copy_key,
+                         document_version, text_version, notions)
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                    params![
+                        owner.as_str(),
+                        consent.key.as_str(),
+                        key,
+                        pages,
+                        text,
+                        serde_json::json!(notions).to_string()
+                    ],
+                )?;
+            }
             Ok(by_key(db, owner, &consent.key)?.map_or(Write::Missing, Write::Done))
         })
     }
@@ -292,6 +386,7 @@ impl Extractions for Store {
         analyst: Option<&str>,
         now_utc: i64,
     ) -> Result<Option<Task>> {
+        expire_unknown(&self.0, owner, now_utc)?;
         // Une heure plus lointaine que la plus longue attente vient d'une horloge
         // reculée depuis : elle ne bloque pas la tâche. Un envoi commencé, lui, garde
         // son délai dans tous les cas : il est peut-être encore en route.
@@ -329,9 +424,8 @@ impl Extractions for Store {
         }
         let mut reference = task.reference.clone();
         let (state, sent) = match step {
-            Step::Send { content_version } => {
-                let document = read_document(&tx, owner, &task.document)?;
-                if document.is_none_or(|found| found.content_version != content_version) {
+            Step::Send(stamp) => {
+                if !unchanged(&tx, owner, &task.document, &stamp)? {
                     return Ok(None);
                 }
                 (State::Sending, 1)
@@ -345,6 +439,14 @@ impl Extractions for Store {
             Step::Finish(passages) => {
                 replace_text(&tx, owner, &task.document, ANALYSIS, &passages)?;
                 (State::Done, 0)
+            }
+            Step::Assess(stamp, questions) => {
+                if unchanged(&tx, owner, &task.document, &stamp)? {
+                    replace_questions(&tx, owner, &task.document, ANALYSIS, &questions)?;
+                    (State::Done, 0)
+                } else {
+                    (State::Failed(Cause::Changed), 0)
+                }
             }
             Step::Fail(cause) => (State::Failed(cause), 0),
         };
@@ -408,6 +510,9 @@ impl Extractions for Store {
                                  consented_utc + {LIFETIME_SECONDS})
                          ELSE consented_utc + {LIFETIME_SECONDS} END AS next_utc
                      FROM extractions WHERE profile_id = ?1 AND {RUNNING} AND {known}
+                     UNION ALL
+                     SELECT consented_utc + {LIFETIME_SECONDS}
+                     FROM extractions WHERE profile_id = ?1 AND {RUNNING} AND NOT {known}
                      UNION ALL
                      SELECT iif(analyst = ?2,
                          min(iif(next_utc > ?3 + {LONGEST_WAIT}, ?3, next_utc),
@@ -489,6 +594,20 @@ mod tests {
             .unwrap();
         let last = last.flatten().map(|task| task.key);
         assert_eq!(last, Some(RequestKey::new("k")));
+        // Elle expire seule, comme les autres.
+        (store.0)
+            .execute("DELETE FROM extractions WHERE request_key = 'k'", [])
+            .unwrap();
+        let next = store.next_extraction(&owner, Some("a"), 0);
+        assert_eq!(next, Ok(Some(LIFETIME_SECONDS)));
+        let expired = |now| {
+            assert_eq!(store.due_extraction(&owner, Some("a"), now), Ok(None));
+            let query = "SELECT cause = 'expired' FROM extractions WHERE state = 'failed'";
+            (store.0).query_row(query, [], |r| r.get(0)).optional()
+        };
+        assert_eq!(expired(LIFETIME_SECONDS - 1), Ok(None));
+        assert_eq!(expired(LIFETIME_SECONDS), Ok(Some(true)));
+        assert_eq!(store.next_extraction(&owner, Some("a"), 0), Ok(None));
     }
 
     #[test]

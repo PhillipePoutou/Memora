@@ -194,6 +194,21 @@ pub enum Invalid {
     PossibleDuplicate,
     /// Les pages ont changé depuis le brouillon : le relire et l'enregistrer.
     OutdatedDraft,
+    /// Le document n'est rattaché à aucune évaluation.
+    NoMarkedCopy,
+    /// Le texte de la copie n'est pas relu par l'élève, ou les pages ont changé depuis.
+    UnverifiedTranscript,
+    /// Une copie ne se rattache pas à une évaluation annulée.
+    CancelledExam,
+    NoQuestion,
+    /// Trop de questions, ou texte trop long.
+    TooManyQuestions,
+    /// Notion hors des chapitres de l'évaluation.
+    QuestionNotion,
+    /// L'élève a déjà donné l'autre réponse à cette proposition.
+    SuggestionDecided,
+    /// L'écart n'est accompagné d'aucune date à avancer.
+    NothingToAdapt,
 }
 
 impl ProfileDetails {
@@ -289,6 +304,14 @@ impl fmt::Display for Invalid {
             Self::DraftAccepted => "le cours de ce brouillon est déjà créé",
             Self::PossibleDuplicate => "un cours porte déjà ce titre",
             Self::OutdatedDraft => "le document a changé : relis le brouillon",
+            Self::NoMarkedCopy => "le document n'est rattaché à aucune évaluation",
+            Self::UnverifiedTranscript => "le texte de la copie est à relire",
+            Self::CancelledExam => "l'évaluation est annulée",
+            Self::NoQuestion => "aucune question n'est renseignée",
+            Self::TooManyQuestions => "la copie a trop de questions ou de texte",
+            Self::QuestionNotion => "une notion n'est pas au programme de l'évaluation",
+            Self::SuggestionDecided => "tu as déjà répondu à cette proposition",
+            Self::NothingToAdapt => "aucune révision n'est à avancer",
         })
     }
 }

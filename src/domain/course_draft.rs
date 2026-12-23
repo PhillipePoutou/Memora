@@ -60,16 +60,28 @@ pub struct Doubt {
     pub text: Untrusted,
 }
 
+/// État du brouillon et du document tel que l'élève l'a vu, à joindre à la modification
+/// ou à l'acceptation suivante.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seen {
+    pub(crate) key: RequestKey,
+    pub(crate) version: i64,
+    pub(crate) pages: i64,
+    /// Texte à jour du document, vide sans lui.
+    pub(crate) text: String,
+}
+
 /// Brouillon enregistré. Ni cours ni J tant qu'il n'est pas accepté.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CourseDraft {
     pub document: DocumentId,
-    /// À joindre à la modification ou à l'acceptation suivante.
     pub version: i64,
+    /// État vu, à rendre avec la suite.
+    pub seen: Seen,
     /// Clé « Nouveau J » de ce brouillon : quoi qu'il arrive, il ne crée qu'un cours.
     pub key: RequestKey,
     pub updated_utc: i64,
-    /// Pages changées depuis : le brouillon peut ne plus leur correspondre.
+    /// Pages ou texte changés depuis : le brouillon peut ne plus leur correspondre.
     pub outdated: bool,
     /// Le cours est créé. Le brouillon ne change plus.
     pub accepted: bool,

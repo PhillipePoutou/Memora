@@ -7,6 +7,7 @@ mod pictures;
 use chrono::NaiveDate;
 use common::TempDb;
 use memora::{
+    analysis::{Assessed, FakeAnalyst, Purpose, Script},
     domain::{
         account::{AccountId, RemoteProfileId},
         archive::Reactivation,
@@ -14,9 +15,11 @@ use memora::{
         capacity::Limit,
         course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
         cycle::{Cycle, CycleId, CycleState, Target},
-        document::{Change, NewPage},
+        document::{Certainty, Change, DocumentId, NewPage, Untrusted},
         engine::Score,
-        exam::{Exam, ExamDetails, ExamKind, Outcome},
+        exam::{Exam, ExamDetails, ExamKind, Outcome, Scale},
+        extraction::{AgeBand, State},
+        marked_copy::{self, Decision, Fault as Loss, Suggestion},
         preferences::Preferences,
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
@@ -33,7 +36,7 @@ use memora::{
     storage::{Store, StoreError},
     usecases::{
         Error, accounts, backup, capacity, courses, disputes, documents, engine, exams,
-        maintenance,
+        extractions, maintenance, marked_copies,
         mascot::Mascot,
         new_course, profiles, reschedule, review,
         school_import::{self, Import, Imported},
@@ -2009,4 +2012,227 @@ fn a_preference_set_before_the_agreement_survives() {
     converge(&cloud, &a, &b);
     assert_eq!(b.store.load_mascot(&b.owner).unwrap(), Some(false));
     assert_eq!(a.store.load_mascot(&a.owner).unwrap(), Some(false));
+}
+
+/// Une copie très basse, saisie à la main : deux questions de cours sur les notions de
+/// `course`, à comparer aux auto-évaluations du cycle.
+fn low_copy(device: &Device, course: &CourseId, exam: &Exam, today: i64) -> DocumentId {
+    let (store, owner) = (&device.store, &device.owner);
+    let page = NewPage::new(&pictures::page(1)).unwrap();
+    let document = documents::create(store, owner, Some("ZZCOPIE"), &[page]).unwrap();
+    let copy = marked_copies::attach(store, owner, &document.id, &exam.id).unwrap();
+    let notion = courses::notions(store, owner, course).unwrap()[0]
+        .id
+        .clone();
+    let question = marked_copy::Question {
+        label: Untrusted::new("ZZQUESTION"),
+        answer: Untrusted::new("ZZREPONSE"),
+        comment: Untrusted::new("ZZANNOTATION"),
+        explanation: Untrusted::new("ZZEXPLICATION"),
+        points: Some(100),
+        scale: Some(Scale::from_hundredths(1000).unwrap()),
+        notions: vec![notion],
+        fault: Some(Loss::Memory),
+        certainty: Certainty::Sure,
+        confirmed: true,
+    };
+    let questions = [question.clone(), question];
+    marked_copies::correct(store, owner, &document.id, &copy.seen, &questions).unwrap();
+    assert_eq!(suggested(device, &document.id, today).len(), 1);
+    document.id
+}
+
+fn suggested(device: &Device, document: &DocumentId, day: i64) -> Vec<Suggestion> {
+    marked_copies::suggestions(&device.store, &device.owner, document, on(day)).unwrap()
+}
+
+fn planned(device: &Device, l: &Lesson, day: i64) -> Exam {
+    let day = date("2026-12-21") + chrono::TimeDelta::days(day);
+    let chapters = vec![l.chapter.clone()];
+    let details = ExamDetails::new(l.subject.clone(), chapters, ExamKind::Test, day);
+    exams::create(&device.store, &device.owner, details).unwrap()
+}
+
+fn answered(device: &Device) -> Vec<String> {
+    let db = device.sql();
+    let mut all = db.prepare("SELECT cycle_id FROM copy_decisions").unwrap();
+    let rows = all.query_map([], |r| r.get(0)).unwrap();
+    rows.map(|id| id.unwrap()).collect()
+}
+
+/// Révise le cycle à 90 % jusqu'au J15 attendu, et rend le jour de la dernière séance.
+fn learn(device: &Device, cycle: &CycleId) -> i64 {
+    let mut day = 0;
+    loop {
+        let current = device.cycle(cycle);
+        if current.step.day() >= 15 {
+            return day;
+        }
+        day = (current.due.unwrap() - date("2026-12-21")).num_days();
+        device.run(cycle, day, 90);
+    }
+}
+
+/// Deux cycles réunis par la synchronisation : l'un disparaît malgré la réponse donnée
+/// pour lui, et la réponse vaut pour celui qui reste. La proposition ne revient pas.
+#[test]
+fn an_answer_about_a_copy_follows_its_cycle_into_the_union() {
+    let (cloud, a, b, l) = pair();
+    let details = CourseDetails {
+        title: Some("Second cours".into()),
+        ..CourseDetails::new(date("2026-12-21"))
+    };
+    let course = courses::create_course(&a.store, &a.owner, &l.chapter, details).unwrap();
+    let notion = NotionDetails::new("Trois");
+    courses::add_notion(&a.store, &a.owner, &course.id, notion).unwrap();
+    converge(&cloud, &a, &b);
+    let target = Target::Course(course.id.clone());
+    let [mine, theirs] = [&a, &b].map(|d| {
+        courses::open_cycle(&d.store, &d.owner, &target, date("2026-12-21"))
+            .unwrap()
+            .id
+    });
+    let last = learn(&a, &mine);
+    assert_eq!(learn(&b, &theirs), last);
+    // Chaque appareil a sa copie, et sa réponse : un refus ici, une avance là.
+    let today = last + 2;
+    let mut copies = Vec::new();
+    for (device, accepted) in [(&a, false), (&b, true)] {
+        let exam = planned(device, &l, last + 1);
+        let document = low_copy(device, &course.id, &exam, today);
+        let shown = suggested(device, &document, today).remove(0);
+        let answer = match accepted {
+            true => marked_copies::accept,
+            false => marked_copies::refuse,
+        };
+        let (store, owner) = (&device.store, &device.owner);
+        let given = answer(store, owner, &document, &shown, on(today)).unwrap();
+        assert_eq!(matches!(given, Decision::Accepted { .. }), accepted);
+        copies.push((device, document, given));
+    }
+    assert_eq!(answered(&a), [mine.as_str()]);
+    assert_eq!(answered(&b), [theirs.as_str()]);
+
+    converge(&cloud, &a, &b);
+    let kept = mine.clone().min_by_text(theirs.clone());
+    for (device, document, given) in &copies {
+        let all = courses::cycles(&device.store, &device.owner, &target).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].id, kept);
+        assert_eq!(answered(device), [kept.as_str()]);
+        let again = suggested(device, document, today);
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].gap.cycle, kept);
+        assert_eq!(again[0].decision, Some(*given));
+        assert_eq!(again[0].adaptation, None);
+    }
+}
+
+/// Un cycle que le service ne connaît plus se retire, même après une réponse.
+#[test]
+fn an_answer_about_a_copy_does_not_hold_back_an_erased_cycle() {
+    let (cloud, a, b, l) = pair();
+    let last = learn(&b, &l.cycle);
+    let exam = planned(&b, &l, last + 1);
+    let document = low_copy(&b, &l.course, &exam, last + 2);
+    let shown = suggested(&b, &document, last + 2).remove(0);
+    marked_copies::refuse(&b.store, &b.owner, &document, &shown, on(last + 2)).unwrap();
+    b.sync(&cloud);
+    planned(&a, &l, last + 9);
+    a.sync(&cloud);
+    {
+        let mut cloud = cloud.borrow_mut();
+        cloud.purged = cloud.head;
+        let at = ("cycle".to_owned(), l.cycle.as_str().to_owned());
+        assert!(cloud.objects.remove(&at).is_some());
+    }
+    assert_eq!(answered(&b), [l.cycle.as_str()]);
+    b.sync(&cloud);
+    assert_eq!(b.situation().missing, 1);
+    sync::resolve_missing(&b.store, &b.owner, false).unwrap();
+    assert_eq!(answered(&b), Vec::<String>::new());
+    let target = Target::Course(l.course.clone());
+    assert_eq!(courses::cycles(&b.store, &b.owner, &target), Ok(vec![]));
+    assert_eq!(suggested(&b, &document, last + 2), []);
+}
+
+/// N2 et #30 : copie, transcription, analyse, corrections et réponse restent ici, que les
+/// copies soient activées ou non. Seul un J avancé part, comme tout déplacement.
+#[test]
+fn a_marked_copy_and_its_analysis_never_leave() {
+    let (cloud, a, b, l) = pair();
+    let (store, owner) = (&a.store, &a.owner);
+    let last = learn(&a, &l.cycle);
+    let today = last + 2;
+    let exam = planned(&a, &l, last + 1);
+    let id = low_copy(&a, &l.course, &exam, today);
+    let page = documents::open(store, owner, &id).unwrap().pages[0]
+        .id
+        .clone();
+    let text = [(page.clone(), "ZZTRANSCRIPTION 1/10 puis 2/10".to_owned())];
+    documents::write(store, owner, &id, 0, &text).unwrap();
+    let read = |points| Assessed {
+        label: Untrusted::new("ZZLECTURE"),
+        answer: Untrusted::new("ZZLU"),
+        comment: Untrusted::new("ZZNOTE"),
+        explanation: Untrusted::new("ZZPOURQUOI"),
+        points: Some(points),
+        out_of: Some(1000),
+        notions: vec![0],
+        fault: Some(Loss::Memory),
+        certainty: Certainty::Sure,
+    };
+    let fake = FakeAnalyst::new([Script::Answer(vec![read(100), read(200)].into())]);
+    let now = on(today);
+    extractions::enable(store, Some(&fake), owner, Some(AgeBand::From15), now).unwrap();
+    let consent = extractions::preview(store, Some(&fake), owner, &id, Purpose::Assess)
+        .unwrap()
+        .accept();
+    extractions::request(store, owner, &consent, now).unwrap();
+    let task = extractions::advance(store, Some(&fake), owner, &|| now).unwrap();
+    assert_eq!(task.map(|task| task.state), Some(State::Done));
+    let copy = marked_copies::open(store, owner, &id).unwrap().unwrap();
+    assert_eq!(copy.current()[0].label.as_untrusted(), "ZZLECTURE");
+    marked_copies::correct(store, owner, &id, &copy.seen, copy.current()).unwrap();
+    let shown = suggested(&a, &id, today).remove(0);
+    marked_copies::accept(store, owner, &id, &shown, now).unwrap();
+
+    let one = |sql: &str| -> String { a.sql().query_row(sql, [], |r| r.get(0)).unwrap() };
+    let private = [
+        "ZZ".to_owned(),
+        id.as_str().to_owned(),
+        page.as_str().to_owned(),
+        one("SELECT copy_key FROM copies"),
+        one("SELECT request_key FROM extraction_copies"),
+        one("SELECT data FROM document_pages"),
+    ];
+    for copies in [false, true] {
+        if copies {
+            sync::agree(store, owner, Usage::Documents, TEXT).unwrap();
+        }
+        let copy = marked_copies::open(store, owner, &id).unwrap().unwrap();
+        marked_copies::correct(store, owner, &id, &copy.seen, copy.current()).unwrap();
+        converge(&cloud, &a, &b);
+        let cloud = cloud.borrow();
+        let left = format!("{}{:?}", cloud.sent, cloud.objects);
+        for absent in &private {
+            assert!(!left.contains(absent.as_str()), "{absent}");
+        }
+        assert_eq!(cloud.count("document"), 0);
+    }
+    assert_eq!(b.cycle(&l.cycle).due, a.cycle(&l.cycle).due);
+    for table in [
+        "documents",
+        "document_texts",
+        "copies",
+        "copy_questions",
+        "copy_decisions",
+        "extractions",
+        "extraction_copies",
+    ] {
+        let count = format!("SELECT count(*) FROM {table}");
+        let [here, there] = [&a, &b]
+            .map(|device| -> i64 { device.sql().query_row(&count, [], |r| r.get(0)).unwrap() });
+        assert!(here > 0 && there == 0, "{table} : {here}, {there}");
+    }
 }

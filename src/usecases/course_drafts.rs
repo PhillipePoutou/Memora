@@ -14,7 +14,7 @@ use super::{
 };
 use crate::domain::{
     course::Course,
-    course_draft::{self, CourseDraft, Doubt, DraftForm, LIFETIME_SECONDS},
+    course_draft::{self, CourseDraft, Doubt, DraftForm, LIFETIME_SECONDS, Seen},
     document::DocumentId,
     new_course::{ChapterChoice, CreatedCourse, NewCourse, RequestKey},
     profile::{Invalid, ProfileId},
@@ -23,6 +23,8 @@ use crate::domain::{
 /// Premier brouillon, tiré du document à `content_version`.
 pub struct FirstDraft {
     pub content_version: i64,
+    /// Texte lu : `student:` ou `analysis:`, puis sa version.
+    pub text: String,
     pub key: RequestKey,
     pub form: DraftForm,
     pub doubts: Vec<Doubt>,
@@ -37,7 +39,7 @@ pub trait CourseDrafts {
     /// compris.
     fn purge_drafts(&self, owner: &ProfileId, before_utc: i64) -> Result<(), Self::Error>;
     /// Enregistre un premier brouillon. S'il y en a déjà un, le rend sans rien écrire.
-    /// `Stale` si les pages ont changé depuis sa lecture.
+    /// `Stale` si les pages ou le texte ont changé depuis sa lecture.
     fn insert_draft(
         &self,
         owner: &ProfileId,
@@ -50,12 +52,13 @@ pub trait CourseDrafts {
         owner: &ProfileId,
         document: &DocumentId,
     ) -> Result<Option<CourseDraft>, Self::Error>;
-    /// Refusé si le brouillon est accepté. L'élève l'ayant relu, il n'est plus dépassé.
+    /// Refusé si le brouillon est accepté. `Stale` si le brouillon, les pages ou le texte
+    /// ne sont plus ceux de `seen` : l'élève n'a pas relu avec ce qui a changé.
     fn save_draft(
         &self,
         owner: &ProfileId,
         document: &DocumentId,
-        version: i64,
+        seen: &Seen,
         form: &DraftForm,
         now_utc: i64,
     ) -> Result<Write<CourseDraft>, Self::Error>;
@@ -66,7 +69,7 @@ pub trait CourseDrafts {
         &self,
         owner: &ProfileId,
         document: &DocumentId,
-        version: i64,
+        seen: &Seen,
         despite_duplicates: bool,
         form: &NewCourse,
     ) -> Result<Write<CreatedCourse>, Self::Error>;
@@ -127,15 +130,16 @@ where
     let texts = (store.load_texts(owner, document))
         .map_err(Error::Storage)?
         .ok_or(Error::NotFound)?;
-    let text = [texts.written, texts.extracted]
+    let (origin, text) = [("student", texts.written), ("analysis", texts.extracted)]
         .into_iter()
-        .flatten()
-        .find(|text| !text.outdated)
+        .filter_map(|(origin, text)| Some((origin, text?)))
+        .find(|(_, text)| !text.outdated)
         .ok_or(Error::Invalid(Invalid::NoDocumentText))?;
     let today = profiles::today(store, owner, now_utc)?;
     let known = subjects::list(store, owner)?;
     let first = FirstDraft {
         content_version,
+        text: format!("{origin}:{}", text.version),
         form: course_draft::propose(&text.passages, &known, today),
         key: store.new_request_key().map_err(Error::Storage)?,
         doubts: course_draft::doubts(&text.passages),
@@ -144,12 +148,12 @@ where
 }
 
 /// Remplace le contenu du brouillon : corriger un champ, retirer une notion mal lue,
-/// rattacher à une matière existante. `version` est celle du brouillon ouvert.
+/// rattacher à une matière existante. `seen` est celui du brouillon ouvert.
 pub fn edit<S, E>(
     store: &S,
     owner: &ProfileId,
     document: &DocumentId,
-    version: i64,
+    seen: &Seen,
     form: DraftForm,
     now_utc: i64,
 ) -> Result<CourseDraft, Error<E>>
@@ -165,7 +169,7 @@ where
             return Err(Error::Invalid(Invalid::ChapterSubject));
         }
     }
-    written(store.save_draft(owner, document, version, &form, now_utc))
+    written(store.save_draft(owner, document, seen, &form, now_utc))
 }
 
 /// Abandonne le brouillon : aucun cours ni J n'est créé. Faux s'il n'y avait rien à
@@ -217,7 +221,7 @@ pub fn accept<S, E>(
     store: &S,
     owner: &ProfileId,
     document: &DocumentId,
-    version: i64,
+    seen: &Seen,
     despite_duplicates: bool,
     now_utc: i64,
 ) -> Result<CreatedCourse, Error<E>>
@@ -225,13 +229,16 @@ where
     S: CourseDrafts<Error = E> + Documents<Error = E> + NewCourses<Error = E>,
 {
     let draft = open(store, owner, document, now_utc)?.ok_or(Error::NotFound)?;
+    if draft.key != seen.key {
+        return Err(Error::Conflict);
+    }
     if draft.accepted {
         // La clé seule suffit à retrouver le cours.
         return written(store.insert_new_course(owner, &draft.new_course()));
     }
-    if draft.version != version {
+    if draft.version != seen.version {
         return Err(Error::Conflict);
     }
     let form = new_course::prepared(draft.new_course())?;
-    written(store.accept_draft(owner, document, version, despite_duplicates, &form))
+    written(store.accept_draft(owner, document, seen, despite_duplicates, &form))
 }

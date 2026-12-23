@@ -93,7 +93,24 @@ const APART: &[Sorted] = &[
     (
         "course_drafts",
         "",
-        "document_id request_key version updated_utc document_version content",
+        "document_id request_key version updated_utc document_version content text_stamp",
+    ),
+    // Copies corrigées (#30) : seul un J avancé part, comme tout déplacement.
+    ("copies", "", "document_id exam_id copy_key"),
+    (
+        "copy_questions",
+        "",
+        "document_id origin version document_version text_version analysis_version content",
+    ),
+    (
+        "copy_decisions",
+        "",
+        "document_id cycle_id exam_id from_day to_day",
+    ),
+    (
+        "extraction_copies",
+        "",
+        "request_key copy_key document_version text_version notions",
     ),
     // Import de Pronote (#27) : accord, connexion et correspondances restent ici.
     (

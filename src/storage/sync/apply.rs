@@ -464,12 +464,12 @@ fn settle_cycle(
         (id, rival.as_str(), unite(&merged, &other))
     };
     absorb(&mut joined, kept, gone);
-    let requests = cycles::remove(db, owner, gone)?;
+    let held = cycles::remove(db, owner, gone)?;
     if cycles::resumed(db, owner, kept, &joined.joined)? {
         cycles::close(&mut joined);
     }
     cycles::write(db, owner, kept, &joined)?;
-    cycles::follow(db, owner, &requests, kept)?;
+    cycles::follow(db, owner, &held, kept)?;
     mark(db, owner, Kind::Cycle, kept)?;
     mark(db, owner, Kind::Cycle, gone)
 }
@@ -496,7 +496,7 @@ struct Lost {
     cycle: Shared,
     /// Changé ici depuis : son histoire rejoint celle du cycle qui reste.
     changed: bool,
-    requests: Vec<(String, String)>,
+    held: cycles::Held,
 }
 
 fn drop_cycle(db: &Connection, owner: &ProfileId, object: &Arrived) -> Result<Option<Lost>> {
@@ -505,7 +505,7 @@ fn drop_cycle(db: &Connection, owner: &ProfileId, object: &Arrived) -> Result<Op
     let base = known(db, owner, Kind::Cycle, id)?.and_then(|k| k.base);
     let changed =
         marked(db, owner, Kind::Cycle, id)? && base != current(db, owner, Kind::Cycle, id)?;
-    let requests = cycles::remove(db, owner, id)?;
+    let held = cycles::remove(db, owner, id)?;
     unmark(db, owner, Kind::Cycle, id)?;
     remember(db, owner, Kind::Cycle, id, object.revision, None)?;
     forget(db, owner, Kind::Cycle, id)?;
@@ -513,7 +513,7 @@ fn drop_cycle(db: &Connection, owner: &ProfileId, object: &Arrived) -> Result<Op
         id: id.to_owned(),
         cycle,
         changed,
-        requests,
+        held,
     }))
 }
 
@@ -535,7 +535,7 @@ fn rescue(db: &Connection, owner: &ProfileId, lost: &Lost) -> Result<()> {
         heir = Some((id, joined));
     }
     if let Some((id, _)) = heir {
-        cycles::follow(db, owner, &lost.requests, &id)?;
+        cycles::follow(db, owner, &lost.held, &id)?;
     }
     Ok(())
 }

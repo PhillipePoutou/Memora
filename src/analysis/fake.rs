@@ -1,4 +1,4 @@
-use super::{Analyst, Failure, Known, Progress, Purpose, Read, Request};
+use super::{Analyst, Answer, Assessed, Failure, Known, Progress, Purpose, Read, Request};
 use crate::domain::document::{Certainty, Untrusted};
 use std::{
     collections::{HashMap, VecDeque},
@@ -9,11 +9,11 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Script {
     /// Répond aussitôt.
-    Answer(Vec<Read>),
+    Answer(Answer),
     /// Reçoit, et répondra à une vérification.
-    Later(Vec<Read>),
+    Later(Answer),
     /// Reçoit et garde, mais la réponse se perd.
-    Lost(Vec<Read>),
+    Lost(Answer),
     /// Échoue sans rien recevoir.
     Fail(Failure),
 }
@@ -28,7 +28,7 @@ struct State {
     forgetful: bool,
     offline: bool,
     sent: Vec<Request>,
-    kept: HashMap<String, Vec<Read>>,
+    kept: HashMap<String, Answer>,
     erased: Vec<String>,
 }
 
@@ -40,16 +40,32 @@ impl FakeAnalyst {
         fake
     }
 
-    /// Une phrase sûre par page.
-    pub fn reading(request: &Request) -> Vec<Read> {
-        let Purpose::Transcribe = request.purpose;
-        (0..request.pages.len())
-            .map(|page| Read {
-                page,
-                certainty: Certainty::Sure,
-                text: Untrusted::new(&format!("Texte fictif de la page {}", page + 1)),
-            })
-            .collect()
+    /// Une phrase sûre par page, ou une question sans note par texte.
+    pub fn reading(request: &Request) -> Answer {
+        match request.purpose {
+            Purpose::Transcribe => (0..request.pages.len())
+                .map(|page| Read {
+                    page,
+                    certainty: Certainty::Sure,
+                    text: Untrusted::new(&format!("Texte fictif de la page {}", page + 1)),
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            Purpose::Assess => (request.texts.iter().enumerate())
+                .map(|(index, text)| Assessed {
+                    label: Untrusted::new(&format!("{}", index + 1)),
+                    answer: text.clone(),
+                    comment: Untrusted::new(""),
+                    explanation: Untrusted::new("Explication fictive"),
+                    points: None,
+                    out_of: None,
+                    notions: Vec::new(),
+                    fault: None,
+                    certainty: Certainty::Uncertain,
+                })
+                .collect::<Vec<_>>()
+                .into(),
+        }
     }
 
     /// Ne sait plus dire s'il a reçu une demande.

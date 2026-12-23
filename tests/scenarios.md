@@ -403,7 +403,41 @@ Automatisés dans `tests/course_draft.rs`, avec un fournisseur fictif. La prise 
 | PC9 | Consigne écrite sur la copie | Elle reste du texte, rien n’est créé ni envoyé |
 | PC10 | 30 jours sans changement, ou document supprimé | Brouillon effacé. Accepté, il reste tant que le document existe |
 | PC11 | Page masquée après le brouillon | Signalé dépassé, à relire avant d’accepter. L’ancien texte n’est pas reproposé |
+| PC16 | Texte réécrit sans changement de pages, écran resté sur l’état précédent | Signalé dépassé, l’ancien écran ne lève pas le signal |
+| PC17 | Abandon puis nouveau brouillon, écran resté sur l’ancien | Acceptation refusée |
 | PC12 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
 | PC13 | Modification ou abandon pendant une acceptation | Refusée, rien n’est créé |
 | PC14 | Page retirée après le brouillon | Aucun texte de la page ne reste dans le brouillon |
 | PC15 | Chapitre d’une autre matière, ligne « Matière : » au milieu d’une copie | Chapitre refusé, ligne gardée dans le résumé |
+
+## Copie corrigée (#30)
+
+Automatisés dans `tests/marked_copy.rs`, avec un fournisseur fictif. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| CC1 | J7 évalué à 90 %, copie à 39 % sur les questions comparables (T17) | Message, explication avec les deux pourcentages, proposition. Refus : aucun J, score ni évaluation changé, la proposition ne revient pas |
+| CC2 | Proposition acceptée, arrêt brutal, nouvelle validation, copie rattachée de nouveau ou autre copie du même contrôle | J avancé une seule fois, palier et score intacts. S’annule comme un déplacement |
+| CC3 | Panne pendant l’acceptation | Ni J avancé, ni réponse notée |
+| CC4 | Texte, pages, questions, J, plafonds ou contrôle changés après l’affichage | Accepter et refuser sont tous deux rejetés, à relire |
+| CC5 | Copie peu lisible, barème absent, nombre que la copie ne porte pas (T20) | « À vérifier », aucune note, aucune proposition. Le texte est relu par l’élève avant toute analyse |
+| CC6 | Total des questions, barème de l’évaluation absent ou note reçue différente | Total « à vérifier ». L’évaluation n’est jamais notée |
+| CC7 | Écart de 30 points, puis moindre. Erreurs de méthode, sans cause, une seule question, notions inconnues | Écart signalé à 30 points. Rien dans les autres cas |
+| CC8 | Aucun jour libre, puis un seul | Message sans proposition, puis ce jour proposé |
+| CC9 | Questions corrigées, puis nouvelle analyse. Ancien écran | Corrections gardées. Ancien écran refusé |
+| CC10 | Aucune analyse ni transcription | Questions saisies à la main |
+| CC11 | Aperçu de l’analyse accepté | Seuls partent le texte relu et les titres des notions, comme montrés |
+| CC12 | Texte changé ou copie détachée avant l’envoi ou la réponse | Tâche arrêtée, réponse jetée et effacée chez le fournisseur |
+| CC13 | Réponse vide, d’un autre type ou citant une notion inconnue | Refusée en entier |
+| CC14 | Consigne écrite sur la copie | Elle reste du texte, sans aucun effet |
+| CC15 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
+| CC16 | Page retirée, évaluation changée ou supprimée, document supprimé | Questions effacées |
+| CC17 | Sauvegarde avec les documents | Ni rattachement, ni question dans l’archive (`tests/backup.rs`) |
+| CC18 | Nouvelle analyse terminée, écran resté sur la précédente | Enregistrement refusé. La nouvelle analyse est montrée, ou signalée derrière les corrections de l’élève |
+| CC19 | Points changés par l’élève, absents de la copie | « À vérifier » jusqu’à sa confirmation |
+| CC20 | Chapitres de l’évaluation changés après l’analyse | Questions toujours modifiables, aucun écart |
+| CC21 | Réponse donnée, puis cycle retiré par la synchronisation (`tests/sync.rs`) | Cycle retiré, la réponse part avec lui |
+| CC22 | Note prêtée à une autre question, numéro d’exercice ou date complète pris pour une note | « À vérifier ». Une fraction ou une date courte (« 5/10 ») ne se distingue pas d’une note |
+| CC23 | Deux cycles réunis par la synchronisation, avec une réponse sur chaque appareil (`tests/sync.rs`) | La réponse vaut pour le cycle qui reste, la proposition ne revient pas |
+| CC24 | Copie relue, analysée, corrigée et tranchée, puis synchronisation, copies activées ou non (`tests/sync.rs`) | Rien n’en part. Seul le J avancé arrive sur l’autre appareil |
+| CC25 | Base déjà passée par la 0024, synchronisation active (`storage::migrations`) | La 0027 s’ajoute, rien n’est perdu ni noté au journal |
