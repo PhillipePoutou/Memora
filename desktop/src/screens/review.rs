@@ -25,7 +25,7 @@ use memora::domain::{
     support::{Face, Piece},
 };
 
-/// L'élève revient à la liste, séance terminée ou non.
+/// L'élève revient aux bulles, séance terminée ou non.
 pub struct Closed;
 
 impl EventEmitter<Closed> for ReviewView {}
@@ -116,11 +116,6 @@ impl ReviewView {
             Err(_) => self.sections.clear(),
         }
         cx.notify();
-    }
-
-    /// Nombre de J terminés ici, donc enregistrés.
-    pub fn finished(&self) -> usize {
-        self.results.len()
     }
 
     fn is_empty(&self) -> bool {
@@ -225,6 +220,8 @@ impl ReviewView {
         let (state, session) = (&self.state, &self.sections[rank].session);
         match state.update(cx, |state, cx| state.run(cx, |s| s.finish_review(session))) {
             Ok(finished) => {
+                let date = finished.attempt.date;
+                state.update(cx, |state, _| state.count_finished(date));
                 let section = self.sections.remove(rank);
                 self.results.push((section.course_date, finished));
                 self.reload(cx);
