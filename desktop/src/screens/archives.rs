@@ -260,9 +260,15 @@ impl Archives {
                 this.prepare(&chosen, window, cx);
             }
         });
+        // Un même J peut être proposé et figurer au dossier : deux noms distincts.
+        let verb = if open {
+            "Réactiver"
+        } else {
+            "Réactiver l’ancien cours"
+        };
         actions.push(
             Button::new((key, rank * 2 + 1), "Réactiver", colors, prepare)
-                .spoken(format!("Réactiver : {name}")),
+                .spoken(format!("{verb} : {name}")),
         );
         div()
             .id((key, rank))

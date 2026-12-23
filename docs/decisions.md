@@ -248,14 +248,14 @@ Options réversibles, à confirmer.
 | J d’entretien | « J3 d’entretien » en toutes lettres partout où le J s’affiche, « J3 · entretien » sur une bulle |
 | J finis, nom d’une ligne | Matière, chapitre, date du cours, palier et fin. Ni titre de cours ni notion avant l’ouverture, le J pouvant être ressorti |
 | J finis, lecture | Essais et cases des séances. Fiches et cartes restent hors de cet écran |
-| Vacances | Case « Je suis en vacances », oubliée en quittant le profil |
-| Reprise en apprentissage | Proposée à l’ouverture de la séance d’un entretien en difficulté et après son résultat, pas dans J finis. « Continuer l’entretien » l’écarte jusqu’à la prochaine ouverture de la séance |
+| Vacances | Case « Je suis en vacances », oubliée en quittant l’écran |
+| Reprise en apprentissage | Proposée à l’ouverture de la séance d’un entretien en difficulté et après son résultat, pas dans J finis. « Continuer l’entretien » l’écarte jusqu’à la prochaine ouverture de la séance. Acceptée pendant une séance, elle la perd, score et cases compris, et le dit avant l’accord |
 | Statistiques | La moyenne et l’historique des J sont deux vues séparées du même écran |
 | Courbe | Un trait ne relie que deux jours notés distants de 14 jours au plus. Au-delà, la lacune reste vide |
-| Glissement | Par durée entière, avec des boutons, jamais après aujourd’hui ni avant la première note |
+| Glissement | Par durée entière, avec des boutons, jamais après aujourd’hui ni avant la première note. Changer de durée revient à aujourd’hui |
 | Note saisie | Chiffres avec virgule ou point, deux décimales au plus. Aucun barème ni coefficient supposé |
 | Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
-| Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre |
+| Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
 
 ## Choix provisoires de l’accueil (#20)
 

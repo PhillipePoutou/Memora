@@ -133,6 +133,18 @@ impl ReviewView {
         cx.notify();
     }
 
+    /// Une reprise proposée sous un résultat a pu être acceptée ou perdre sa raison
+    /// ailleurs : elle est relue. Illisible pour l'instant, elle reste affichée.
+    fn refresh_offers(&mut self, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        for result in &mut self.results {
+            let Some(offer) = &result.offer else { continue };
+            if let Ok(current) = state.load_with(|s| s.relearning(&offer.cycle_id)) {
+                result.offer = current;
+            }
+        }
+    }
+
     fn is_empty(&self) -> bool {
         self.sections.is_empty() && self.results.is_empty()
     }
@@ -140,6 +152,7 @@ impl ReviewView {
     /// Met la bulle au jour `today`. Faux s'il n'y a plus rien à y montrer.
     pub fn follow(&mut self, today: NaiveDate, cx: &mut Context<Self>) -> bool {
         self.results.retain(|r| r.finished.attempt.date == today);
+        self.refresh_offers(cx);
         if !self.sections.is_empty() {
             self.reload(cx);
         }
@@ -156,6 +169,7 @@ impl ReviewView {
         if !outdated {
             return;
         }
+        self.refresh_offers(cx);
         self.reload(cx);
         if self.is_empty() {
             cx.emit(Closed);
@@ -285,9 +299,11 @@ impl ReviewView {
         }
     }
 
+    /// `name` dit quel J serait arrêté. `open` : sa séance en cours a déjà un score.
     fn offer(
         &self,
-        key: &'static str,
+        name: &str,
+        open: bool,
         offer: &Relearning,
         colors: Palette,
         cx: &mut Context<Self>,
@@ -295,7 +311,12 @@ impl ReviewView {
         if self.declined.contains(&offer.cycle_id) {
             return None;
         }
-        let rank = usize::try_from(offer.version).unwrap_or_default();
+        let cycle_key = offer.cycle_id.as_str();
+        let lost = if open {
+            " La séance en cours de ce J sera perdue, score confirmé et cases compris."
+        } else {
+            ""
+        };
         let accepted = offer.clone();
         let accept = cx.listener(move |this, event: &ClickEvent, window, cx| {
             if is_deliberate(event) {
@@ -312,34 +333,42 @@ impl ReviewView {
         });
         Some(
             panel(colors)
-                .id((key, rank))
+                .id(SharedString::from(format!("reprise-{cycle_key}")))
                 .role(Role::Group)
-                .aria_label("Reprise en apprentissage proposée")
+                .aria_label(format!("Reprise en apprentissage proposée : {name}"))
                 .border_color(colors.accent)
                 .child(heading(
                     "titre-reprise",
                     2,
-                    "Plusieurs essais d’entretien sous le seuil",
+                    format!("{name} : plusieurs essais sous le seuil"),
                 ))
                 .child(paragraph(
                     "proposition",
-                    "Tu peux reprendre ce cours en apprentissage : l’entretien s’arrête et un J0 \
-                     est à faire aujourd’hui. Rien ne change sans ton accord.",
+                    format!(
+                        "Tu peux reprendre ce cours en apprentissage : l’entretien s’arrête et \
+                         un J0 est à faire aujourd’hui.{lost} Rien ne change sans ton accord."
+                    ),
                 ))
                 .child(
                     row()
-                        .child(Button::new(
-                            (key, rank),
-                            "Reprendre en apprentissage",
-                            colors,
-                            accept,
-                        ))
-                        .child(Button::new(
-                            (key, rank + 1_000_000),
-                            "Continuer l’entretien",
-                            colors,
-                            decline,
-                        )),
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("reprendre-{cycle_key}")),
+                                "Reprendre en apprentissage",
+                                colors,
+                                accept,
+                            )
+                            .spoken(format!("Reprendre en apprentissage : {name}")),
+                        )
+                        .child(
+                            Button::new(
+                                SharedString::from(format!("continuer-{cycle_key}")),
+                                "Continuer l’entretien",
+                                colors,
+                                decline,
+                            )
+                            .spoken(format!("Continuer l’entretien : {name}")),
+                        ),
                 ),
         )
     }
@@ -434,6 +463,7 @@ impl ReviewView {
         &self,
         section: &Section,
         first: bool,
+        name: &str,
         colors: Palette,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -466,6 +496,8 @@ impl ReviewView {
             notions.push(self.notion(&review.id, rank, item, main, colors, cx));
         }
         let only_finish = first && help.is_none() && notions.is_empty();
+        let offer = section.relearning.as_ref();
+        let offer = offer.and_then(|offer| self.offer(name, true, offer, colors, cx));
         described(panel(colors), section)
             // Une identité par séance : terminer un J ne déplace pas le clavier des autres.
             .id(SharedString::from(format!(
@@ -498,6 +530,7 @@ impl ReviewView {
             } else {
                 finish
             }))
+            .children(offer)
     }
 
     fn help(
@@ -642,7 +675,8 @@ impl Render for ReviewView {
         for (rank, outcome) in self.results.iter().enumerate() {
             results.push(result(rank, outcome, colors).into_any_element());
             if let Some(offer) = &outcome.offer {
-                let offer = self.offer("reprise-fin", offer, colors, cx);
+                let step = labels::step_of(outcome.finished.attempt.step, outcome.course_date);
+                let offer = self.offer(&step, false, offer, colors, cx);
                 results.extend(offer.map(IntoElement::into_any_element));
             }
         }
@@ -661,6 +695,10 @@ impl Render for ReviewView {
             let back = Button::new("revenir", "Revenir à Aujourd’hui", colors, leave);
             return page.child(row().child(back.primary().tracked(&self.main)));
         }
+        // Deux J d'un même chapitre ne se confondent pas.
+        let names = self.sections.iter();
+        let names = names.map(|s| labels::step_of(s.session.sheet.step, s.course_date));
+        let names = labels::distinct(names.collect());
         let page = match self.unscored() {
             Some(section) => page.child(self.evaluation(section, colors, cx)),
             None => {
@@ -672,16 +710,21 @@ impl Render for ReviewView {
                 });
                 for (rank, section) in self.sections.iter().enumerate() {
                     let first = rank == main.unwrap_or(0);
-                    sections.push(self.section(section, first, colors, cx));
+                    sections.push(self.section(section, first, &names[rank], colors, cx));
                 }
                 page.children(sections)
             }
         };
-        let offers = self.sections.iter();
-        let offers: Vec<_> = offers
-            .filter_map(|section| section.relearning.as_ref())
-            .filter_map(|offer| self.offer("reprise-seance", offer, colors, cx))
-            .collect();
+        // Avant les scores, les propositions suivent la séance ; ensuite, chacune est dans
+        // son J.
+        let mut offers = Vec::new();
+        if self.unscored().is_some() {
+            for (section, name) in self.sections.iter().zip(&names) {
+                let open = section.session.review.score.is_some();
+                let offer = section.relearning.as_ref();
+                offers.extend(offer.and_then(|o| self.offer(name, open, o, colors, cx)));
+            }
+        }
         let page = page.children(offers);
         let scored = self
             .sections

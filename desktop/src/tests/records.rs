@@ -165,7 +165,10 @@ async fn three_failures_offer_to_learn_again_and_refusing_changes_nothing(cx: &m
     w.simulate_keystrokes("home");
     choose(w, "Confirmer 0 %");
     choose(w, "J terminé");
-    sees(w, &["Plusieurs essais d’entretien sous le seuil"]);
+    sees(
+        w,
+        &["J1 d’entretien · cours du 23/12/2026 : plusieurs essais sous le seuil"],
+    );
     let before = waiting(&session);
     choose(w, "Continuer l’entretien");
     misses(w, "Reprendre en apprentissage");
@@ -339,4 +342,119 @@ async fn two_alike_exams_have_distinct_buttons(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(modify.len(), 2);
     assert_ne!(modify[0], modify[1]);
+}
+
+#[gpui::test]
+async fn finished_reviews_are_filtered_by_year_and_chapter(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, TODAY, "");
+    let session = folder.session();
+    finish_all(&session);
+    pass_days(1);
+    let today = session.today().unwrap().to_string();
+    add_course(&session, "Maths", "Aires", &today, "");
+    finish_all(&session);
+    let years: Vec<_> = finished(&session)
+        .iter()
+        .map(|e| chrono::Datelike::year(&e.finished_on.unwrap()).to_string())
+        .collect();
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "7");
+    sees(w, &["Dossier (2)"]);
+    choose(w, &years[0]);
+    sees(w, &["Ouvrir : Maths · Aires"]);
+    choose(w, "Toutes les années");
+    choose(w, "Maths");
+    choose(w, "Aires");
+    sees(w, &["Dossier (1)", "Ouvrir : Maths · Aires"]);
+    misses(w, "Ouvrir : Maths · Fractions");
+}
+
+#[gpui::test]
+async fn two_offers_in_a_bubble_name_their_review(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, TODAY, "");
+    let session = folder.session();
+    add_course(&session, "Maths", "Fractions", "2026-12-22", "");
+    finish_all(&session);
+    for entry in finished(&session) {
+        let request = session.prepare_reactivation(&entry.cycle.id).unwrap();
+        session.reactivate(&request).unwrap();
+    }
+    for _ in 0..3 {
+        pass_bubble(&session, 0);
+        pass_days(1);
+    }
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Commencer");
+    let offered: Vec<_> = shown(w)
+        .into_iter()
+        .filter(|name| name.starts_with("Reprendre en apprentissage : "))
+        .collect();
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    assert_ne!(offered[0], offered[1]);
+    // Accepter l'un laisse l'autre proposé.
+    choose(w, &offered[1]);
+    misses(w, &offered[1]);
+    sees(w, &[&offered[0]]);
+}
+
+#[gpui::test]
+async fn an_offer_taken_elsewhere_leaves_the_result(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let session = with_archive(&folder);
+    reactivate(&session);
+    for _ in 0..2 {
+        pass_bubble(&session, 0);
+        pass_days(1);
+    }
+    let (state, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Commencer");
+    w.simulate_keystrokes("home");
+    choose(w, "Confirmer 0 %");
+    let cycle = first_bubble(&session).sections[0]
+        .session
+        .review
+        .cycle_id
+        .clone();
+    choose(w, "J terminé");
+    sees(w, &["Reprendre en apprentissage"]);
+    let offer = session.relearning(&cycle).unwrap().unwrap();
+    session.relearn(&offer).unwrap();
+    w.update(|_, cx| state.update(cx, AppState::refresh));
+    misses(w, "Reprendre en apprentissage");
+}
+
+#[gpui::test]
+async fn the_whole_menu_stays_on_screen_in_a_low_window(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    folder.session().create(details("Alix")).unwrap();
+    let (_, mut window) = launch(&folder, cx).await;
+    for height in [580., 500.] {
+        window.simulate_resize(size(px(1180.), px(height)));
+        window.run_until_parked();
+        reach(&mut window, "Affichage");
+        window.run_until_parked();
+        let focused = window.debug_bounds("focus").expect("dernière entrée");
+        assert!(focused.bottom() <= px(height), "{height}: {focused:?}");
+    }
+}
+
+#[gpui::test]
+async fn a_marked_exam_is_not_cancelled_silently(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, TODAY, "");
+    let session = folder.session();
+    add_note(&folder, &session, "2026-12-16", Some((1200, 2000)));
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    command(w, "3");
+    choose(w, "Annuler ce contrôle : ");
+    sees(w, &["note : 12 sur 20"]);
+    misses(w, "· annulé");
+    let kept = session.exam_board().unwrap().exams;
+    assert_eq!(kept[0].0.details.outcome, Some(Received::Score(1200)));
 }
