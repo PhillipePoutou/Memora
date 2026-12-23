@@ -119,6 +119,19 @@ pub enum Invalid {
     NoOccurrence,
     /// Modification qui laisserait une exception hors de la récurrence.
     OrphanedException,
+    EmptyCardFront,
+    EmptyCardBack,
+    EmptySheetTitle,
+    EmptySheetBody,
+    EmptyDeckName,
+    /// La matière a déjà un paquet de ce nom.
+    DuplicateDeck,
+    /// Paquet, chapitre, cours ou notion d'une autre matière que le support.
+    SupportSubject,
+    /// Une fiche ne se range pas dans un paquet.
+    NotACard,
+    /// Une carte ne devient pas une fiche, ni l'inverse.
+    SupportKind,
 }
 
 impl ProfileDetails {
@@ -172,6 +185,15 @@ impl fmt::Display for Invalid {
             Self::MissingWeekReference => "aucune semaine A ou B n'est indiquée",
             Self::NoOccurrence => "le créneau n'a pas cours à cette date",
             Self::OrphanedException => "une annulation ou un déplacement ne serait plus rattaché",
+            Self::EmptyCardFront => "le recto est vide",
+            Self::EmptyCardBack => "le verso est vide",
+            Self::EmptySheetTitle => "le titre de la fiche est vide",
+            Self::EmptySheetBody => "la fiche est vide",
+            Self::EmptyDeckName => "le nom du paquet est vide",
+            Self::DuplicateDeck => "un paquet porte déjà ce nom",
+            Self::SupportSubject => "l'élément choisi appartient à une autre matière",
+            Self::NotACard => "seule une carte se range dans un paquet",
+            Self::SupportKind => "une carte et une fiche ne s'échangent pas",
         })
     }
 }
