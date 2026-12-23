@@ -5,7 +5,7 @@ use super::{
 };
 use crate::domain::{
     cycle::{Cycle, CycleId},
-    engine::{Attempt, NextReview, Score},
+    engine::{Adjustment, Attempt, Context, NextReview, Score},
     planning::{Card, Curve, Day, Simulation, View, days, days_ahead, points, projection},
     profile::ProfileId,
 };
@@ -18,13 +18,14 @@ pub struct Records {
     pub open: Vec<(Card, Cycle)>,
 }
 
-/// Un cycle et ses résultats.
+/// Un cycle, ses résultats et ce dont dépend sa suite.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct History {
     pub card: Card,
     pub cycle: Cycle,
-    /// Du plus ancien au plus récent.
-    pub attempts: Vec<Attempt>,
+    /// Du plus ancien au plus récent, avec l'ajustement décidé alors.
+    pub attempts: Vec<(Attempt, Option<Adjustment>)>,
+    pub context: Context,
 }
 
 /// Chaque lecture est cohérente et limitée au profil propriétaire.
@@ -38,8 +39,13 @@ pub trait Planning {
         first: NaiveDate,
         last: NaiveDate,
     ) -> Result<Records, Self::Error>;
-    fn load_history(&self, owner: &ProfileId, id: &CycleId)
-    -> Result<Option<History>, Self::Error>;
+    /// `today` est le jour des révisions en retard.
+    fn load_history(
+        &self,
+        owner: &ProfileId,
+        id: &CycleId,
+        today: NaiveDate,
+    ) -> Result<Option<History>, Self::Error>;
 }
 
 /// Jours de la vue qui contient `date`, au jour du profil à l'instant `now_utc`
@@ -79,8 +85,11 @@ fn history<S: Planning>(
     store: &S,
     owner: &ProfileId,
     id: &CycleId,
+    today: NaiveDate,
 ) -> Result<History, Error<S::Error>> {
-    let history = store.load_history(owner, id).map_err(Error::Storage)?;
+    let history = store
+        .load_history(owner, id, today)
+        .map_err(Error::Storage)?;
     history.ok_or(Error::NotFound)
 }
 
@@ -99,14 +108,15 @@ where
         card,
         cycle,
         attempts,
-    } = history(store, owner, id)?;
+        context,
+    } = history(store, owner, id, today)?;
     let points = points(&cycle, &attempts).map_err(Error::Invalid)?;
     let next = cycle.due.map(|due| NextReview {
         step: cycle.step,
         due,
         lost: cycle.lost,
     });
-    let projection = projection(&cycle, next, today);
+    let projection = projection(&cycle, next, today, &context);
     let late_days = next.map_or(0, |next| (today - next.due).num_days().max(0));
     Ok(Curve {
         card,
@@ -132,9 +142,9 @@ where
     S: Planning<Error = E> + Profiles<Error = E>,
 {
     let today = profiles::today(store, owner, now_utc)?;
-    let cycle = history(store, owner, id)?.cycle;
-    let simulation =
-        crate::domain::planning::simulate(&cycle, today, date, score).map_err(Error::Invalid)?;
+    let History { cycle, context, .. } = history(store, owner, id, today)?;
+    let simulation = crate::domain::planning::simulate(&cycle, today, date, score, &context)
+        .map_err(Error::Invalid)?;
     courses::storable(simulation.transition.attempt.date)?;
     if let Some(next) = &simulation.transition.next {
         courses::storable(next.due)?;

@@ -2,10 +2,13 @@
 use crate::draft::{Medicine, Stage};
 use chrono::{Datelike, NaiveDate};
 use memora::domain::{
-    engine::{Attempt, NextReview, Reason},
+    engine::{NextReview, Reason, Step},
+    group::Group,
     planning::{Card, Entry, Mark},
     preferences::{CardSize, Theme},
+    priority::Item,
     program::{CollegeGrade, LyceeGrade, LyceeTrack, MedicineStage, Program},
+    review::Finished,
     subject::PALETTE,
 };
 
@@ -161,45 +164,81 @@ pub fn day_from(today: NaiveDate, date: NaiveDate) -> String {
     format!("{near}, {}", long_date(date))
 }
 
-/// De quoi reconnaître un J sans rien révéler du cours.
-fn card(card: &Card) -> String {
-    let course = card.course_date;
-    let course = course.map(|date| format!(" · cours du {}", short_date(date)));
-    format!(
-        "{} · {}{}",
-        card.subject_name,
-        card.chapter_title,
-        course.unwrap_or_default()
-    )
+fn course(date: Option<NaiveDate>) -> String {
+    date.map_or(String::new(), |date| {
+        format!(" · cours du {}", short_date(date))
+    })
+}
+
+/// Un J parmi ceux de son chapitre : « J3 · cours du 21/12/2026 ».
+pub fn step_of(step: Step, date: Option<NaiveDate>) -> String {
+    format!("J{}{}", step.day(), course(date))
+}
+
+/// Matière et chapitre : de quoi reconnaître un J sans rien révéler du cours.
+fn chapter(card: &Card) -> String {
+    format!("{} · {}", card.subject_name, card.chapter_title)
 }
 
 pub fn entry(entry: &Entry) -> String {
     let detail = match entry.mark {
         Mark::Done { score } => format!(" · {}\u{a0}%", score.percent()),
-        Mark::Late {
-            due, days: late, ..
-        } => {
-            let (due, late) = (short_date(due), days(late));
+        Mark::Late { recovering, .. } | Mark::Planned { recovering } => again(recovering).into(),
+    };
+    let (step, card) = (entry.step.day(), &entry.card);
+    let course = course(card.course_date);
+    format!("J{step} · {}{course}{detail}", chapter(card))
+}
+
+fn again(retry: bool) -> &'static str {
+    if retry { " · reprise" } else { "" }
+}
+
+fn lateness(item: &Item) -> String {
+    let late = match item.measures.days_late {
+        0 => String::new(),
+        late => {
+            let (due, late) = (short_date(item.due), days(late));
             format!(" · prévu le {due}, en retard de {late}")
         }
-        Mark::Planned { .. } => String::new(),
     };
-    let recovering = match entry.mark {
-        Mark::Late { recovering, .. } | Mark::Planned { recovering } => recovering,
-        Mark::Done { .. } => false,
-    };
-    let recovering = if recovering { " · reprise" } else { "" };
-    format!(
-        "J{} · {}{detail}{recovering}",
-        entry.step.day(),
-        card(&entry.card)
-    )
+    format!("{late}{}", again(item.retry))
+}
+
+/// Une bulle : son J, ou tous ceux du chapitre.
+pub fn group(group: &Group) -> String {
+    match group.items.as_slice() {
+        [item] => {
+            let (step, course) = (item.step.day(), course(item.card.course_date));
+            format!(
+                "J{step} · {}{course}{}",
+                chapter(&item.card),
+                lateness(item)
+            )
+        }
+        items => {
+            let title = items.first().map(|item| chapter(&item.card));
+            let each = items.iter().map(|item| {
+                format!(
+                    "{}{}",
+                    step_of(item.step, item.card.course_date),
+                    lateness(item)
+                )
+            });
+            format!(
+                "{} · {}\u{a0}J : {}",
+                title.unwrap_or_default(),
+                items.len(),
+                each.collect::<Vec<_>>().join(" ; ")
+            )
+        }
+    }
 }
 
 /// Pourquoi la suite est celle-là.
-pub fn reason(reason: Reason, attempt: &Attempt) -> String {
-    let threshold = attempt.step.threshold().percent();
-    match reason {
+pub fn reason(finished: &Finished) -> String {
+    let threshold = finished.attempt.step.threshold().percent();
+    match finished.reason {
         Reason::Learned => "Apprentissage initial fait : premier rappel le lendemain.".into(),
         Reason::Forgotten => "À 0\u{a0}%, la reprise repart de J1 dès le lendemain.".into(),
         Reason::BelowThreshold => {
@@ -207,7 +246,14 @@ pub fn reason(reason: Reason, attempt: &Attempt) -> String {
         }
         Reason::Recovering => "Reprise en cours : palier suivant le lendemain.".into(),
         Reason::Passed => {
-            format!("Seuil de {threshold}\u{a0}% atteint : palier suivant à son intervalle.")
+            let adapted = finished.adjustment;
+            let adapted = adapted.is_some_and(|a| (a.percent, a.window) != (100, 0));
+            let interval = if adapted {
+                "à un intervalle adapté à tes résultats et à tes autres J"
+            } else {
+                "à son intervalle"
+            };
+            format!("Seuil de {threshold}\u{a0}% atteint : palier suivant {interval}.")
         }
         Reason::Finished => "Dernier palier validé : ce J est fini.".into(),
     }

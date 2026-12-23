@@ -140,7 +140,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Reprise après zéro | Quotidienne jusqu'au palier perdu inclus. Le valider rétablit l'intervalle normal. Un nouveau zéro garde le premier palier perdu |
 | Résultats | Un par séance (date, palier, seuil, version des règles, score), gardé après l'archivage. La séance et sa checklist (#8) s'y rattacheront, les statistiques (#11) le liront |
 | Double validation | Sans séance, la seconde est un conflit de version et n'écrit rien. La séance (#8) rend le premier résultat à qui rejoue la même clé |
-| Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
+| Profil et charge | Sans effet dans les règles version 1. L'adaptation (#12) arrive avec la version 2, l'arbitrage selon les plafonds et les indisponibilités relève de #17 |
 
 ## Choix provisoires de la séance (#8)
 
@@ -207,8 +207,10 @@ Options réversibles, à confirmer.
 | Zoom | De 80 à 200 %, commun à tous les profils et oublié à la fermeture |
 | Petite fenêtre | Menu placé au-dessus de l’écran sous 736 × 416 pixels logiques, zoom compris |
 | Écran d’ouverture | Aujourd’hui, ou Profils sans profil ouvert |
-| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite, avec le tri des priorités (#15), déjà dans le cœur mais pas encore branché. D’ici là, ordre de création des cycles dans chaque liste |
-| Échéances d’un même chapitre | Un J par cours, sans regroupement (T10) |
+| Aujourd’hui | Listes en retard, à faire, terminés et dix prochaines échéances. L’orbite (#20, #52) viendra ensuite. J à faire dans l’ordre des priorités (#15) |
+| Échéances d’un même chapitre | Une seule ligne et une seule présentation (#16, T10). Les scores se donnent l’un après l’autre, puis chaque J a sa liste et son bouton « Terminer ». Si l’un est en retard, la ligne entière passe dans « En retard ». Les nombres affichés comptent les J |
+| J ajouté pendant la séance | Dans un chapitre ouvert, il masque de nouveau les listes à la prochaine action et demande son score. Les cases déjà cochées sont gardées |
+| Aide après trois échecs (#46) | Au-dessus de la liste du J concerné. Fermée, elle ne revient pas avant le prochain lancement de l’application |
 | Score non choisi | Le curseur ne vaut rien au départ et la confirmation est refusée : un appui trop rapide n’enregistre pas un zéro, puisque le score ne se corrige plus |
 | Icône de matière | Une pastille de sa couleur, toujours avec son nom, en attendant les icônes (#35) |
 | Matières | Ajout seulement : nom et couleur parmi les huit de départ. Corriger, enseignant, coefficient et difficulté viendront ensuite |
@@ -229,7 +231,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Retard | Montré aujourd'hui seulement, avec sa date prévue |
 | Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |
 | Courbe | Celle du cycle du J choisi, pas des cycles précédents de la même cible |
-| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle |
+| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle, sauf l'ajustement de l'intervalle, enregistré avec le résultat (#12) |
 | Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
 | Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date passée, ou que la validation refuserait, est refusée |
 
@@ -259,7 +261,7 @@ Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des
 | Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
 | Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
 | Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
-| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans regroupement par chapitre ni plafond (#17) |
+| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans plafond (#17). Le regroupement par chapitre vient ensuite (#16) |
 
 ## Choix provisoires des suggestions du jour (#23)
 
@@ -286,6 +288,79 @@ Options prudentes et réversibles, à confirmer.
 | Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
 | Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
 | Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
-| Fiches et cartes | N'existent pas encore (#25). L'archivage n'efface rien |
+| Fiches et cartes | L'archivage n'efface rien : elles restent dans leurs bibliothèques (#25) |
+
+## Choix provisoires des flashcards et fiches (#25)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38, la création assistée de #28 et suivants.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Matière | Obligatoire et non modifiable, une seule par support. Les liaisons vers chapitres, cours et notions restent dans cette matière : un support commun à deux matières se saisit deux fois |
+| Liaisons | Aucune n'est obligatoire. Détacher un cours ne retire que cette liaison, pas celles de ses notions ni de son chapitre. Sans liaison, le support reste dans sa bibliothèque |
+| Textes | Texte simple : recto et verso, ou titre et texte de la fiche, tous obligatoires. Doublons et double soumission ne sont pas détectés |
+| Paquets | Cartes seulement, un paquet au plus par carte, dans la même matière. Nom unique par matière. Le paquet n'a pas de liaison propre : ses cartes les portent. Le retirer garde les cartes. Ranger n’a pas de contrôle de version : le dernier rangement l’emporte. Les paquets liés aux erreurs attendent l'analyse de copie |
+| Versions | Chaque modification d'un texte ajoute une rédaction, gardée et lisible, sans retour arrière automatique. Lier ou ranger n'en ajoute pas |
+| Verso | Jamais dans une liste, un détail, un historique ou une séance : seulement sur demande de révélation. Une fiche se lit en entier |
+| Bibliothèques | Cartes d'un côté, fiches de l'autre, filtrées par matière, paquet, et chapitre, cours ou notion avec ce qu'il contient |
+| Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Pour plusieurs J d’un chapitre dus ensemble, aucun support n’est proposé avant le dernier score (#16), même ceux propres au J noté |
+| Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
+
+## Choix provisoires de l'adaptation (#12)
+
+Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Cycles déjà ouverts | Ils finissent avec les règles version 1, sans adaptation. Seuls les cycles ouverts ensuite suivent la version 2. Leurs essais comptent dans le profil quelle que soit leur version |
+| Essais retenus | Tous ceux du palier dans la matière, reprises et remontées après un zéro comprises, tous chapitres et cycles confondus, y compris ceux déjà enregistrés le même jour. La séance en cours n'en fait pas partie |
+| Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
+| Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
+| Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible peut être choisi tant que #17 n'est pas livré |
+| Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
+| Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
+
+## Choix provisoires de l’aide après trois échecs (#46)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Échec | Score sous le seuil du palier, zéro compris. J0 ne compte pas. Un retard n'est pas un échec |
+| Série | Propre à un cycle, reprise après un zéro comprise. Seule une réussite la remet à zéro. Un nouveau cycle repart de zéro |
+| Moment | Dès le score confirmé, ou après le dernier score du chapitre si plusieurs J y sont dus (#16), avant de terminer la séance, pour que l'élève s'en serve en révisant. La proposition reste due à la même séance, reprise ou terminée ; les notions et les cartes sont lues à leur état actuel |
+| Une seule fois | Une proposition par série, portée par la séance du troisième échec : aucune autre séance ne la reçoit, ni au quatrième échec ni aux suivants, jusqu’à une réussite. Ce n’est pas un nombre d’affichages |
+| Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
+| Validation sans séance | Un résultat écrit par `engine::complete_step` compte dans la série, mais aucune aide ne s’y propose : si c’est le troisième échec, la série n’en a pas. Aucun écran n’appelle encore `complete_step` ; l’écran (#38) devra passer par les séances |
+| Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
+| Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
+| Découpage | Un conseil seulement : rien n'est découpé ni créé |
+
+## Choix provisoires du groupement par chapitre (#16)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Date du groupe | Le jour où les J sont à faire : un J en retard rejoint ceux du jour, sa date prévue restant affichable |
+| Section | Une par cycle dû. Un cycle sur un chapitre ou une notion a sa propre section, même si la liste d'un cours la recoupe |
+| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible. Les supports d'un J (#25) et l'aide après trois échecs (#46) attendent eux aussi. Une séance terminée les garde quand son propre J redevient dû, et les perd tant qu'un autre J du chapitre attend son score. Pour les listes, le masquage ne vaut que pour l'ouverture et la notation de la bulle : ouvrir une séance seule, relire, cocher, signaler ou terminer rend sa liste, et l'écran doit alors vérifier que tous les scores sont là |
+| Validation | Séance par séance. Un J terminé quitte la bulle, les autres gardent score et cases. Le cœur ne vérifie pas que la liste a été affichée avant « J terminé » |
+| Ordre | Une bulle prend la place de son J le plus prioritaire (#15), ses sections suivant le même tri |
+| Adaptation (#12) | Chaque section garde sa suite. Comme hors groupe, ses essais comptent dans le profil de la matière et sa date dans la charge des autres cycles : l'ordre de validation peut donc changer une date |
+| Enregistrement | Aucun : le groupe est recalculé à partir des J dus |
+
+## Choix provisoires de la saisie groupée (#24)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Confirmation | Ligne par ligne, aucune cochée au départ. Seules les lignes confirmées sont créées |
+| Échec partiel | Pas de tout ou rien : chaque ligne a sa transaction et sa clé. Les réussites restent, les autres lignes gardent leur saisie |
+| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. De deux lignes identiques confirmées, une seule est créée. Le signalement avant envoi avertit sans bloquer |
+| Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
+| Nombre de lignes | Sans limite |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
