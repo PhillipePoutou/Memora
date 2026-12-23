@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0023_documents.sql"),
     // Livrée après la 0023, donc jouée après elle : l'ordre de cette liste compte, pas le numéro.
     include_str!("migrations/0021_school_import.sql"),
+    include_str!("migrations/0026_course_drafts.sql"),
     include_str!("migrations/0024_sync.sql"),
 ];
 
@@ -87,6 +88,7 @@ mod tests {
         9881221123431554461,
         13193991241052934540,
         4986795363973951979,
+        11018860878207327711,
         0x4790_c9d6_23f6_aa51,
     ];
 
@@ -188,5 +190,44 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(version, LATEST);
+    }
+
+    /// La 0024 est livrée après la 0026 : une base qui a déjà celle-ci, avec un profil
+    /// rattaché et un brouillon, la reçoit sans rien perdre ni rien commencer à noter.
+    #[test]
+    fn a_base_already_at_0026_receives_the_synchronization() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let drafts = MIGRATIONS
+            .iter()
+            .position(|sql| sql.contains("CREATE TABLE course_drafts"))
+            .unwrap();
+        run_first(&mut db, drafts + 1).unwrap();
+        assert_eq!(version(&db), 22);
+        assert!(!db.table_exists(None, "sync_profiles").unwrap());
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO account_links(profile_id, account_id, remote_id) VALUES ('p', 'a', 'r');
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+             INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
+                 document_version, content) VALUES ('p', 'd', 'k', 0, 1, '{}');",
+        )
+        .unwrap();
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        let count = |sql: &str| -> i64 { db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        assert_eq!(count("SELECT count(*) FROM course_drafts"), 1);
+        assert_eq!(
+            count("SELECT count(*) FROM account_links WHERE remote_id = 'r' AND received = 0"),
+            1
+        );
+        db.execute_batch("UPDATE profiles SET name = 'Autre'")
+            .unwrap();
+        for table in ["sync_profiles", "sync_changes", "sync_operations"] {
+            assert_eq!(
+                count(&format!("SELECT count(*) FROM {table}")),
+                0,
+                "{table}"
+            );
+        }
     }
 }

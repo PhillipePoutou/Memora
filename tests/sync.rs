@@ -1756,6 +1756,9 @@ fn documents_and_the_school_connection_never_leave() {
              INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
                  notice, digest, consented_utc, next_utc)
              VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'ZZEMPREINTE', 0, 0);
+             INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
+                 document_version, content)
+             VALUES ('{0}', '{1}', 'ZZCLEBROUILLON', 0, 1, '{{\"title\":\"ZZBROUILLON\"}}');
              INSERT INTO extraction_erasures(profile_id, request_key, analyst, reference,
                  since_utc, next_utc) VALUES ('{0}', 'ZZCLE', 'ZZSERVICE', 'ZZREFERENCE', 0, 0)",
             owner.as_str(),
@@ -1790,6 +1793,7 @@ fn documents_and_the_school_connection_never_leave() {
     for table in [
         "documents",
         "extractions",
+        "course_drafts",
         "schools",
         "school_grades",
         "timetable_slots",

@@ -1,4 +1,4 @@
-use super::{Result, Store, StoreError, courses::exists, extractions};
+use super::{Result, Store, StoreError, course_drafts, courses::exists, extractions};
 use crate::{
     domain::{
         document::{
@@ -162,6 +162,7 @@ fn apply(
                              AND p.origin = t.origin)",
                 [owner.as_str(), document.id.as_str()],
             )?;
+            course_drafts::forget_text(db, owner, &document.id)?;
         }
         Change::Order(order) => {
             let known: HashSet<&PageId> = document.pages.iter().map(|page| &page.id).collect();

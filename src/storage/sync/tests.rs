@@ -89,6 +89,12 @@ const APART: &[Sorted] = &[
         "",
         "request_key analyst reference since_utc next_utc",
     ),
+    // Brouillons de cours (#29) : seul le cours accepté part, comme un cours saisi.
+    (
+        "course_drafts",
+        "",
+        "document_id request_key version updated_utc document_version content",
+    ),
     // Import de Pronote (#27) : accord, connexion et correspondances restent ici.
     (
         "schools",

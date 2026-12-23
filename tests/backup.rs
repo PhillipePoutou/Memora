@@ -529,13 +529,18 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
 /// profil actif, le rattachement à un compte, la synchronisation (`tests/account.rs`,
-/// `tests/sync.rs`) et l'analyse des documents restent sur l'appareil.
+/// `tests/sync.rs`), l'analyse des documents et les brouillons de cours restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
         .into_iter()
         .filter(|(table, _)| {
-            let kept = ["active_profile", "account_links", "settled_lines"];
+            let kept = [
+                "active_profile",
+                "account_links",
+                "settled_lines",
+                "course_drafts",
+            ];
             !kept.contains(&table.as_str())
                 && !table.starts_with("sync_")
                 && !table.starts_with("extraction")
@@ -1482,6 +1487,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(20, include_bytes!("data/schema-20.memora"));
     still_restored(21, include_bytes!("data/schema-21.memora"));
     still_restored(22, include_bytes!("data/schema-22.memora"));
+    still_restored(23, include_bytes!("data/schema-23.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1517,7 +1523,7 @@ fn write_reference_archive() {
     disputed(&db, &owner);
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-22.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-23.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
@@ -2126,14 +2132,17 @@ fn documents_leave_only_when_asked() {
             assert!(!written.contains(absent), "{absent}");
         }
     }
-    // L'accord et les tâches restent sur l'appareil.
+    // L'accord, les tâches et les brouillons restent sur l'appareil.
     Connection::open(first.path())
         .unwrap()
         .execute_batch(&format!(
             "INSERT INTO extraction_access(profile_id, since_utc, notice) VALUES ('{0}', 0, 1);
              INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
                  notice, digest, consented_utc, next_utc)
-             VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'x', 0, 0)",
+             VALUES ('{0}', 'ZZCLE', '{1}', 'transcribe', 'ZZSERVICE', 1, 'x', 0, 0);
+             INSERT INTO course_drafts(profile_id, document_id, request_key, updated_utc,
+                 document_version, content)
+             VALUES ('{0}', '{1}', 'ZZBROUILLON', 0, 1, '{{}}')",
             owner.as_str(),
             id.as_str()
         ))
@@ -2142,6 +2151,7 @@ fn documents_leave_only_when_asked() {
     assert_eq!(export.summary.documents, weight);
     let written = String::from_utf8(export.bytes.clone()).unwrap();
     assert!(!written.contains("ZZCLE") && !written.contains("ZZSERVICE"));
+    assert!(!written.contains("ZZBROUILLON"));
 
     let elsewhere = Store::open(second.path()).unwrap();
     let restored = restore(&elsewhere, &export.bytes, OnDuplicate::Refuse).unwrap();

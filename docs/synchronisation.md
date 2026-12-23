@@ -27,7 +27,7 @@ Facultative et désactivée au départ. Le cœur tient le journal, fusionne et c
 
 Un envoi vise 2 Mio, pour une connexion lente. Une demande s’arrête après 60 secondes : sur une connexion très lente, une page de lecture chargée d’images peut ne jamais arriver. À revoir avant une ouverture. Les images d’une fiche partent avant elle, en plusieurs envois s’il le faut.
 
-Les documents (#28) n’ont pas de transfert : rien n’en part, même avec l’accord sur les copies. De Pronote (#27) ne partent que les matières et les notes, avec leur nom et la mention qu’elles viennent d’un import. Son jeton est dans le stockage sécurisé du système, hors de la base.
+Les documents (#28) n’ont pas de transfert : rien n’en part, même avec l’accord sur les copies. Un brouillon de cours (#29) non plus : seul le cours accepté part, comme un cours saisi. De Pronote (#27) ne partent que les matières et les notes, avec leur nom et la mention qu’elles viennent d’un import. Son jeton est dans le stockage sécurisé du système, hors de la base.
 
 Une nouvelle table ou colonne doit être classée dans `src/storage/sync/tests.rs` : elle part, avec ses déclencheurs, ou elle reste. Rien ne part par défaut.
 

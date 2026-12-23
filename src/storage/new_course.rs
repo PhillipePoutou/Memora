@@ -39,7 +39,7 @@ impl NewCourses for Store {
     }
 }
 
-fn submitted(
+pub(super) fn submitted(
     db: &Connection,
     owner: &ProfileId,
     key: &RequestKey,
@@ -98,7 +98,11 @@ fn chapter_of(
     Ok(Write::Done(found))
 }
 
-fn create(db: &Connection, owner: &ProfileId, form: &NewCourse) -> Result<Write<CreatedCourse>> {
+pub(super) fn create(
+    db: &Connection,
+    owner: &ProfileId,
+    form: &NewCourse,
+) -> Result<Write<CreatedCourse>> {
     let Some(subject) = &form.subject else {
         return Ok(Write::Refused(Invalid::MissingSubject));
     };

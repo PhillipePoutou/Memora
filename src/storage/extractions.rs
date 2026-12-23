@@ -24,6 +24,13 @@ const COLUMNS: &str = "request_key, document_id, purpose, analyst, consented_utc
     next_utc, digest, reference, attempts";
 const RUNNING: &str = "state IN ('queued', 'sending', 'waiting')";
 
+/// Demandes que cette version sait mener. Une autre reste en base, sans retenir les
+/// tâches suivantes.
+fn known_purposes() -> String {
+    let codes = Purpose::ALL.map(|purpose| format!("'{}'", purpose.code()));
+    format!("purpose IN ({})", codes.join(", "))
+}
+
 fn task(row: &Row<'_>) -> rusqlite::Result<Result<Task>> {
     let (purpose, state): (String, String) = (row.get(2)?, row.get(5)?);
     let cause: Option<String> = row.get(6)?;
@@ -267,7 +274,9 @@ impl Extractions for Store {
         tx.query_row(
             &format!(
                 "SELECT {COLUMNS} FROM extractions WHERE profile_id = ? AND document_id = ?
-                 ORDER BY rowid DESC LIMIT 1"
+                     AND {}
+                 ORDER BY rowid DESC LIMIT 1",
+                known_purposes()
             ),
             [owner.as_str(), document.as_str()],
             task,
@@ -290,10 +299,12 @@ impl Extractions for Store {
             .query_row(
                 &format!(
                     "SELECT {COLUMNS} FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                         AND {known}
                          AND (state <> 'sending' OR next_utc <= ?3)
                          AND (consented_utc <= ?3 - {LIFETIME_SECONDS} OR (analyst = ?2
                              AND (next_utc <= ?3 OR next_utc > ?3 + {LONGEST_WAIT})))
-                     ORDER BY rowid LIMIT 1"
+                     ORDER BY rowid LIMIT 1",
+                    known = known_purposes()
                 ),
                 params![owner.as_str(), analyst, now_utc],
                 task,
@@ -396,13 +407,14 @@ impl Extractions for Store {
                              THEN min(iif(next_utc > ?3 + {LONGEST_WAIT}, ?3, next_utc),
                                  consented_utc + {LIFETIME_SECONDS})
                          ELSE consented_utc + {LIFETIME_SECONDS} END AS next_utc
-                     FROM extractions WHERE profile_id = ?1 AND {RUNNING}
+                     FROM extractions WHERE profile_id = ?1 AND {RUNNING} AND {known}
                      UNION ALL
                      SELECT iif(analyst = ?2,
                          min(iif(next_utc > ?3 + {LONGEST_WAIT}, ?3, next_utc),
                              since_utc + {ERASURE_SECONDS}),
                          since_utc + {ERASURE_SECONDS})
-                     FROM extraction_erasures WHERE profile_id = ?1)"
+                     FROM extraction_erasures WHERE profile_id = ?1)",
+                known = known_purposes()
             ),
             params![owner.as_str(), analyst, now_utc],
             |r| r.get(0),
@@ -453,6 +465,31 @@ impl Extractions for Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une demande d'un type inconnu, plus ancienne, ne retient pas la suivante.
+    #[test]
+    fn an_unknown_purpose_does_not_block_the_others() {
+        let store = Store::open(":memory:").unwrap();
+        let owner = ProfileId::new("p");
+        (store.0)
+            .execute_batch(
+                "INSERT INTO profiles(id, name) VALUES ('p', 'P');
+                 INSERT INTO documents(id, profile_id) VALUES ('d', 'p');
+                 INSERT INTO extractions(profile_id, request_key, document_id, purpose, analyst,
+                     notice, digest, consented_utc, next_utc)
+                 VALUES ('p', 'x', 'd', 'inconnu', 'a', 1, '', 0, 0),
+                     ('p', 'k', 'd', 'transcribe', 'a', 1, '', 0, 5)",
+            )
+            .unwrap();
+        let due = store.due_extraction(&owner, Some("a"), 10).unwrap();
+        assert_eq!(due.map(|task| task.key), Some(RequestKey::new("k")));
+        assert_eq!(store.next_extraction(&owner, Some("a"), 0), Ok(Some(5)));
+        let last = store
+            .last_extraction(&owner, &DocumentId::new("d"))
+            .unwrap();
+        let last = last.flatten().map(|task| task.key);
+        assert_eq!(last, Some(RequestKey::new("k")));
+    }
 
     #[test]
     fn every_state_and_cause_is_read_back() {

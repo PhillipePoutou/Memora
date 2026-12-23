@@ -90,8 +90,9 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         // Le schéma 19 n'ajoute que le rattachement à un compte, qui reste sur l'appareil.
         18 | 19 => Some(SCHEMA_18),
         20 => Some(SCHEMA_20),
-        21 => Some(SCHEMA_21),
-        22 => Some(SCHEMA_22),
+        // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
+        21 | 22 => Some(SCHEMA_21),
+        23 => Some(SCHEMA_23),
         _ => None,
     }
 }
@@ -349,7 +350,7 @@ const SCHEMA_21: &[Spec] = &{
 /// Résultats contradictoires d'un même J, en attente d'un choix, et liens entre les cycles
 /// d'une même cible (#44). Les réglages et le journal de synchronisation restent sur
 /// l'appareil, avec les choix déjà faits.
-const SCHEMA_22: &[Spec] = &{
+const SCHEMA_23: &[Spec] = &{
     let mut all = [table("cycle_disputes", "id cycle_id content"); SCHEMA_21.len() + 2];
     all[SCHEMA_21.len() + 1] = keyed("cycle_links", "cycle_id previous_id joined");
     let mut index = 0;
@@ -1301,10 +1302,10 @@ mod tests {
                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
                 "active_profile",
             );
-            // Ce qui ne concerne que cet appareil et son compte. L'analyse (#28) y reste
-            // aussi : ni accord, ni tâche, ni clé ne part.
+            // Ce qui ne concerne que cet appareil et son compte. L'analyse (#28) et les
+            // brouillons de cours (#29) y restent aussi.
             tables.retain(|table| {
-                !["account_links", "settled_lines"].contains(&table.as_str())
+                !["account_links", "settled_lines", "course_drafts"].contains(&table.as_str())
                     && !table.starts_with("sync_")
                     && !table.starts_with("extraction")
             });

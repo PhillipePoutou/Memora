@@ -22,6 +22,7 @@ mod accounts;
 mod archives;
 mod backup;
 mod capacity;
+mod course_drafts;
 mod courses;
 mod documents;
 mod engine;
