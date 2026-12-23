@@ -27,6 +27,7 @@ pub mod reschedule;
 pub mod review;
 pub mod session;
 pub mod sheet;
+pub mod sound;
 pub mod subject;
 pub mod subject_icon;
 pub mod suggestion;

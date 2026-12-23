@@ -19,6 +19,7 @@ use memora::{
         reminder::{Kind, Setting, Settings},
         reschedule::{Postponement, Preview},
         review::{self as reviewing, Finished, Review, ReviewId},
+        sound::SoundSettings,
         subject::IconId,
         subject::{Subject, SubjectDetails, SubjectId},
     },
@@ -31,7 +32,7 @@ use memora::{
         new_course, planning, preparations,
         profiles::{self, Profiles},
         redistribution::{self, Outcome},
-        reminders, reschedule, review, subjects,
+        reminders, reschedule, review, sounds, subjects,
     },
 };
 use std::{
@@ -288,6 +289,20 @@ impl Session {
 
     pub fn set_reminder(&self, kind: Kind, setting: Setting) -> Result<(), Problem> {
         reminders::set(&self.store, self.owner()?, kind, setting)
+    }
+
+    pub fn sounds(&self) -> Result<SoundSettings, Problem> {
+        sounds::settings(&self.store, self.owner()?)
+    }
+
+    pub fn set_sounds(&self, settings: SoundSettings) -> Result<(), Problem> {
+        sounds::set(&self.store, self.owner()?, settings)
+    }
+
+    /// Vrai quand plus aucun J n'est à faire aujourd'hui, retards compris.
+    pub fn nothing_due(&self) -> Result<bool, Problem> {
+        let due = group::due(&self.store, self.owner()?, self.now())?;
+        Ok(due.groups.is_empty())
     }
 
     pub fn chapters(&self, subject: &SubjectId) -> Result<Vec<Chapter>, Problem> {

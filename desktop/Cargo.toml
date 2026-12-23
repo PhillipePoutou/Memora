@@ -14,6 +14,9 @@ chrono = { version = "0.4", default-features = false }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 iana-time-zone = "0.1"
+# Sons (#37) : lecture seule, sans décodeur, les échantillons sont calculés ici. MIT ou
+# Apache-2.0.
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
 # Fiches (#48) : décoder et réduire les photos avant de les ajouter. MIT ou Apache-2.0,
 # déjà compilée pour GPUI.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

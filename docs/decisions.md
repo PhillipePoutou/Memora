@@ -10,7 +10,7 @@ Les dernières réponses du brainstorming remplacent les variantes antérieures.
 | Contenu | Matière et chapitre obligatoires, checklist libre et indépendante du score, aide sur difficulté | Les notions signalées ont-elles un cycle autonome ou une répétition ciblée dans le cours ? Saisie en masse à confirmer |
 | Contrôles | Plusieurs chapitres, préparation adaptative, poursuite après contrôle | Combiner une préparation avec un J le même jour ? Définir la moyenne pondérée et le traitement des absences |
 | Archives | Conserver et ressortir les J finis | Cycle d’entretien distinct depuis J1 (#45). Le J160 a été retiré |
-| Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, préférences sonores, disponibilité des widgets natifs |
+| Interface | Orbite, quatre satellites en taille standard, rotation, anneau et thèmes | Logo Memora, animation finale par défaut, disponibilité des widgets natifs |
 | Connexions | Mode autonome. Reprise de l’intégration Pronote du POC (décidé le 23 décembre 2026), saisie manuelle toujours complète. Voir l’[audit](audit-pronote.md) | Avis juridique (CGVU, mineurs), validation réelle champ par champ, licence de Memora, programme partenaire, prise en charge par établissement, fournisseur IA, coûts, conservation |
 | Technique | Tests de référence et découpage proposés | Pile, hébergement, identité, déploiement et autorisations à confirmer |
 
@@ -81,7 +81,7 @@ Options prudentes et réversibles, à confirmer. Le sélecteur, l’aperçu et l
 | Matières proposées | Ajoutées avec `generic` : aucune icône n’est déduite du nom |
 | Choix à l’écran | Dans Matières, après l’ajout : la saisie d’une matière ne propose pas d’icône. Rien n’est écrit avant « Enregistrer l’icône » |
 | Taille | 16 px au zoom 100 %, comme le texte. Sur un bouton, posé sur le fond de la fenêtre pour que la couleur reste lisible |
-| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Contrôles, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
+| Écrans | Aujourd’hui, Planning, Statistiques et Matières. La séance, Évaluations, Emploi du temps, Nouveau J et Cartes gardent la pastille. J finis ne montre que le nom |
 
 ## Choix provisoires des plafonds (#13)
 
@@ -244,7 +244,7 @@ Options réversibles, à confirmer.
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Contrôles (#14) | Écran à part, « Évaluations » depuis #51. Prochains contrôles, annulés compris, puis les passés, le plus récent en tête, pour corriger une date mal saisie. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
 | Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule. Limite connue : aperçu et écriture ne sont pas atomiques, une préparation acceptée dans une autre fenêtre entre les deux serait retirée sans avoir été montrée |
-| Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Contrôles, sans confirmation ni retour en arrière |
+| Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Évaluations, sans confirmation ni retour en arrière |
 | Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. L’élève peut les garder ainsi, les déplacer ou modifier ses plafonds. Un jour rempli par des préparations seules n’a aucun J à lister, et l’écran le dit |
@@ -672,3 +672,19 @@ Options réversibles, à confirmer, surtout les dessins : la galerie de référe
 | Bouton indisponible | Grisé, toujours atteint au clavier et annoncé « Indisponible ». Seulement pour les périodes des Statistiques, pour l’instant |
 | Logo | Écho Indigo dans le menu. Variantes monochromes dessinées, pas encore utilisées. Ni icône de lancement ni export |
 | Textes | Police du système. Corps de 15 pixels, titres de 27 et 17, précisions de 13, le tout suivant le zoom |
+
+## Choix provisoires des sons (#37)
+
+Options prudentes et réversibles, à confirmer. Les sons n’ont pas encore été écoutés par l’élève.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Au départ | Coupés, volume 40 %. Un son ne surprend personne en classe ou en bibliothèque |
+| Réglage | Un seul interrupteur pour tous les sons, et cinq volumes : 20, 40, 60, 80 et 100 %. Par profil, dans deux préférences (ADR-001) : aucune migration, et la sauvegarde les emporte |
+| Catalogue | Validation d’un J : deux notes montantes. Fin de journée : quatre notes. Calculés par `desktop/src/audio/synth.rs`, sans fichier audio |
+| Fin de journée | Plus aucun J à faire, retards compris. Son son remplace celui de la validation. Les préparations de contrôle, qui ne sont pas des J, ne comptent pas et ne sonnent pas |
+| Événement redit | Un J ne sonne qu’une fois, et la fin de journée une fois par jour et par profil, tant que Memora reste ouvert. Après un redémarrage, une reprise en apprentissage terminée peut l’annoncer de nouveau |
+| Aperçu | Joue même sons coupés, au volume choisi. N’écrit rien |
+| Mode silencieux | Le volume et la coupure du système s’appliquent. « Ne pas déranger » et « Concentration » ne sont pas consultés, et l’écran le dit |
+| Échec | Sans périphérique ou sortie refusée, silence sans message. La sortie s’ouvre sur un fil à part, le temps d’un son |
+

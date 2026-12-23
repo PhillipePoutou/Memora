@@ -32,6 +32,7 @@ mod review;
 mod scene;
 mod sheet_form;
 mod sheet_view;
+pub mod sounds;
 #[cfg(test)]
 pub use sheet_view::image as sheet_image;
 pub mod statistics;
@@ -192,6 +193,7 @@ pub const TOPICS: [(&str, &[Topic]); 4] = [
                 profiles::SECTION.id,
                 limits::SECTION.id,
                 reminders::SECTION.id,
+                sounds::SECTION.id,
                 backup::SECTION.id,
             ],
         }],
@@ -230,6 +232,7 @@ pub fn sections() -> Vec<Section> {
         archives::SECTION,
         statistics::SECTION,
         reminders::SECTION,
+        sounds::SECTION,
         profiles::SECTION,
         backup::SECTION,
         display::SECTION,

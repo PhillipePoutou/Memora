@@ -3,6 +3,7 @@
 //! - `paths` et `session` : dossier de données et cas d'usage du cœur, sans interface.
 //! - `files` et `pictures` : fichiers choisis, impression et réduction des images.
 //! - `state` : état partagé par les écrans.
+//! - `audio` : sons facultatifs, calculés puis joués hors du fil d'affichage.
 //! - `motion` : réglage système de réduction des animations.
 //! - `window` : fenêtre, menus, raccourcis et navigation.
 //! - `screens` : un fichier par écran.
@@ -10,6 +11,7 @@
 // Pas de console derrière la fenêtre sous Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod audio;
 mod draft;
 mod files;
 mod labels;
