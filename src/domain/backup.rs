@@ -18,6 +18,7 @@
 //! Les sommes de contrôle repèrent un fichier abîmé. Elles ne prouvent pas son
 //! origine : le contenu reste une saisie non fiable, à valider après lecture.
 use super::profile::ProfileId;
+use serde::de::{DeserializeSeed, Deserializer, Error, SeqAccess, Visitor};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{self, BufRead, Read};
@@ -478,24 +479,96 @@ impl Archive {
     }
 }
 
+/// Une ligne est reçue d'ailleurs : ses valeurs se lisent une à une, et rien n'est
+/// construit de ce qui n'est pas admis.
 fn row(record: &[u8], width: usize) -> Result<Vec<Cell>, Refusal> {
-    let values: Vec<Value> = serde_json::from_slice(record).map_err(|_| Refusal::Corrupted)?;
-    if values.len() != width {
-        return Err(Refusal::Corrupted);
+    let mut input = serde_json::Deserializer::from_slice(record);
+    let cells = Row(width)
+        .deserialize(&mut input)
+        .map_err(|_| Refusal::Corrupted)?;
+    input.end().map_err(|_| Refusal::Corrupted)?;
+    Ok(cells)
+}
+
+/// Liste d'exactement ce nombre de valeurs.
+struct Row(usize);
+
+impl<'de> DeserializeSeed<'de> for Row {
+    type Value = Vec<Cell>;
+
+    fn deserialize<D: Deserializer<'de>>(self, input: D) -> Result<Self::Value, D::Error> {
+        input.deserialize_seq(self)
     }
-    values
-        .into_iter()
-        .map(|value| match value {
-            Value::Null => Ok(Cell::Null),
-            Value::String(text) => Ok(Cell::Text(text)),
-            Value::Number(n) => n
-                .as_i64()
-                .filter(|n| n.unsigned_abs() <= MAX_INTEGER as u64)
-                .map(Cell::Integer)
-                .ok_or(Refusal::Corrupted),
-            _ => Err(Refusal::Corrupted),
-        })
-        .collect()
+}
+
+impl<'de> Visitor<'de> for Row {
+    type Value = Vec<Cell>;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} valeurs", self.0)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut values: A) -> Result<Self::Value, A::Error> {
+        let mut cells = Vec::with_capacity(self.0);
+        while cells.len() < self.0 {
+            match values.next_element_seed(Scalar)? {
+                Some(cell) => cells.push(cell),
+                None => return Err(A::Error::custom("valeur manquante")),
+            }
+        }
+        // Une valeur de trop arrête la lecture sans être lue.
+        values.next_element_seed(Excess)?;
+        Ok(cells)
+    }
+}
+
+struct Excess;
+
+impl<'de> DeserializeSeed<'de> for Excess {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, _: D) -> Result<(), D::Error> {
+        Err(D::Error::custom("valeur de trop"))
+    }
+}
+
+/// `null`, entier ou texte. Une liste, un objet, un booléen ou un décimal est
+/// refusé dès son début.
+struct Scalar;
+
+impl<'de> DeserializeSeed<'de> for Scalar {
+    type Value = Cell;
+
+    fn deserialize<D: Deserializer<'de>>(self, input: D) -> Result<Cell, D::Error> {
+        input.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Scalar {
+    type Value = Cell;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("null, un entier ou un texte")
+    }
+
+    fn visit_unit<E: Error>(self) -> Result<Cell, E> {
+        Ok(Cell::Null)
+    }
+
+    fn visit_i64<E: Error>(self, n: i64) -> Result<Cell, E> {
+        if n.unsigned_abs() > MAX_INTEGER as u64 {
+            return Err(E::custom("entier trop grand"));
+        }
+        Ok(Cell::Integer(n))
+    }
+
+    fn visit_u64<E: Error>(self, n: u64) -> Result<Cell, E> {
+        self.visit_i64(i64::try_from(n).map_err(|_| E::custom("entier trop grand"))?)
+    }
+
+    fn visit_str<E: Error>(self, text: &str) -> Result<Cell, E> {
+        Ok(Cell::Text(text.to_owned()))
+    }
 }
 
 #[cfg(test)]
@@ -609,5 +682,30 @@ mod tests {
         assert_eq!(refused(usize::MAX, &endless), Some(Refusal::TooLarge));
         assert_eq!(refused(3, &endless), Some(Refusal::Corrupted));
         assert_eq!(refused(usize::MAX, b"[]\n"), Some(Refusal::Corrupted));
+    }
+
+    #[test]
+    fn a_line_holds_only_the_expected_simple_values() {
+        assert_eq!(
+            row(br#"[null,-2,"a"]"#, 3),
+            Ok(vec![Cell::Null, Cell::Integer(-2), Cell::Text("a".into())])
+        );
+        let refused: [&[u8]; 9] = [
+            br#"[null,-2,"a",0]"#,
+            br#"[null,-2]"#,
+            br#"[null,-2,["a"]]"#,
+            br#"[null,-2,{"a":0}]"#,
+            br#"[null,-2,true]"#,
+            br#"[null,-2,1.5]"#,
+            br#"[null,-2,9007199254740993]"#,
+            br#"[null,-2,"a"]0"#,
+            br#"{"a":0}"#,
+        ];
+        for line in refused {
+            assert_eq!(row(line, 3), Err(Refusal::Corrupted), "{line:?}");
+        }
+        // La lecture s'arrête à la première valeur de trop, sans lire la suite.
+        let unfinished = br#"[0,[[[[[[["#;
+        assert_eq!(row(unfinished, 1), Err(Refusal::Corrupted));
     }
 }

@@ -8,6 +8,7 @@
 pub use super::picture::{MAX_IMAGE_BYTES, MAX_SIDE, Picture};
 use super::{profile::Invalid, subject::spaced};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value, json, value::RawValue};
 use std::collections::BTreeMap;
 
@@ -427,8 +428,7 @@ impl Sheet {
         picture: &mut dyn FnMut(&Value) -> Option<Picture>,
         part: &mut dyn FnMut(i64) -> Option<String>,
     ) -> Result<Self, Invalid> {
-        let envelope: BTreeMap<String, &RawValue> =
-            serde_json::from_str(text).map_err(|_| Invalid::SheetFormat)?;
+        let envelope = at_most::<Envelope<'_>>(text, Invalid::SheetFormat)?.0;
         let field = |key: &str| envelope.get(key).map(|raw| raw.get());
         let format: Option<String> = field("format").and_then(|r| serde_json::from_str(r).ok());
         let version: Option<u64> = field("version").and_then(|r| serde_json::from_str(r).ok());
@@ -441,12 +441,8 @@ impl Sheet {
         let title: String = field("title")
             .and_then(|r| serde_json::from_str(r).ok())
             .ok_or(Invalid::SheetFormat)?;
-        let blocks: Vec<&RawValue> = field("blocks")
-            .and_then(|r| serde_json::from_str(r).ok())
-            .ok_or(Invalid::SheetFormat)?;
-        if blocks.len() > MAX_BLOCKS {
-            return Err(Invalid::SheetTooLarge);
-        }
+        let blocks = field("blocks").ok_or(Invalid::SheetFormat)?;
+        let blocks = at_most::<Blocks<'_>>(blocks, Invalid::SheetFormat)?.0;
         let mut pictures = 0;
         let mut spans = MAX_SPANS;
         let blocks = blocks
@@ -490,6 +486,101 @@ pub(crate) fn cited_pictures(
         .collect()
 }
 
+/// Un numéro de bloc, largement.
+const MAX_REFERENCE_BYTES: usize = 64;
+/// L'enveloppe a quatre champs ; une version plus récente en aura quelques-uns de
+/// plus.
+const MAX_ENVELOPE_FIELDS: usize = 16;
+
+/// Liste ou objet lu élément par élément, et refusé au premier de trop : sa taille
+/// ne décide jamais de la mémoire prise.
+trait Bounded<'de>: Sized {
+    fn read<D: Deserializer<'de>>(input: D, over: &mut bool) -> Result<Self, D::Error>;
+}
+
+fn at_most<'de, T: Bounded<'de>>(text: &'de str, invalid: Invalid) -> Result<T, Invalid> {
+    let mut over = false;
+    let mut input = serde_json::Deserializer::from_str(text);
+    let read = T::read(&mut input, &mut over).and_then(|read| input.end().map(|()| read));
+    read.map_err(|_| {
+        if over {
+            Invalid::SheetTooLarge
+        } else {
+            invalid
+        }
+    })
+}
+
+/// Lève le drapeau sans rien lire de l'élément.
+struct Excess<'a>(&'a mut bool);
+
+impl<'de> DeserializeSeed<'de> for Excess<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, _: D) -> Result<(), D::Error> {
+        *self.0 = true;
+        Err(D::Error::custom("élément de trop"))
+    }
+}
+
+struct Envelope<'de>(BTreeMap<String, &'de RawValue>);
+
+impl<'de> Bounded<'de> for Envelope<'de> {
+    fn read<D: Deserializer<'de>>(input: D, over: &mut bool) -> Result<Self, D::Error> {
+        struct Fields<'a>(&'a mut bool);
+        impl<'de> Visitor<'de> for Fields<'_> {
+            type Value = Envelope<'de>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("un objet")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut fields = BTreeMap::new();
+                for _ in 0..MAX_ENVELOPE_FIELDS {
+                    let Some((key, value)) = map.next_entry()? else {
+                        return Ok(Envelope(fields));
+                    };
+                    fields.insert(key, value);
+                }
+                if map.next_key_seed(Excess(self.0))?.is_some() {
+                    return Err(A::Error::custom("champ de trop"));
+                }
+                Ok(Envelope(fields))
+            }
+        }
+        input.deserialize_map(Fields(over))
+    }
+}
+
+struct Blocks<'de>(Vec<&'de RawValue>);
+
+impl<'de> Bounded<'de> for Blocks<'de> {
+    fn read<D: Deserializer<'de>>(input: D, over: &mut bool) -> Result<Self, D::Error> {
+        struct Items<'a>(&'a mut bool);
+        impl<'de> Visitor<'de> for Items<'_> {
+            type Value = Blocks<'de>;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("une liste")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut blocks = Vec::new();
+                while blocks.len() < MAX_BLOCKS {
+                    let Some(block) = seq.next_element()? else {
+                        return Ok(Blocks(blocks));
+                    };
+                    blocks.push(block);
+                }
+                seq.next_element_seed(Excess(self.0))?;
+                Ok(Blocks(blocks))
+            }
+        }
+        input.deserialize_seq(Items(over))
+    }
+}
+
 /// Image écrite dans le document lui-même.
 pub(crate) fn inline_picture(value: &Value) -> Option<Picture> {
     let fields = value.as_object().filter(|f| f.len() == 1)?;
@@ -499,6 +590,10 @@ pub(crate) fn inline_picture(value: &Value) -> Option<Picture> {
 
 /// Numéro d'un bloc gardé à part : `{"part":3}` et rien d'autre.
 fn reference(raw: &str) -> Option<i64> {
+    // Plus long, ce n'en est pas un : inutile d'en construire les champs.
+    if raw.len() > MAX_REFERENCE_BYTES {
+        return None;
+    }
     let fields: BTreeMap<String, i64> = serde_json::from_str(raw).ok()?;
     fields.get("part").copied().filter(|_| fields.len() == 1)
 }
@@ -709,6 +804,30 @@ fn decode_block(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La liste des blocs et l'enveloppe s'arrêtent au premier élément de trop, sans
+    /// lire la suite, ici inachevée.
+    #[test]
+    fn stops_at_the_first_block_or_field_too_many() {
+        let block = r#"{"type":"x","v":1}"#;
+        let head = r#"{"format":"memora.fiche","version":1,"title":"t","blocks":["#;
+        let blocks = |count| vec![block; count].join(",");
+        let decode = |text: &str| Sheet::decode_with(text, &mut |_| None, &mut |_| None);
+        let full = decode(&format!("{head}{}]}}", blocks(MAX_BLOCKS)));
+        assert_eq!(full.map(|sheet| sheet.blocks.len()), Ok(MAX_BLOCKS));
+        let over = format!("{head}{}]}}", blocks(MAX_BLOCKS + 1));
+        assert_eq!(decode(&over), Err(Invalid::SheetTooLarge));
+        let unfinished = format!("[{},[[[[", blocks(MAX_BLOCKS));
+        assert_eq!(
+            at_most::<Blocks<'_>>(&unfinished, Invalid::SheetFormat).err(),
+            Some(Invalid::SheetTooLarge)
+        );
+        let fields: Vec<String> = (0..=MAX_ENVELOPE_FIELDS)
+            .map(|n| format!(r#""{n}":0"#))
+            .collect();
+        let wide = format!("{{{}}}", fields.join(","));
+        assert_eq!(decode(&wide), Err(Invalid::SheetTooLarge));
+    }
 
     /// Une image citée par un bloc gardé à part compte comme les autres, sinon la
     /// sauvegarde la croirait retirée de la fiche.

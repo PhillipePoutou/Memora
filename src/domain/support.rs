@@ -103,11 +103,16 @@ pub(crate) fn layout(segments: &[Segment]) -> (String, Vec<Range<usize>>) {
     (text, gaps)
 }
 
-/// Inverse de [`layout`]. Rien si les octets ne découpent pas ce texte.
-pub(crate) fn cut(text: &str, gaps: &[Range<usize>]) -> Option<Vec<Segment>> {
+/// Inverse de [`layout`]. Rien si les octets ne découpent pas ce texte. Les trous
+/// se lisent un à un : le premier faux arrête tout.
+pub(crate) fn cut(
+    text: &str,
+    gaps: impl IntoIterator<Item = Option<Range<usize>>>,
+) -> Option<Vec<Segment>> {
     let mut segments = Vec::new();
     let mut done = 0;
     for gap in gaps {
+        let gap = gap?;
         let before = text.get(done..gap.start)?;
         let hidden = text.get(gap.clone()).filter(|hidden| !hidden.is_empty())?;
         if !before.is_empty() {
@@ -143,7 +148,7 @@ fn checked(segments: Vec<Segment>) -> Result<Vec<Segment>, Invalid> {
     {
         return Err(Invalid::SplitCharacter);
     }
-    cut(&text, &gaps).ok_or(Invalid::SplitCharacter)
+    cut(&text, gaps.into_iter().map(Some)).ok_or(Invalid::SplitCharacter)
 }
 
 /// Rédaction saisie par l'élève.

@@ -18,7 +18,7 @@ use memora::{
         program::{LyceeGrade, Program},
         redistribution::Origin,
         reminder::{Kind as ReminderKind, Setting},
-        sheet::{Block, Figure, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
+        sheet::{Block, Figure, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES, MAX_PICTURES, Picture, Sheet},
         subject::{PALETTE, SubjectDetails},
         support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
@@ -1225,6 +1225,10 @@ fn a_revision_that_would_not_reopen_is_refused() {
         rewrite(repeated(20), Some(large)),
         rewrite(titled.into(), None),
         rewrite(repeated(1), Some(titled.into())),
+        // Plus de blocs qu'une fiche n'en a, puis un document valable mais plus long
+        // que ce que l'application écrit.
+        rewrite(vec![r#"{"type":"x","v":1}"#; 501].join(","), None),
+        rewrite(" ".repeat(MAX_DOCUMENT_BYTES) + &repeated(1), None),
     ]
     .iter()
     .enumerate()
