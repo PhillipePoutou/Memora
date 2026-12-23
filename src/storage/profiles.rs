@@ -119,7 +119,7 @@ fn require(db: &Connection, id: &ProfileId) -> Result<Profile> {
     read(db, id)?.ok_or(StoreError::Unreadable("profil"))
 }
 
-fn read(db: &Connection, id: &ProfileId) -> Result<Option<Profile>> {
+pub(super) fn read(db: &Connection, id: &ProfileId) -> Result<Option<Profile>> {
     let row = db
         .query_row(
             "SELECT version, created_utc, name, establishment, time_zone

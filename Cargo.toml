@@ -10,8 +10,8 @@ base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { version = "0.10.4", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
-# Lecture bornée d'une donnée reçue, valeur par valeur.
-serde = "1"
+# Lecture bornée d'une donnée reçue, valeur par valeur. `derive` : objets synchronisés (#44).
+serde = { version = "1", features = ["derive"] }
 # Archive de sauvegarde (#42) : lecture stricte du JSON et sommes de contrôle.
 # `raw_value` garde au caractère près les blocs inconnus d'une fiche (#48).
 serde_json = { version = "1", features = ["raw_value"] }

@@ -1,0 +1,1186 @@
+//! Synchronisation facultative (#44), contre un service fictif en mémoire qui suit le
+//! contrat de `docs/serveur.md`. Données fictives seulement.
+mod common;
+
+use chrono::NaiveDate;
+use common::TempDb;
+use memora::{
+    domain::{
+        account::{AccountId, RemoteProfileId},
+        capacity::Limit,
+        course::{ChapterDetails, ChapterId, CourseDetails, CourseId, NotionDetails},
+        cycle::{Cycle, CycleId, CycleState, Target},
+        engine::Score,
+        exam::{ExamDetails, ExamKind},
+        preferences::Preferences,
+        profile::{ProfileDetails, ProfileId},
+        program::{LyceeGrade, Program},
+        sheet::{Block, Figure, Picture, Sheet, Span},
+        subject::{PALETTE, SubjectDetails, SubjectId},
+        support::{Content, Draft, Filter, Kind, Support},
+        sync::{
+            Dispute, Notice, Operation, Page, Position, Receipt, Received, RemoteState, Settings,
+            Usage, Verdict,
+        },
+    },
+    storage::{Store, StoreError},
+    usecases::{
+        Error, accounts, capacity, courses, disputes, engine, exams, new_course, profiles,
+        reschedule, review, sheets, subjects, supports,
+        sync::{self, Failure, Remote, RemoteCopy, RemoteError, Synced},
+    },
+};
+use rusqlite::Connection;
+use serde_json::Value;
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, HashMap},
+    rc::Rc,
+};
+
+/// Midi UTC, le 21 décembre 2026.
+const J0: i64 = 1_797_854_400;
+const TEXT: &str = "2026-12";
+const KEY: &str = "0d0d0d0d-0000-4000-8000-000000000001";
+
+fn on(days: i64) -> i64 {
+    J0 + days * 86_400
+}
+
+fn date(day: &str) -> NaiveDate {
+    day.parse().unwrap()
+}
+
+fn account(last: char) -> AccountId {
+    AccountId::new(&format!("0f0f0f0f-0000-4000-8000-00000000000{last}")).unwrap()
+}
+
+fn remote() -> RemoteProfileId {
+    RemoteProfileId::new("0e0e0e0e-0000-4000-8000-000000000001").unwrap()
+}
+
+#[derive(Default)]
+struct Cloud {
+    settings: Settings,
+    name: String,
+    epoch: i64,
+    head: i64,
+    /// Curseurs antérieurs refusés.
+    purged: i64,
+    objects: BTreeMap<(String, String), (i64, Option<Value>)>,
+    answered: HashMap<String, i64>,
+    /// Marques d'effacement qui survivent à une base restaurée.
+    erased: Vec<(String, String)>,
+    /// Tout ce qui est parti d'un appareil, en texte.
+    sent: String,
+    calls: usize,
+    page: usize,
+}
+
+impl Cloud {
+    fn new() -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(Self {
+            name: "Élève".into(),
+            page: 7,
+            ..Self::default()
+        }))
+    }
+    fn count(&self, kind: &str) -> usize {
+        let of = |((k, _), (_, content)): (&(String, String), &(i64, Option<Value>))| {
+            k == kind && content.is_some()
+        };
+        self.objects.iter().filter(|o| of(*o)).count()
+    }
+}
+
+/// Panne au n-ième appel : avant que le service ne le reçoive, ou après.
+#[derive(Clone, Copy)]
+enum Fault {
+    Before(usize),
+    After(usize),
+}
+
+struct Session<'a> {
+    cloud: Rc<RefCell<Cloud>>,
+    account: AccountId,
+    fault: Option<Fault>,
+    calls: usize,
+    /// Ce qu'un autre appareil fait entre la lecture et l'envoi.
+    meanwhile: Option<Box<dyn FnOnce() + 'a>>,
+}
+
+impl Session<'_> {
+    fn new(cloud: &Rc<RefCell<Cloud>>) -> Self {
+        Self {
+            cloud: cloud.clone(),
+            account: account('a'),
+            fault: None,
+            calls: 0,
+            meanwhile: None,
+        }
+    }
+
+    fn call<T>(
+        &mut self,
+        work: impl FnOnce(&mut Cloud) -> Result<T, RemoteError>,
+    ) -> Result<T, RemoteError> {
+        self.calls += 1;
+        self.cloud.borrow_mut().calls += 1;
+        if matches!(self.fault, Some(Fault::Before(at)) if at == self.calls) {
+            return Err(RemoteError::Offline);
+        }
+        let answer = work(&mut self.cloud.borrow_mut());
+        if matches!(self.fault, Some(Fault::After(at)) if at == self.calls) {
+            return Err(RemoteError::Offline);
+        }
+        answer
+    }
+}
+
+impl Remote for Session<'_> {
+    fn account(&self) -> &AccountId {
+        &self.account
+    }
+    fn state(&mut self, _: &RemoteProfileId) -> Result<RemoteState, RemoteError> {
+        self.call(|cloud| {
+            Ok(RemoteState {
+                name: cloud.name.clone(),
+                settings: cloud.settings,
+                epoch: Some(cloud.epoch.to_string()),
+            })
+        })
+    }
+    fn notify(&mut self, _: &RemoteProfileId, notice: &Notice) -> Result<(), RemoteError> {
+        self.call(|cloud| {
+            match notice {
+                Notice::Agree { usage, text } => {
+                    if text != TEXT {
+                        return Err(RemoteError::ConsentOutdated);
+                    }
+                    match usage {
+                        Usage::Reviews => cloud.settings.reviews = true,
+                        Usage::Documents => cloud.settings.documents = true,
+                    }
+                }
+                Notice::Withdraw { usage, erase } => {
+                    match usage {
+                        Usage::Reviews => cloud.settings.reviews = false,
+                        Usage::Documents => cloud.settings.documents = false,
+                    }
+                    if *usage == Usage::Reviews && *erase {
+                        cloud.objects.clear();
+                        cloud.answered.clear();
+                        (cloud.head, cloud.purged) = (0, 0);
+                        cloud.epoch += 1;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+    fn rename(&mut self, _: &RemoteProfileId, name: &str) -> Result<(), RemoteError> {
+        self.call(|cloud| {
+            cloud.name = name.into();
+            Ok(())
+        })
+    }
+    fn pull(&mut self, _: &RemoteProfileId, from: &Position) -> Result<Page, RemoteError> {
+        self.call(|cloud| {
+            if !cloud.settings.reviews {
+                return Err(RemoteError::Inactive);
+            }
+            if from.epoch != cloud.epoch.to_string() {
+                return Err(RemoteError::EpochChanged);
+            }
+            if from.cursor > 0 && from.cursor < cloud.purged && !from.whole {
+                return Err(RemoteError::CursorExpired);
+            }
+            let mut objects: Vec<_> = cloud
+                .objects
+                .iter()
+                .filter(|(_, (revision, _))| *revision > from.cursor)
+                .map(|((kind, id), (revision, content))| Received {
+                    kind: kind.clone(),
+                    id: id.clone(),
+                    revision: *revision,
+                    content: content.clone(),
+                })
+                .collect();
+            objects.sort_by_key(|o| o.revision);
+            let more = objects.len() > cloud.page;
+            objects.truncate(cloud.page);
+            let next = match (more, objects.last()) {
+                (true, Some(last)) => last.revision,
+                _ => cloud.head,
+            };
+            Ok(Page {
+                objects,
+                next,
+                more,
+            })
+        })
+    }
+    fn push(
+        &mut self,
+        _: &RemoteProfileId,
+        epoch: &str,
+        operations: &[Operation],
+    ) -> Result<Vec<Receipt>, RemoteError> {
+        if let Some(work) = self.meanwhile.take() {
+            work();
+        }
+        self.call(|cloud| {
+            if !cloud.settings.reviews {
+                return Err(RemoteError::Inactive);
+            }
+            if epoch != cloud.epoch.to_string() {
+                return Err(RemoteError::EpochChanged);
+            }
+            let answer = |o: &Operation| {
+                let content = o.content.as_ref().map(Value::to_string);
+                cloud.sent.push_str(&format!(
+                    "{} {} {}\n",
+                    o.kind.name(),
+                    o.id,
+                    content.unwrap_or_default()
+                ));
+                let at = (o.kind.name().to_owned(), o.id.clone());
+                if let Some(revision) = cloud.answered.get(&o.key) {
+                    return (Verdict::Accepted, *revision);
+                }
+                let known = cloud.objects.get(&at).map(|(revision, _)| *revision);
+                if known.is_none() && cloud.erased.contains(&at) {
+                    return (Verdict::Deleted, 0);
+                }
+                let revision = known.unwrap_or(0);
+                if revision != o.base {
+                    return (Verdict::Conflict, revision);
+                }
+                if known.is_none() && o.content.is_none() {
+                    return (Verdict::Accepted, 0);
+                }
+                cloud.head += 1;
+                cloud.objects.insert(at, (cloud.head, o.content.clone()));
+                cloud.answered.insert(o.key.clone(), cloud.head);
+                (Verdict::Accepted, cloud.head)
+            };
+            let answers: Vec<_> = operations.iter().map(answer).collect();
+            let receipt = |(o, (verdict, revision)): (&Operation, (Verdict, i64))| Receipt {
+                key: o.key.clone(),
+                verdict,
+                revision,
+            };
+            Ok(operations.iter().zip(answers).map(receipt).collect())
+        })
+    }
+}
+
+struct Device {
+    db: TempDb,
+    store: Store,
+    owner: ProfileId,
+}
+
+impl Device {
+    /// Premier appareil : profil créé ici puis rattaché.
+    fn first() -> Self {
+        let db = TempDb::new("sync-first");
+        let store = Store::open(db.path()).unwrap();
+        let details = ProfileDetails {
+            name: "Élève".into(),
+            program: Some(Program::Lycee {
+                grade: LyceeGrade::Terminale,
+                track: None,
+                specialties: vec!["Spécialité fictive".into()],
+            }),
+            establishment: Some("ZZETABLISSEMENT".into()),
+            time_zone: "Europe/Paris".parse().unwrap(),
+            preferences: Preferences::default(),
+        };
+        let mine = profiles::create(&store, details).unwrap();
+        let owner = mine.id;
+        let request = accounts::confirm(&store, &owner, mine.version, &account('a')).unwrap();
+        accounts::complete(&store, &owner, &request.request_key, &remote()).unwrap();
+        Self { db, store, owner }
+    }
+
+    /// Autre appareil, qui ouvre le même profil.
+    fn other() -> Self {
+        let db = TempDb::new("sync-other");
+        let store = Store::open(db.path()).unwrap();
+        let zone = "Europe/Paris".parse().unwrap();
+        let mine = sync::receive_profile(&store, &account('a'), &copy(), zone).unwrap();
+        let owner = mine.id;
+        Self { db, store, owner }
+    }
+
+    fn agree(self) -> Self {
+        sync::agree(&self.store, &self.owner, Usage::Reviews, TEXT).unwrap();
+        self
+    }
+
+    fn try_sync(&self, session: &mut Session) -> Result<Synced, Failure<StoreError>> {
+        sync::run(&self.store, session, &self.owner)
+    }
+
+    #[track_caller]
+    fn sync(&self, cloud: &Rc<RefCell<Cloud>>) {
+        assert_eq!(self.try_sync(&mut Session::new(cloud)), Ok(Synced::Done));
+        assert_eq!(self.situation().waiting, 0);
+    }
+
+    fn situation(&self) -> memora::domain::sync::Situation {
+        sync::situation(&self.store, &self.owner).unwrap()
+    }
+
+    fn sql(&self) -> Connection {
+        Connection::open(self.db.path()).unwrap()
+    }
+
+    /// Tout ce qui doit être pareil partout, sans les identifiants de profil.
+    fn dump(&self) -> String {
+        let db = self.sql();
+        let mut all = String::new();
+        for (table, columns) in SHARED {
+            let filter = match *table {
+                "profiles" => "id",
+                _ => "profile_id",
+            };
+            let list = columns.split(' ').collect::<Vec<_>>().join(", ");
+            let sql = format!("SELECT {list} FROM {table} WHERE {filter} = ? ORDER BY {list}");
+            let mut statement = db.prepare(&sql).unwrap();
+            let mut rows = statement.query([self.owner.as_str()]).unwrap();
+            while let Some(row) = rows.next().unwrap() {
+                all.push_str(table);
+                for at in 0..columns.split(' ').count() {
+                    all.push_str(&format!(" {:?}", row.get_ref(at).unwrap()));
+                }
+                all.push('\n');
+            }
+        }
+        all
+    }
+
+    fn cycle(&self, id: &CycleId) -> Cycle {
+        courses::cycle(&self.store, &self.owner, id).unwrap()
+    }
+
+    /// Fait la séance attendue le jour `day`.
+    fn run(&self, cycle: &CycleId, day: i64, percent: i64) {
+        let session = review::open(&self.store, &self.owner, cycle, on(day)).unwrap();
+        let id = &session.review.id;
+        let score = Score::new(percent).unwrap();
+        let version = review::confirm_score(&self.store, &self.owner, id, score)
+            .unwrap()
+            .version;
+        review::finish(&self.store, &self.owner, id, version, &session.key, on(day)).unwrap();
+    }
+
+    fn scores(&self, cycle: &CycleId) -> Vec<u8> {
+        let attempts = engine::attempts(&self.store, &self.owner, cycle).unwrap();
+        attempts.iter().map(|a| a.score.percent()).collect()
+    }
+
+    fn disputes(&self) -> Vec<Dispute> {
+        disputes::list(&self.store, &self.owner).unwrap()
+    }
+
+    fn choose(&self, percent: u8) -> Result<Cycle, Error<StoreError>> {
+        let dispute = &self.disputes()[0];
+        let choices = &dispute.choices;
+        let choice = choices
+            .iter()
+            .find(|c| c.attempt.score.percent() == percent);
+        let choice = &choice.unwrap().id;
+        disputes::choose(
+            &self.store,
+            &self.owner,
+            &dispute.cycle,
+            dispute.version,
+            choice,
+        )
+    }
+}
+
+const SHARED: &[(&str, &str)] = &[
+    ("profiles", "name time_zone"),
+    (
+        "profile_programs",
+        "revision kind level track course since_utc",
+    ),
+    ("profile_program_items", "revision position label"),
+    ("weekly_limits", "weekday revisions"),
+    ("leave_days", "day"),
+    (
+        "subjects",
+        "id created_utc name color icon coefficient difficulty",
+    ),
+    ("chapters", "id subject_id title description"),
+    ("courses", "id chapter_id title description day deadline"),
+    ("notions", "id course_id position title difficult"),
+    ("decks", "id subject_id name"),
+    ("exams", "id subject_id kind day state outcome score out_of"),
+    ("exam_chapters", "exam_id chapter_id"),
+    ("preparations", "id exam_id chapter_id day done_day"),
+    (
+        "cycles",
+        "id chapter_id course_id notion_id start_day state version rule_version step lost_step due_day created_utc",
+    ),
+    (
+        "cycle_results",
+        "id cycle_id cycle_version day rule_version step threshold score due_day",
+    ),
+    (
+        "interval_adjustments",
+        "cycle_id cycle_version observed percent window_days days",
+    ),
+    (
+        "review_moves",
+        "cycle_id cycle_version origin from_day to_day",
+    ),
+    (
+        "reviews",
+        "id cycle_id cycle_version version score reason next_step next_lost next_due",
+    ),
+    ("review_items", "review_id notion_id position title checked"),
+    ("cycle_disputes", "id cycle_id content"),
+    ("settled_lines", "cycle_id line"),
+    ("supports", "id subject_id deck_id kind version"),
+    (
+        "support_versions",
+        "support_id version front back gaps blocks",
+    ),
+    ("support_links", "support_id chapter_id course_id notion_id"),
+    ("support_parts", "support_id number data"),
+];
+
+fn copy() -> RemoteCopy {
+    RemoteCopy {
+        remote: remote(),
+        request_key: KEY.into(),
+        name: "Élève".into(),
+    }
+}
+
+struct Lesson {
+    subject: SubjectId,
+    chapter: ChapterId,
+    course: CourseId,
+    cycle: CycleId,
+}
+
+fn lesson(device: &Device) -> Lesson {
+    let (store, owner) = (&device.store, &device.owner);
+    let details = SubjectDetails {
+        teacher: Some("ZZENSEIGNANT".into()),
+        ..SubjectDetails::new("Matière fictive", PALETTE[0])
+    };
+    let subject = subjects::create(store, owner, details).unwrap().id;
+    let form = new_course::draft(store, owner, J0).unwrap();
+    let form = memora::domain::new_course::NewCourse {
+        subject: Some(subject.clone()),
+        chapter: memora::domain::new_course::ChapterChoice::Titled("Chapitre fictif".into()),
+        notions: vec![NotionDetails::new("Une"), NotionDetails::new("Deux")],
+        ..form
+    };
+    let created = new_course::submit(store, owner, form).unwrap();
+    Lesson {
+        subject,
+        chapter: created.course.chapter_id.clone(),
+        course: created.course.id,
+        cycle: created.cycle.id,
+    }
+}
+
+/// Deux appareils à jour, avec un cours dont le J0 est fait.
+fn pair() -> (Rc<RefCell<Cloud>>, Device, Device, Lesson) {
+    let cloud = Cloud::new();
+    let (a, b) = (Device::first().agree(), Device::other().agree());
+    let lesson = lesson(&a);
+    a.run(&lesson.cycle, 0, 80);
+    a.sync(&cloud);
+    b.sync(&cloud);
+    assert_eq!(a.dump(), b.dump());
+    (cloud, a, b, lesson)
+}
+
+/// Chacun relit ce que l'autre a envoyé, puis plus rien ne bouge.
+#[track_caller]
+fn converge(cloud: &Rc<RefCell<Cloud>>, a: &Device, b: &Device) {
+    for device in [a, b, a, b] {
+        device.sync(cloud);
+    }
+    assert_eq!(a.dump(), b.dump());
+    let head = cloud.borrow().head;
+    a.sync(cloud);
+    b.sync(cloud);
+    assert_eq!(cloud.borrow().head, head, "plus rien à échanger");
+}
+
+/// Cartes puis fiches.
+fn library(store: &Store, owner: &ProfileId) -> Vec<Support> {
+    let of = |kind| supports::library(store, owner, kind, &Filter::default()).unwrap();
+    [of(Kind::Card), of(Kind::Sheet)].concat()
+}
+
+fn card(front: &str) -> Content {
+    Content::Card {
+        front: front.into(),
+        back: "Verso".into(),
+    }
+}
+
+/// PNG dont seule la structure compte.
+fn picture(seed: u32) -> Picture {
+    let chunk = |name: &[u8], data: &[u8]| {
+        let length = u32::try_from(data.len()).unwrap().to_be_bytes();
+        [&length[..], name, data, &[0; 4]].concat()
+    };
+    let header = [
+        &seed.to_be_bytes()[..],
+        &1u32.to_be_bytes(),
+        &[8, 2, 0, 0, 0],
+    ]
+    .concat();
+    let png = [
+        b"\x89PNG\r\n\x1a\n".to_vec(),
+        chunk(b"IHDR", &header),
+        chunk(b"IDAT", &[7; 8]),
+        chunk(b"IEND", &[]),
+    ];
+    Picture::new(&png.concat()).unwrap()
+}
+
+fn sheet(title: &str, seeds: &[u32]) -> Sheet {
+    let mut blocks = vec![Block::Text(vec![Span::plain(title)])];
+    blocks.extend(seeds.iter().map(|seed| {
+        Block::Illustration(Figure {
+            picture: picture(*seed),
+            alt: "Image fictive".into(),
+            caption: String::new(),
+        })
+    }));
+    Sheet {
+        title: title.into(),
+        blocks,
+    }
+}
+
+#[test]
+fn an_attached_profile_sends_nothing_before_its_own_agreement() {
+    let cloud = Cloud::new();
+    let a = Device::first();
+    lesson(&a);
+    let mut session = Session::new(&cloud);
+    assert_eq!(a.try_sync(&mut session), Ok(Synced::Off));
+    assert_eq!(cloud.borrow().calls, 0);
+    let shown = a.situation();
+    assert_eq!((shown.settings, shown.waiting), (Settings::default(), 0));
+    // Rien n'est même noté.
+    let noted: i64 = a
+        .sql()
+        .query_row("SELECT count(*) FROM sync_changes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(noted, 0);
+
+    // L'accord sur les copies seul ne lance rien non plus.
+    sync::agree(&a.store, &a.owner, Usage::Documents, TEXT).unwrap();
+    assert_eq!(a.try_sync(&mut session), Ok(Synced::Off));
+    assert!(cloud.borrow().sent.is_empty() && cloud.borrow().objects.is_empty());
+
+    // Un profil non rattaché ne peut pas donner d'accord.
+    accounts::detach(&a.store, &a.owner).unwrap();
+    let refused = sync::agree(&a.store, &a.owner, Usage::Reviews, TEXT);
+    assert_eq!(refused, Err(Error::Conflict));
+    assert_eq!(a.try_sync(&mut session), Ok(Synced::Off));
+}
+
+#[test]
+fn every_kind_of_data_reaches_the_other_device() {
+    let (cloud, a, b, l) = pair();
+    let (store, owner) = (&a.store, &a.owner);
+    let deck = supports::create_deck(store, owner, &l.subject, "Paquet").unwrap();
+    let draft = Draft {
+        subject_id: l.subject.clone(),
+        deck_id: Some(deck.id.clone()),
+        content: card("Recto"),
+        links: vec![Target::Course(l.course.clone())],
+    };
+    let made = supports::create(store, owner, draft).unwrap();
+    supports::edit(store, owner, &made.id, made.version, card("Recto corrigé")).unwrap();
+    let links = [Target::Chapter(l.chapter.clone())];
+    sheets::create(store, owner, &l.subject, sheet("Fiche", &[1, 2]), &links).unwrap();
+    let exam = ExamDetails::new(
+        l.subject.clone(),
+        vec![l.chapter.clone()],
+        ExamKind::Test,
+        date("2027-01-15"),
+    );
+    exams::create(store, owner, exam).unwrap();
+    let mut limits = capacity::settings(store, owner).unwrap();
+    limits
+        .capacity
+        .set_weekly(chrono::Weekday::Mon, Some(Limit::new(3)));
+    capacity::save(store, owner, limits.version, &limits.capacity).unwrap();
+    a.run(&l.cycle, 1, 80);
+    converge(&cloud, &a, &b);
+    let dump = b.dump();
+    for table in [
+        "weekly_limits",
+        "decks",
+        "exams",
+        "exam_chapters",
+        "reviews",
+        "review_items",
+        "support_versions",
+        "support_links",
+        "support_parts",
+    ] {
+        assert!(dump.contains(&format!("{table} ")), "{table}");
+    }
+    let all = library(&b.store, &b.owner);
+    assert_eq!(all.len(), 2);
+
+    // Ce qui ne part jamais n'est nulle part dans les envois.
+    let sent = &cloud.borrow().sent;
+    assert!(!sent.contains("ZZ"));
+    assert!(!sent.contains("request_key") && !sent.contains("teacher"));
+    // Et l'appareil d'origine l'a gardé.
+    let kept = subjects::get(&a.store, &a.owner, &l.subject).unwrap();
+    assert_eq!(kept.details.teacher.as_deref(), Some("ZZENSEIGNANT"));
+}
+
+#[test]
+fn identical_results_converge_without_duplicate() {
+    let (cloud, a, b, l) = pair();
+    a.run(&l.cycle, 1, 70);
+    b.run(&l.cycle, 1, 70);
+    converge(&cloud, &a, &b);
+    assert_eq!(a.scores(&l.cycle), [80, 70]);
+    assert!(a.disputes().is_empty() && b.disputes().is_empty());
+    // Une séance de plus sur l'un prolonge la même histoire.
+    a.run(&l.cycle, 5, 80);
+    b.sync(&cloud);
+    converge(&cloud, &a, &b);
+    assert_eq!(b.scores(&l.cycle).len(), 3);
+}
+
+#[test]
+fn different_results_wait_for_a_choice_then_give_one_score_and_one_date() {
+    for kept in [40, 90] {
+        let (cloud, a, b, l) = pair();
+        a.run(&l.cycle, 1, 40);
+        b.run(&l.cycle, 1, 90);
+        converge(&cloud, &a, &b);
+        for device in [&a, &b] {
+            assert_eq!(device.situation().disputes, 1);
+            let disputes = device.disputes();
+            let dispute = &disputes[0];
+            assert_eq!(dispute.subject_name, "Matière fictive");
+            assert_eq!(dispute.chapter_title, "Chapitre fictif");
+            let shown =
+                |c: &memora::domain::sync::Choice| (c.current, c.attempt.score.percent(), c.later);
+            let shown: Vec<_> = dispute.choices.iter().map(shown).collect();
+            // Le premier reçu reste en vigueur.
+            assert_eq!(shown, [(true, 40, 0), (false, 90, 0)]);
+            assert!(dispute.choices[0].due < dispute.choices[1].due);
+            assert_eq!(device.scores(&l.cycle), [80, 40]);
+        }
+
+        let chosen = b.choose(kept).unwrap();
+        assert!(b.disputes().is_empty());
+        converge(&cloud, &a, &b);
+        for device in [&a, &b] {
+            assert_eq!(device.scores(&l.cycle), [80, kept]);
+            assert_eq!(device.cycle(&l.cycle).due, chosen.due);
+            assert_eq!(device.situation().disputes, 0);
+        }
+        // La date est celle que donne le moteur sur un appareil seul.
+        let alone = Device::first();
+        let same = lesson(&alone);
+        alone.run(&same.cycle, 0, 80);
+        alone.run(&same.cycle, 1, kept.into());
+        let expected = alone.cycle(&same.cycle);
+        assert_eq!(
+            (chosen.due, chosen.step, chosen.lost),
+            (expected.due, expected.step, expected.lost)
+        );
+        // Et la suite continue partout.
+        let next = (chosen.due.unwrap() - date("2026-12-21")).num_days();
+        a.run(&l.cycle, next, 100);
+        converge(&cloud, &a, &b);
+        assert_eq!(b.scores(&l.cycle), [80, kept, 100]);
+    }
+}
+
+#[test]
+fn a_dispute_blocks_nothing_and_the_same_choice_twice_is_one() {
+    let (cloud, a, b, l) = pair();
+    a.run(&l.cycle, 1, 40);
+    b.run(&l.cycle, 1, 90);
+    converge(&cloud, &a, &b);
+    // Une séance de plus avant de choisir.
+    a.run(&l.cycle, 2, 80);
+    converge(&cloud, &a, &b);
+    let choices = &b.disputes()[0].choices;
+    assert_eq!((choices[0].later, choices[1].later), (1, 0));
+    // Une version périmée est refusée, un choix inconnu aussi.
+    let dispute = &b.disputes()[0];
+    let choose = |version, id: &str| disputes::choose(&b.store, &b.owner, &l.cycle, version, id);
+    let stale = choose(dispute.version - 1, &dispute.choices[0].id);
+    assert_eq!(stale, Err(Error::Conflict));
+    assert_eq!(choose(dispute.version, "zz"), Err(Error::NotFound));
+
+    // Le même choix fait hors ligne des deux côtés.
+    a.choose(90).unwrap();
+    b.choose(90).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(a.scores(&l.cycle), [80, 90]);
+    assert!(a.disputes().is_empty());
+}
+
+#[test]
+fn opposite_choices_and_a_late_device_lose_nothing() {
+    let (cloud, a, b, l) = pair();
+    let late = Device::other().agree();
+    late.sync(&cloud);
+    late.run(&l.cycle, 1, 40);
+    a.run(&l.cycle, 1, 40);
+    b.run(&l.cycle, 1, 90);
+    converge(&cloud, &a, &b);
+    a.choose(40).unwrap();
+    b.choose(90).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(
+        a.situation().disputes,
+        1,
+        "la question est posée de nouveau"
+    );
+    a.choose(90).unwrap();
+    converge(&cloud, &a, &b);
+    // Le troisième appareil arrive avec le résultat déjà écarté.
+    late.sync(&cloud);
+    converge(&cloud, &a, &late);
+    assert_eq!(late.scores(&l.cycle), [80, 90]);
+    assert!(late.disputes().is_empty());
+}
+
+#[test]
+fn a_move_and_a_result_on_two_devices_keep_the_result() {
+    let (cloud, a, b, l) = pair();
+    a.run(&l.cycle, 1, 80);
+    converge(&cloud, &a, &b);
+    let due = a.cycle(&l.cycle).due.unwrap();
+    let days = (due - date("2026-12-21")).num_days();
+    let to = due + chrono::Days::new(1);
+    let shown = reschedule::preview(&a.store, &a.owner, &l.cycle, to, on(2)).unwrap();
+    reschedule::confirm(&a.store, &a.owner, &shown, true, on(2)).unwrap();
+    // Seul, le déplacement passe.
+    converge(&cloud, &a, &b);
+    assert_eq!(b.cycle(&l.cycle).due, Some(to));
+    // Un autre déplacement, pendant qu'une séance est faite ailleurs.
+    let further = to + chrono::Days::new(1);
+    let shown = reschedule::preview(&a.store, &a.owner, &l.cycle, further, on(2)).unwrap();
+    reschedule::confirm(&a.store, &a.owner, &shown, true, on(2)).unwrap();
+    b.run(&l.cycle, days + 1, 90);
+    converge(&cloud, &a, &b);
+    assert_eq!(a.scores(&l.cycle), [80, 80, 90]);
+    assert!(a.disputes().is_empty());
+}
+
+#[test]
+fn a_cut_at_any_moment_loses_and_duplicates_nothing() {
+    // Combien d'appels fait l'échange complet.
+    let scenario = |fault: Option<Fault>| {
+        let (cloud, a, b, l) = pair();
+        a.run(&l.cycle, 1, 40);
+        let links = [Target::Course(l.course.clone())];
+        sheets::create(&a.store, &a.owner, &l.subject, sheet("Fiche", &[1]), &links).unwrap();
+        a.sync(&cloud);
+        b.run(&l.cycle, 1, 90);
+        for front in ["Un", "Deux", "Trois"] {
+            let draft = Draft {
+                subject_id: l.subject.clone(),
+                deck_id: None,
+                content: card(front),
+                links: Vec::new(),
+            };
+            supports::create(&b.store, &b.owner, draft).unwrap();
+        }
+        cloud.borrow_mut().page = 2;
+        let mut session = Session::new(&cloud);
+        session.fault = fault;
+        session.meanwhile = Some(Box::new(|| {
+            a.run(&l.cycle, 2, 80);
+            a.sync(&cloud);
+        }));
+        let first = b.try_sync(&mut session);
+        let calls = session.calls;
+        if fault.is_some() {
+            assert_eq!(first, Err(Failure::Remote(RemoteError::Offline)));
+            // Arrêt brutal : la base est relue depuis le disque, et la séance suivante
+            // se fait sans attendre le service.
+            let store = Store::open(b.db.path()).unwrap();
+            assert!(courses::cycle(&store, &b.owner, &l.cycle).is_ok());
+            let again = sync::run(&store, &mut Session::new(&cloud), &b.owner);
+            assert_eq!(again, Ok(Synced::Done));
+        }
+        converge(&cloud, &a, &b);
+        assert_eq!(a.situation().disputes, 1);
+        assert_eq!(cloud.borrow().count("support"), 4);
+        assert_eq!(cloud.borrow().count("cycle"), 1);
+        let library = library(&a.store, &a.owner);
+        assert_eq!(library.len(), 4);
+        calls
+    };
+    let calls = scenario(None);
+    assert!(calls >= 6);
+    for at in 1..=calls {
+        scenario(Some(Fault::Before(at)));
+        scenario(Some(Fault::After(at)));
+    }
+}
+
+#[test]
+fn an_operation_is_repeated_as_it_was_even_if_the_object_changed_since() {
+    let (cloud, a, b, l) = pair();
+    let rename = |title: &str| {
+        let chapter = courses::chapter(&a.store, &a.owner, &l.chapter).unwrap();
+        let details = ChapterDetails {
+            title: title.into(),
+            ..chapter.details
+        };
+        courses::update_chapter(&a.store, &a.owner, &l.chapter, chapter.version, details).unwrap();
+    };
+    rename("Premier");
+    let mut session = Session::new(&cloud);
+    // Lecture de l'état, page, puis envoi dont la réponse se perd.
+    session.fault = Some(Fault::After(3));
+    assert!(a.try_sync(&mut session).is_err());
+    rename("Second");
+    converge(&cloud, &a, &b);
+    let title = |d: &Device| courses::chapter(&d.store, &d.owner, &l.chapter).unwrap();
+    assert_eq!(title(&b).details.title, "Second");
+    let sent = &cloud.borrow().sent;
+    assert_eq!(sent.matches("Premier").count(), 2);
+    assert_eq!(cloud.borrow().count("chapter"), 1);
+}
+
+#[test]
+fn a_text_changed_on_both_devices_is_kept_twice() {
+    let (cloud, a, b, l) = pair();
+    let (store, owner) = (&a.store, &a.owner);
+    let made = sheets::create(store, owner, &l.subject, sheet("Fiche", &[1]), &[]).unwrap();
+    let draft = Draft {
+        subject_id: l.subject.clone(),
+        deck_id: None,
+        content: card("Recto"),
+        links: Vec::new(),
+    };
+    let plain = supports::create(store, owner, draft).unwrap();
+    converge(&cloud, &a, &b);
+    let edit = |d: &Device, title: &str, seeds: &[u32]| {
+        sheets::save(
+            &d.store,
+            &d.owner,
+            &made.id,
+            made.version,
+            sheet(title, seeds),
+        )
+        .unwrap();
+    };
+    edit(&a, "Version A", &[1, 2]);
+    edit(&b, "Version B", &[3]);
+    // Un côté réécrit la carte, l'autre la relie à un cours : rien à dupliquer.
+    supports::edit(
+        &a.store,
+        &a.owner,
+        &plain.id,
+        plain.version,
+        card("Corrigé"),
+    )
+    .unwrap();
+    let target = Target::Course(l.course.clone());
+    supports::attach(&b.store, &b.owner, &plain.id, &target).unwrap();
+    converge(&cloud, &a, &b);
+    let library = library(&b.store, &b.owner);
+    assert_eq!(library.len(), 3);
+    let mut titles: Vec<_> = library
+        .iter()
+        .filter(|s| s.id != plain.id)
+        .map(|s| sheets::open(&a.store, &a.owner, &s.id).unwrap().sheet)
+        .map(|s| (s.title.clone(), s.blocks.len()))
+        .collect();
+    titles.sort();
+    assert_eq!(titles, [("Version A".into(), 3), ("Version B".into(), 2)]);
+    let both = supports::support(&a.store, &a.owner, &plain.id).unwrap();
+    let front = supports::history(&a.store, &a.owner, &plain.id).unwrap();
+    assert_eq!((front.len(), both.links), (2, vec![target]));
+}
+
+#[test]
+fn a_deletion_reaches_every_device_and_its_pictures_leave() {
+    let (cloud, a, b, l) = pair();
+    let (store, owner) = (&a.store, &a.owner);
+    let first = sheets::create(store, owner, &l.subject, sheet("Une", &[1, 2]), &[]).unwrap();
+    sheets::create(store, owner, &l.subject, sheet("Deux", &[2]), &[]).unwrap();
+    let deck = supports::create_deck(store, owner, &l.subject, "Paquet").unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 2);
+    supports::delete(store, owner, &first.id, first.version).unwrap();
+    supports::delete_deck(store, owner, &deck.id, deck.version).unwrap();
+    // Pendant ce temps, l'autre range une carte dans ce paquet.
+    let draft = Draft {
+        subject_id: l.subject.clone(),
+        deck_id: Some(deck.id.clone()),
+        content: card("Recto"),
+        links: Vec::new(),
+    };
+    let card = supports::create(&b.store, &b.owner, draft).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 1);
+    let gone = supports::support(&b.store, &b.owner, &first.id);
+    assert_eq!(gone.err(), Some(Error::NotFound));
+    let kept = supports::support(&a.store, &a.owner, &card.id).unwrap();
+    assert_eq!(kept.deck_id, None);
+    // Une image supprimée peut revenir dans une autre fiche.
+    sheets::create(store, owner, &l.subject, sheet("Trois", &[1]), &[]).unwrap();
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("picture"), 2);
+}
+
+#[test]
+fn two_cycles_opened_for_the_same_course_become_one() {
+    for (first, second) in [(70, 70), (40, 90)] {
+        let (cloud, a, b, l) = pair();
+        let details = CourseDetails {
+            title: Some("Second cours".into()),
+            ..CourseDetails::new(date("2026-12-21"))
+        };
+        let course = courses::create_course(&a.store, &a.owner, &l.chapter, details).unwrap();
+        converge(&cloud, &a, &b);
+        let target = Target::Course(course.id);
+        let open = |d: &Device| {
+            courses::open_cycle(&d.store, &d.owner, &target, date("2026-12-21"))
+                .unwrap()
+                .id
+        };
+        let (mine, theirs) = (open(&a), open(&b));
+        a.run(&mine, 0, first);
+        b.run(&theirs, 0, second);
+        converge(&cloud, &a, &b);
+        let active = |d: &Device| {
+            let all = courses::cycles(&d.store, &d.owner, &target).unwrap();
+            assert_eq!(all.len(), 1);
+            assert_eq!(all[0].state, CycleState::Active);
+            all[0].id.clone()
+        };
+        assert_eq!(active(&a), mine.clone().min_by_text(theirs.clone()));
+        assert_eq!(active(&b), active(&a));
+        let expected = usize::from(first != second);
+        assert_eq!(a.situation().disputes, expected);
+        assert_eq!(cloud.borrow().count("cycle"), 2);
+    }
+}
+
+trait MinByText {
+    fn min_by_text(self, other: Self) -> Self;
+}
+
+impl MinByText for CycleId {
+    fn min_by_text(self, other: Self) -> Self {
+        if self.as_str() < other.as_str() {
+            self
+        } else {
+            other
+        }
+    }
+}
+
+#[test]
+fn an_expired_session_and_a_foreign_account_change_nothing() {
+    let (cloud, a, _, l) = pair();
+    a.run(&l.cycle, 1, 80);
+    let before = a.dump();
+    let mut foreign = Session::new(&cloud);
+    foreign.account = account('b');
+    assert_eq!(a.try_sync(&mut foreign), Err(Failure::WrongAccount));
+    assert_eq!(foreign.calls, 0);
+
+    /// Session refusée par le service.
+    struct Expired(AccountId);
+    impl Remote for Expired {
+        fn account(&self) -> &AccountId {
+            &self.0
+        }
+        fn state(&mut self, _: &RemoteProfileId) -> Result<RemoteState, RemoteError> {
+            Err(RemoteError::SessionExpired)
+        }
+        fn notify(&mut self, _: &RemoteProfileId, _: &Notice) -> Result<(), RemoteError> {
+            Err(RemoteError::SessionExpired)
+        }
+        fn rename(&mut self, _: &RemoteProfileId, _: &str) -> Result<(), RemoteError> {
+            Err(RemoteError::SessionExpired)
+        }
+        fn pull(&mut self, _: &RemoteProfileId, _: &Position) -> Result<Page, RemoteError> {
+            Err(RemoteError::SessionExpired)
+        }
+        fn push(
+            &mut self,
+            _: &RemoteProfileId,
+            _: &str,
+            _: &[Operation],
+        ) -> Result<Vec<Receipt>, RemoteError> {
+            Err(RemoteError::SessionExpired)
+        }
+    }
+    let expired = sync::run(&a.store, &mut Expired(account('a')), &a.owner);
+    assert_eq!(expired, Err(Failure::Remote(RemoteError::SessionExpired)));
+    assert_eq!(a.dump(), before);
+    a.run(&l.cycle, 5, 80);
+    a.sync(&cloud);
+}
+
+#[test]
+fn stopping_is_immediate_and_reaches_the_other_devices() {
+    let (cloud, a, b, l) = pair();
+    sync::stop(&a.store, &a.owner, Usage::Reviews, true).unwrap();
+    a.run(&l.cycle, 1, 80);
+    let sent = cloud.borrow().sent.len();
+    // Hors ligne d'abord : le retrait attend, rien ne part.
+    let mut offline = Session::new(&cloud);
+    offline.fault = Some(Fault::Before(1));
+    assert!(a.try_sync(&mut offline).is_err());
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), Ok(Synced::Off));
+    assert_eq!(cloud.borrow().sent.len(), sent);
+    assert!(cloud.borrow().objects.is_empty(), "copie effacée");
+    // Plus aucun appel ensuite.
+    let calls = cloud.borrow().calls;
+    assert_eq!(a.try_sync(&mut Session::new(&cloud)), Ok(Synced::Off));
+    assert_eq!(cloud.borrow().calls, calls);
+
+    // L'autre appareil s'arrête aussi, sans rien perdre.
+    let before = b.dump();
+    assert_eq!(b.try_sync(&mut Session::new(&cloud)), Ok(Synced::Withdrawn));
+    assert!(!b.situation().settings.reviews);
+    assert_eq!(b.dump(), before);
+
+    // Reprendre renvoie tout, une seule fois.
+    let (a, b) = (a.agree(), b.agree());
+    converge(&cloud, &a, &b);
+    assert_eq!(cloud.borrow().count("cycle"), 1);
+    assert_eq!(b.scores(&l.cycle), [80, 80]);
+}
+
+#[test]
+fn an_outdated_agreement_must_be_given_again() {
+    let cloud = Cloud::new();
+    let a = Device::first();
+    sync::agree(&a.store, &a.owner, Usage::Reviews, "2020-01").unwrap();
+    let refused = a.try_sync(&mut Session::new(&cloud));
+    assert_eq!(refused, Err(Failure::Remote(RemoteError::ConsentOutdated)));
+    assert!(!a.situation().settings.reviews);
+    assert!(cloud.borrow().sent.is_empty());
+    a.agree().sync(&cloud);
+}
+
+#[test]
+fn a_restored_service_is_filled_again_without_duplicate() {
+    let (cloud, a, b, l) = pair();
+    a.run(&l.cycle, 1, 80);
+    b.sync(&cloud);
+    a.sync(&cloud);
+    {
+        // Sauvegarde ancienne remise en place : la moitié des objets manque.
+        let mut cloud = cloud.borrow_mut();
+        let half = cloud.head / 2;
+        cloud.objects.retain(|_, (revision, _)| *revision <= half);
+        cloud.head = half;
+        cloud.answered.clear();
+        cloud.epoch += 1;
+    }
+    let before = a.dump();
+    converge(&cloud, &a, &b);
+    assert_eq!(a.dump(), before);
+}
+
+#[test]
+fn after_a_very_long_absence_missing_objects_wait_for_a_choice() {
+    for keep in [true, false] {
+        let (cloud, a, b, l) = pair();
+        let draft = |front: &str| Draft {
+            subject_id: l.subject.clone(),
+            deck_id: None,
+            content: card(front),
+            links: Vec::new(),
+        };
+        let old = supports::create(&a.store, &a.owner, draft("Ancienne")).unwrap();
+        converge(&cloud, &a, &b);
+        supports::delete(&a.store, &a.owner, &old.id, old.version).unwrap();
+        a.sync(&cloud);
+        {
+            // Un an après, la marque de suppression est partie.
+            let mut cloud = cloud.borrow_mut();
+            cloud.purged = cloud.head;
+            cloud.objects.retain(|_, (_, content)| content.is_some());
+        }
+        supports::create(&b.store, &b.owner, draft("Nouvelle")).unwrap();
+        b.sync(&cloud);
+        assert_eq!(b.situation().missing, 1);
+        let missing = sync::missing(&b.store, &b.owner).unwrap();
+        assert_eq!(missing[0].label, "Ancienne");
+        sync::resolve_missing(&b.store, &b.owner, keep).unwrap();
+        converge(&cloud, &a, &b);
+        assert_eq!(b.situation().missing, 0);
+        let library = library(&a.store, &a.owner);
+        assert_eq!(library.len(), 1 + usize::from(keep));
+    }
+}
+
+#[test]
+fn data_from_a_newer_version_is_left_untouched() {
+    let (service, a, _, _) = pair();
+    let before = a.dump();
+    let future = serde_json::json!({ "v": 2, "row": {} });
+    for (kind, content) in [("subject", &future), ("zznouveau", &future)] {
+        let mut cloud = service.borrow_mut();
+        cloud.head += 1;
+        let head = cloud.head;
+        let at = (kind.to_owned(), "zz".to_owned());
+        cloud.objects.insert(at, (head, Some(content.clone())));
+        drop(cloud);
+        let newer = a.try_sync(&mut Session::new(&service));
+        assert_eq!(newer, Err(Failure::Newer));
+        assert_eq!(a.dump(), before);
+    }
+}
+
+#[test]
+fn two_profiles_of_one_device_never_mix() {
+    let (cloud, a, _, _) = pair();
+    let details = ProfileDetails {
+        name: "ZZAUTRE".into(),
+        program: Some(Program::Lycee {
+            grade: LyceeGrade::Seconde,
+            track: None,
+            specialties: Vec::new(),
+        }),
+        establishment: None,
+        time_zone: "Europe/Paris".parse().unwrap(),
+        preferences: Preferences::default(),
+    };
+    let other = profiles::create(&a.store, details).unwrap().id;
+    let subject = SubjectDetails::new("ZZMATIERE", PALETTE[1]);
+    subjects::create(&a.store, &other, subject).unwrap();
+    a.sync(&cloud);
+    assert!(!cloud.borrow().sent.contains("ZZ"));
+    let elsewhere = sync::run(&a.store, &mut Session::new(&cloud), &other);
+    assert_eq!(elsewhere, Ok(Synced::Off));
+    let unknown = ProfileId::new("zz");
+    assert_eq!(sync::situation(&a.store, &unknown), Err(Error::NotFound));
+    assert!(disputes::list(&a.store, &other).unwrap().is_empty());
+    // Le même profil distant ne s'ouvre pas deux fois ici.
+    let zone = "Europe/Paris".parse().unwrap();
+    let twice = sync::receive_profile(&a.store, &account('a'), &copy(), zone);
+    assert_eq!(twice.err(), Some(Error::Conflict));
+}

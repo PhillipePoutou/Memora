@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0018_preparations.sql"),
     include_str!("migrations/0019_reminders.sql"),
     include_str!("migrations/0022_account_links.sql"),
+    include_str!("migrations/0024_sync.sql"),
 ];
 
 /// Schéma que cette version écrit.
@@ -81,6 +82,7 @@ mod tests {
         5356932520463390890,
         16238398091742457465,
         9881221123431554461,
+        0xb439_dae9_668e_51dd,
     ];
 
     fn fingerprint(sql: &str) -> u64 {

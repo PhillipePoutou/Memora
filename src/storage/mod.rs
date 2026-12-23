@@ -44,6 +44,7 @@ mod sheets;
 mod sounds;
 mod subjects;
 mod supports;
+mod sync;
 mod timetable;
 
 pub struct Store(Connection);
