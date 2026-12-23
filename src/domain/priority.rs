@@ -3,8 +3,8 @@
 //!
 //! Quatre composantes sur 100, arrondies par défaut (normalisations PROVISOIRES,
 //! voir docs/moteur.md) : contrôle (E), difficulté du cours (D), retard (R) et
-//! difficulté historique de la matière (H). Une composante sans mesure est
-//! absente, jamais nulle.
+//! difficulté historique de la matière (H). D ou H sans mesure est absente, jamais
+//! nulle. E vaut 0 sans contrôle connu.
 //!
 //! Les poids sont calculables mais inactifs : voir `Ranking::ACTIVE`.
 use super::{engine::Step, history::Ratio, planning::Card};
@@ -188,12 +188,16 @@ impl fmt::Display for Item {
             "Retard : {} j, {} sur 100.",
             measures.days_late, components.lateness
         )?;
-        write!(f, "Historique de la matière : ")?;
+        write!(f, "Difficulté historique de la matière : ")?;
         match components.history {
             Some(value) => writeln!(
                 f,
-                "{} restitution(s) réussie(s) sur {}, {value} sur 100.",
-                measures.recalls.count, measures.recalls.total
+                "{} restitution(s) sous le seuil sur {}, {value} sur 100.",
+                measures
+                    .recalls
+                    .total
+                    .saturating_sub(measures.recalls.count),
+                measures.recalls.total
             )?,
             None => writeln!(
                 f,

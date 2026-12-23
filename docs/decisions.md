@@ -251,4 +251,17 @@ Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des
 | Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
 | Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans regroupement par chapitre ni plafond (#17) |
 
+## Choix provisoires des suggestions du jour (#23)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jour | Le jour courant du profil seulement. La date d’un brouillon reste modifiable |
+| Cours retenus | Tous ceux qui ont lieu ce jour, y compris plus tard dans la journée et ceux déplacés vers ce jour. Ni les annulés, ni ceux reportés à un autre jour |
+| Regroupement | Un brouillon par matière, dans l’ordre de son premier cours |
+| Préremplissage | Matière et date seulement. Ni chapitre, ni titre, ni échéance, même si une évaluation est prévue |
+| Cours déjà saisi | La matière reste proposée, sans rien masquer : une autre partie peut avoir été vue. Revalider le même cours est refusé comme doublon |
+| Fermeture | Rien n’est enregistré, pas même le fait d’avoir fermé : les suggestions reviennent à la prochaine ouverture |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

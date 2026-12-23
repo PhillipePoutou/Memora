@@ -34,9 +34,16 @@ pub trait Priorities {
     fn load_due(&self, owner: &ProfileId, today: NaiveDate) -> Result<Vec<Due>, Self::Error>;
 }
 
+/// Liste triée, avec le tri réellement appliqué pour pouvoir l'expliquer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ranked {
+    pub ranking: Ranking,
+    pub items: Vec<Item>,
+}
+
 /// J à faire au jour du profil à l'instant `now_utc` (secondes Unix, données par le
 /// client), le plus prioritaire en tête, selon le tri actif `Ranking::ACTIVE`.
-pub fn due<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<Vec<Item>, Error<E>>
+pub fn due<S, E>(store: &S, owner: &ProfileId, now_utc: i64) -> Result<Ranked, Error<E>>
 where
     S: Priorities<Error = E> + Histories<Error = E> + Profiles<Error = E>,
 {
@@ -77,6 +84,6 @@ where
             },
         });
     }
-    rank(&mut items, Ranking::ACTIVE);
-    Ok(items)
+    let ranking = rank(&mut items, Ranking::ACTIVE);
+    Ok(Ranked { ranking, items })
 }

@@ -154,7 +154,7 @@ fn weights_order_by_priority_only_when_every_item_has_all_components() {
     let exam = item("exam", measures(Some(7), 0), false, day);
     let late = item("late", measures(None, 90), false, day);
     let mut items = vec![late.clone(), exam.clone()];
-    // E 50 : 35 points avec le reste ; R 100 : 37,75.
+    // D 50 et H 25 pour les deux. E 50 donne P 36,25 ; R 100 donne P 38,75.
     assert_eq!(rank(&mut items, Ranking::Weighted), Ranking::Weighted);
     assert_eq!(ids(&items), ["late", "exam"]);
     assert_eq!(rank(&mut items, Ranking::Fallback), Ranking::Fallback);
@@ -181,7 +181,7 @@ fn every_component_is_explained_even_when_it_is_missing() {
         "Contrôle : dans 7 j, 50 sur 100.\n\
          Difficulté du cours : 1 notion(s) difficile(s) sur 2, 50 sur 100.\n\
          Retard : 7 j, 50 sur 100.\n\
-         Historique de la matière : 3 restitution(s) réussie(s) sur 4, 25 sur 100.\n\
+         Difficulté historique de la matière : 1 restitution(s) sous le seuil sur 4, 25 sur 100.\n\
          Rattrapage en cours.\n\
          Prévu le 14/12/2026.\n"
     );
@@ -193,7 +193,7 @@ fn every_component_is_explained_even_when_it_is_missing() {
         "Contrôle : aucun prévu, 0 sur 100.\n\
          Difficulté du cours : non mesurée, aucune notion.\n\
          Retard : 0 j, 0 sur 100.\n\
-         Historique de la matière : non mesuré, moins de 3 restitutions enregistrées.\n\
+         Difficulté historique de la matière : non mesuré, moins de 3 restitutions enregistrées.\n\
          Prévu le 21/12/2026.\n"
     );
 }
@@ -306,7 +306,7 @@ fn measures_come_from_the_exams_notions_and_history_of_the_profile() {
     run(&store, &b, &hidden, 0, 0);
     run(&store, &b, &hidden, 1, 0);
 
-    let items = priority::due(&store, &a, on(0)).unwrap();
+    let items = priority::due(&store, &a, on(0)).unwrap().items;
     assert_eq!(items.len(), 4);
     let course_item = found(&items, &by_course);
     assert_eq!(
@@ -330,7 +330,7 @@ fn measures_come_from_the_exams_notions_and_history_of_the_profile() {
     assert!(items.iter().all(|i| !i.retry));
 
     // B ne voit que le sien, et un profil inconnu rien.
-    let theirs = priority::due(&store, &b, on(2)).unwrap();
+    let theirs = priority::due(&store, &b, on(2)).unwrap().items;
     assert_eq!(theirs.len(), 1);
     assert_eq!(theirs[0].card.cycle_id, hidden);
     assert_eq!(
@@ -361,7 +361,7 @@ fn late_and_retried_reviews_are_told_apart_and_nothing_is_modified() {
     let before: Vec<_> = [&late, &failed, &forgotten]
         .map(|id| courses::cycle(&store, &a, id).unwrap())
         .into();
-    let items = priority::due(&store, &a, on(10)).unwrap();
+    let items = priority::due(&store, &a, on(10)).unwrap().items;
     let ids: Vec<_> = items.iter().map(|i| i.card.cycle_id.clone()).collect();
     assert_eq!(ids[2], late);
     let waiting = found(&items, &late);
@@ -384,7 +384,7 @@ fn late_and_retried_reviews_are_told_apart_and_nothing_is_modified() {
     run(&store, &a, &late, 10, 90);
     let attempts = engine::attempts(&store, &a, &late).unwrap();
     assert_eq!(attempts.last().unwrap().score.percent(), 90);
-    let items = priority::due(&store, &a, on(10)).unwrap();
+    let items = priority::due(&store, &a, on(10)).unwrap().items;
     assert!(items.iter().all(|i| i.card.cycle_id != late));
     assert_eq!(
         items[0].measures.recalls,
@@ -393,5 +393,32 @@ fn late_and_retried_reviews_are_told_apart_and_nothing_is_modified() {
 
     // Repos : aucun J dû.
     let nobody = profile(&store, "C");
-    assert_eq!(priority::due(&store, &nobody, on(0)), Ok(vec![]));
+    let rest = priority::due(&store, &nobody, on(0)).unwrap();
+    assert_eq!((rest.ranking, rest.items), (Ranking::Fallback, vec![]));
+}
+
+#[test]
+fn each_subject_has_its_own_history_and_an_exam_of_today_counts() {
+    let db = TempDb::new("subjects");
+    let store = Store::open(db.path()).unwrap();
+    let a = profile(&store, "A");
+    let open = |name: &str| {
+        let subject = subject(&store, &a, name);
+        let chapter = chapter(&store, &a, &subject, "Bases");
+        let id = cycle(&store, &a, Target::Chapter(chapter.clone()));
+        run(&store, &a, &id, 0, 0);
+        (subject, chapter, id)
+    };
+    let (maths, fractions, strong) = open("Maths");
+    let (_, _, weak) = open("Histoire");
+    run(&store, &a, &strong, 1, 80);
+    run(&store, &a, &weak, 1, 10);
+    exam(&store, &a, &maths, &fractions, "2026-12-24", |_| {});
+
+    let ranked = priority::due(&store, &a, on(3)).unwrap();
+    assert_eq!(ranked.ranking, Ranking::ACTIVE);
+    let strong = found(&ranked.items, &strong).measures;
+    assert_eq!((strong.exam_in, strong.recalls), (Some(0), ratio(1, 1)));
+    let weak = found(&ranked.items, &weak).measures;
+    assert_eq!((weak.exam_in, weak.recalls), (None, ratio(0, 1)));
 }
