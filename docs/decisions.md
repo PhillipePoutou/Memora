@@ -397,7 +397,7 @@ Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer
 |---|---|
 | Date choisie | Aujourd'hui ou plus tard, plus tôt ou plus tard que la date prévue. Passée ou inchangée : refusée. Un J ne s'avance pas au jour de sa dernière séance, pour ne pas enchaîner deux paliers (#7) |
 | Avancer un J | Permis : le J se fait alors à la date choisie, et la suite part de cette séance, avec l'intervalle habituel. Limite connue : en avançant chaque jour le J suivant, l'élève peut enchaîner les paliers sur des jours consécutifs |
-| Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6), à partir de la date prévue (d'aujourd'hui en retard), quand la date choisie tombe ce jour-là ou après. Les contrôles antérieurs à la date prévue sont ignorés. Un jour jamais réglé n'a pas de limite |
+| Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6), à partir de la date prévue (d'aujourd'hui en retard), quand la date choisie tombe ce jour-là ou après. Les contrôles antérieurs à la date prévue sont ignorés. Seuls le premier contrôle et la première échéance sont cités. Un jour jamais réglé n'a pas de limite |
 | Accord | Un seul, pour tous les conflits de l'aperçu. La confirmation recalcule l'aperçu et l'exige identique, sinon rien n'est écrit |
 | Premier jour libre | Proposé quand la date choisie n'a pas de place : parmi les sept jours suivants, avant le contrôle et l'échéance |
 | Motif | L'origine du déplacement : choix de l'élève ou redistribution. Ni texte libre, ni trace des conflits acceptés |

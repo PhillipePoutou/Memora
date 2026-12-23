@@ -546,6 +546,13 @@ fn only_the_exams_the_planned_date_still_precedes_are_reported() {
     let full = desk.preview(&id, 4, 0).unwrap();
     assert_eq!(full.conflicts, [Conflict::Unavailable]);
     assert_eq!(full.first_free, Some(day(5)));
+    // Une échéance antérieure à la date prévue est ignorée ; un contrôle le jour
+    // prévu reste signalé si le J passe après.
+    let same_day = desk.chapter("Le jour même");
+    let id = desk.course(&same_day, "Cours", 5, Some(3));
+    desk.exam(&same_day, 5);
+    let after = desk.preview(&id, 6, 0).unwrap();
+    assert_eq!(after.conflicts, [Conflict::Exam(day(5))]);
 }
 
 #[test]
