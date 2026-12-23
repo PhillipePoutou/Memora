@@ -256,8 +256,8 @@ Options réversibles, à confirmer. Sur ordinateur seulement.
 | Bulle | Matière, étape et retard. Le chapitre s’ajoute au survol et au focus. Son nom accessible dit tout |
 | Progression | En J et non en bulles : terminés sur terminés plus restants. Un J déplacé à un autre jour quitte le total |
 | Enchaînement | Après une séance, retour à l’accueil, le clavier sur « Commencer ». La séance suivante ne s’ouvre pas d’elle-même |
-| Animation | 1,65 s au retour à l’accueil, après lecture du résultat. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
-| Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise. Le J est déjà enregistré |
+| Animation | 1,65 s au retour à l’accueil, après lecture du résultat, y compris par le menu. Le nombre est à jour dès le départ, l’anneau à l’arrivée. Une seule pour plusieurs J du même chapitre. Aucune pour un J ouvert depuis la liste |
+| Interruption | Ouvrir une séance ou changer d’écran arrête l’animation, sans reprise, comme un changement du nombre de places. Le J est déjà enregistré |
 | Mouvement réduit | Réglage système lu au lancement (macOS, Windows). Choix dans Affichage, oublié à la fermeture comme le zoom |
 | Fin de journée | « Bravo ! » après l’arrivée du dernier J, une seule fois. La célébration (#53) partira de là. Retrouvée plus tard, la journée est seulement dite terminée |
 

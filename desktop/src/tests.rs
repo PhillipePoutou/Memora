@@ -910,6 +910,7 @@ async fn a_result_left_on_screen_does_not_hide_the_next_reviews(cx: &mut TestApp
     choose(w, "Créer le J0");
     sees(w, &["Cours enregistré.", "À faire aujourd’hui (1)"]);
     misses(w, "J0 terminé");
+    land(w);
 
     // Resté affiché jusqu'au lendemain.
     finish(w, "J0 · Maths · Aires");
@@ -2007,6 +2008,28 @@ async fn only_the_last_review_ends_the_day(cx: &mut TestAppContext) {
         &["2 J terminés sur 2", "Tous les J du jour sont terminés."],
     );
     misses(w, "Bravo");
+}
+
+/// Quitter le résultat par le menu montre la même arrivée et la même fin, une seule fois.
+#[gpui::test]
+async fn leaving_the_result_by_the_menu_still_ends_the_day(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_chapters(&folder, 1);
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Commencer");
+    w.simulate_keystrokes("end");
+    choose(w, "Confirmer 100 %");
+    choose(w, "J terminé");
+    command(w, "2");
+    command(w, "1");
+    sees(w, &["1 J terminé sur 1"]);
+    misses(w, "Tous les J");
+    land(w);
+    sees(w, &["Bravo ! Tous les J du jour sont terminés."]);
+    command(w, "1");
+    misses(w, "Bravo");
+    assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
 }
 
 /// T21

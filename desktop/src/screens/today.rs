@@ -10,7 +10,7 @@ use super::{
 use crate::{
     labels, orbit,
     session::Agenda,
-    state::{AppState, Loaded},
+    state::{AppState, Landing, Loaded},
     ui::{
         controls::{Button, back_to_top, focus_on, heading, panel, paragraph, swatch},
         palette::Palette,
@@ -107,7 +107,7 @@ impl Today {
             }
             cx.notify();
         });
-        Self {
+        let mut view = Self {
             agenda: read(state.read(cx)),
             revision: state.read(cx).revision(),
             returns: state.read(cx).returns(),
@@ -119,7 +119,10 @@ impl Today {
             start: cx.focus_handle().tab_stop(true),
             _changes: changes,
             state,
-        }
+        };
+        // Séance quittée par le menu : ce qui y a été terminé reste à montrer.
+        view.welcome(cx);
+        view
     }
 
     /// Au retour dans la fenêtre ou un autre jour, la séance affichée se met à jour, ou
@@ -142,10 +145,19 @@ impl Today {
         });
         let Ok(bubble) = opened else { return };
         let view = cx.new(|cx| ReviewView::new(self.state.clone(), bubble, cx));
-        let chapter = chapter.clone();
-        let closed = cx.subscribe_in(&view, window, move |this, view, _, window, cx| {
+        let place = self.places.iter().position(|p| p.as_ref() == Some(chapter));
+        if let Some(color) = color {
+            let landing = Landing {
+                chapter: chapter.clone(),
+                color,
+                place,
+                finished: None,
+            };
+            self.state.update(cx, |state, _| state.depart(landing));
+        }
+        let closed = cx.subscribe_in(&view, window, |this, _, _, window, cx| {
             this.review = None;
-            this.welcome(&chapter, color, view.read(cx).finished(), cx);
+            this.welcome(cx);
             back_to_top(cx);
             focus_on(&this.start, window, cx);
             cx.notify();
@@ -157,28 +169,25 @@ impl Today {
         cx.notify();
     }
 
-    /// Au retour d'une séance où `finished` J ont été terminés. Ils sont enregistrés et
-    /// comptés dans l'agenda : seule leur arrivée au centre reste à montrer.
-    fn welcome(
-        &mut self,
-        chapter: &ChapterId,
-        color: Option<Color>,
-        finished: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let Ok(agenda) = &self.agenda else { return };
-        if finished == 0 {
+    /// Au retour d'une séance où des J ont été terminés. Ils sont enregistrés et comptés
+    /// dans l'agenda : seule leur arrivée au centre reste à montrer.
+    fn welcome(&mut self, cx: &mut Context<Self>) {
+        let landing = self.state.update(cx, |state, _| state.take_landing());
+        let (Some(landing), Ok(agenda)) = (landing, &self.agenda) else {
             return;
-        }
+        };
+        let finished = landing.finished.filter(|(day, _)| *day == agenda.today);
+        let Some((_, finished)) = finished else {
+            return;
+        };
         let done = agenda.done.len();
         let total = done + count(&agenda.groups);
         // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
         self.ended = agenda.groups.is_empty();
-        let place = self.places.iter().position(|p| p.as_ref() == Some(chapter));
-        let (Some(place), Some(color), false) = (place, color, cx.reduce_motion()) else {
+        let Some(place) = landing.place.filter(|_| !cx.reduce_motion()) else {
             return;
         };
-        let landing = cx.spawn(async move |this, cx| {
+        let timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(scene::FLIGHT).await;
             let _ = this.update(cx, |this, cx| {
                 this.arrival = None;
@@ -188,10 +197,10 @@ impl Today {
         self.arrivals += 1;
         self.arrival = Some(Arrival {
             place,
-            chapter: chapter.clone(),
-            color,
+            chapter: landing.chapter,
+            color: landing.color,
             before: share(done.saturating_sub(finished), total),
-            _landing: landing,
+            _landing: timer,
         });
     }
 
@@ -274,7 +283,9 @@ impl Today {
             None if self.ended => "Bravo\u{a0}! Tous les J du jour sont terminés.",
             None => "Tous les J du jour sont terminés.",
         };
-        let rest = paragraph("repos", rest).line_height(relative(1.3));
+        let rest = paragraph("repos", rest)
+            .role(Role::Status)
+            .line_height(relative(1.3));
         content.push(rest.into_any_element());
         content
     }
@@ -460,6 +471,10 @@ impl Render for Today {
         if let Ok(agenda) = &self.agenda {
             let first = agenda.groups.iter().take(capacity);
             let first: Vec<_> = first.map(|group| group.chapter.clone()).collect();
+            if !self.places.is_empty() && self.places.len() != capacity {
+                // Les places ont changé : celle du départ n'est plus la même.
+                self.arrival = None;
+            }
             orbit::settle(&mut self.places, &first, capacity);
         }
         let page = div().flex().flex_col().gap_5();

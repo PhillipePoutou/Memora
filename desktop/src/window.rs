@@ -212,7 +212,7 @@ impl Shell {
             return false;
         }
         self.shown = rank;
-        // Aujourd'hui rouvre sur ses listes, pas sur une séance quittée en chemin : son
+        // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
         // semaine en cours, pas sur une proposition laissée sans réponse.
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {

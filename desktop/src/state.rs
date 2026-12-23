@@ -5,8 +5,11 @@ use crate::{
     session::{Clock, OpenError, Problem, Session},
     ui::palette::{Palette, palette},
 };
+use chrono::NaiveDate;
 use gpui::{Context, SharedString};
 use memora::domain::{
+    color::Color,
+    course::ChapterId,
     preferences::{Preferences, Theme},
     profile::{Profile, ProfileDetails, ProfileId},
     review::ReviewId,
@@ -38,6 +41,17 @@ impl Notice {
 /// lecture ne doit jamais passer pour une liste vide.
 pub type Loaded<T> = Result<T, SharedString>;
 
+/// Bulle dont la séance est ouverte, et ses J terminés dont l'arrivée reste à montrer. Ils
+/// sont déjà enregistrés.
+pub struct Landing {
+    pub chapter: ChapterId,
+    pub color: Color,
+    /// Sa place autour du centre, absente pour un J ouvert depuis la liste.
+    pub place: Option<usize>,
+    /// Nombre de J terminés, et leur jour.
+    pub finished: Option<(NaiveDate, usize)>,
+}
+
 pub struct AppState {
     folder: Option<PathBuf>,
     clock: Clock,
@@ -52,6 +66,7 @@ pub struct AppState {
     zoom: usize,
     /// Séances dont l'aide a été fermée, oubliées avec l'application.
     closed_help: HashSet<ReviewId>,
+    landing: Option<Landing>,
 }
 
 impl AppState {
@@ -66,6 +81,7 @@ impl AppState {
             destination: None,
             zoom: USUAL_ZOOM,
             closed_help: HashSet::new(),
+            landing: None,
         };
         state.load();
         state
@@ -173,6 +189,7 @@ impl AppState {
         let Ok(session) = &mut self.session else {
             return false;
         };
+        self.landing = None;
         let result = session.create(details);
         self.revision += 1;
         self.notice = match &result {
@@ -189,6 +206,7 @@ impl AppState {
     }
 
     pub fn switch(&mut self, id: &ProfileId, cx: &mut Context<Self>) {
+        self.landing = None;
         let _ = self.run(cx, |session| session.switch(id));
     }
 
@@ -216,6 +234,24 @@ impl AppState {
         self.revision += 1;
         cx.notify();
         result
+    }
+
+    /// Une séance s'ouvre depuis Aujourd'hui.
+    pub fn depart(&mut self, landing: Landing) {
+        self.landing = Some(landing);
+    }
+
+    /// Un J de la séance ouverte vient d'être terminé le jour `date`.
+    pub fn count_finished(&mut self, date: NaiveDate) {
+        if let Some(landing) = &mut self.landing {
+            let same_day = landing.finished.filter(|(day, _)| *day == date);
+            landing.finished = Some((date, same_day.map_or(0, |(_, count)| count) + 1));
+        }
+    }
+
+    /// Rendue une seule fois : quel que soit le chemin du retour, l'arrivée ne se rejoue pas.
+    pub fn take_landing(&mut self) -> Option<Landing> {
+        self.landing.take()
     }
 
     pub fn close_help(&mut self, review: ReviewId, cx: &mut Context<Self>) {
