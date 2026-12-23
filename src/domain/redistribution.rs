@@ -87,7 +87,8 @@ impl Proposal {
     }
 }
 
-/// Charge d'un jour, en nombre de J : chaque cycle d'une bulle compte.
+/// Charge d'un jour, en nombre de J : chaque cycle d'une bulle compte. Celle
+/// d'aujourd'hui ne compte que les J qui restent à faire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DayPlan {
     pub date: NaiveDate,
@@ -394,8 +395,8 @@ impl fmt::Display for Cause {
             Self::Unavailable => write!(f, "jour indisponible"),
             Self::OverLimit { planned, limit } => write!(
                 f,
-                "{planned} J prévus pour un plafond de {limit}, celui-ci n’est pas parmi les \
-                 plus prioritaires"
+                "{planned} J prévus pour un plafond de {limit}, celui-ci est parmi les moins \
+                 prioritaires qui peuvent être déplacés"
             ),
         }
     }

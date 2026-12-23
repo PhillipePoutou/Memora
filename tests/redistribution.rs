@@ -326,6 +326,38 @@ fn what_finds_no_room_stays_visible_for_the_student_to_decide() {
 }
 
 #[test]
+fn two_overloaded_days_share_the_same_free_places() {
+    let desk = Desk::new("redistribution-two-days");
+    desk.plain(8, 0);
+    desk.plain(8, 1);
+    desk.limits(&[6, 6, 3, 0, 0, 0, 0]);
+    let proposal = desk.preview(0);
+    // Mercredi reçoit les deux J du lundi. Il n'a plus la place de ceux du mardi.
+    assert_eq!(after(&proposal)[..8], [6, 6, 2, 0, 0, 0, 0, 2]);
+    assert!(proposal.conflicts.is_empty());
+    assert_eq!(desk.accept(&proposal, 0), Outcome::Applied);
+    assert!(desk.preview(0).is_empty());
+
+    // La place que prend mardi n'est plus une piste pour le conflit du lundi.
+    let desk = Desk::new("redistribution-two-days-hint");
+    let tested = desk.chapter("Contrôle");
+    desk.course(&tested, "Somme", 0, None);
+    desk.course(&tested, "Produit", 0, None);
+    desk.exam(&tested, 5);
+    desk.limits(&[1, 1, 1, 0, 0, 0, 0]);
+    let hints = |proposal: &Proposal| {
+        let choices = proposal.conflicts[0].choices.iter();
+        choices.map(|c| c.first_free).collect::<Vec<_>>()
+    };
+    desk.plain(1, 1);
+    assert_eq!(hints(&desk.preview(0)), [Some(day(2)); 2]);
+    desk.plain(1, 1);
+    let proposal = desk.preview(0);
+    assert_eq!(after(&proposal)[..3], [2, 1, 1]);
+    assert_eq!(hints(&proposal), [None; 2]);
+}
+
+#[test]
 fn an_unset_day_has_no_limit_and_zero_is_a_real_one() {
     let desk = Desk::new("redistribution-unset");
     desk.plain(12, 0);
