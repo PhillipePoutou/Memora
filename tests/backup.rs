@@ -24,7 +24,7 @@ use memora::{
     storage::Store,
     usecases::{
         backup::{self, Error},
-        capacity, courses, engine, exams, new_course, profiles, redistribution, review,
+        capacity, courses, engine, exams, new_course, profiles, redistribution, reschedule, review,
         sheets::{self, Opened},
         subjects, supports, timetable,
     },
@@ -569,6 +569,52 @@ fn a_moved_review_keeps_its_dates_and_origin() {
         redistribution::moves(&source, &owner, &cycle.id),
         Ok(moves.clone())
     );
+}
+
+/// Date choisie par l'élève (#18) : le J la garde, reste protégé et s'annule
+/// encore après la restauration. Une annulation faite avant l'export se restaure.
+#[test]
+fn a_chosen_date_stays_protected_and_can_still_be_undone() {
+    let (first, second, third) = (
+        TempDb::new("chosen"),
+        TempDb::new("chosen-target"),
+        TempDb::new("chosen-undone"),
+    );
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let followed = |store: &Store, owner: &ProfileId| {
+        let maths = subjects::list(store, owner).unwrap()[0].id.clone();
+        let chapters = courses::chapters(store, owner, &maths).unwrap();
+        let course = courses::courses(store, owner, &chapters[0].id).unwrap()[0]
+            .id
+            .clone();
+        courses::cycles(store, owner, &Target::Course(course)).unwrap()[0].clone()
+    };
+    let id = followed(&source, &owner).id;
+    let now = J0 + 4 * SECOND;
+    let preview = reschedule::preview(&source, &owner, &id, date("2027-01-02"), now).unwrap();
+    reschedule::confirm(&source, &owner, &preview, true, now).unwrap();
+    let chosen = reschedule::current(&source, &owner, &id).unwrap().unwrap();
+    assert_eq!(chosen.origin, Origin::Manual);
+
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&second, &restored.id), content(&first, &owner));
+    let cycle = followed(&target, &restored.id);
+    assert_eq!(cycle.due, Some(date("2027-01-02")));
+    assert_eq!(
+        reschedule::current(&target, &restored.id, &cycle.id),
+        Ok(Some(chosen))
+    );
+    let undone = reschedule::undo(&target, &restored.id, &cycle.id, cycle.version).unwrap();
+    assert_eq!(undone.due, Some(chosen.previous));
+
+    // Après annulation, la ligne manque mais la version a avancé.
+    let export = exported(&target, &restored.id);
+    let other = Store::open(third.path()).unwrap();
+    let again = backup::restore(&other, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&third, &again.id), content(&second, &restored.id));
 }
 
 #[test]

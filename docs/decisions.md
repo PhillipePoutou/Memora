@@ -133,7 +133,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Sujet | Choix provisoire |
 |---|---|
 | Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
-| Séance en avance | Refusée avant la date prévue, pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
+| Séance en avance | Refusée avant la date prévue (que l'élève peut avancer, #18), pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
 | Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
 | J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
 | Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
@@ -437,5 +437,21 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
+
+## Choix provisoires du déplacement volontaire (#18)
+
+Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Date choisie | Aujourd'hui ou plus tard, plus tôt ou plus tard que la date prévue. Passée ou inchangée : refusée. Un J ne s'avance pas au jour de sa dernière séance, pour ne pas enchaîner deux paliers (#7) |
+| Avancer un J | Permis : le J se fait alors à la date choisie, et la suite part de cette séance, avec l'intervalle habituel. Limite connue : en avançant chaque jour le J suivant, l'élève peut enchaîner les paliers sur des jours consécutifs |
+| Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6), à partir de la date prévue (d'aujourd'hui en retard), quand la date choisie tombe ce jour-là ou après. Les contrôles antérieurs à la date prévue sont ignorés. Seuls le premier contrôle et la première échéance sont cités. Un jour jamais réglé n'a pas de limite |
+| Accord | Un seul, pour tous les conflits de l'aperçu. La confirmation recalcule l'aperçu et l'exige identique, sinon rien n'est écrit |
+| Premier jour libre | Proposé quand la date choisie n'a pas de place : parmi les sept jours suivants, avant le contrôle et l'échéance |
+| Motif | L'origine du déplacement : choix de l'élève ou redistribution. Ni texte libre, ni trace des conflits acceptés |
+| Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
+| Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
+| Bulles | Comme la redistribution : chaque J se déplace seul. Parti du jour, il n'est plus attendu par les autres scores du chapitre. Limite connue : déplacer un J non noté, lire la liste des autres puis annuler permet de le noter après avoir vu le contenu commun |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

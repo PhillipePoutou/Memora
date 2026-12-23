@@ -149,6 +149,17 @@ pub enum Invalid {
     SheetFormat,
     /// Fiche écrite par une version plus récente de Memora.
     NewerSheet,
+    /// Le J est déjà prévu à la date choisie.
+    SameDate,
+    /// Le cycle a déjà eu une séance à la date choisie, ou après.
+    ReviewedThatDay,
+    /// La séance attendue a un score confirmé : elle se termine avant tout
+    /// déplacement.
+    StartedReview,
+    /// Déplacement avec des conflits, sans l'accord de l'élève.
+    UnconfirmedConflicts,
+    /// La révision attendue n'a pas été déplacée.
+    NothingToUndo,
 }
 
 impl ProfileDetails {
@@ -220,6 +231,11 @@ impl fmt::Display for Invalid {
             Self::SheetTooLarge => "la fiche est trop grande",
             Self::SheetFormat => "ce fichier n'est pas une fiche lisible",
             Self::NewerSheet => "cette fiche vient d'une version plus récente de Memora",
+            Self::SameDate => "la révision est déjà prévue à cette date",
+            Self::ReviewedThatDay => "une séance de ce J a déjà eu lieu à cette date ou après",
+            Self::StartedReview => "la séance est commencée : termine-la d'abord",
+            Self::UnconfirmedConflicts => "cette date a des conflits à confirmer",
+            Self::NothingToUndo => "aucun déplacement à annuler",
         })
     }
 }
