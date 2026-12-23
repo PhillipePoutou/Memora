@@ -5,11 +5,14 @@
 //! les fichiers d'`assets/mascotte` suffit à changer la mascotte.
 use super::drawing::{Drawing, colored};
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, IntoElement, RenderOnce, Role, Window, div,
+    Animation, AnimationExt, AnyElement, App, Entity, IntoElement, RenderOnce, Role, Window, div,
     prelude::*, relative, rems,
 };
 use memora::domain::{mascot::Mood, preferences::Theme};
-use std::{f32::consts::PI, time::Duration};
+use std::{
+    f32::consts::PI,
+    time::{Duration, Instant},
+};
 
 /// Côté dans un écran, en rem.
 pub const GUIDE: f32 = 7.;
@@ -78,6 +81,7 @@ pub struct Mascot {
     theme: Theme,
     side: f32,
     still: bool,
+    played: Option<Entity<Played>>,
 }
 
 pub fn mascot(mood: Mood, theme: Theme) -> Mascot {
@@ -86,6 +90,7 @@ pub fn mascot(mood: Mood, theme: Theme) -> Mascot {
         theme,
         side: GUIDE,
         still: false,
+        played: None,
     }
 }
 
@@ -100,12 +105,19 @@ impl Mascot {
         self.still = still;
         self
     }
+
+    /// Retient ailleurs qu'à cette place ce qui a été joué, si la mise en page peut changer.
+    pub fn remembered(mut self, played: &Entity<Played>) -> Self {
+        self.played = Some(played.clone());
+        self
+    }
 }
 
-/// État déjà montré à cette place, et si son mouvement est fini ou écarté.
+/// État déjà montré, le début de son mouvement, et s'il est fini ou écarté.
 #[derive(Default)]
-struct Played {
+pub struct Played {
     mood: Option<Mood>,
+    started: Option<Instant>,
     over: bool,
 }
 
@@ -116,23 +128,34 @@ impl RenderOnce for Mascot {
             theme,
             side,
             still,
+            played,
         } = self;
-        let played = window.use_keyed_state("mascotte-jouee", cx, |_, _| Played::default());
+        let played = played.unwrap_or_else(|| {
+            window.use_keyed_state("mascotte-jouee", cx, |_, _| Played::default())
+        });
         // La fenêtre se redessine quand elle devient inactive : le mouvement s'arrête là, et
-        // ne reprend pas au retour.
-        let allowed = !still && !cx.reduce_motion() && window.is_window_active();
-        let over = played.update(cx, |played, _| {
+        // ne reprend pas au retour. Pas encore commencé, il attend la fenêtre.
+        let active = window.is_window_active();
+        let still = still || cx.reduce_motion();
+        let now = cx.background_executor().now();
+        let moves = played.update(cx, |played, _| {
             if played.mood != Some(mood) {
                 *played = Played {
                     mood: Some(mood),
-                    over: false,
+                    ..Default::default()
                 };
             }
-            played.over |= !allowed;
-            played.over
+            let started = played.started;
+            let ended = started.is_some_and(|start| !active || now >= start + MOVE);
+            played.over |= still || ended;
+            let moves = active && !played.over;
+            if moves {
+                played.started.get_or_insert(now);
+            }
+            moves
         });
         let Poses { rest, moving } = poses(mood, theme);
-        let drawn: AnyElement = if over {
+        let drawn: AnyElement = if !moves {
             colored(rest, side).into_any_element()
         } else {
             let animation = Animation::new(MOVE).with_max_fps(PACE);

@@ -237,3 +237,84 @@ async fn it_fits_the_smallest_window(cx: &mut TestAppContext) {
     );
     assert_eq!(place.size.width, place.size.height);
 }
+
+/// Au centre d'Aujourd'hui, elle ne pousse rien sur l'anneau, quelle que soit la fenêtre.
+#[gpui::test]
+async fn it_never_overflows_the_centre(cx: &mut TestAppContext) {
+    for prepared in [false, true] {
+        let folder = Folder::new();
+        with_course(&folder, "2026-12-23", "");
+        if prepared {
+            // Le texte le plus long : « Bravo », puis la préparation qui reste.
+            prepare_exam(&folder, &folder.session(), "2026-12-24");
+        }
+        let (_, mut window) = launch(&folder, cx).await;
+        let w = &mut window;
+        finish(w);
+        land(w);
+        sees(w, &["Bravo"]);
+        let drawing = if prepared {
+            "dessin-mascotte-neutre-nuit"
+        } else {
+            REST
+        };
+        let mut sides = std::collections::BTreeSet::new();
+        for (width, height) in [
+            (420., 700.),
+            (420., 900.),
+            (600., 800.),
+            (760., 760.),
+            (900., 600.),
+            (900., 700.),
+            (1000., 640.),
+            (1180., 620.),
+            (1180., 680.),
+            (1180., 760.),
+            (1600., 1000.),
+        ] {
+            w.simulate_resize(size(px(width), px(height)));
+            tree(w);
+            let Some(content) = w.debug_bounds("centre-contenu") else {
+                continue; // en liste
+            };
+            let disc = w.debug_bounds("centre").unwrap();
+            let mascot = w
+                .debug_bounds(drawing)
+                .map(|m| f32::from(m.size.width) as i32);
+            // Sans elle, le texte seul peut remplir un petit centre.
+            let inside = content.top() >= disc.top() + px(20.)
+                && content.bottom() <= disc.bottom() - px(20.);
+            assert!(
+                mascot.is_none() || inside,
+                "{prepared} {width} {height}: {content:?} {disc:?}"
+            );
+            sides.insert(mascot);
+        }
+        assert!(
+            [None, Some(64), Some(112)]
+                .iter()
+                .all(|side| sides.contains(side)),
+            "{sides:?}"
+        );
+    }
+}
+
+/// Déjà jouée, la fête ne recommence pas quand la fenêtre passe du centre à la liste.
+#[gpui::test]
+async fn resizing_does_not_replay_the_end(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    w.update(|window, _| window.activate_window());
+    finish(w);
+    land(w);
+    wait(w, MOVE / 2);
+    assert!(w.debug_bounds(JUMP).is_some());
+    wait(w, MOVE);
+    for (width, height) in [(420., 420.), (1180., 760.)] {
+        w.simulate_resize(size(px(width), px(height)));
+        wait(w, MOVE / 2);
+        assert!(w.debug_bounds(JUMP).is_none() && w.debug_bounds(REST).is_some());
+    }
+}

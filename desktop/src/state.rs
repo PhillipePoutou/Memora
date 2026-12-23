@@ -245,6 +245,7 @@ impl AppState {
         if result.is_ok() {
             self.landing = None;
             self.shelf = Filter::default();
+            self.mascot_shown.set((0, true));
         }
         self.revision += 1;
         self.notice = match &result {
@@ -264,6 +265,7 @@ impl AppState {
         if self.run(cx, |session| session.switch(id)).is_ok() {
             self.landing = None;
             self.shelf = Filter::default();
+            self.mascot_shown.set((0, true));
         }
     }
 
@@ -378,7 +380,7 @@ impl AppState {
         audio::play(sound, volume, cx);
     }
 
-    /// Illisible, le choix reste le dernier connu.
+    /// Illisible, le choix reste le dernier connu de ce profil.
     pub fn shows_mascot(&self) -> bool {
         let (revision, known) = self.mascot_shown.get();
         if revision == self.revision {

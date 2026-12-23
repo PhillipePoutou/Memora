@@ -426,6 +426,9 @@ mod images {
                     ("grand", size(px(1180.), px(760.)), 0),
                     ("petit", size(px(420.), px(620.)), 0),
                     ("etroit", size(px(420.), px(2400.)), 5),
+                    ("haut", size(px(420.), px(900.)), 0),
+                    ("moyen", size(px(900.), px(600.)), 0),
+                    ("large", size(px(1180.), px(620.)), 0),
                 ] {
                     let name = format!("{view}-{theme:?}-mascotte-{scene}").to_lowercase();
                     if !wanted(&name) {

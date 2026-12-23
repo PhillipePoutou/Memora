@@ -16,7 +16,7 @@ use crate::{
             Button, FIGURE, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel,
             paragraph, tag, tile,
         },
-        mascot::Mascot,
+        mascot::{Mascot, Played},
         palette::Palette,
     },
     window::page_size,
@@ -48,6 +48,11 @@ pub const SECTION: Section = Section {
 /// Prochains J affichés, tous jours confondus.
 const AHEAD: usize = 10;
 
+/// Diamètres du centre qui laissent place, sous l'anneau, à la mascotte et au texte : en
+/// grand, puis en petit.
+const ROOMY: u32 = 320;
+const SNUG: u32 = 265;
+
 struct Today {
     state: Entity<AppState>,
     agenda: Loaded<Agenda>,
@@ -62,6 +67,8 @@ struct Today {
     arrivals: usize,
     /// Le dernier J du jour vient d'être terminé ici.
     ended: bool,
+    /// Mouvement de la mascotte, le même au centre et en liste.
+    played: Entity<Played>,
     /// « Commencer », où le clavier revient après une séance.
     start: FocusHandle,
     _changes: Subscription,
@@ -127,6 +134,7 @@ impl Today {
             arrival: None,
             arrivals: 0,
             ended: false,
+            played: cx.new(|_| Played::default()),
             start: cx.focus_handle().tab_stop(true),
             _changes: changes,
             state,
@@ -198,6 +206,7 @@ impl Today {
         let total = done + count(&agenda.groups);
         // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
         self.ended = agenda.groups.is_empty();
+        self.played = cx.new(|_| Played::default());
         let held = |place: &Option<ChapterId>| place.as_ref() == Some(&landing.chapter);
         let place = self.places.iter().position(held);
         let Some(place) = place.filter(|_| !cx.reduce_motion()) else {
@@ -273,7 +282,8 @@ impl Today {
             preparations_left: preparations_left(agenda),
         });
         // Une journée finie plus tôt ne se fête pas à chaque retour.
-        mascot.map(|mascot| mascot.still(!self.ended))
+        let again = !self.ended && !agenda.done.is_empty();
+        mascot.map(|mascot| mascot.still(again).remembered(&self.played))
     }
 
     /// Progression, puis « Commencer » ou l'état du jour.
@@ -388,7 +398,14 @@ impl Today {
                 before: arrival.before,
             })
         });
-        let mascot = self.mascot(agenda, cx).map(IntoElement::into_any_element);
+        let mascot = self.mascot(agenda, cx);
+        let mascot = mascot.and_then(|mascot| match surface.brain_diameter {
+            ROOMY.. => Some(mascot),
+            SNUG.. => Some(mascot.small()),
+            // Le texte occupe déjà tout le centre.
+            _ => None,
+        });
+        let mascot = mascot.map(IntoElement::into_any_element);
         let centre = mascot.into_iter().chain(self.summary(agenda, colors, cx));
         let title = match left {
             0 => "Journée".into(),

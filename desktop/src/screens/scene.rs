@@ -198,10 +198,20 @@ pub fn core(surface: Surface, content: impl IntoIterator<Item = AnyElement>) -> 
         .flex_col()
         .items_center()
         .justify_center()
-        .gap_2()
         .px(length(surface.brain_diameter as f32 * 0.12))
         .text_center()
-        .children(content)
+        .debug_selector(|| "centre".into())
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .max_w_full()
+                .debug_selector(|| "centre-contenu".into())
+                .children(content),
+        )
 }
 
 type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
