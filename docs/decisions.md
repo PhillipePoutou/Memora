@@ -176,4 +176,18 @@ Options prudentes et réversibles, à confirmer. La formule est à confronter à
 | Moyenne de la source scolaire | Distincte de la moyenne calculée, qui ne la remplace ni ne la complète. Son import et son affichage relèvent de #27 |
 | Emplacement | « Statistiques » seulement, comme le dit le ticket, et non « Aujourd'hui » comme l'indiquent encore les [parcours](produit.md) |
 
+## Choix provisoires des J finis (#10)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Année du filtre | Année civile de la séance qui a validé le dernier palier, et non l'année scolaire, dont la date de bascule reste à choisir |
+| Filtre par chapitre | Réunit les cycles du chapitre, de ses cours et de leurs notions |
+| Titres et rattachement | Ceux d'aujourd'hui : une archive suit les renommages de sa matière, de son chapitre et de son cours |
+| Consultation | Lecture seule : ni échéance, ni séance, ni modification du cycle |
+| Réactivation | Seulement préparée : la demande est vérifiée et rendue au client, sans rien écrire. Refusée tant que la cible a un cycle en cours. L'exécution et le palier de reprise relèvent de #45 |
+| Nouveau J sur la même cible | Ouvrir un cycle reste possible après l'archivage (#5), et laisse l'archive au dossier |
+| Fiches et cartes | N'existent pas encore (#25). L'archivage n'efface rien |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

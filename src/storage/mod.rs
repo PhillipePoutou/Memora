@@ -18,6 +18,7 @@ macro_rules! done {
     };
 }
 
+mod archives;
 mod capacity;
 mod courses;
 mod engine;
