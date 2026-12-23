@@ -372,3 +372,65 @@ fn a_warning_does_not_decide_the_submission() {
     assert_eq!(lines[1].created, created);
     assert_eq!(rows(&db), [1, 1, 0, 1, 1]);
 }
+
+/// Une date, un chapitre ou une matière qui change fait un autre cours, dans la
+/// liste comme face à l'enregistré. Un titre absent vaut celui du chapitre.
+#[test]
+fn only_the_same_subject_chapter_title_and_date_make_a_duplicate() {
+    let db = TempDb::new("batch-identity");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let history = subject(&store, &owner, "Histoire", 1);
+    let saved = form(&store, &owner, &maths, "Fractions");
+    new_course::submit(&store, &owner, saved).unwrap();
+
+    let titled = |subject: &SubjectId, chapter: &str, title: &str| {
+        let mut line = line(&store, &owner, subject, chapter);
+        line.form.course.title = Some(title.into());
+        line
+    };
+    let mut lines = vec![
+        line(&store, &owner, &maths, "Fractions"),
+        line(&store, &owner, &history, "Fractions"),
+        titled(&maths, "Fractions", "Exercices"),
+        titled(&maths, "Puissances", "Exercices"),
+        titled(&maths, "Fractions", "Exercices"),
+        titled(&maths, "Racines", "racines"),
+        line(&store, &owner, &maths, "Racines"),
+    ];
+    // Le cours enregistré et « Exercices », repris un autre jour.
+    for index in [0, 4] {
+        lines[index].form.course.date = "2026-12-22".parse().unwrap();
+    }
+    let mut expected = [None, None, None, None, None, None, None];
+    expected[6] = Some(Problem::SameCourse(5));
+    assert_eq!(batch::check(&store, &owner, &lines), expected);
+
+    expected[6] = refused(Invalid::DuplicateCourse);
+    assert_eq!(batch::submit(&store, &owner, &mut lines), expected);
+    assert_eq!(rows(&db), [4, 7, 0, 7, 7]);
+}
+
+/// La ligne précédente garde sa clé, même en échec ou non confirmée.
+#[test]
+fn a_copy_after_an_uncreated_line_needs_its_own_key() {
+    let db = TempDb::new("batch-copy-after");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    for (chapter, confirmed, first) in [
+        ("Fractions", false, None),
+        ("", true, refused(Invalid::EmptyChapterTitle)),
+    ] {
+        let mut original = line(&store, &owner, &maths, chapter);
+        original.confirmed = confirmed;
+        let mut copy = original.clone();
+        copy.form.chapter = ChapterChoice::Titled("Puissances".into());
+        copy.confirmed = true;
+        let mut lines = [original, copy];
+        assert_eq!(
+            batch::submit(&store, &owner, &mut lines),
+            [first, Some(Problem::SameKey(0))]
+        );
+        assert_eq!(rows(&db), [0; 5]);
+    }
+}
