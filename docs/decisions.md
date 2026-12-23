@@ -565,7 +565,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envo
 | Horloge reculée | Sur ordinateur, un identifiant déjà parti ne repart jamais, même si son heure redevient future. Le cœur, lui, permettrait de le reprogrammer |
 | Envoi sur ordinateur | Seulement tant que Memora est ouverte. Ni démarrage automatique, ni rappels programmés auprès du système (#56) |
 | Système | Linux et Windows : `notify-rust` (MIT ou Apache-2.0). macOS : `osascript`, car `notify-rust` sans paquet d'application se fait passer pour le Finder par une API abandonnée, ou exige un `.app` |
-| Nom affiché | « Éditeur de script » sur macOS, « Windows PowerShell » sur Windows, tant qu'il n'y a pas d'installateur (#56) |
+| Nom affiché | « Memora » avec l'[installateur](livraison.md) Windows (#56), « Windows PowerShell » depuis les sources. Sur macOS, « Éditeur de script » même avec le paquet |
 | Autorisation sur ordinateur | Memora n'en demande aucune. Windows dit si les notifications sont coupées ; macOS et Linux ne le disent pas, et l'écran ne prétend pas le savoir. Sans rappel activé, le système n'est pas interrogé |
 | Heure passée sur ordinateur | Ne part que ce qui a été vu à venir pendant ce lancement : ni au démarrage après l'heure, ni en choisissant une heure passée. Après une veille, seulement le même jour, une fois par type |
 | Envoi unique | Identifiant noté dans `rappels-envoyes.txt`, à côté de la base, avant l'envoi : au pire un rappel manque, jamais deux. Un envoi raté n'est pas retenté. Fichier absent des sauvegardes, sans migration |
@@ -773,6 +773,20 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Accord de rattachement (cœur) | Un accord par profil et par compte. Profil modifié depuis l’aperçu : aperçu montré de nouveau. Un profil a un seul compte à la fois |
 | Rattachement et sauvegarde | Absent de l’archive (schéma 19) : une copie restaurée n’est rattachée à aucun compte |
 
+## Choix provisoires de la synchronisation, côté service (#44)
+
+À confirmer. Contrat dans [Service facultatif](serveur.md#synchroniser-un-profil).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Accord | Un par profil et par usage, distinct du compte. Le retirer arrête tous les appareils du profil |
+| Arrêt de la synchronisation des J | L’élève choisit de garder ou d’effacer la copie du service. Garder est réversible |
+| Arrêt de la synchronisation des copies | Efface toujours les pièces du service, jamais celles des appareils |
+| Chiffrement | Le service peut lire ce qu’il garde. Pas de chiffrement de bout en bout : à trancher avant une ouverture |
+| Clés des envois | Gardées 90 jours, sans contenu |
+| Tailles | 2 Mio par objet, 256 Mio par profil |
+| Export du compte | Les objets se lisent page par page, hors du fichier d’export |
+
 ## Choix provisoires des documents et de l’extraction (#28)
 
 **À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md). Aucun fournisseur n’est choisi, aucun écran n’existe.
@@ -798,6 +812,19 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Rattachement | Au profil seulement. Matière, cours et contrôle viendront avec #29 et #30 |
 | Nouvelle dépendance du cœur | `image`, licence MIT ou Apache 2.0, déjà utilisée par le client dans la même version |
 
+## Choix provisoires de la livraison ordinateur (#56)
+
+Tous **à confirmer**. Voir [livraison](livraison.md).
+
+| Sujet | Choix |
+|---|---|
+| Identifiant | `io.github.phillipepoutou.memora`, difficile à changer après diffusion |
+| Éditeur affiché | « Projet Memora », avec une adresse fictive dans le `.deb` |
+| Formats | `.dmg` universel, installateur Inno Setup pour le compte courant, `.deb`. Ni AppImage, ni paquet Windows ou Linux ARM |
+| Données | La désinstallation les garde |
+| Signature | Aucune tant qu’aucun certificat n’existe. Rien n’est diffusé aux élèves dans cet état |
+| Licence de Memora | Toujours ouverte, à trancher avant diffusion |
+
 ## Choix provisoires de la photo du cahier (#29)
 
 **À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md#brouillon-de-cours-29). Aucun écran n’existe.
@@ -814,4 +841,3 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Pages changées | Le brouillon se relit et s’enregistre avant d’être accepté. Une page retirée l’efface, corrections comprises |
 | Texte coupé | **À confirmer.** Ce qui dépasse les bornes proposées est laissé de côté sans le signaler |
 | Sauvegarde | Les brouillons restent sur l’appareil, hors des archives |
-

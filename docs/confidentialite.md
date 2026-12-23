@@ -81,7 +81,8 @@ Toutes les durées sur serveur sont **[Provisoire]**.
 | Justificatifs servant à vérifier le parent | Vérifier une fois | Traitement automatique | — | Aucune conservation | Dès la vérification |
 | Appareils enregistrés : identifiant aléatoire, nom choisi, dernier contact | Synchroniser, révoquer | Compte, équipe habilitée | Vie du compte | Jusqu’à révocation, puis 12 mois sans le nom. Une session (#43) révoquée est effacée aussitôt, sans rien garder | Automatique |
 | Rattachement d’un profil : identifiants aléatoires du compte et du profil distant, clé de la demande. Ni adresse, ni jeton. Absent de l’archive | Retrouver la copie distante, ne pas l’envoyer deux fois | Appareil | Jusqu’au détachement ou à la suppression du compte | Ces mêmes identifiants, vie du compte | Avec le profil, au détachement ou avec le compte |
-| Marques de suppression d’un objet ou d’un compte : identifiant aléatoire et date, sans contenu | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
+| Clés des envois synchronisés : identifiant aléatoire et numéro de révision, sans contenu (#44) | Ne pas écrire deux fois | Compte | Jusqu’à la réponse du service | 90 jours | Automatique |
+| Marques de suppression d’un objet ou d’un compte : genre, identifiant (aléatoire, ou empreinte d’une image), révision et date, sans contenu. Même chose pour un profil, et pour le retrait d’un accord de synchronisation | Empêcher le retour d’une donnée effacée, y compris après restauration | Serveur, et appareils du compte pour ses objets | 12 mois | 12 mois, donc plus que les sauvegardes | Automatique |
 | Journaux techniques | Sécurité, pannes | Équipe habilitée | Aucun journal local de données d’élève | 6 mois | Purge automatique |
 | Sauvegardes du serveur | Reprise après incident | Équipe habilitée | — | 30 jours glissants | Expiration, voir [Sauvegardes](#sauvegardes) |
 
@@ -251,6 +252,7 @@ La reprise de l’intégration du POC, par un protocole non officiel et en lectu
 
 - **Testées** : V1, V4, V5, V6 et V10 pour les routes actuelles. V11 dans le cœur (`tests/account.rs`), écran non fait. V3 pour les données actuelles, sans pièce ni fournisseur. V8 pour un compte et un profil, sur une base remise dans l’état d’avant la suppression, sans vraie sauvegarde.
 - **Partielles** : V7, la connexion à une base distante sans chiffrement vérifié est refusée, le reste dépend de l’hébergement.
+- **Synchronisation (#44)** : côté service, N1 à N4 et N7 ont leurs tests (`server/tests/sync.rs`), sur des pièces fictives pour N2 et N3. V3 couvre les objets synchronisés. V8 aussi, avec les accords retirés, sur une base remise dans un état antérieur. V6 est **partielle** : l’export donne les accords et le nombre d’objets, qui se lisent à part.
 - **À venir** : V2 avec #28 et V9 avec l’exploitant.
 
 ### #44 — Synchronisation

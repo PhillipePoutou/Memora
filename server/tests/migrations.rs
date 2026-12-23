@@ -23,7 +23,7 @@ async fn an_empty_database_reaches_the_current_schema_once() {
     first.unwrap();
     second.unwrap();
     migrate(&db.pool).await.unwrap();
-    assert_eq!(applied(&db.pool).await, [1, 2]);
+    assert_eq!(applied(&db.pool).await, [1, 2, 3]);
     assert!(exists(&db.pool, "profiles").await);
     db.drop().await;
 }
@@ -68,7 +68,7 @@ async fn a_failed_migration_leaves_the_previous_schema_and_can_be_run_again() {
     assert_eq!(applied(&db.pool).await, [1]);
     run("DROP TABLE profiles").await;
     migrate(&db.pool).await.unwrap();
-    assert_eq!(applied(&db.pool).await, [1, 2]);
+    assert_eq!(applied(&db.pool).await, [1, 2, 3]);
     db.drop().await;
 }
 
@@ -78,7 +78,7 @@ async fn a_newer_or_altered_database_is_refused() {
     migrate(&db.pool).await.unwrap();
     // L'ancien service devant une base plus récente.
     assert!(migrate_first(&db.pool, 1).await.is_err());
-    assert_eq!(applied(&db.pool).await, [1, 2]);
+    assert_eq!(applied(&db.pool).await, [1, 2, 3]);
     sqlx::query("UPDATE _sqlx_migrations SET checksum = '\\x00' WHERE version = 1")
         .execute(&db.pool)
         .await

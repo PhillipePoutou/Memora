@@ -1,5 +1,5 @@
 //! Durées de conservation, et suppressions rejouées après une restauration.
-use crate::{App, accounts, error::Failure, limits, mail::Message};
+use crate::{App, accounts, error::Failure, limits, mail::Message, sync};
 use uuid::Uuid;
 
 const DAY: i64 = 24 * 60 * 60;
@@ -37,7 +37,8 @@ pub async fn run(app: &App) -> Result<(), Failure> {
             now - limits::LONGEST,
         ),
         (
-            "DELETE FROM deletions WHERE deleted_utc <= $1",
+            "DELETE FROM deletions WHERE ctid = ANY (ARRAY(
+                 SELECT ctid FROM deletions WHERE deleted_utc <= $1 FOR UPDATE SKIP LOCKED))",
             now - rules.deletion_marks,
         ),
         // Un accord retiré pendant la vie du compte reste prouvable jusqu'à sa fin.
@@ -49,6 +50,7 @@ pub async fn run(app: &App) -> Result<(), Failure> {
     ] {
         sqlx::query(sql).bind(oldest).execute(&app.db).await?;
     }
+    sync::purge(app).await?;
     erase_inactive(app, now).await?;
     warn_inactive(app, now).await
 }
@@ -143,6 +145,7 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
         };
         match kind {
             "account" => accounts::erase(&mut tx, id, at).await?,
+            "object" => sync::erase_again(&mut tx, id, at).await?,
             "request" => {
                 sqlx::query(
                     "INSERT INTO deletions (kind, object_id, deleted_utc)
@@ -155,6 +158,14 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
             }
             "profile" => {
                 sqlx::query(
+                    "UPDATE consents SET withdrawn_utc = $2
+                     WHERE profile_id = $1 AND withdrawn_utc IS NULL",
+                )
+                .bind(id)
+                .bind(at)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
                     "WITH gone AS (DELETE FROM profiles WHERE id = $1)
                      INSERT INTO deletions (kind, object_id, deleted_utc)
                      VALUES ('profile', $1, $2) ON CONFLICT DO NOTHING",
@@ -164,9 +175,11 @@ pub async fn replay(app: &App, marks: &str) -> Result<(), Failure> {
                 .execute(&mut *tx)
                 .await?;
             }
+            _ if sync::withdraw_again(&mut tx, kind, id, at).await? => {}
             _ => return Err(Failure::Invalid("marks")),
         }
     }
+    sync::restarted(&mut tx, app.now()).await?;
     tx.commit().await?;
     Ok(())
 }

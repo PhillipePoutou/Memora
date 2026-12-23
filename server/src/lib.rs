@@ -1,4 +1,5 @@
-//! Service facultatif de Memora : comptes, sessions et profils rattachés.
+//! Service facultatif de Memora : comptes, sessions, profils rattachés et leur
+//! synchronisation.
 //!
 //! Le contrat est décrit dans `docs/serveur.md`. L'application n'en dépend pas : sans
 //! compte ni réseau, toutes les révisions restent possibles.
@@ -19,6 +20,7 @@ pub mod mail;
 pub mod profiles;
 pub mod purge;
 pub mod sessions;
+pub mod sync;
 
 use crypto::{Key, Passwords};
 use mail::Mailer;
