@@ -9,14 +9,21 @@ migree           vérifie, après désinstallation, que les données sont toujou
 
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
 import time
 
-MIGRATIONS = sorted(
-    (pathlib.Path(__file__).resolve().parent.parent / "src/storage/migrations").glob("*.sql")
-)
+STORAGE = pathlib.Path(__file__).resolve().parent.parent / "src/storage"
+# L'ordre est celui du code, pas celui des noms : la 0021 est jouée après la 0023.
+MIGRATIONS = [
+    STORAGE / name
+    for name in re.findall(
+        r'include_str!\("(migrations/[^"]+\.sql)"\)',
+        (STORAGE / "migrations.rs").read_text(encoding="utf-8"),
+    )
+]
 OLD = 9
 
 DATA = """
