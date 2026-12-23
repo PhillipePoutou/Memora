@@ -237,4 +237,18 @@ Options prudentes et réversibles, à confirmer.
 | Préparations hors cycle | Aucune n'est encore enregistrée. Elles ne devront pas écrire dans les résultats de cycle (#19) |
 | Arrondis | Pourcentages entiers arrondis par défaut, absents sans mesure |
 
+## Choix provisoires du tri des priorités (#15)
+
+Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des J](moteur.md#priorités-et-charge).
+
+| Sujet | Choix provisoire |
+|---|---|
+| Poids | Calculables et testés, inactifs. Le tri actif est le tri de repli, jusqu’à arbitrage |
+| Donnée manquante avec les poids | Si un seul J dû n’a pas ses quatre composantes, toute la liste est triée en repli. À revoir avant activation : un J sans notion suffirait à écarter les poids |
+| Contrôle | Évaluations saisies (#14) seulement. L’échéance facultative d’un cours (#6) n’est pas lue. Imminent : moins de 14 jours, dans le tri de repli comme dans E |
+| Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
+| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
+| Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
+| Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans regroupement par chapitre ni plafond (#17) |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
