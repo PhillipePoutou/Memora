@@ -298,6 +298,15 @@ fn an_unreadable_journal_sends_nothing_and_does_not_spin() {
 }
 
 #[test]
+fn removed_data_empties_the_queue() {
+    let folder = due_at_five();
+    let (mut running, _) = service(&folder);
+    at(&mut running, FIVE - 30);
+    fs::remove_file(folder.0.join(FILE)).unwrap();
+    assert_eq!(at(&mut running, FIVE), (Status::Off, 60));
+}
+
+#[test]
 fn a_damaged_journal_stops_nothing() {
     let folder = due_at_five();
     fs::write(folder.0.join(journal::FILE), b"\xff\xfe").unwrap();

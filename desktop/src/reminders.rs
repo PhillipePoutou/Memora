@@ -99,6 +99,7 @@ impl Service {
     fn run(&mut self, now: i64) -> Option<Status> {
         let file = self.folder.join(FILE);
         if !file.exists() {
+            self.pending.clear();
             return Some(Status::Off);
         }
         // Relu à chaque passage : désactivé, fait, reporté ou annulé ne part pas.

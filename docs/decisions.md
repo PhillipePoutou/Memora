@@ -532,7 +532,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38). L'envo
 |---|---|
 | Réglage | Par profil et par type : activé ou non, et une heure. Désactivé au départ, 17 h proposée |
 | Écran (#38) | Un écran « Rappels ». « Activé » s’enregistre aussitôt, l’heure avec « Enregistrer l’heure » ou Entrée, écrite `HH:MM`. Il dit quand les rappels partent et ce que le système permet |
-| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : le client corrige le profil quand l'élève change de fuseau |
+| Fuseau | Celui du profil. Pas de fuseau propre aux rappels : un changement de fuseau passe par celui du profil |
 | J dus | Un rappel par jour où au moins un J est à faire, retards et J d'entretien compris. Aussi un jour indisponible (plafond à zéro) |
 | Contrôles | La veille de chaque contrôle prévu sans résultat, et chaque jour où une préparation acceptée reste à faire. Jamais le jour du contrôle ni après. Un seul rappel par jour |
 | Réorganisation | Seulement la redistribution (#17) avec au moins un déplacement à accepter. Un jour en conflit sans déplacement possible, et les préparations à reproposer, ne rappellent rien. Un seul rappel à venir par profil, à la prochaine heure choisie : ni répétition programmée, ni insistance tant que l'application reste fermée |
