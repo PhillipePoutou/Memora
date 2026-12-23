@@ -33,32 +33,7 @@ impl Exams for Store {
     type Error = StoreError;
 
     fn insert_exam(&self, owner: &ProfileId, details: &ExamDetails) -> Result<Write<Exam>> {
-        self.committed(|db| {
-            if let Some(refused) = refused(db, owner, details)? {
-                return Ok(refused);
-            }
-            let (outcome, score) = outcome_columns(details.outcome);
-            let id: String = db.query_row(
-                "INSERT INTO exams(profile_id, source, subject_id, kind, day, state, teacher,
-                     out_of, coefficient, outcome, score)
-                 VALUES (?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                params![
-                    owner.as_str(),
-                    details.subject.as_str(),
-                    kind_name(details.kind),
-                    details.date.to_string(),
-                    state_name(details.state),
-                    details.teacher,
-                    details.scale.map(Scale::hundredths),
-                    details.coefficient.map(Coefficient::hundredths),
-                    outcome,
-                    score,
-                ],
-                |r| r.get(0),
-            )?;
-            link(db, owner, &id, &details.chapters)?;
-            Ok(Write::Done(require_exam(db, owner, &id)?))
-        })
+        self.committed(|db| add(db, owner, details, ExamSource::Manual))
     }
 
     fn load_exam(&self, owner: &ProfileId, id: &ExamId) -> Result<Option<Exam>> {
@@ -129,7 +104,47 @@ impl Exams for Store {
     }
 }
 
-fn update(
+pub(super) fn add(
+    db: &Connection,
+    owner: &ProfileId,
+    details: &ExamDetails,
+    source: ExamSource,
+) -> Result<Write<Exam>> {
+    if let Some(refused) = refused(db, owner, details)? {
+        return Ok(refused);
+    }
+    let (outcome, score) = outcome_columns(details.outcome);
+    let id: String = db.query_row(
+        "INSERT INTO exams(profile_id, source, subject_id, kind, day, state, teacher,
+             out_of, coefficient, outcome, score)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        params![
+            owner.as_str(),
+            source_name(source),
+            details.subject.as_str(),
+            kind_name(details.kind),
+            details.date.to_string(),
+            state_name(details.state),
+            details.teacher,
+            details.scale.map(Scale::hundredths),
+            details.coefficient.map(Coefficient::hundredths),
+            outcome,
+            score,
+        ],
+        |r| r.get(0),
+    )?;
+    link(db, owner, &id, &details.chapters)?;
+    Ok(Write::Done(require_exam(db, owner, &id)?))
+}
+
+fn source_name(source: ExamSource) -> &'static str {
+    match source {
+        ExamSource::Manual => "manual",
+        ExamSource::School => "school",
+    }
+}
+
+pub(super) fn update(
     db: &Connection,
     owner: &ProfileId,
     id: &ExamId,
@@ -224,7 +239,7 @@ fn link(db: &Connection, owner: &ProfileId, exam: &str, chapters: &[ChapterId]) 
     Ok(())
 }
 
-fn require_exam(db: &Connection, owner: &ProfileId, id: &str) -> Result<Exam> {
+pub(super) fn require_exam(db: &Connection, owner: &ProfileId, id: &str) -> Result<Exam> {
     read_exam(db, owner, id)?.ok_or(StoreError::Unreadable("évaluation"))
 }
 
@@ -271,13 +286,7 @@ fn decode(row: &Row<'_>) -> Result<Exam> {
         "cancelled" => ExamState::Cancelled,
         _ => return Err(StoreError::Unreadable("état de l'évaluation")),
     };
-    let outcome = match (row.get::<_, Option<String>>(11)?.as_deref(), row.get(12)?) {
-        (None, None) => None,
-        (Some("score"), Some(points)) => Some(Outcome::Score(points)),
-        (Some("absent"), None) => Some(Outcome::Absent),
-        (Some("not_graded"), None) => Some(Outcome::NotGraded),
-        _ => return Err(StoreError::Unreadable("note")),
-    };
+    let outcome = read_outcome(row.get(11)?, row.get(12)?)?;
     Ok(Exam {
         id: ExamId::new(row.get::<_, String>(0)?),
         version: row.get(1)?,
@@ -290,19 +299,35 @@ fn decode(row: &Row<'_>) -> Result<Exam> {
             date: day(row.get(6)?)?,
             state,
             teacher: row.get(8)?,
-            scale: row
-                .get::<_, Option<u32>>(9)?
-                .map(Scale::from_hundredths)
-                .transpose()
-                .map_err(|_| StoreError::Unreadable("barème"))?,
-            coefficient: row
-                .get::<_, Option<u32>>(10)?
-                .map(Coefficient::from_hundredths)
-                .transpose()
-                .map_err(|_| StoreError::Unreadable("coefficient"))?,
+            scale: read_scale(row.get(9)?)?,
+            coefficient: read_coefficient(row.get(10)?)?,
             outcome,
         },
     })
+}
+
+pub(super) fn read_outcome(name: Option<String>, score: Option<u32>) -> Result<Option<Outcome>> {
+    Ok(match (name.as_deref(), score) {
+        (None, None) => None,
+        (Some("score"), Some(points)) => Some(Outcome::Score(points)),
+        (Some("absent"), None) => Some(Outcome::Absent),
+        (Some("not_graded"), None) => Some(Outcome::NotGraded),
+        _ => return Err(StoreError::Unreadable("note")),
+    })
+}
+
+pub(super) fn read_scale(value: Option<u32>) -> Result<Option<Scale>> {
+    value
+        .map(Scale::from_hundredths)
+        .transpose()
+        .map_err(|_| StoreError::Unreadable("barème"))
+}
+
+pub(super) fn read_coefficient(value: Option<u32>) -> Result<Option<Coefficient>> {
+    value
+        .map(Coefficient::from_hundredths)
+        .transpose()
+        .map_err(|_| StoreError::Unreadable("coefficient"))
 }
 
 fn kind_name(kind: ExamKind) -> &'static str {
@@ -324,7 +349,7 @@ fn state_name(state: ExamState) -> &'static str {
     }
 }
 
-fn outcome_columns(outcome: Option<Outcome>) -> (Option<&'static str>, Option<u32>) {
+pub(super) fn outcome_columns(outcome: Option<Outcome>) -> (Option<&'static str>, Option<u32>) {
     match outcome {
         None => (None, None),
         Some(Outcome::Score(points)) => (Some("score"), Some(points)),

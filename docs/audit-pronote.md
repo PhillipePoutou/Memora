@@ -167,7 +167,7 @@ Appréciations qualitatives, sans chiffrage en jours.
 
 Le faux fournisseur simule les sept lectures pour que les écrans et l'import puissent être développés. Cela ne dit rien de ce qu'un fournisseur réel saura lire : la matrice ci-dessus fait foi.
 
-Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), dont la clé d'import reste à définir dans MJ-SYNC-002, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
+Contrats communs : les dates restent au format `AAAA-MM-JJ`, les objets lus portent un identifiant externe, sauf la moyenne (`Average`, rattachée à la matière et à la période en cours), que MJ-SYNC-002 n'importe pas, et aucun secret ne traverse le port. Le rattachement au compte et à la source, l'état du connecteur, la dernière synchronisation et l'unicité des correspondances relèvent du stockage, donc de MJ-SYNC-002.
 
 Correspondance avec les erreurs vues par le POC : erreur 25 → `Transient` avec `retry_after` d'au moins une heure ; session perdue → reconnexion par le fournisseur, puis `Unauthorized` si elle échoue ; double authentification à faire → `Unauthorized`. MJ-SYNC-002 a complété le port : salle, indicateurs bonus et facultatif des notes, mention réduite à « absent » ou « non noté ».
 

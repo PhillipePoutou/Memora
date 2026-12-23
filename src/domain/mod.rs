@@ -32,6 +32,7 @@ pub mod redistribution;
 pub mod reminder;
 pub mod reschedule;
 pub mod review;
+pub mod school_import;
 pub mod session;
 pub mod sheet;
 pub mod sound;

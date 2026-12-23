@@ -29,6 +29,7 @@ pub mod redistribution;
 pub mod reminders;
 pub mod reschedule;
 pub mod review;
+pub mod school_import;
 pub mod sheets;
 pub mod sounds;
 pub mod subjects;
