@@ -470,7 +470,7 @@ Options prudentes et réversibles, à confirmer. L'écran est fait (#38), ses ch
 | Image non emportée | Remplacée dans l'archive par une vignette « IMAGE ABSENTE », signalée par le cœur. Description, légende, texte et blocs restent, la fiche se modifie et l'élève peut reprendre la photo. Le format ne change pas |
 | Images retirées | L'archive n'emporte que les images de la rédaction courante de chaque fiche. Les anciennes rédactions y gardent leur texte, avec la vignette à la place d'une image retirée. Rien n'est effacé sur l'appareil. **Après une restauration, une image retirée par erreur ne se retrouve plus** |
 | Images d'un bloc inconnu | Le cœur ne sait pas les lire : le bloc part entier, même sans les images ou retiré de la fiche, et elles ne sont pas comptées |
-| Copies et photos | Aucune n'est encore enregistrée par le cœur. Elles arriveront avec #28, dans une version 2 du format |
+| Documents (#28) | Laissés de côté par défaut, emportés avec `WithDocuments`, qui prend aussi les images des fiches. Même version du format : ce sont des tables de plus. Aucun écran ne le propose encore |
 | Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
 | Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
 | Limites | Aucune sur la taille du fichier : les images n'empêchent jamais d'exporter. 500 000 enregistrements, 1 Mio par image ou bloc gardé à part, 16 Mio par autre enregistrement et 256 Mio pour leur ensemble. La saisie ne borne pas tous les textes et n'est pas changée : un texte au-delà de 16 Mio, qu'aucune saisie à la main n'approche, est refusé à l'export avec un message qui nomme l'élément à raccourcir, sans rien modifier. Pour une carte ou une fiche, les anciennes rédactions comptent : il faut la recopier en plus court puis la supprimer. Un profil qui dépasse les autres bornes n'est pas exporté |
@@ -786,3 +786,28 @@ Options prudentes et réversibles, à confirmer. Détail dans [Lecture de Pronot
 | Clés des envois | Gardées 90 jours, sans contenu |
 | Tailles | 2 Mio par objet, 256 Mio par profil |
 | Export du compte | Les objets se lisent page par page, hors du fichier d’export |
+
+## Choix provisoires des documents et de l’extraction (#28)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Documents privés](documents.md). Aucun fournisseur n’est choisi, aucun écran n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Fournisseur | **À confirmer.** Aucun : ni nom, ni clé, ni appel réseau. Seul un faux sert aux tests |
+| Coûts | **À confirmer.** Inconnus sans fournisseur. Aucun plafond d’envois n’existe encore : à fixer avant d’en brancher un |
+| Limites d’un document | **À confirmer.** 10 pages, 50 masques par page, titre de 200 caractères. Une page suit les bornes des images de fiche : 700 Kio, 4 096 pixels de côté. Nombre de documents non borné |
+| Limites d’un texte | **À confirmer.** 200 Kio et 2 000 passages. Une réponse plus longue est refusée en entier |
+| Conservation locale | **À confirmer.** Documents, textes et traces de l’accord jusqu’à la suppression du document. Aucune purge automatique |
+| Conservation chez le fournisseur | **À confirmer** par contrat. Effacement demandé dès la réponse enregistrée, redemandé chaque heure tant que Memora tourne, abandonné après 30 jours |
+| Durée d’une tâche | **À confirmer.** 24 heures après l’accord, puis abandon. Attente entre deux essais de 15 secondes à une heure |
+| Formats | PNG et JPEG. Pas de PDF ni de HEIC : le client convertit |
+| Copie envoyée | JPEG, masques noirs. Réduite si elle dépasse 700 Kio. L’original n’est jamais envoyé, et n’est pas masqué sur l’appareil |
+| Âge | 15 ans ou plus, déclarés. Sinon, ou sans réponse, l’analyse reste fermée |
+| Accord | Un par envoi, valable pour les seules images et le seul fournisseur montrés. Changer une page, l’ordre ou une zone l’annule. Changer le titre, non : il ne part pas |
+| Envoi interrompu | Le fournisseur est interrogé d’abord. S’il ne sait pas, aucun renvoi sans l’élève |
+| Horloge corrigée après un envoi interrompu | Une tâche envoyée avec une horloge en avance reste en cours jusqu’à cette date. L’élève peut l’annuler |
+| Zones d’une page abîmées | La page ne part plus. Une sauvegarde avec les documents est refusée tant que l’élève n’a pas refait ces zones ou supprimé la page. Le message ne nomme pas encore le document |
+| Texte lu et texte de l’élève | Gardés séparément. Rien ne vérifie un texte à la place de l’élève |
+| Masque ajouté après une lecture | Le texte déjà lu reste, signalé comme dépassé. Il peut donc contenir ce que le masque cache |
+| Rattachement | Au profil seulement. Matière, cours et contrôle viendront avec #29 et #30 |
+| Nouvelle dépendance du cœur | `image`, licence MIT ou Apache 2.0, déjà utilisée par le client dans la même version |
