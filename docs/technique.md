@@ -14,7 +14,7 @@ Chaque objet métier porte un identifiant stable et un propriétaire. Contrôler
 | Cycle | cible, jour initial, indice de palier, objectif de reprise nullable, état, version. Un cycle actif par cible et utilisateur |
 | Échéance | cycle, nature, date de calcul, date prévue, date déplacée, motif, priorité. Une seule échéance normale ouverte par cycle |
 | Séance et items | échéance, date locale effective, score entier 0–100, seuil appliqué, instantané des notions et cases, origine, clé de requête unique |
-| Évaluation | date, type, note, maximum, coefficient, chapitres via table de liaison, préparations |
+| Évaluation | matière, chapitres via table de liaison, date prévue, type, état, source, enseignant facultatif, coefficient facultatif, barème facultatif, note ou mention reçue. Préparations à venir (#19) |
 | Supports | cartes recto/verso, fiches, pièces, analyse par question, origine et statut de validation |
 | Connecteur | référence de secret, portée, état, dernière synchronisation, correspondances externes uniques par compte et source |
 | Proposition | révisions avant/après, explication, versions sources, statut et décision explicite |
