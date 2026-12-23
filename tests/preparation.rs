@@ -318,6 +318,38 @@ fn a_cancelled_or_deleted_exam_loses_its_preparations_and_no_course() {
 }
 
 #[test]
+fn the_preparations_an_update_would_remove_are_told_without_writing() {
+    let desk = Desk::new("effets");
+    let chapter = desk.chapter("Fractions");
+    let exam = desk.exam(&[&chapter], 9);
+    let accepted = desk.accept(&exam, 0);
+    assert_eq!(accepted.len(), 1);
+    let ask = |version, change: &dyn Fn(&mut ExamDetails)| {
+        let mut details = exam.details.clone();
+        change(&mut details);
+        exams::removed_by_update(&desk.store, &desk.owner, &exam.id, version, details)
+    };
+    // Rien ne part : contrôle inchangé, ou seulement son type.
+    assert_eq!(ask(exam.version, &|_| {}), Ok(vec![]));
+    let quiz = ask(exam.version, &|d| d.kind = ExamKind::Quiz);
+    assert_eq!(quiz, Ok(vec![]));
+    let cancelled = ask(exam.version, &|d| d.state = ExamState::Cancelled);
+    assert_eq!(cancelled, Ok(accepted.clone()));
+    // Décalé d'un jour, il garde sa préparation.
+    assert_eq!(ask(exam.version, &|d| d.date = day(10)), Ok(vec![]));
+    let later = ask(exam.version, &|d| d.date = day(40));
+    assert_eq!(later, Ok(accepted.clone()));
+    // Ni le contrôle ni ses préparations n'ont changé.
+    assert_eq!(
+        exams::exam(&desk.store, &desk.owner, &exam.id),
+        Ok(exam.clone())
+    );
+    let left = preparations::for_exam(&desk.store, &desk.owner, &exam.id);
+    assert_eq!(left, Ok(accepted.clone()));
+    assert_eq!(ask(exam.version + 1, &|_| {}), Err(Error::Conflict));
+}
+
+#[test]
 fn difficulty_and_mastery_add_preparations_on_other_days() {
     let desk = Desk::new("prep-need");
     let easy = desk.chapter("Facile");

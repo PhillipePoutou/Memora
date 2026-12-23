@@ -2,6 +2,7 @@
 //!
 //! - `paths` et `session` : dossier de données et cas d'usage du cœur, sans interface.
 //! - `state` : état partagé par les écrans.
+//! - `motion` : réglage système de réduction des animations.
 //! - `window` : fenêtre, menus, raccourcis et navigation.
 //! - `screens` : un fichier par écran.
 //! - `ui` : couleurs et contrôles communs.
@@ -10,6 +11,7 @@
 
 mod draft;
 mod labels;
+mod motion;
 mod orbit;
 mod paths;
 mod screens;

@@ -2,14 +2,15 @@
 //! quand un jour proche est trop chargé.
 use super::{
     Section, redistribution,
+    reschedule::{Closed, MoveView},
     review::{is_deliberate, is_first},
     row,
-    today::line,
+    today::{line, preparation_line},
     unreadable,
 };
 use crate::{
     labels,
-    session::{Calendar, PlannedDay},
+    session::{Calendar, PlannedDay, day_preparations},
     state::{AppState, Loaded},
     ui::{
         controls::{
@@ -26,7 +27,8 @@ use gpui::{
 };
 use memora::{
     domain::{
-        planning::{Mark, View},
+        cycle::CycleId,
+        planning::{Card, Mark, View},
         redistribution::Proposal,
     },
     usecases::redistribution::Outcome,
@@ -65,6 +67,8 @@ struct Planning {
     calendar: Loaded<Calendar>,
     /// Proposition affichée à la place du planning.
     deciding: Option<Proposal>,
+    /// Déplacement d'un J, affiché à la place du planning.
+    moving: Option<(Entity<MoveView>, Subscription)>,
     /// Change avec la proposition : un appui commencé sur l'une n'accepte pas l'autre.
     round: usize,
     /// Ce qui vient de s'afficher : Tab repart de là.
@@ -89,6 +93,7 @@ impl Planning {
             date: None,
             calendar: Err("".into()),
             deciding: None,
+            moving: None,
             round: 0,
             landing: cx.focus_handle(),
             chosen: None,
@@ -155,6 +160,38 @@ impl Planning {
         back_to_top(cx);
         self.landing.focus(window, cx);
         cx.notify();
+    }
+
+    fn open_move(&mut self, cycle: CycleId, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.new(|cx| MoveView::new(self.state.clone(), cycle, cx));
+        let closed = cx.subscribe_in(&view, window, |this, _, event: &Closed, window, cx| {
+            this.moving = None;
+            if let Some(date) = event.0.filter(|date| View::Week.bounds(*date).is_ok()) {
+                this.display(View::Week, Some(date), cx);
+                this.chosen = Some(date);
+            }
+            back_to_top(cx);
+            focus_on(&this.landing, window, cx);
+            cx.notify();
+        });
+        (self.deciding, self.chosen) = (None, None);
+        back_to_top(cx);
+        view.update(cx, |view, cx| view.focus(window, cx));
+        self.moving = Some((view, closed));
+        cx.notify();
+    }
+
+    /// Bouton qui ouvre le déplacement d'un J.
+    fn mover(card: &Card, colors: Palette, cx: &mut Context<Self>) -> Button {
+        let cycle = card.cycle_id.clone();
+        let key = format!("deplacer-{}", cycle.as_str());
+        let open = cx.listener(move |this, event: &ClickEvent, window, cx| {
+            if is_first(event) {
+                this.open_move(cycle.clone(), window, cx);
+            }
+        });
+        let name = format!("Déplacer : {}, {}", card.subject_name, card.chapter_title);
+        Button::new(key, "Déplacer", colors, open).spoken(name)
     }
 
     fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -228,7 +265,12 @@ impl Planning {
                      refuse en entier.",
                 )
             }))
-            .child(redistribution::contents(proposal, &self.state, colors))
+            .child(redistribution::contents(
+                proposal,
+                &self.state,
+                colors,
+                |choice| Self::mover(&choice.item.card, colors, cx),
+            ))
             .child(
                 row()
                     .children(accept)
@@ -315,6 +357,7 @@ impl Planning {
         today: NaiveDate,
         colors: Palette,
         window: &Window,
+        cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let date = planned.day.date;
         let title = day_title(date, today);
@@ -323,8 +366,17 @@ impl Planning {
             let done = matches!(entry.mark, Mark::Done { .. });
             let state = if done { "Terminé : " } else { "" };
             let text = format!("{state}{}", labels::entry(entry));
-            line(("j", rank), entry, text, colors)
+            let mover = (!done).then(|| Self::mover(&entry.card, colors, cx));
+            row()
+                .justify_between()
+                .child(line(("j", rank), entry, text, colors).min_w_0())
+                .children(mover)
         });
+        let entries: Vec<_> = entries.collect();
+        let preparations = day_preparations(&planned.day);
+        let preparations = preparations.iter().enumerate();
+        let preparations = preparations
+            .map(|(rank, found)| preparation_line(("preparation", rank), found, colors));
         panel(colors)
             .id(("jour", date.num_days_from_ce() as usize))
             .role(Role::Group)
@@ -335,6 +387,7 @@ impl Planning {
                 labels::sentence(&labels::planned(planned)),
             ))
             .children(entries)
+            .children(preparations)
             .when(self.chosen == Some(date), |el| {
                 el.relative()
                     .track_focus(&self.landing)
@@ -426,7 +479,14 @@ fn in_cell(planned: &PlannedDay) -> String {
         count => parts.push(format!("{count} faits")),
     }
     if todo > 0 {
-        parts.push(format!("{todo}\u{a0}J"));
+        match load.map_or(0, labels::preparations) {
+            0 => parts.push(format!("{todo}\u{a0}J")),
+            count if count == todo => parts.push(format!("{count}\u{a0}prép.")),
+            count => {
+                parts.push(format!("{}\u{a0}J", todo - count));
+                parts.push(format!("{count}\u{a0}prép."));
+            }
+        }
     }
     if excess > 0 {
         parts.push(format!("{excess} de trop"));
@@ -445,12 +505,14 @@ fn silent(text: String) -> Text {
     Text::new_inaccessible(text.into())
 }
 
-/// J d'un jour, du bas vers le haut de sa barre.
+/// J et préparations d'un jour, du bas vers le haut de sa barre.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Bar {
     within: usize,
     excess: usize,
     done: usize,
+    /// Préparations à faire, comprises dans `within` et `excess`.
+    preparations: usize,
     limit: Option<usize>,
 }
 
@@ -462,6 +524,7 @@ impl Bar {
             within: load.map_or(0, |load| load.tasks.len()) - excess,
             excess,
             done: labels::done(planned),
+            preparations: load.map_or(0, labels::preparations),
             limit: load.and_then(|load| load.capacity.map(|l| l.revisions() as usize)),
         }
     }
@@ -607,12 +670,12 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
     ];
     let sum = |count: fn(&Bar) -> usize| bars.iter().map(count).sum::<usize>();
     let spoken = format!(
-        "Graphique de charge. À faire : {}\u{a0}J, terminés : {}. Jour le plus chargé : {}, {}\u{a0}J. \
+        "Graphique de charge. À faire : {}, terminés : {}. Jour le plus chargé : {}, {}. \
          Chaque jour est détaillé plus bas.",
-        sum(|b| b.within + b.excess),
+        labels::amount(sum(|b| b.within + b.excess), sum(|b| b.preparations)),
         sum(|b| b.done),
         labels::long_date(busiest.day.date),
-        most.total(),
+        labels::amount(most.total(), most.preparations),
     );
     let drawing = div()
         .id("graphique")
@@ -628,13 +691,21 @@ fn chart(calendar: &Calendar, width: f32, colors: Palette) -> Option<Div> {
                 .children(columns),
         )
         .child(row().gap_4().children(legend.into_iter().flatten()));
-    let title = heading("titre-graphique", 2, "Nombre de J par jour");
+    let title = if shows(|b| b.preparations > 0) {
+        "J et préparations par jour"
+    } else {
+        "Nombre de J par jour"
+    };
+    let title = heading("titre-graphique", 2, title);
     Some(panel(colors).child(title).child(drawing))
 }
 
 impl Render for Planning {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = self.state.read(cx).colors();
+        if let Some((view, _)) = &self.moving {
+            return div().child(view.clone());
+        }
         if let Some(proposal) = &self.deciding {
             return div().child(self.proposal(proposal, colors, cx));
         }
@@ -665,7 +736,7 @@ impl Render for Planning {
             View::Month => page.child(self.month(calendar, width, colors, cx)),
             _ => {
                 let days = calendar.days.iter();
-                let days = days.map(|day| self.day(day, calendar.today, colors, window));
+                let days = days.map(|day| self.day(day, calendar.today, colors, window, cx));
                 page.children(days.collect::<Vec<_>>())
             }
         }
@@ -679,6 +750,7 @@ mod tests {
     #[test]
     fn a_far_limit_does_not_flatten_the_bars() {
         let bar = |within, limit| Bar {
+            preparations: 0,
             within,
             excess: 0,
             done: 0,
