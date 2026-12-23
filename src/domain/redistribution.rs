@@ -421,6 +421,17 @@ fn split(
     (leaving, staying)
 }
 
+/// Charge d'un jour en toutes lettres. `preparations` est compris dans `planned`.
+pub(super) fn counted(planned: usize, preparations: usize) -> impl fmt::Display {
+    fmt::from_fn(move |f| {
+        write!(f, "{} J", planned.saturating_sub(preparations))?;
+        if preparations > 0 {
+            write!(f, " et {preparations} préparation(s)")?;
+        }
+        Ok(())
+    })
+}
+
 impl fmt::Display for Cause {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -430,13 +441,10 @@ impl fmt::Display for Cause {
                 preparations,
                 limit,
             } => {
-                write!(f, "{} J", planned.saturating_sub(*preparations))?;
-                if *preparations > 0 {
-                    write!(f, " et {preparations} préparation(s)")?;
-                }
+                let counted = counted(*planned, *preparations);
                 write!(
                     f,
-                    " prévus pour un plafond de {limit}, celui-ci est parmi les moins \
+                    "{counted} prévus pour un plafond de {limit}, celui-ci est parmi les moins \
                      prioritaires qui peuvent être déplacés"
                 )
             }

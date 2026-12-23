@@ -16,15 +16,18 @@ use memora::{
         profile::{ProfileDetails, ProfileId},
         program::{LyceeGrade, Program},
         redistribution::Origin,
+        sheet::{Block, Figure, Picture},
         subject::{PALETTE, SubjectDetails},
-        support::{Answer, Content, Draft, Filter, Kind, Segment},
+        support::{Answer, Content, Draft, Filter, Kind, Segment, Support, SupportId},
         timetable::{Change, ClockTime, Hours, SlotDetails, WeekLetter},
     },
     storage::Store,
     usecases::{
         backup::{self, Error},
         capacity, courses, engine, exams, new_course, preparations, profiles, redistribution,
-        review, subjects, supports, timetable,
+        reschedule, review,
+        sheets::{self, Opened},
+        subjects, supports, timetable,
     },
 };
 use rusqlite::{Connection, types::Value};
@@ -204,7 +207,154 @@ fn pupil(store: &Store, name: &str) -> ProfileId {
         links: vec![],
     };
     supports::create(store, &owner, cloze).unwrap();
+    block_sheet(store, &owner);
     owner
+}
+
+/// Début d'un PNG d'un pixel, avec `pixels` octets de données.
+fn png(pixels: u8) -> Vec<u8> {
+    let chunk = |name: &[u8], data: &[u8]| {
+        let mut chunk = u32::try_from(data.len()).unwrap().to_be_bytes().to_vec();
+        chunk.extend_from_slice(name);
+        chunk.extend_from_slice(data);
+        chunk.extend_from_slice(&[0; 4]);
+        chunk
+    };
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]));
+    png.extend(chunk(b"IDAT", &vec![7; usize::from(pixels)]));
+    png.extend(chunk(b"IEND", &[]));
+    png
+}
+
+/// Bloc d'une version plus récente, dans une forme que celle-ci ne connaît pas.
+const NEWER: &str = r#"{"type":"video","v":1, "at": 1.50}"#;
+
+/// Une fiche en blocs : un bloc inconnu, puis deux rédactions avec leurs images.
+fn block_sheet(store: &Store, owner: &ProfileId) -> SupportId {
+    let subject = subjects::list(store, owner).unwrap()[0].id.clone();
+    let file = format!(
+        r#"{{"format":"memora.fiche","version":1,"title":"Fiche en blocs","blocks":[{NEWER}]}}"#
+    );
+    let id = sheets::import(store, owner, &subject, file.as_bytes())
+        .unwrap()
+        .id;
+    let mut sheet = sheets::open(store, owner, &id).unwrap().sheet;
+    for (version, pixels) in [(1, 1), (2, 2)] {
+        sheet.blocks.push(Block::Schema(Figure {
+            picture: Picture::new(&png(pixels)).unwrap(),
+            alt: "Schéma".into(),
+            caption: "Légende".into(),
+        }));
+        sheets::save(store, owner, &id, version, sheet.clone()).unwrap();
+    }
+    id
+}
+
+/// Ce qu'une fiche montre : bibliothèque, toutes ses rédactions et son fichier.
+fn sheets_of(store: &Store, owner: &ProfileId) -> Vec<(Support, Vec<Opened>, String)> {
+    supports::library(store, owner, Kind::Sheet, &Filter::default())
+        .unwrap()
+        .into_iter()
+        .map(|sheet| {
+            let revisions = (1..=sheet.version)
+                .map(|version| sheets::revision(store, owner, &sheet.id, version).unwrap())
+                .collect();
+            let file = sheets::export(store, owner, &sheet.id).unwrap();
+            (sheet, revisions, file)
+        })
+        .collect()
+}
+
+#[test]
+fn block_sheets_travel_with_their_pictures_and_newer_blocks() {
+    let (from, to) = (TempDb::new("backup-sheet"), TempDb::new("restore-sheet"));
+    let store = Store::open(from.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    // Les deux fiches, saisie en texte et en blocs, et les deux cartes.
+    assert_eq!(export.summary.supports, 4);
+
+    let other = Store::open(to.path()).unwrap();
+    assert_eq!(
+        backup::inspect(&other, &export.bytes).unwrap().summary,
+        export.summary
+    );
+    let restored = backup::restore(&other, &export.bytes, OnDuplicate::Refuse)
+        .unwrap()
+        .id;
+    let sheets = sheets_of(&other, &restored);
+    assert_eq!(sheets, sheets_of(&store, &owner));
+    let blocks = &sheets[1];
+    assert_eq!(blocks.1.len(), 3);
+    assert!(blocks.2.contains(NEWER));
+    assert_eq!(content(&to, &restored), content(&from, &owner));
+
+    // Restaurée à côté d'elle-même, la copie reçoit ses propres identifiants.
+    let copy = backup::restore(&store, &export.bytes, OnDuplicate::KeepBoth)
+        .unwrap()
+        .id;
+    let copied = sheets_of(&store, &copy);
+    assert_ne!(copied[1].0.id, blocks.0.id);
+    assert_eq!((&copied[1].1, &copied[1].2), (&blocks.1, &blocks.2));
+}
+
+#[test]
+fn an_archive_with_damaged_blocks_is_refused() {
+    let db = TempDb::new("backup-blocks");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let target = TempDb::new("backup-blocks-to");
+    let other = Store::open(target.path()).unwrap();
+    let before = dump(&target);
+
+    // La table des éléments gardés à part : le bloc inconnu, puis les deux images.
+    let parts = |archive: &Archive| {
+        let table = archive.tables.iter().find(|t| t.name == "support_parts");
+        table.unwrap().rows.len()
+    };
+    assert_eq!(parts(&Archive::decode(&export.bytes).unwrap()), 3);
+    let damages: [&dyn Fn(&mut Archive); 5] = [
+        // Une image ou un bloc gardé à part qui manque.
+        &|a| remove(a, "support_parts", 2),
+        &|a| remove(a, "support_parts", 0),
+        // Une image d'une rédaction passée qui n'en est plus une.
+        &|a| set(a, "support_parts", 1, "data", text("PHN2Zz4=")),
+        // Un bloc gardé à part qui n'est plus un bloc.
+        &|a| set(a, "support_parts", 0, "data", text("[]")),
+        // Un numéro qui ferait déborder le suivant.
+        &|a| set(a, "support_parts", 0, "number", Cell::Integer(1 << 40)),
+    ];
+    for (index, damage) in damages.iter().enumerate() {
+        let bytes = forged(&export, |archive| damage(archive));
+        assert_eq!(refusal(&other, &bytes), Refusal::Inconsistent, "{index}");
+    }
+    assert_eq!(dump(&target), before);
+}
+
+fn remove(archive: &mut Archive, table: &str, row: usize) {
+    let found = archive.tables.iter_mut().find(|t| t.name == table);
+    found.unwrap().rows.remove(row);
+}
+
+/// Des rédactions qui citent toutes les mêmes grandes images se vérifient vite.
+#[test]
+fn many_revisions_of_a_sheet_are_checked_quickly() {
+    let db = TempDb::new("backup-revisions");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let id = block_sheet(&store, &owner);
+    let mut sheet = sheets::open(&store, &owner, &id).unwrap().sheet;
+    for number in 0..200 {
+        sheet.title = format!("Fiche {number}");
+        let version = 3 + number;
+        sheets::save(&store, &owner, &id, version, sheet.clone()).unwrap();
+    }
+    let start = std::time::Instant::now();
+    let export = exported(&store, &owner);
+    backup::inspect(&store, &export.bytes).unwrap();
+    assert!(start.elapsed().as_secs() < 30);
 }
 
 /// Tout le contenu de la base, profil actif compris, pour comparer avant et après.
@@ -331,7 +481,7 @@ fn another_computer_gets_the_same_dates_scores_texts_and_links() {
     assert_eq!(export.summary.profile_name, "Élève");
     assert_eq!(
         (export.summary.results, export.summary.supports),
-        (3, 3),
+        (3, 4),
         "{:?}",
         export.summary
     );
@@ -449,6 +599,52 @@ fn a_moved_review_keeps_its_dates_and_origin() {
         redistribution::moves(&source, &owner, &cycle.id),
         Ok(moves.clone())
     );
+}
+
+/// Date choisie par l'élève (#18) : le J la garde, reste protégé et s'annule
+/// encore après la restauration. Une annulation faite avant l'export se restaure.
+#[test]
+fn a_chosen_date_stays_protected_and_can_still_be_undone() {
+    let (first, second, third) = (
+        TempDb::new("chosen"),
+        TempDb::new("chosen-target"),
+        TempDb::new("chosen-undone"),
+    );
+    let source = Store::open(first.path()).unwrap();
+    let owner = pupil(&source, "Élève");
+    let followed = |store: &Store, owner: &ProfileId| {
+        let maths = subjects::list(store, owner).unwrap()[0].id.clone();
+        let chapters = courses::chapters(store, owner, &maths).unwrap();
+        let course = courses::courses(store, owner, &chapters[0].id).unwrap()[0]
+            .id
+            .clone();
+        courses::cycles(store, owner, &Target::Course(course)).unwrap()[0].clone()
+    };
+    let id = followed(&source, &owner).id;
+    let now = J0 + 4 * SECOND;
+    let preview = reschedule::preview(&source, &owner, &id, date("2027-01-02"), now).unwrap();
+    reschedule::confirm(&source, &owner, &preview, true, now).unwrap();
+    let chosen = reschedule::current(&source, &owner, &id).unwrap().unwrap();
+    assert_eq!(chosen.origin, Origin::Manual);
+
+    let export = exported(&source, &owner);
+    let target = Store::open(second.path()).unwrap();
+    let restored = backup::restore(&target, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&second, &restored.id), content(&first, &owner));
+    let cycle = followed(&target, &restored.id);
+    assert_eq!(cycle.due, Some(date("2027-01-02")));
+    assert_eq!(
+        reschedule::current(&target, &restored.id, &cycle.id),
+        Ok(Some(chosen))
+    );
+    let undone = reschedule::undo(&target, &restored.id, &cycle.id, cycle.version).unwrap();
+    assert_eq!(undone.due, Some(chosen.previous));
+
+    // Après annulation, la ligne manque mais la version a avancé.
+    let export = exported(&target, &restored.id);
+    let other = Store::open(third.path()).unwrap();
+    let again = backup::restore(&other, &export.bytes, OnDuplicate::Refuse).unwrap();
+    assert_eq!(content(&third, &again.id), content(&second, &restored.id));
 }
 
 #[test]
@@ -826,14 +1022,19 @@ fn files_are_never_replaced_nor_followed() {
     }
 }
 
-/// Archive écrite au schéma 15, le premier, que toute version suivante doit savoir restaurer.
-/// Données fictives.
+/// Archives écrites par le premier schéma, par celui des fiches en blocs et par celui
+/// des préparations, que toute version suivante doit savoir restaurer. Données fictives.
 #[test]
-fn an_archive_of_the_first_schema_is_still_restored() {
-    let db = TempDb::new("first-schema");
+fn an_archive_of_an_earlier_schema_is_still_restored() {
+    still_restored(15, include_bytes!("data/schema-15.memora"));
+    still_restored(16, include_bytes!("data/schema-16.memora"));
+    still_restored(17, include_bytes!("data/schema-17.memora"));
+}
+
+fn still_restored(schema: i64, bytes: &[u8]) {
+    let db = TempDb::new("earlier-schema");
     let store = Store::open(db.path()).unwrap();
-    let bytes = include_bytes!("data/schema-15.memora");
-    assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(15));
+    assert_eq!(Archive::decode(bytes).map(|a| a.schema), Ok(schema));
     let restored = backup::restore(&store, bytes, OnDuplicate::Refuse).unwrap();
     assert_eq!(restored.name, "Élève");
 
@@ -860,6 +1061,61 @@ fn write_reference_archive() {
     let store = Store::open(db.path()).unwrap();
     let owner = pupil(&store, "Élève");
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-15.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-17.memora.new");
     backup::write::<()>(&exported(&store, &owner), &path).unwrap();
+}
+
+/// Une archive retouchée ne fait accepter aucune rédaction qui ne se rouvrirait
+/// pas, quand bien même chaque élément cité est valable pris une fois.
+#[test]
+fn a_revision_that_would_not_reopen_is_refused() {
+    let db = TempDb::new("backup-repeated");
+    let store = Store::open(db.path()).unwrap();
+    let owner = pupil(&store, "Élève");
+    let export = exported(&store, &owner);
+    let target = TempDb::new("backup-repeated-to");
+    let other = Store::open(target.path()).unwrap();
+    let before = dump(&target);
+
+    // La dernière rédaction de la fiche en blocs : un bloc inconnu et deux images.
+    let rewrite = |blocks: String, kept: Option<String>| {
+        forged(&export, |archive| {
+            let table = archive
+                .tables
+                .iter()
+                .find(|t| t.name == "support_versions")
+                .unwrap();
+            let row = table.rows.len() - 1;
+            let document = format!(
+                r#"{{"format":"memora.fiche","version":1,"title":"Fiche en blocs","blocks":[{blocks}]}}"#
+            );
+            set(archive, "support_versions", row, "blocks", text(&document));
+            if let Some(kept) = &kept {
+                set(archive, "support_parts", 0, "data", text(kept));
+            }
+        })
+    };
+    let repeated = |count: usize| vec![r#"{"part":1}"#; count].join(",");
+    let schema = r#"{"type":"schema","v":1,"image":2,"alt":"a","caption":""}"#;
+    let spans = vec![r#"{"t":"x"}"#; 3000].join(",");
+    let long = format!(r#"{{"type":"text","v":1,"text":[{spans}]}}"#);
+    let large = format!(r#"{{"type":"x","v":1,"d":"{}"}}"#, "a".repeat(900 * 1024));
+    let titled = r#"{"type":"heading","v":1,"level":9,"text":[{"t":"x"}]}"#;
+    for (index, bytes) in [
+        rewrite(repeated(13), Some(schema.into())),
+        rewrite(repeated(2), Some(long)),
+        rewrite(repeated(20), Some(large)),
+        rewrite(titled.into(), None),
+        rewrite(repeated(1), Some(titled.into())),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(refusal(&other, bytes), Refusal::Inconsistent, "{index}");
+    }
+    assert_eq!(dump(&target), before);
+    // Deux blocs inconnus identiques partagent un numéro : la citation répétée
+    // reste admise.
+    let twice = rewrite(repeated(2), None);
+    assert!(backup::restore(&other, &twice, OnDuplicate::Refuse).is_ok());
 }

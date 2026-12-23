@@ -5,11 +5,14 @@ edition = "2024"
 publish = false
 
 [dependencies]
+# Fiches en blocs (#48) : images en texte, et blocs inconnus gardés tels quels.
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false }
 chrono-tz = { version = "0.10.4", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Archive de sauvegarde (#42) : lecture stricte du JSON et sommes de contrôle.
-serde_json = "1"
+# `raw_value` garde au caractère près les blocs inconnus d'une fiche (#48).
+serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 unicode-normalization = "0.1"
 unicode-segmentation = "1"

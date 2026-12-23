@@ -84,7 +84,7 @@ pub(super) fn difficult(db: &Connection, owner: &ProfileId, target: &Target) -> 
     })?)
 }
 
-fn next_exam(
+pub(super) fn next_exam(
     db: &Connection,
     owner: &ProfileId,
     chapter: &str,
