@@ -146,7 +146,7 @@ impl Backup {
         let zone = zone.or_else(|| "Europe/Paris".parse::<TimeZone>().ok());
         let day = zone.and_then(|zone| zone.date_at(summary.created_utc));
         let when = day.map_or_else(String::new, |day| {
-            format!(", enregistrée le {}", labels::long_date(day))
+            format!(", sauvegardé le {}", labels::long_date(day))
         });
         let held = [
             count(summary.subjects, "matière"),
