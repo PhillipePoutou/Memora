@@ -273,7 +273,7 @@ Rien n’est coché. « Local » : première version distribuée sans service. �
 
 ## Examen du code actuel
 
-Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42), les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8), les J finis (#10), l’adaptation des intervalles (#12), le tri des priorités (#15), la redistribution (#17), l’emploi du temps (#22), les suggestions du jour (#23), les flashcards et fiches (#25), les textes à trous (#47), l’aide après trois échecs (#46), le groupement par chapitre (#16), la saisie groupée (#24) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
+Portée : `src` et `tests` au 23 décembre 2026, avec la sauvegarde locale (#42), les profils (#3), les matières (#4), les plafonds (#13), la structure des cours (#5), la saisie rapide (#6), les évaluations (#14), le moteur des J (#7), les séances (#8), les J finis (#10), l’adaptation des intervalles (#12), le tri des priorités (#15), la redistribution (#17), le déplacement volontaire (#18), l’emploi du temps (#22), les suggestions du jour (#23), les flashcards et fiches (#25), les textes à trous (#47), l’aide après trois échecs (#46), le groupement par chapitre (#16), la saisie groupée (#24) et le port de lecture scolaire (#26), qui n’a qu’un faux fournisseur.
 
 | Point | Constat |
 |---|---|
