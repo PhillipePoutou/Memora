@@ -17,7 +17,7 @@ impl Score {
     pub fn new(percent: i64) -> Result<Self, Invalid> {
         match u8::try_from(percent) {
             Ok(percent @ 0..=100) => Ok(Self(percent)),
-            _ => Err(Invalid::Score),
+            _ => Err(Invalid::RecallScore),
         }
     }
     pub fn percent(self) -> u8 {
