@@ -1,12 +1,13 @@
 use super::{
     Result, Store, StoreError,
     courses::{Record, day, lineage, read, step},
+    engine::context,
     subjects,
 };
 use crate::{
     domain::{
         cycle::{Cycle, CycleId},
-        engine::{Attempt, Score},
+        engine::{Adjustment, Attempt, Score},
         planning::Card,
         profile::ProfileId,
     },
@@ -52,7 +53,12 @@ impl Planning for Store {
         Ok(Records { done, open })
     }
 
-    fn load_history(&self, owner: &ProfileId, id: &CycleId) -> Result<Option<History>> {
+    fn load_history(
+        &self,
+        owner: &ProfileId,
+        id: &CycleId,
+        today: NaiveDate,
+    ) -> Result<Option<History>> {
         let tx = self.reading()?;
         let Some(cycle) = read::<Cycle>(&tx, owner, id.as_str())? else {
             return Ok(None);
@@ -60,21 +66,31 @@ impl Planning for Store {
         Ok(Some(History {
             card: card(&tx, owner, &cycle)?,
             attempts: attempts(&tx, owner, id)?,
+            context: context(&tx, owner, &cycle, today)?,
             cycle,
         }))
     }
 }
 
-/// Résultats d'un cycle, du plus ancien au plus récent.
-pub(super) fn attempts(db: &Connection, owner: &ProfileId, id: &CycleId) -> Result<Vec<Attempt>> {
+/// Résultats d'un cycle, du plus ancien au plus récent, avec l'ajustement décidé
+/// alors.
+pub(super) fn attempts(
+    db: &Connection,
+    owner: &ProfileId,
+    id: &CycleId,
+) -> Result<Vec<(Attempt, Option<Adjustment>)>> {
     let mut statement = db.prepare(
-        "SELECT day, rule_version, step, score FROM cycle_results
-         WHERE profile_id = ? AND cycle_id = ? ORDER BY cycle_version",
+        "SELECT r.day, r.rule_version, r.step, r.score,
+             a.observed, a.percent, a.window_days, a.days
+         FROM cycle_results r
+         LEFT JOIN interval_adjustments a ON a.profile_id = r.profile_id
+             AND a.cycle_id = r.cycle_id AND a.cycle_version = r.cycle_version
+         WHERE r.profile_id = ? AND r.cycle_id = ? ORDER BY r.cycle_version",
     )?;
     let mut rows = statement.query([owner.as_str(), id.as_str()])?;
     let mut attempts = Vec::new();
     while let Some(row) = rows.next()? {
-        attempts.push(attempt(row, 0)?);
+        attempts.push((attempt(row, 0)?, adjustment(row, 4)?));
     }
     Ok(attempts)
 }
@@ -86,6 +102,23 @@ pub(super) fn attempt(row: &rusqlite::Row<'_>, from: usize) -> Result<Attempt> {
         step: step(row.get(from + 1)?, row.get(from + 2)?)?,
         score: Score::new(row.get(from + 3)?).map_err(|_| StoreError::Unreadable("score"))?,
     })
+}
+
+/// Lit `observed, percent, window_days, days` à partir de la colonne `from`, absents
+/// ensemble.
+pub(super) fn adjustment(
+    row: &rusqlite::Row<'_>,
+    from: usize,
+) -> rusqlite::Result<Option<Adjustment>> {
+    let Some(observed) = row.get(from)? else {
+        return Ok(None);
+    };
+    Ok(Some(Adjustment {
+        observed,
+        percent: row.get(from + 1)?,
+        window: row.get(from + 2)?,
+        days: row.get(from + 3)?,
+    }))
 }
 
 pub(super) fn card(db: &Connection, owner: &ProfileId, cycle: &Cycle) -> Result<Card> {
