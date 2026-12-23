@@ -27,6 +27,7 @@ mod history;
 mod migrations;
 mod new_course;
 mod planning;
+mod priority;
 mod profiles;
 mod review;
 mod subjects;

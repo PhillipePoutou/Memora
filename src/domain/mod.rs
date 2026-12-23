@@ -11,6 +11,7 @@ pub mod history;
 pub mod new_course;
 pub mod planning;
 pub mod preferences;
+pub mod priority;
 pub mod profile;
 pub mod program;
 pub mod review;
