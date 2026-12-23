@@ -8,7 +8,7 @@
 - **[Juriste]** : à faire valider avant l’ouverture du service concerné.
 - **[Provisoire]** : choix prudent, en attente de décision. Repris dans le [registre](decisions.md).
 
-Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels. Tout le reste est une exigence pour un ticket à venir.
+Aujourd’hui, seul le stockage local existe : profils, programmes, préférences, matières, plafonds, indisponibilités, chapitres, cours, notions, cycles, séances et leurs cases, résultats des révisions, déplacements de J, clés de saisie et de validation, évaluations et leurs préparations, emploi du temps, cartes, fiches et paquets, réglages des rappels, et le cœur sait y ajouter l’import de Pronote (correspondances, accord déclaré, attente), qu’aucun écran n’utilise encore. Tout le reste est une exigence pour un ticket à venir.
 
 ## Principes
 

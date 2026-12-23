@@ -340,6 +340,18 @@ fn lift_cancellations(db: &Connection, owner: &ProfileId, school: &SchoolId) -> 
         })?
         .collect::<rusqlite::Result<_>>()?;
     for (slot, day) in imposed {
+        // Un autre établissement du profil annonce la même annulation : il en hérite.
+        let inherited = db.execute(
+            "UPDATE school_lessons SET imposed = 1
+             WHERE profile_id = ?1 AND slot_id = ?3 AND day = ?4 AND school_id = (
+                 SELECT school_id FROM school_lessons
+                 WHERE profile_id = ?1 AND school_id <> ?2 AND slot_id = ?3 AND day = ?4
+                 GROUP BY school_id HAVING min(cancelled) = 1 LIMIT 1)",
+            [owner.as_str(), school.as_str(), &slot, &day],
+        )?;
+        if inherited > 0 {
+            continue;
+        }
         let day = day
             .parse()
             .map_err(|_| StoreError::Unreadable("jour importé"))?;
@@ -927,20 +939,33 @@ impl Run<'_> {
         Ok(left)
     }
 
-    /// Le lot contient-il, à quelques jours près, une note encore inconnue de même
-    /// valeur que celle-ci ?
+    /// Le lot contient-il, un autre jour proche, plus de notes de cette valeur que la
+    /// base ? Les identifiants n'en disent rien, car les rangs se décalent.
     fn redated(&self, row: &GradeRow, subject: &SubjectId, batch: &Batch) -> Result<bool> {
         let (from, to) = around(row.day);
+        let mut days: BTreeMap<NaiveDate, usize> = BTreeMap::new();
         for grade in &batch.grades {
             if grade.day != row.day
                 && (from..=to).contains(&grade.day)
                 && grade.received == row.received
                 && self.linked.get(&grade.subject) == Some(subject)
             {
-                let same = params![self.owner.as_str(), self.school, grade.remote];
-                if grade_rows(self.db, "remote = ?3", same)?.is_empty() {
-                    return Ok(true);
-                }
+                *days.entry(grade.day).or_default() += 1;
+            }
+        }
+        for (day, read) in days {
+            let known = grade_rows(
+                self.db,
+                "subject_id = ?3 AND day = ?4",
+                params![
+                    self.owner.as_str(),
+                    self.school,
+                    subject.as_str(),
+                    day.to_string()
+                ],
+            )?;
+            if read > known.iter().filter(|k| k.received == row.received).count() {
+                return Ok(true);
             }
         }
         Ok(false)

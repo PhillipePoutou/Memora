@@ -1297,3 +1297,79 @@ fn an_invisible_subject_name_does_not_block_the_import() {
     assert_eq!((report.lessons_added, report.grades_added), (2, 1));
     assert_eq!(report.skipped, 2);
 }
+
+/// Relecture finale de #114 : le rang d'arrivée était déjà connu en base.
+#[test]
+fn a_grade_moved_next_to_another_one_is_asked() {
+    let pupil = Pupil::new("moved-beside");
+    pupil.done(&source(
+        vec![],
+        vec![
+            grade("2030-01-07", "maths", 0, 15.0),
+            grade("2030-01-08", "maths", 0, 12.0),
+        ],
+    ));
+    let before = pupil.exams();
+    let next = source(
+        vec![],
+        vec![
+            grade("2030-01-07", "maths", 0, 8.0),
+            grade("2030-01-08", "maths", 0, 15.0),
+            grade("2030-01-08", "maths", 1, 12.0),
+        ],
+    );
+    let trial = pupil.asked(&next, &Choices::default());
+    assert_eq!(trial.questions.len(), 2);
+    let same = GradeChoice::Same(before[0].id.clone());
+    let choices = Choices {
+        grades: [
+            ("2030-01-07|maths|0".into(), GradeChoice::New),
+            ("2030-01-08|maths|0".into(), same),
+        ]
+        .into(),
+        ..Choices::default()
+    };
+    pupil.decided(&next, &choices);
+    let after = exams::exam(&pupil.store, &pupil.owner, &before[0].id).unwrap();
+    assert_eq!(score(&after), Some(1500));
+    assert_eq!(pupil.exams().len(), 3);
+    assert_eq!(pupil.done(&next), Report::default());
+}
+
+#[test]
+fn erasing_a_school_keeps_a_cancellation_another_one_confirms() {
+    let mut pupil = Pupil::new("two-schools");
+    let maths = pupil.subject("Mathématiques");
+    pupil.subject("Anglais");
+    pupil.slot(SlotDetails::new(
+        maths,
+        Weekday::Mon,
+        hours("08:00", "09:00"),
+        date("2029-09-03"),
+    ));
+    let mut cancelled = usual();
+    if let Ok(Reading::Available(lessons)) = &mut cancelled.lessons {
+        lessons[0].cancelled = Some(true);
+    }
+    pupil.done(&cancelled);
+    let second = link(&pupil.store, &pupil.owner);
+    let first = std::mem::replace(&mut pupil.school, second);
+    let batch = import::fetch(&cancelled, today()).unwrap();
+    // Les notes de l'ancien établissement ressemblent aux nouvelles : à part ici.
+    let choices = Choices {
+        grades: [
+            ("2030-01-07|maths|0".into(), GradeChoice::Ignore),
+            ("2030-01-08|anglais|0".into(), GradeChoice::Ignore),
+        ]
+        .into(),
+        ..Choices::default()
+    };
+    let (store, owner) = (&pupil.store, &pupil.owner);
+    let done = import::import(store, owner, &pupil.school, &batch, &choices, NOW).unwrap();
+    assert!(matches!(done, Import::Done(_)));
+    import::disconnect(store, owner, &first, Imported::Erase).unwrap();
+    assert_eq!(pupil.day("2030-01-07")[0].status, Status::Cancelled);
+    // Et le nouveau peut la lever.
+    assert_eq!(pupil.done(&usual()).restored, 1);
+    assert_eq!(pupil.day("2030-01-07")[0].status, Status::Planned);
+}
