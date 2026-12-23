@@ -67,6 +67,7 @@ CREATE TABLE attempts (
 CREATE INDEX attempts_started ON attempts (started_utc);
 
 -- Marques de suppression, sans contenu, rejouées après la restauration d'une sauvegarde.
+-- « request » garde la clé d'envoi d'un profil effacé, qu'un envoi tardif recréerait.
 CREATE TABLE deletions (
     kind TEXT NOT NULL,
     object_id UUID NOT NULL,
@@ -75,14 +76,15 @@ CREATE TABLE deletions (
 );
 CREATE INDEX deletions_deleted ON deletions (deleted_utc);
 
--- Journal technique : modèle de route, jamais l'adresse demandée.
+-- Journal technique : modèle de route, jamais l'adresse demandée. Compté par heure :
+-- une rafale de requêtes ne le fait pas grandir.
 CREATE TABLE journal (
-    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    at_utc BIGINT NOT NULL,
+    hour_utc BIGINT NOT NULL,
     method TEXT NOT NULL,
     route TEXT NOT NULL,
     status SMALLINT NOT NULL,
-    account_id UUID REFERENCES accounts (id) ON DELETE SET NULL
+    account_id UUID REFERENCES accounts (id) ON DELETE CASCADE,
+    count BIGINT NOT NULL,
+    UNIQUE NULLS NOT DISTINCT (hour_utc, method, route, status, account_id)
 );
-CREATE INDEX journal_at ON journal (at_utc);
 CREATE INDEX journal_account ON journal (account_id);

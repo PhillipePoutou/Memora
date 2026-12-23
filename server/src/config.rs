@@ -117,6 +117,10 @@ impl Config {
                 Some(_) => return Err(Unusable("MEMORA_TRUSTED_PROXY")),
             },
         };
+        // Six mois au plus, comme annoncé aux élèves.
+        if rules.journal > base.journal {
+            return Err(Unusable("MEMORA_LOG_DAYS"));
+        }
         if rules.deletion_marks <= rules.backups {
             return Err(Unusable("MEMORA_DELETION_MARK_DAYS"));
         }
@@ -131,7 +135,11 @@ impl Config {
                 .and_then(|hex| Key::from_hex(&hex))
                 .ok_or(Unusable("MEMORA_SECRET_KEY"))?,
             listen: listen.parse().map_err(|_| Unusable("MEMORA_LISTEN"))?,
-            mail_dir: var("MEMORA_MAIL_DIR").map(PathBuf::from),
+            // Vide, il désignerait le dossier courant.
+            mail_dir: match var("MEMORA_MAIL_DIR") {
+                Some(folder) if folder.is_empty() => return Err(Unusable("MEMORA_MAIL_DIR")),
+                folder => folder.map(PathBuf::from),
+            },
             rules,
         })
     }
@@ -200,6 +208,8 @@ mod tests {
             ("MEMORA_UNDER_15", "open"),
             ("MEMORA_ACCESS_MINUTES", "16"),
             ("MEMORA_LOG_DAYS", "0"),
+            ("MEMORA_LOG_DAYS", "181"),
+            ("MEMORA_MAIL_DIR", ""),
             ("MEMORA_LOG_DAYS", "secret-factice"),
             ("MEMORA_DELETION_MARK_DAYS", "30"),
             ("MEMORA_INACTIVE_ACCOUNT_DAYS", "90"),
@@ -216,7 +226,7 @@ mod tests {
         ] {
             let refused = read(&[(name, value)]).unwrap_err();
             assert_eq!(refused, Unusable(name), "{name}={value}");
-            assert!(!refused.to_string().contains(value));
+            assert!(value.is_empty() || !refused.to_string().contains(value));
         }
         let remote = "postgres://factice@base.example/factice?sslmode=verify-full";
         assert!(read(&[("DATABASE_URL", remote)]).is_ok());

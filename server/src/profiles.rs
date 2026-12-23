@@ -14,11 +14,11 @@ use uuid::Uuid;
 /// Au-delà, ce n'est plus l'usage d'une personne.
 const MOST: i64 = 20;
 
-type Row = (Uuid, String, i64, i64, i64);
+type Row = (Uuid, Uuid, String, i64, i64, i64);
 
-fn shown((id, name, version, created, updated): Row) -> Value {
+fn shown((id, key, name, version, created, updated): Row) -> Value {
     json!({
-        "id": id, "name": name, "version": version,
+        "id": id, "request_key": key, "name": name, "version": version,
         "created_utc": created, "updated_utc": updated,
     })
 }
@@ -47,7 +47,7 @@ pub async fn attach(
             .await?;
     let account = account.ok_or(Failure::Refused("session_required"))?;
     let known: Option<Row> = sqlx::query_as(
-        "SELECT id, name, version, created_utc, updated_utc FROM profiles
+        "SELECT id, request_key, name, version, created_utc, updated_utc FROM profiles
          WHERE account_id = $1 AND request_key = $2",
     )
     .bind(account)
@@ -56,6 +56,16 @@ pub async fn attach(
     .await?;
     if let Some(known) = known {
         return Ok((StatusCode::OK, Json(shown(known))));
+    }
+    // Profil effacé depuis : un envoi resté en attente ne le fait pas revenir.
+    let erased: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM deletions WHERE kind = 'request' AND object_id = $1)",
+    )
+    .bind(body.request_key)
+    .fetch_one(&mut *tx)
+    .await?;
+    if erased {
+        return Err(Failure::NotFound);
     }
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM profiles WHERE account_id = $1")
         .bind(account)
@@ -67,7 +77,7 @@ pub async fn attach(
     let created: Row = sqlx::query_as(
         "INSERT INTO profiles (id, account_id, request_key, name, created_utc, updated_utc)
          VALUES ($1, $2, $3, $4, $5, $5)
-         RETURNING id, name, version, created_utc, updated_utc",
+         RETURNING id, request_key, name, version, created_utc, updated_utc",
     )
     .bind(Uuid::new_v4())
     .bind(account)
@@ -87,7 +97,7 @@ pub async fn list(State(app): State<App>, session: Session) -> Result<Json<Value
 
 pub async fn of(db: &PgPool, account: Uuid) -> Result<Vec<Value>, Failure> {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, name, version, created_utc, updated_utc FROM profiles
+        "SELECT id, request_key, name, version, created_utc, updated_utc FROM profiles
          WHERE account_id = $1 ORDER BY created_utc, id",
     )
     .bind(account)
@@ -98,7 +108,7 @@ pub async fn of(db: &PgPool, account: Uuid) -> Result<Vec<Value>, Failure> {
 
 async fn find(db: &PgPool, account: Uuid, id: Uuid) -> Result<Row, Failure> {
     let found = sqlx::query_as(
-        "SELECT id, name, version, created_utc, updated_utc FROM profiles
+        "SELECT id, request_key, name, version, created_utc, updated_utc FROM profiles
          WHERE account_id = $1 AND id = $2",
     )
     .bind(account)
@@ -134,7 +144,7 @@ pub async fn change(
     let changed: Option<Row> = sqlx::query_as(
         "UPDATE profiles SET name = $4, version = version + 1, updated_utc = $5
          WHERE account_id = $1 AND id = $2 AND version = $3
-         RETURNING id, name, version, created_utc, updated_utc",
+         RETURNING id, request_key, name, version, created_utc, updated_utc",
     )
     .bind(session.account)
     .bind(id)
@@ -159,16 +169,26 @@ pub async fn detach(
     session: Session,
     Id(id): Id,
 ) -> Result<StatusCode, Failure> {
+    let mut tx = app.db.begin().await?;
+    // Même ordre de verrous que la suppression du compte.
+    sqlx::query("SELECT FROM accounts WHERE id = $1 FOR UPDATE")
+        .bind(session.account)
+        .execute(&mut *tx)
+        .await?;
     let done = sqlx::query(
-        "WITH gone AS (DELETE FROM profiles WHERE account_id = $1 AND id = $2 RETURNING id)
-         INSERT INTO deletions (kind, object_id, deleted_utc) SELECT 'profile', id, $3 FROM gone",
+        "WITH gone AS (DELETE FROM profiles WHERE account_id = $1 AND id = $2
+                       RETURNING id, request_key)
+         INSERT INTO deletions (kind, object_id, deleted_utc)
+         SELECT 'profile', id, $3 FROM gone UNION ALL SELECT 'request', request_key, $3 FROM gone
+         ON CONFLICT DO NOTHING",
     )
     .bind(session.account)
     .bind(id)
     .bind(app.now())
-    .execute(&app.db)
+    .execute(&mut *tx)
     .await?;
-    if done.rows_affected() == 1 {
+    tx.commit().await?;
+    if done.rows_affected() > 0 {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure::NotFound)
