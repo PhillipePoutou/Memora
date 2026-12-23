@@ -8,6 +8,7 @@ pub mod courses;
 pub mod engine;
 pub mod exams;
 pub mod new_course;
+pub mod planning;
 pub mod profiles;
 pub mod review;
 pub mod subjects;

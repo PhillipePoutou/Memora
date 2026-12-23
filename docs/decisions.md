@@ -160,4 +160,18 @@ Options prudentes et réversibles, à confirmer.
 | Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire. Elle est effacée si une suivante s'ouvre, sinon elle reste (cycle archivé entre-temps) |
 | Révision supplémentaire | Non livrée : une séance avant l'échéance reste refusée |
 
+## Choix provisoires du planning et de la courbe (#9)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Vues | Jour, semaine du lundi au dimanche, mois civil. Elles montrent les séances faites et la prochaine révision de chaque cycle. Ni projections, ni contrôles |
+| Retard | Montré aujourd'hui seulement, avec sa date prévue |
+| Identité d'un J | Matière, chapitre et date du cours. Ni titre de cours ni notion, comme la fiche de séance (#8) |
+| Courbe | Celle du cycle du J choisi, pas des cycles précédents de la même cible |
+| Motif | Recalculé par le moteur à partir des résultats, sans donnée nouvelle |
+| Projection | Chaque révision faite à sa date (aujourd'hui si elle est en retard) avec juste le score du seuil, jusqu'au dernier palier. Sans score |
+| Simulation | Sans date : aujourd'hui, ou l'échéance si elle est à venir. Une date que la validation refuserait est refusée |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.
