@@ -7,17 +7,21 @@ permissions:
   contents: read
 jobs:
   repeter:
-    name: ${{ matrix.cas }}
+    name: ${{ matrix.cas }} ${{ matrix.lot }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { cas: avant-122, ref: 0503f1e }
-          - { cas: main, ref: ad32da9 }
-          - { cas: correction, ref: "" }
-          - { cas: service-fautif, ref: "" }
+          - { cas: correction, lot: 1, ref: "" }
+          - { cas: correction, lot: 2, ref: "" }
+          - { cas: correction, lot: 3, ref: "" }
+          - { cas: correction, lot: 4, ref: "" }
+          - { cas: service-fautif, lot: 1, ref: "" }
+          - { cas: service-fautif, lot: 2, ref: "" }
+          - { cas: service-fautif, lot: 3, ref: "" }
+          - { cas: service-fautif, lot: 4, ref: "" }
     services:
       postgres:
         image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -65,8 +69,8 @@ jobs:
           essai=$(ls -t $(find target/debug -type f -name 'restart-*' -perm -u+x ! -name '*.d') | head -1)
           un() { "$1" --exact acknowledged_writes_survive_a_brutal_stop > "sorties/$2" 2>&1 && echo ok || echo echec; }
           export -f un
-          seq 100 | xargs -I{} bash -c "un '$essai' seul-{}" > seul.txt
-          seq 100 | xargs -P 4 -I{} bash -c "un '$essai' charge-{}" > charge.txt
+          seq 10 | xargs -I{} bash -c "un '$essai' seul-{}" > seul.txt
+          seq 40 | xargs -P 4 -I{} bash -c "un '$essai' charge-{}" > charge.txt
           for f in seul charge; do
             echo "BILAN $f : $(wc -l < $f.txt) essais, $(grep -c echec $f.txt || true) échecs"
           done
