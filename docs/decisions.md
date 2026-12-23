@@ -302,7 +302,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Échec | Score sous le seuil du palier, zéro compris. J0 ne compte pas. Un retard n'est pas un échec |
 | Série | Propre à un cycle, reprise après un zéro comprise. Seule une réussite la remet à zéro. Un nouveau cycle repart de zéro |
-| Moment | Dès le score confirmé, avant de terminer la séance, pour que l'élève s'en serve en révisant. La réponse reste la même si la séance est reprise ou terminée |
+| Moment | Dès le score confirmé, avant de terminer la séance, pour que l'élève s'en serve en révisant. La proposition reste due à la même séance, reprise ou terminée ; les notions et les cartes sont lues à leur état actuel |
 | Une seule fois | Une proposition par série, portée par la séance du troisième échec : aucune autre séance ne la reçoit, ni au quatrième échec ni aux suivants, jusqu’à une réussite. Ce n’est pas un nombre d’affichages |
 | Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
 | Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |

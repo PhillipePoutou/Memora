@@ -243,6 +243,13 @@ fn help_shows_the_flagged_notions_and_the_reachable_cards() {
         body: "Texte".into(),
     };
     add(sheet, Target::Course(l.course.clone()));
+    // Liée à un autre chapitre : hors de portée de ce J.
+    let details = ChapterDetails {
+        title: "Géométrie".into(),
+        description: None,
+    };
+    let other = courses::create_chapter(&store, &l.owner, &l.subject, details).unwrap();
+    add(card("Ailleurs"), Target::Chapter(other.id));
     for percent in [0, 10, 10] {
         play(&store, &l, percent);
     }
