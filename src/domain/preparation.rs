@@ -141,8 +141,11 @@ pub struct Situation {
     pub capacity: Capacity,
     /// Cycles actifs du profil.
     pub open: Vec<(Card, Cycle)>,
-    /// Jours des préparations à faire pour les autres contrôles.
-    pub others: Vec<NaiveDate>,
+    /// Jours et chapitres des préparations à faire pour les autres contrôles.
+    pub others: Vec<(NaiveDate, ChapterId)>,
+    /// Jours où la redistribution (#17) proposerait de déplacer un J en trop : leurs
+    /// places restent aux J.
+    pub reserved: Vec<NaiveDate>,
 }
 
 /// Proposition complète pour un contrôle. L'acceptation la recalcule et la compare.
@@ -196,14 +199,16 @@ pub struct Slot {
 struct Draft {
     topic: Topic,
     plan: ChapterPlan,
-    /// Jours où ce chapitre a déjà une préparation, faite ou non.
+    /// Jours où ce chapitre a déjà une préparation, faite ou non, tous contrôles
+    /// confondus.
     taken: Vec<NaiveDate>,
 }
 
 /// Choisit les jours de préparation. Une préparation acceptée reste où elle est tant
 /// que son jour convient. Les autres vont, chapitre le moins pourvu d'abord, sur un
 /// jour sans J du chapitre, puis le moins chargé, puis le plus proche du contrôle.
-/// Aucun J n'est déplacé et aucun plafond n'est dépassé.
+/// Aucun J n'est déplacé, aucun plafond n'est dépassé, et les places dont un jour
+/// surchargé a besoin pour ses J sont laissées libres.
 pub fn propose(situation: Situation) -> Proposal {
     let Situation {
         today,
@@ -215,6 +220,7 @@ pub fn propose(situation: Situation) -> Proposal {
         capacity,
         open,
         others,
+        reserved,
     } = situation;
     let first = TimeDelta::try_days(PREPARATION_DAYS)
         .and_then(|days| exam_date.checked_sub_signed(days))
@@ -229,7 +235,11 @@ pub fn propose(situation: Situation) -> Proposal {
         .filter_map(|(card, cycle)| Some((cycle.due?.max(today), card, cycle.step)))
         .collect();
     let mut loads = Loads::new(&capacity);
-    for day in reviews.iter().map(|r| r.0).chain(others) {
+    let due = reviews.iter().map(|review| review.0);
+    for day in due
+        .chain(others.iter().map(|other| other.0))
+        .chain(reserved)
+    {
         loads.add(day);
     }
 
@@ -240,7 +250,13 @@ pub fn propose(situation: Situation) -> Proposal {
     };
     let mut drafts: Vec<_> = topics
         .into_iter()
-        .map(|topic| keep(topic, first, today, &days, &mut loads))
+        .map(|topic| {
+            let same = others
+                .iter()
+                .filter(|(_, chapter)| *chapter == topic.chapter);
+            let elsewhere = same.map(|(day, _)| *day).collect();
+            keep(topic, first, today, &days, elsewhere, &mut loads)
+        })
         .collect();
     drafts.sort_by_key(|d| Reverse(d.topic.need.wanted()));
 
@@ -307,19 +323,22 @@ fn keep(
     first: NaiveDate,
     today: NaiveDate,
     days: &[NaiveDate],
+    elsewhere: Vec<NaiveDate>,
     loads: &mut Loads<'_>,
 ) -> Draft {
     // Une préparation faite longtemps avant ne compte plus si le contrôle recule.
     let done = topic.preparations.iter().filter_map(|p| p.done);
     let mut taken: Vec<_> = done.filter(|day| *day >= first).collect();
+    let done = taken.len();
+    taken.extend(elsewhere);
     let mut plan = ChapterPlan {
         chapter: topic.chapter.clone(),
         title: topic.title.clone(),
         need: topic.need,
-        done: taken.len(),
+        done,
         slots: Vec::new(),
         removed: Vec::new(),
-        missing: topic.need.wanted().saturating_sub(taken.len()),
+        missing: topic.need.wanted().saturating_sub(done),
     };
     for preparation in topic.preparations.iter().filter(|p| p.done.is_none()) {
         let day = preparation.day(today).filter(|day| {

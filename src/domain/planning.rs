@@ -15,7 +15,7 @@ use super::{
     subject::IconId,
 };
 use chrono::{Datelike, Days, NaiveDate};
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 /// De quoi reconnaître un J sans rien révéler du cours avant l'auto-évaluation :
 /// ni titre de cours ni notion, comme la fiche d'une séance.
@@ -169,6 +169,43 @@ pub fn days(
         let step = cycle.step;
         place(due.max(today), Entry { card, step, mark });
     }
+    days
+}
+
+/// Révisions et préparations prévues après `today`, de la plus proche à la plus
+/// lointaine, sans les jours vides. Celles du jour et les retards sont dans [`days`].
+pub fn days_ahead(
+    today: NaiveDate,
+    open: Vec<(Card, Cycle)>,
+    preparations: Vec<Scheduled>,
+) -> Vec<Day> {
+    let mut days: BTreeMap<NaiveDate, Vec<Entry>> = BTreeMap::new();
+    for scheduled in &preparations {
+        if let Some(date) = scheduled.preparation.day(today).filter(|day| *day > today) {
+            days.entry(date).or_default();
+        }
+    }
+    for (card, cycle) in open {
+        let Some(due) = cycle.due.filter(|due| *due > today) else {
+            continue;
+        };
+        days.entry(due).or_default().push(Entry {
+            card,
+            step: cycle.step,
+            mark: Mark::Planned {
+                recovering: cycle.lost.is_some(),
+            },
+        });
+    }
+    let mut days: Vec<_> = days
+        .into_iter()
+        .map(|(date, entries)| Day {
+            date,
+            entries,
+            preparations: Vec::new(),
+        })
+        .collect();
+    place(&mut days, today, preparations);
     days
 }
 

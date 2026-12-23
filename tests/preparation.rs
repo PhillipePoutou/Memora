@@ -270,11 +270,15 @@ fn a_new_date_recomputes_only_the_preparations_of_that_exam() {
     assert_eq!(desk.shown(0), [day(11)]);
     assert_eq!(dates(&desk.accept(&earlier, 0)), [day(4)]);
 
-    // Reculé : l'ancienne reste jusqu'à l'accord de l'élève.
-    let later = desk.correct(&earlier, |d| d.date = day(20));
-    assert_eq!(dates(&desk.saved(&later)), [day(4)]);
+    // Un peu reculé : elle convient encore.
+    let near = desk.correct(&earlier, |d| d.date = day(11));
+    assert_eq!(dates(&desk.saved(&near)), [day(4)]);
+    assert!(desk.preview(&near, 0).is_empty());
+
+    // Très reculé : trop tôt, elle part. Rien n'est écrit avant l'accord.
+    let later = desk.correct(&near, |d| d.date = day(20));
+    assert_eq!(desk.saved(&later), []);
     let proposal = desk.preview(&later, 0);
-    assert_eq!(dates(&proposal.chapters[0].removed), [day(4)]);
     assert_eq!(days_of(&proposal.chapters[0]), [day(19)]);
     assert_eq!(dates(&desk.accept(&later, 0)), [day(19)]);
 
@@ -405,7 +409,10 @@ fn an_overlap_names_the_review_that_advances_the_cycle() {
     // Un J d'un autre chapitre le même jour n'est pas un chevauchement.
     desk.plain(1, 3);
     let exam = desk.exam(&[&chapter], 4);
-    // Un autre jour est libre : le chevauchement est évité.
+    // Un autre jour est libre, même plus chargé : le chevauchement est évité.
+    for days in 0..3 {
+        desk.plain(3, days);
+    }
     assert_eq!(days_of(&desk.preview(&exam, 0).chapters[0]), [day(2)]);
 
     let proposal = desk.preview(&exam, 3);
@@ -425,7 +432,7 @@ fn an_overlap_names_the_review_that_advances_the_cycle() {
         entries.map(|e| e.card.cycle_id.clone()).collect()
     };
     let today = desk.planned(3, 3);
-    assert_eq!(today.entries.len(), 2);
+    assert_eq!(today.entries.len(), 11);
     assert_eq!(advancing(&today), std::slice::from_ref(&cycle));
     let text = today.preparations[0].to_string();
     assert!(text.contains("Elle ne fait avancer aucun J."), "{text}");
@@ -549,8 +556,17 @@ fn preparations_count_in_the_load_without_being_reviews() {
 
     // La même place compte pour les autres contrôles et pour l'adaptation.
     let other = desk.exam(&[&desk.chapter("Angles")], 2);
-    desk.limits(&[5, 3, 5]);
-    assert_eq!(days_of(&desk.preview(&other, 0).chapters[0]), [day(0)]);
+    desk.limits(&[0, 3, 5]);
+    let proposal = desk.preview(&other, 0);
+    assert_eq!(
+        (
+            proposal.chapters[0].slots.len(),
+            proposal.chapters[0].missing
+        ),
+        (0, 1)
+    );
+    desk.limits(&[0, 4, 5]);
+    assert_eq!(days_of(&desk.preview(&other, 0).chapters[0]), [day(1)]);
     let open = desk.course(&chapter, 0);
     let context = desk.store.load_context(&desk.owner, &open, day(0));
     let load = context.unwrap().unwrap().load;
@@ -617,4 +633,84 @@ fn another_profile_reaches_no_preparation() {
     let load = redistribution::preview(store, &b, now).unwrap();
     assert!(load.days.iter().all(|d| d.before == 0));
     assert_eq!(desk.saved(&exam), saved);
+}
+
+/// La place où un J en surcharge peut aller ne revient pas à une préparation.
+#[test]
+fn a_place_needed_by_an_overloaded_day_is_left_to_its_reviews() {
+    let desk = Desk::new("prep-reserved");
+    let chapter = desk.chapter("Fractions");
+    let exam = desk.exam(&[&chapter], 2);
+    desk.limits(&[1, 1, 0, 0, 0, 0, 0]);
+    let saved = desk.accept(&exam, 0);
+    assert_eq!(dates(&saved), [day(1)]);
+    desk.plain(2, 0);
+    desk.plain(1, 7);
+    // Acceptée avant la surcharge, elle est proposée au retrait.
+    let proposal = desk.preview(&exam, 0);
+    assert_eq!(dates(&proposal.chapters[0].removed), [day(1)]);
+    assert_eq!(proposal.chapters[0].missing, 1);
+    assert_eq!(desk.accept(&exam, 0), []);
+    let relief = redistribution::preview(&desk.store, &desk.owner, on(0)).unwrap();
+    assert_eq!((relief.moves.len(), relief.conflicts.len()), (1, 0));
+    assert_eq!(relief.moves[0].to, day(1));
+}
+
+#[test]
+fn scarce_places_are_shared_between_chapters() {
+    let desk = Desk::new("prep-share");
+    let (easy, hard) = (desk.chapter("Facile"), desk.chapter("Difficile"));
+    desk.difficult(&hard);
+    let exam = desk.exam(&[&easy, &hard], 2);
+    desk.limits(&[1, 1]);
+    let proposal = desk.preview(&exam, 0);
+    let slots: Vec<_> = proposal.chapters.iter().map(|c| c.slots.len()).collect();
+    assert_eq!(slots, [1, 1]);
+    assert_eq!(proposal.chapters[0].missing, 1);
+}
+
+#[test]
+fn two_exams_never_prepare_the_same_chapter_twice_a_day() {
+    let desk = Desk::new("prep-two");
+    let chapter = desk.chapter("Fractions");
+    let (first, second) = (desk.exam(&[&chapter], 2), desk.exam(&[&chapter], 2));
+    desk.plain(3, 0);
+    assert_eq!(dates(&desk.accept(&first, 0)), [day(1)]);
+    assert_eq!(dates(&desk.accept(&second, 0)), [day(0)]);
+}
+
+#[test]
+fn a_postponed_exam_forgets_what_was_done_or_missed_too_early() {
+    let desk = Desk::new("prep-postponed");
+    let chapter = desk.chapter("Fractions");
+    desk.difficult(&chapter);
+    let exam = desk.exam(&[&chapter], 5);
+    let saved = desk.accept(&exam, 0);
+    assert_eq!(dates(&saved), [day(3), day(4)]);
+    let done = desk.complete(&saved[0].id, 3).unwrap();
+    // L'autre est manquée. Le contrôle, passé, est reporté.
+    let exam = desk.correct(&exam, |d| d.date = day(30));
+    let left = desk.saved(&exam);
+    assert_eq!((left.len(), &left[0].id), (1, &done.id));
+    assert_eq!(desk.shown(6), [day(3)]);
+    let plan = desk.preview(&exam, 6).chapters.remove(0);
+    assert_eq!((plan.done, plan.slots.len()), (0, 2));
+}
+
+#[test]
+fn upcoming_days_show_preparations_after_today() {
+    let desk = Desk::new("prep-upcoming");
+    let chapter = desk.chapter("Fractions");
+    let exam = desk.exam(&[&chapter], 5);
+    desk.plain(1, 2);
+    desk.accept(&exam, 0);
+    let ahead = |days| -> Vec<_> {
+        let found = planning::upcoming(&desk.store, &desk.owner, on(days)).unwrap();
+        found
+            .iter()
+            .map(|d| (d.date, d.entries.len(), d.preparations.len()))
+            .collect()
+    };
+    assert_eq!(ahead(0), [(day(2), 1, 0), (day(4), 0, 1)]);
+    assert_eq!(ahead(4), []);
 }

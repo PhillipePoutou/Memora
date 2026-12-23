@@ -7,6 +7,7 @@ use super::{
 use crate::{
     domain::{
         cycle::{Cycle, CycleId},
+        exam::ExamId,
         history::History,
         profile::ProfileId,
         redistribution::{Candidate, HORIZON_DAYS, Moved, Origin, Proposal, Situation, propose},
@@ -22,12 +23,12 @@ impl Redistributions for Store {
     type Error = StoreError;
 
     fn propose(&self, owner: &ProfileId, today: NaiveDate) -> Result<Proposal> {
-        Ok(propose(situation(&*self.reading()?, owner, today)?))
+        Ok(propose(situation(&*self.reading()?, owner, today, None)?))
     }
 
     fn apply(&self, owner: &ProfileId, proposal: &Proposal, today: NaiveDate) -> Result<Outcome> {
         let tx = self.writing()?;
-        let current = propose(situation(&tx, owner, today)?);
+        let current = propose(situation(&tx, owner, today, None)?);
         if current != *proposal {
             return Ok(Outcome::Outdated(current));
         }
@@ -129,7 +130,24 @@ fn moves_after(
     Ok(moves)
 }
 
-fn situation(db: &Connection, owner: &ProfileId, today: NaiveDate) -> Result<Situation> {
+/// Jours où iraient les J en trop si la redistribution était acceptée, sans compter
+/// les préparations du contrôle `except`.
+pub(super) fn destinations(
+    db: &Connection,
+    owner: &ProfileId,
+    today: NaiveDate,
+    except: &ExamId,
+) -> Result<Vec<NaiveDate>> {
+    let proposal = propose(situation(db, owner, today, Some(except))?);
+    Ok(proposal.moves.into_iter().map(|change| change.to).collect())
+}
+
+fn situation(
+    db: &Connection,
+    owner: &ProfileId,
+    today: NaiveDate,
+    except: Option<&ExamId>,
+) -> Result<Situation> {
     let settings = capacity::read(db, owner)?.ok_or(StoreError::Unreadable("plafonds"))?;
     let last = today.iter_days().nth(HORIZON_DAYS - 1).unwrap_or(today);
     let mut subjects: HashMap<SubjectId, History> = HashMap::new();
@@ -168,6 +186,7 @@ fn situation(db: &Connection, owner: &ProfileId, today: NaiveDate) -> Result<Sit
         candidates,
         preparations: preparations::pending(db, owner, today)?
             .into_iter()
+            .filter(|(_, p)| except != Some(&p.exam))
             .map(|(day, _)| day)
             .collect(),
     })

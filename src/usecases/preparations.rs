@@ -2,7 +2,7 @@
 //! faite. Aucune de ces fonctions ne touche à un cycle, à un cours ou à un résultat.
 //!
 //! Refuser, c'est ne pas appeler `accept`. Corriger, annuler ou retirer le contrôle
-//! (`usecases::exams`) retire aussitôt les préparations devenues impossibles ; après
+//! (`usecases::exams`) retire aussitôt les préparations hors des jours qui le précèdent ; après
 //! un changement de date, `preview` propose les nouveaux jours. Les préparations d'une
 //! période sont dans `usecases::planning::view`.
 use super::{
