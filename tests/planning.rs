@@ -229,7 +229,8 @@ fn a_simulation_refuses_what_validation_refuses() {
 
     for days in [1, 3, 7, 15, 30, 60, 100] {
         if days == 100 {
-            let last = run(None, 100).unwrap().to_string();
+            let last = planning::simulate(&store, &l.owner, &l.cycle, None, score(100), on(100));
+            let last = last.unwrap().to_string();
             assert!(last.contains("Simulation : J terminé."), "{last}");
         }
         l.step(&store, days, 100);
