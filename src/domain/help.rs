@@ -73,7 +73,7 @@ impl Tip {
 pub struct Help {
     /// Notions de la séance signalées difficiles. Peut être vide.
     pub fragile: Vec<Item>,
-    /// Cartes proposées pour ce J, recto seul. Vide sans carte.
+    /// Cartes proposées pour ce J, recto ou texte troué seuls. Vide sans carte.
     pub cards: Vec<Support>,
 }
 

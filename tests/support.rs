@@ -11,7 +11,7 @@ use memora::{
         profile::{Invalid, ProfileDetails, ProfileId},
         program::{CollegeGrade, Program},
         subject::{PALETTE, SubjectDetails, SubjectId},
-        support::{Content, Deck, Draft, Face, Filter, Kind, Support, SupportId},
+        support::{Answer, Content, Deck, Draft, Face, Filter, Kind, Support, SupportId},
     },
     storage::Store,
     usecases::{Error, courses, profiles, review, subjects, supports},
@@ -76,6 +76,10 @@ fn card(front: &str, back: &str) -> Content {
         front: front.into(),
         back: back.into(),
     }
+}
+
+fn verso(back: &str) -> Answer {
+    Answer::Back(back.into())
 }
 
 fn sheet(title: &str, body: &str) -> Content {
@@ -163,7 +167,7 @@ fn cards_and_sheets_are_written_and_edited_by_hand() {
     assert_eq!((written.version, &written.face), (1, &front));
     assert_eq!(
         supports::reveal(&store, &a.owner, &written.id).unwrap(),
-        "5/6\nsur 6"
+        verso("5/6\nsur 6")
     );
     let memo = a.add(&store, sheet(" Règle  d'or ", "Même\ndénominateur"), &[]);
     let face = Face::Sheet {
@@ -229,8 +233,8 @@ fn every_change_of_text_is_a_new_version() {
         .collect();
     assert_eq!(listed, [(1, front.clone()), (2, front)]);
     let back = |v| supports::reveal_revision(&store, &a.owner, &first.id, v);
-    assert_eq!(back(1).unwrap(), "Ancien");
-    assert_eq!(back(2).unwrap(), "Nouveau");
+    assert_eq!(back(1).unwrap(), verso("Ancien"));
+    assert_eq!(back(2).unwrap(), verso("Nouveau"));
     assert_eq!(back(3), Err(Error::NotFound));
 
     let memo = a.add(&store, sheet("Titre", "Un"), &[]);
@@ -269,7 +273,7 @@ fn the_back_is_only_given_on_reveal() {
     assert!(!format!("{:?}", a.draft(card("Recto", SECRET), &[])).contains(SECRET));
     assert_eq!(
         supports::reveal(&store, &a.owner, &written.id).unwrap(),
-        SECRET
+        verso(SECRET)
     );
 }
 
@@ -681,5 +685,8 @@ fn supports_are_kept_after_reopening_the_app() {
         supports::support(&store, &owner, &written.id),
         Ok(written.clone())
     );
-    assert_eq!(supports::reveal(&store, &owner, &written.id).unwrap(), "V");
+    assert_eq!(
+        supports::reveal(&store, &owner, &written.id).unwrap(),
+        verso("V")
+    );
 }

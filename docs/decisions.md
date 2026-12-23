@@ -247,7 +247,7 @@ Options prudentes et réversibles, à confirmer. Normalisations dans [Moteur des
 | Donnée manquante avec les poids | Si un seul J dû n’a pas ses quatre composantes, toute la liste est triée en repli. À revoir avant activation : un J sans notion suffirait à écarter les poids |
 | Contrôle | Évaluations saisies (#14) seulement. L’échéance facultative d’un cours (#6) n’est pas lue. Imminent : moins de 14 jours, dans le tri de repli comme dans E |
 | Rattrapage | Au sens de l’historique (#11) : palier déjà tenté dans le cycle, ou remontée après un zéro. Un simple retard se classe par sa date prévue |
-| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle |
+| Échéance initiale | Date prévue par le moteur pour la révision attendue, pas le J0 du cycle. Un déplacement (#17) ne la change pas : le J garde son tour |
 | Difficulté du cours | Notions signalées difficiles seulement. La difficulté ressentie de la matière (#4) n’est pas lue |
 | Liste triée | Cycles actifs prévus aujourd’hui ou avant, sans plafond (#17). Le regroupement par chapitre vient ensuite (#16) |
 
@@ -294,6 +294,21 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38, la cr�
 | Dans un J | Après le score seulement : les supports de la cible, de ce qu'elle contient et de ce qui la contient (une notion montre aussi ceux de son cours et de son chapitre). Les cours voisins restent à part. La bibliothèque reste ouverte à tout moment, avant le score compris. Le filtre par cours ne descend que vers ses notions : une fiche liée au chapitre est proposée dans le J sans y figurer. Pour plusieurs J d’un chapitre dus ensemble, aucun support n’est proposé avant le dernier score (#16), même ceux propres au J noté |
 | Suppression | Proposée à l'unité, définitive, avec toutes les rédactions, comme le prévoit la [confidentialité](confidentialite.md) |
 
+## Choix provisoires des textes à trous (#47)
+
+Options prudentes et réversibles, à confirmer. L'écran, l'animation, le clavier et le lecteur d'écran relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Forme | Un texte à trous est une carte : même bibliothèque, mêmes paquets, liaisons, versions et aide après trois échecs. Il n'a ni titre ni consigne à part : la question, s'il en faut une, s'écrit dans le texte |
+| Saisie | Une suite de morceaux, affichés ou masqués, à partir de la sélection dans le texte. Aucune syntaxe de balises : accolades et crochets restent du texte ordinaire. Les morceaux affichés voisins sont réunis |
+| Mise en page | Le texte est gardé tel que saisi : ni retrait des espaces autour, ni recomposition des accents, contrairement au recto et au verso |
+| Trous | Au moins un. Chacun montre au moins un caractère, et ne coupe pas un caractère composé (accent, emoji, drapeau, `\r\n`). Deux trous peuvent se toucher, et le texte peut être masqué en entier. Aucune limite de nombre ni de longueur |
+| Avant la révélation | Un trou ne dit ni le texte caché ni sa longueur. Un mot masqué écrit aussi ailleurs en clair reste lisible : le cœur ne le cherche pas |
+| Révélation | Toute la carte d'un coup, pas trou par trou. Elle n'est pas enregistrée : revenir à la carte la montre de nouveau masquée |
+| Changer de forme | Corriger une carte peut la faire passer de recto/verso à texte à trous, et l'inverse. Les rédactions passées gardent leur forme |
+| Historique | Chaque rédaction passée se montre masquée selon ses propres trous et sa propre forme. Elle peut donc laisser lire un mot masqué depuis, ou un ancien recto : l’écran (#38) ne doit pas rendre l’historique, lecteur d’écran compris, avec la carte masquée |
+
 ## Choix provisoires de l'adaptation (#12)
 
 Options prudentes et réversibles, à confirmer. La formule est celle du ticket, ses coefficients restent expérimentaux.
@@ -305,7 +320,7 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Échecs à J100 | Ajoutés aux essais de J60 pour l'intervalle de J60 à J100, les cinq plus récents en tout. Les réussites à J100 n'y entrent pas |
 | Arrondi | Une moitié compte pour un jour : 16,5 donne 17 |
 | Fenêtre et coefficient | Cumulés : la fenêtre, calculée sur le délai nominal, s'ajoute après l'intervalle raccourci ou allongé |
-| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible peut être choisi tant que #17 n'est pas livré |
+| Charge d'un jour | Nombre de révisions prévues des autres cycles du profil, toutes matières. Ni plafonds, ni indisponibilités, ni contrôles : un jour indisponible ou plein peut être choisi. La redistribution (#17) le signale ensuite et propose une autre date |
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
@@ -322,7 +337,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
 | Validation sans séance | Un résultat écrit par `engine::complete_step` compte dans la série, mais aucune aide ne s’y propose : si c’est le troisième échec, la série n’en a pas. Aucun écran n’appelle encore `complete_step` ; l’écran (#38) devra passer par les séances |
 | Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
-| Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
+| Cartes | Celles proposées dans le J (#25), recto ou texte troué seuls. La piste n'apparaît que s'il y en a |
 | Découpage | Un conseil seulement : rien n'est découpé ni créé |
 
 ## Choix provisoires du groupement par chapitre (#16)
@@ -348,13 +363,46 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Format | Un seul fichier `.memora`, version 1 : manifeste, puis un enregistrement JSON par ligne, sommes SHA-256. Ni compression ni conteneur : aucun chemin ni lien à l'intérieur, rien à décompresser |
 | Chiffrement | **Non livré.** L'archive se lit avec un éditeur de texte. Le chiffrement proposé par le registre de confidentialité attend le choix d'un format reconnu (par exemple `age`) |
 | Sommes de contrôle | Elles repèrent un fichier abîmé, pas une modification volontaire. Le contenu est donc toujours revalidé |
-| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, séances, résultats, évaluations, emploi du temps, cartes, fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
+| Contenu | Tout le profil choisi : programmes, préférences connues, matières avec le nom d'enseignant, plafonds, chapitres, cours, notions, cycles, déplacements de J, séances, résultats, évaluations, emploi du temps, cartes (textes à trous compris), fiches, paquets et clés de saisie. L'établissement est compris. Les statistiques se recalculent à la lecture. Ni les autres profils, ni le profil actif |
 | Copies et photos | Aucune n'est encore enregistrée par le cœur : ni case à cocher, ni poids à afficher. Elles arriveront avec #28, dans une version 2 du format |
 | Fusion | Aucune. Restaurer ajoute toujours un profil. Un profil de même nom ou possédant des objets de l'archive est signalé, et il faut confirmer pour garder les deux |
 | Identifiants | Ceux des objets sont conservés. Si l'un existe déjà sur l'appareil, tous sont renouvelés pour la copie. Celui du profil est toujours nouveau, et le profil actif ne change pas |
 | Limites | 64 Mio par archive, 500 000 enregistrements, 1 Mio par enregistrement. Un profil qui les dépasse n'est pas exporté |
 | Export | L'archive est relue comme à l'import avant d'être remise : un profil aux données incohérentes n'est pas exporté |
 | Fichier | Créé neuf, sans jamais remplacer un fichier, lisible par le seul compte système quand le système le permet |
-| Versions | Les archives des schémas 13 et suivants sont mises à niveau par les migrations. Une version plus récente est refusée |
+| Versions | Le premier schéma archivé est le 15. Les archives plus anciennes que la base sont mises à niveau par les migrations, les plus récentes refusées. Chaque migration doit déclarer la forme de ses archives, sinon un test échoue |
+
+## Choix provisoires de la saisie groupée (#24)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Confirmation | Ligne par ligne, aucune cochée au départ. Seules les lignes confirmées sont créées |
+| Échec partiel | Pas de tout ou rien : chaque ligne a sa transaction et sa clé. Les réussites restent, les autres lignes gardent leur saisie |
+| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. De deux lignes identiques confirmées, une seule est créée. Le signalement avant envoi avertit sans bloquer |
+| Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
+| Nombre de lignes | Sans limite |
+
+## Choix provisoires de la redistribution (#17)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Jours examinés | Aujourd'hui et les six suivants. Une surcharge plus lointaine sera proposée à son approche |
+| Charge d'aujourd'hui | Les J qui restent à faire. Ceux déjà terminés ce jour ne prennent plus de place, comme pour les plafonds (#13) |
+| Destination | Un des sept jours qui suivent le jour surchargé, jamais plus tôt. Les plus proches qui suffisent, puis à chaque fois le moins chargé, le plus tardif à égalité : 10/3/4 donne 6/5/6 |
+| J déplacés | Les moins prioritaires selon le tri actif (#15), qui ont une place. Les jours sont traités du plus proche au plus lointain, sans chercher la meilleure répartition de toute la semaine |
+| J protégés | Jamais déplacés par une proposition : séance dont le score est confirmé, date choisie par l'élève (#18), contrôle du chapitre à moins de 14 jours du jour examiné, rattrapage en cours. Un simple retard ne protège pas, mais passe devant par sa date |
+| Échéance à ne pas franchir | Prochain contrôle du chapitre, et échéance facultative d'un cours (#6), que le tri des priorités ne lit pas : la révision reste avant ce jour. Une échéance de cours ne protège pas pour autant le J |
+| Sans place | Le jour reste en conflit : tous ses J sont rendus avec ce qui les retient et le premier jour libre pour chacun, s'il existe. L'élève tranche par un déplacement volontaire (#18). Une proposition peut contenir à la fois des déplacements et des conflits |
+| Accord | En bloc. Pas d'acceptation J par J |
+| Proposition | Jamais enregistrée. L'acceptation la recalcule sous verrou et l'exige identique : charge, versions, plafonds, contrôles, jour. Sinon rien n'est écrit et la nouvelle est rendue |
+| Refus | Rien n'est écrit, pas même le refus : la même proposition revient à la prochaine demande |
+| J déplacé | Sa nouvelle date devient la date prévue : planning, bulles, retard et charge la suivent. La suite du cycle part toujours du jour où la séance est faite. La date quittée est gardée. Un report accepté n'est donc pas compté comme un retard, même si le J était déjà en retard |
+| Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
+| Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
+| J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
 
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

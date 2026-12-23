@@ -2,6 +2,7 @@
 pub mod archive;
 pub mod average;
 pub mod backup;
+pub mod batch;
 pub mod capacity;
 pub mod color;
 pub mod course;
@@ -17,6 +18,7 @@ pub mod preferences;
 pub mod priority;
 pub mod profile;
 pub mod program;
+pub mod redistribution;
 pub mod review;
 pub mod session;
 pub mod subject;

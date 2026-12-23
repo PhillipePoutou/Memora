@@ -2,6 +2,7 @@ use super::{
     Result, Store, StoreError,
     courses::{Record, day, lineage},
     planning::card,
+    redistribution::pending_moves,
 };
 use crate::{
     domain::{
@@ -18,28 +19,43 @@ impl Priorities for Store {
     type Error = StoreError;
 
     fn load_due(&self, owner: &ProfileId, today: NaiveDate) -> Result<Vec<Due>> {
-        let tx = self.reading()?;
-        let mut statement = tx.prepare(&format!(
-            "SELECT {} FROM cycles WHERE profile_id = ? AND state = 'active' AND due_day <= ?",
-            Cycle::COLUMNS
-        ))?;
-        let mut rows = statement.query(params![owner.as_str(), today.to_string()])?;
-        let mut due = Vec::new();
-        while let Some(row) = rows.next()? {
-            let cycle = Cycle::decode(row)?;
-            let card = card(&tx, owner, &cycle)?;
-            let chapter = lineage(&tx, owner, &cycle.target)?.0;
-            due.push(Due {
-                subject: chapter.subject_id,
-                difficult: difficult(&tx, owner, &cycle.target)?,
-                exam: next_exam(&tx, owner, chapter.id.as_str(), today)?,
-                chapter: chapter.id,
-                card,
-                cycle,
-            });
-        }
-        Ok(due)
+        due_until(&*self.reading()?, owner, today, today)
     }
+}
+
+/// Cycles actifs prévus au plus tard le jour `last`. Ceux en retard sont mesurés
+/// `today`, les autres au jour prévu.
+pub(super) fn due_until(
+    db: &Connection,
+    owner: &ProfileId,
+    today: NaiveDate,
+    last: NaiveDate,
+) -> Result<Vec<Due>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {} FROM cycles WHERE profile_id = ? AND state = 'active' AND due_day <= ?",
+        Cycle::COLUMNS
+    ))?;
+    let mut rows = statement.query(params![owner.as_str(), last.to_string()])?;
+    let mut found = Vec::new();
+    while let Some(row) = rows.next()? {
+        let cycle = Cycle::decode(row)?;
+        // Jamais absente d'un cycle actif, `decode` l'a vérifié.
+        let Some(due) = cycle.due else { continue };
+        let card = card(db, owner, &cycle)?;
+        let chapter = lineage(db, owner, &cycle.target)?.0;
+        found.push(Due {
+            subject: chapter.subject_id,
+            difficult: difficult(db, owner, &cycle.target)?,
+            initial: pending_moves(db, owner, &cycle.id)?
+                .first()
+                .map_or(due, |first| first.from),
+            exam: next_exam(db, owner, chapter.id.as_str(), due.max(today))?,
+            chapter: chapter.id,
+            card,
+            cycle,
+        });
+    }
+    Ok(found)
 }
 
 /// Notions difficiles sur les notions de la cible.
@@ -72,14 +88,14 @@ fn next_exam(
     db: &Connection,
     owner: &ProfileId,
     chapter: &str,
-    today: NaiveDate,
+    from: NaiveDate,
 ) -> Result<Option<NaiveDate>> {
     let found: Option<String> = db.query_row(
         "SELECT min(e.day) FROM exam_chapters l
          JOIN exams e ON e.profile_id = l.profile_id AND e.id = l.exam_id
          WHERE l.profile_id = ? AND l.chapter_id = ? AND e.state = 'planned'
              AND e.outcome IS NULL AND e.day >= ?",
-        params![owner.as_str(), chapter, today.to_string()],
+        params![owner.as_str(), chapter, from.to_string()],
         |r| r.get(0),
     )?;
     found.map(day).transpose()
