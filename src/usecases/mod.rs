@@ -3,6 +3,7 @@
 use crate::domain::profile::Invalid;
 use std::fmt;
 
+pub mod averages;
 pub mod capacity;
 pub mod courses;
 pub mod engine;
