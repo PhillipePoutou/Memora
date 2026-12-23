@@ -29,7 +29,7 @@ test -s "$app/Contents/Resources/memora.icns"
 grep -q 'option-ext' "$app/Contents/Resources/LICENCES.txt"
 codesign --verify --strict "$app"
 executable="$app/Contents/MacOS/memora-desktop"
-for arch in arm64 x86_64; do lipo "$executable" -verify_arch "$arch"; done
+test "$(lipo -archs "$executable")" = x86_64
 test "$("$executable" --version)" = "Memora $version"
 # Rien d'autre que les bibliothèques du système.
 if otool -L "$executable" | grep -E '^\s' | grep -vE '^\s+(/usr/lib/|/System/Library/)'; then

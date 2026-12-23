@@ -26,8 +26,9 @@ env:
 # Pas de cache : un paquet destiné à être distribué se compile de zéro.
 jobs:
   macos:
-    name: macOS (.dmg)
-    runs-on: macos-15
+    name: macOS Intel (.dmg)
+    # Machine Intel, gratuite pour un dépôt public. Annoncée jusqu'en août 2027.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +37,7 @@ jobs:
       - name: Installer Rust et les outils
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal \
-            --target aarch64-apple-darwin --target x86_64-apple-darwin
+            --target x86_64-apple-darwin
           rustup default "$RUST_VERSION"
           cargo install cargo-about --version "$CARGO_ABOUT_VERSION" --locked --features cli
           # GPUI compile ses shaders avec Metal, absent de certaines images de Xcode.
@@ -57,8 +58,8 @@ jobs:
       - name: Essayer l'installation et la mise à niveau
         run: |
           packaging/macos/paquet.sh "$OLD_VERSION" target/essai
-          packaging/macos/essai.sh "target/essai/memora-$OLD_VERSION-macos-universel.dmg" \
-            "target/livraison/memora-$VERSION-macos-universel.dmg" "$VERSION"
+          packaging/macos/essai.sh "target/essai/memora-$OLD_VERSION-macos-intel.dmg" \
+            "target/livraison/memora-$VERSION-macos-intel.dmg" "$VERSION"
       - name: Calculer les sommes de contrôle
         run: cd target/livraison && shasum -a 256 memora-* > SHA256SUMS-macos.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -51,7 +51,7 @@ if [ -n "$notarize" ]; then
   xcrun stapler staple "$app"
 fi
 
-dmg="$out/memora-$version-macos-universel.dmg"
+dmg="$out/memora-$version-macos-intel.dmg"
 # hdiutil échoue parfois sur les runners avec « Resource busy ».
 for attempt in 1 2 3; do
   hdiutil create -volname Memora -srcfolder "$tmp/dmg" -format UDZO -ov "$dmg" && break
