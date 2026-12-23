@@ -1,5 +1,5 @@
 //! Saisie groupée : plusieurs formulaires « Nouveau J », confirmés un à un.
-//! Les lignes vivent en mémoire ; les abandonner suffit à les annuler.
+//! Les lignes vivent en mémoire ; abandonner celles qui ne sont pas créées suffit à les annuler.
 use super::new_course::{CreatedCourse, NewCourse};
 
 /// Une ligne proposée. Chacune porte sa propre clé de soumission.

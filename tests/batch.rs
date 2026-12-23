@@ -324,3 +324,51 @@ fn each_line_is_refused_as_a_single_entry_would_be() {
     assert_eq!(batch::submit(&store, &owner, &mut lines), checked);
     assert_eq!(rows(&db), [1, 0, 0, 0, 0]);
 }
+
+/// Une copie garde la clé : où qu'elle soit, elle ne reçoit pas le cours de
+/// l'autre.
+#[test]
+fn a_copy_placed_before_the_created_line_is_refused() {
+    let db = TempDb::new("batch-copy");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let mut lines = vec![line(&store, &owner, &maths, "Fractions")];
+    batch::submit(&store, &owner, &mut lines);
+    let mut copy = Line {
+        created: None,
+        ..lines[0].clone()
+    };
+    copy.form.chapter = ChapterChoice::Titled("Puissances".into());
+    lines.insert(0, copy);
+
+    let same = [Some(Problem::SameKey(1)), None];
+    assert_eq!(batch::check(&store, &owner, &lines), same);
+    assert_eq!(batch::submit(&store, &owner, &mut lines), same);
+    assert!(lines[0].created.is_none());
+    assert_eq!(rows(&db), [1, 1, 0, 1, 1]);
+
+    lines[0].form.key = form(&store, &owner, &maths, "").key;
+    assert_eq!(batch::submit(&store, &owner, &mut lines), [None, None]);
+    assert_eq!(rows(&db), [2, 2, 0, 2, 2]);
+}
+
+/// La vérification avertit, la soumission tranche.
+#[test]
+fn a_warning_does_not_decide_the_submission() {
+    let db = TempDb::new("batch-warning");
+    let store = Store::open(db.path()).unwrap();
+    let (owner, maths) = student(&store);
+    let mut lines = vec![
+        Line::new(form(&store, &owner, &maths, "Fractions")),
+        line(&store, &owner, &maths, "Fractions"),
+    ];
+    let warned = batch::check(&store, &owner, &lines);
+    assert_eq!(warned, [None, Some(Problem::SameCourse(0))]);
+    assert_eq!(batch::submit(&store, &owner, &mut lines), [None, None]);
+    let created = lines[1].created.take();
+
+    // Même sans `created`, la clé rend le cours déjà créé.
+    assert_eq!(batch::submit(&store, &owner, &mut lines), [None, None]);
+    assert_eq!(lines[1].created, created);
+    assert_eq!(rows(&db), [1, 1, 0, 1, 1]);
+}

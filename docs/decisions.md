@@ -286,7 +286,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Confirmation | Ligne par ligne, aucune cochée au départ. Seules les lignes confirmées sont créées |
 | Échec partiel | Pas de tout ou rien : chaque ligne a sa transaction et sa clé. Les réussites restent, les autres lignes gardent leur saisie |
-| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. Des lignes identiques : la première confirmée est créée, les suivantes refusées |
+| Doublon | Même règle qu'à l'unité (matière, chapitre, titre affiché, date), signalée avant l'envoi puis revérifiée à la création. De deux lignes identiques confirmées, une seule est créée. Le signalement avant envoi avertit sans bloquer |
 | Brouillon | En mémoire seulement, comme la saisie unitaire : fermer abandonne les lignes non créées |
 | Nombre de lignes | Sans limite |
 
