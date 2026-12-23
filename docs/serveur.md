@@ -57,7 +57,7 @@ Le cœur (`usecases::accounts`) prépare et garde le rattachement, sans rien env
 
 1. `preview` : ce qui partira (le nom, seul) et ce qui restera sur l’appareil. N’écrit rien.
 2. `confirm`, après un accord explicite, avec la version montrée et l’`account_id` de la session. Rend `request_key` et `name`, à envoyer tels quels à `POST /profiles`. `Conflict` si le profil a changé : montrer l’aperçu de nouveau.
-3. `complete` avec l’`id` reçu. Après une coupure, montrer l’aperçu et confirmer de nouveau rend la même clé, donc aucun doublon.
+3. `complete` avec l’`id` reçu. Après une coupure, montrer l’aperçu et confirmer de nouveau rend la même clé, donc aucun doublon. Un 404 à l’envoi signifie que ce profil a été effacé du service depuis : `detach`, puis un nouvel accord s’il est voulu.
 
 `detach` oublie le rattachement : envoyer `DELETE /profiles/{id}` avant, sans quoi la copie resterait sur le service. `forget` fait de même pour tous les profils d’un compte supprimé. Une déconnexion n’appelle ni l’un ni l’autre. Le service refuse un nom de plus de 100 caractères : le faire raccourcir, puis montrer l’aperçu.
 
