@@ -127,7 +127,8 @@ pub struct WeekReference {
 
 /// Repères d'un profil. Chacun vaut jusqu'au suivant et le premier vaut aussi pour
 /// les semaines qui le précèdent. Un repère ajouté après le premier recale
-/// l'alternance, après des vacances, sans réécrire les semaines passées.
+/// l'alternance, après des vacances, sans réécrire les semaines qui précèdent la
+/// sienne.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WeekCalendar(BTreeMap<NaiveDate, WeekLetter>);
 
