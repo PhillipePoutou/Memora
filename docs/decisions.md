@@ -223,7 +223,7 @@ Options réversibles, à confirmer.
 | Graphique de charge | Une barre par jour : à faire, au-delà du plafond, terminés. Un trait marque le plafond, un fond grisé un jour indisponible. Un plafond de plus du double de la plus haute barre n’est pas tracé, mais reste écrit. Le texte de chaque jour en est l’équivalent |
 | Plafond d’un jour passé | Pas affiché : seul le réglage actuel est connu, pas celui d’alors |
 | Plafonds (#13) | Un champ par jour. Vide : « sans limite ». 0 : « indisponible ». Les congés datés sont pris en compte et conservés, mais ne se saisissent pas encore à l’écran |
-| Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
+| Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message, et le clavier quitte le champ. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
 | Redistribution (#17) | Signalée en haut du planning, jamais ouverte d’elle-même. Refuser ferme la proposition, qui reste disponible. Si elle ne vaut plus, à l’acceptation ou au retour dans la fenêtre, la nouvelle la remplace avec un message, et le clavier quitte le bouton d’accord |
 | J sans place | Tous affichés avec ce qui les retient et le premier jour libre. En attendant le déplacement volontaire (#18), l’élève peut les garder ainsi ou modifier ses plafonds |
