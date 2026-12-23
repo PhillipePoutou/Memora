@@ -138,6 +138,17 @@ pub enum Invalid {
     NotACard,
     /// Une carte ne devient pas une fiche, ni l'inverse.
     SupportKind,
+    /// Le J est déjà prévu à la date choisie.
+    SameDate,
+    /// Le cycle a déjà eu une séance à la date choisie, ou après.
+    ReviewedThatDay,
+    /// La séance attendue a un score confirmé : elle se termine avant tout
+    /// déplacement.
+    StartedReview,
+    /// Déplacement avec des conflits, sans l'accord de l'élève.
+    UnconfirmedConflicts,
+    /// Le J est à la date du moteur.
+    NothingToUndo,
 }
 
 impl ProfileDetails {
@@ -203,6 +214,11 @@ impl fmt::Display for Invalid {
             Self::SupportSubject => "l'élément choisi appartient à une autre matière",
             Self::NotACard => "seule une carte se range dans un paquet",
             Self::SupportKind => "une carte et une fiche ne s'échangent pas",
+            Self::SameDate => "la révision est déjà prévue à cette date",
+            Self::ReviewedThatDay => "une séance de ce J a déjà eu lieu à cette date ou après",
+            Self::StartedReview => "la séance est commencée : termine-la d'abord",
+            Self::UnconfirmedConflicts => "cette date a des conflits à confirmer",
+            Self::NothingToUndo => "aucun déplacement à annuler",
         })
     }
 }

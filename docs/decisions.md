@@ -388,3 +388,19 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 | Bulles | Chaque J est déplacé seul : une bulle peut se partager entre deux jours, ou en rejoindre une autre du même chapitre |
 | Séance ouverte sans score | Ne retient pas le J. Déplacé, il en ouvrira une nouvelle à sa date |
 | J0 | Déplaçable comme les autres. Le jour initial du cycle ne change pas |
+
+## Choix provisoires du déplacement volontaire (#18)
+
+Options prudentes et réversibles, à confirmer. L'écran et le glisser-déposer relèvent de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Date choisie | Aujourd'hui ou plus tard, plus tôt ou plus tard que la date prévue. Passée ou inchangée : refusée. Un J ne s'avance pas au jour de sa dernière séance, pour ne pas enchaîner deux paliers (#7) |
+| Avancer un J | Permis : le J se fait alors à la date choisie, et la suite part de cette séance, avec l'intervalle habituel |
+| Conflits signalés | Plafond atteint ou jour indisponible, contrôle du chapitre et échéance du cours (#6) que la révision ne précéderait plus, le jour même compris. Un jour jamais réglé n'a pas de limite |
+| Accord | Un seul, pour tous les conflits de l'aperçu. La confirmation recalcule l'aperçu et l'exige identique, sinon rien n'est écrit |
+| Premier jour libre | Proposé quand la date choisie n'a pas de place : parmi les sept jours suivants, avant le contrôle et l'échéance |
+| Motif | L'origine du déplacement : choix de l'élève ou redistribution. Ni texte libre, ni trace des conflits acceptés |
+| Séance commencée | Score confirmé : ni déplacement ni annulation, la séance se termine d'abord. Sans score, elle devient périmée et une nouvelle s'ouvrira |
+| Annulation | Le dernier déplacement de la révision attendue, un à la fois, proposition acceptée comprise. Elle rend la date quittée, même passée, et la ligne du déplacement est effacée : une date choisie puis annulée ne protège plus le J et ne laisse pas de trace. Sans avertissement, même si le jour retrouvé s'est rempli : la redistribution le signalera. Après la séance, plus d'annulation |
+| Bulles | Comme la redistribution : chaque J se déplace seul. Parti du jour, il n'est plus attendu par les autres scores du chapitre |
