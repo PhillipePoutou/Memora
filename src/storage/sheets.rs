@@ -236,7 +236,12 @@ impl Sheets for Store {
                 return Ok(Write::Done(current));
             }
             let blocks = stored(db, owner, id.as_str(), sheet)?;
-            if before.as_ref() == Some(&blocks) {
+            // Deux vignettes d'images absentes (#42) partagent leur numéro à la
+            // réécriture : la forme change sans que la fiche change.
+            if before.as_ref().is_some_and(|before| {
+                *before == blocks
+                    || restored(db, owner, id.as_str(), before).is_ok_and(|kept| kept == *sheet)
+            }) {
                 return Ok(Write::Done(current));
             }
             write_version(db, owner, id.as_str(), version + 1, sheet, &blocks)?;
