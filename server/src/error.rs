@@ -20,6 +20,8 @@ pub enum Failure {
     NotFound,
     /// 409
     Conflict,
+    /// 409, quand l'appareil doit relire toute la synchronisation.
+    Outdated(&'static str),
     /// 429, avec l'attente en secondes.
     TooMany(i64),
     /// 503
@@ -70,6 +72,7 @@ impl IntoResponse for Failure {
             Self::Closed(code) => (StatusCode::FORBIDDEN, code),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::Conflict => (StatusCode::CONFLICT, "version_conflict"),
+            Self::Outdated(code) => (StatusCode::CONFLICT, code),
             Self::TooMany(_) => (StatusCode::TOO_MANY_REQUESTS, "too_many_attempts"),
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),

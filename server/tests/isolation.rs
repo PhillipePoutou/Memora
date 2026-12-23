@@ -105,6 +105,11 @@ async fn every_private_route_needs_a_session() {
         ("GET", format!("/v1/profiles/{id}")),
         ("PUT", format!("/v1/profiles/{id}")),
         ("DELETE", format!("/v1/profiles/{id}")),
+        ("GET", format!("/v1/profiles/{id}/sync")),
+        ("POST", format!("/v1/profiles/{id}/sync")),
+        ("POST", format!("/v1/profiles/{id}/sync/withdrawal")),
+        ("GET", format!("/v1/profiles/{id}/objects")),
+        ("POST", format!("/v1/profiles/{id}/operations")),
     ] {
         for token in ["", "faux"] {
             let refused = s.call(method, &path, token, Value::Null).await;

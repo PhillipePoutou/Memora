@@ -5,6 +5,7 @@ use crate::{
     error::Failure,
     http::{Body, Id},
     sessions::Session,
+    sync,
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Deserialize;
@@ -176,6 +177,7 @@ pub async fn detach(
         .bind(session.account)
         .execute(&mut *tx)
         .await?;
+    sync::forget_marks(&mut tx, session.account, Some(id)).await?;
     let key: Option<Uuid> = sqlx::query_scalar(
         "DELETE FROM profiles WHERE account_id = $1 AND id = $2 RETURNING request_key",
     )
@@ -184,6 +186,7 @@ pub async fn detach(
     .fetch_optional(&mut *tx)
     .await?;
     let key = key.ok_or(Failure::NotFound)?;
+    sync::end_consent(&mut tx, session.account, id, None, app.now()).await?;
     sqlx::query(
         "INSERT INTO deletions (kind, object_id, deleted_utc)
          VALUES ('profile', $1, $3), ('request', $2, $3) ON CONFLICT DO NOTHING",

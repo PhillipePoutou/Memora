@@ -52,3 +52,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.poly1305]
 opt-level = 3
+
+# Paquets livrés (#56). Les paniques restent rattrapables : la liaison mobile y compte.
+[profile.release]
+lto = "thin"
+strip = true
