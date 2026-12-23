@@ -163,6 +163,8 @@ async fn kill_while_writing(
     let mut lock = db.pool.begin().await.unwrap();
     sqlx::query(cut.lock).execute(&mut *lock).await.unwrap();
     until(db, cut.waiting, 1).await;
+    // Un service qui répondrait sans attendre la base aurait ici le temps de le faire.
+    tokio::time::sleep(Duration::from_millis(200)).await;
     running.process.start_kill().unwrap();
     running.process.wait().await.unwrap();
     let acknowledged = writing.await.unwrap();
