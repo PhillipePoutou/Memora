@@ -1,0 +1,10 @@
+# Réglages du code généré (voir bindgen.rs).
+[defaults.bindings.kotlin]
+package_name = "memora.core"
+cdylib_name = "memora_mobile"
+generate_immutable_records = true
+
+[defaults.bindings.swift]
+module_name = "MemoraCore"
+cdylib_name = "memora_mobile"
+generate_immutable_records = true

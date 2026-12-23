@@ -7,4 +7,5 @@
 - [Décisions et arbitrages du brainstorming](decisions.md)
 - [Audit de la connexion Pronote](audit-pronote.md)
 - [Client ordinateur : lancement, écrans et limites par OS](client-ordinateur.md)
+- [Liaison Swift et Kotlin : contrat, durée de vie et tests](liaison-mobile.md)
 - [Format d’une fiche mémo](format-fiche.md)

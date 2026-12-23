@@ -29,6 +29,24 @@ Utiliser des données fictives. Pour les tests de base, profil neutre, journée 
 | T23 | J fini réactivé, J1 d’entretien à 79 % puis 80 % | Même palier le lendemain, puis J3 au seuil 85 %. Le J d’origine est intact |
 | T24 | Ancien cours proposé puis ignoré ; réactivation demandée deux fois | Aucune écriture au refus. Un seul cycle en cours, aucun J160 |
 
+## Liaison Swift et Kotlin (#39)
+
+Automatisés, sauf L09. « Trois langages » : Rust, Swift et Kotlin.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| L01 | [Vecteurs](vecteurs/j3-j100.tsv) J3 et J100, dans les trois langages | Paliers, seuils, motifs et dates identiques. Simulation, validation et seconde validation donnent la même suite |
+| L02 | Score −1, 101 ou 256, à J3 et à J100, dans les trois langages | Erreur `RecallScore`, rien n’est écrit, puis le bon score est accepté |
+| L03 | Fermeture pendant des opérations | Celle en cours aboutit, les autres échouent avec `Closed`. La base rouverte contient exactement ce qui a abouti. L’ordre exact est imposé dans le test Rust, laissé au hasard en Swift et en Kotlin |
+| L04 | Appel après fermeture, seconde fermeture | `Closed`, puis aucun effet |
+| L05 | Deux validations simultanées de la même séance | Une seule séance, deux réponses identiques |
+| L06 | Attente abandonnée | Une opération commencée se termine, une opération en attente n’a pas lieu. Prouvé en Rust. En Kotlin, la base reste cohérente. En Swift, la réponse arrive quand même |
+| L07 | Interfaces d’une autre version | `ContractMismatch`, aucun fichier créé |
+| L08 | Panique pendant une opération | Erreur `Internal` sans le message d’origine, qui n’arrive sur aucune sortie. Base encore utilisable |
+| L10 | Texte Kotlin coupé au milieu d’un emoji | `CharacterCodingException`, rien n’est écrit, base encore utilisable |
+| L11 | Écran SwiftUI qui importe `MemoraCore` | Compile sans préfixer `View` |
+| L09 | À la main : échanger deux champs d’un objet dans `mobile/src/dto.rs`, recompiler la bibliothèque sans régénérer Kotlin, relancer l’ancien programme | `ContractMismatch` à chaque ouverture |
+
 ## Recette à l’écran, client ordinateur : contrôles, préparations et déplacement
 
 Profil fictif avec une matière et un cours du jour.
