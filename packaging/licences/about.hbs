@@ -1,0 +1,17 @@
+Composants tiers
+----------------
+{{#each crates}}
+{{package.name}} {{package.version}} — {{license}}
+    https://crates.io/crates/{{package.name}}/{{package.version}}
+{{/each}}
+
+Textes des licences
+-------------------
+{{#each licenses}}
+
+================================================================================
+{{name}} ({{id}})
+Pour :{{#each used_by}} {{crate.name}} {{crate.version}};{{/each}}
+================================================================================
+{{{text}}}
+{{/each}}

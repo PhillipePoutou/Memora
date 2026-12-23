@@ -23,3 +23,8 @@ unicode-segmentation = "1"
 # `cargo test` seul ne vise que le cœur.
 [workspace]
 members = ["desktop", "mobile"]
+
+# Paquets livrés (#56). Les paniques restent rattrapables : la liaison mobile y compte.
+[profile.release]
+lto = "thin"
+strip = true

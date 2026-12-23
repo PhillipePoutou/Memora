@@ -3435,6 +3435,7 @@ name = "memora-desktop"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "embed-resource",
  "gpui",
  "gpui_platform",
  "gpui_platform_apple",
