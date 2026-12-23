@@ -142,4 +142,23 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Double validation | La seconde est un conflit de version et n'écrit rien. Rendre le premier résultat, par une clé de requête, relève de #8 |
 | Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
 
+## Choix provisoires de l’emploi du temps (#22)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Cours scolaire | Créneau hebdomadaire distinct des cours à réviser. Rien ne passe de l’un à l’autre, et annuler ne touche ni cours, ni cycle, ni évaluation |
+| Matière | Obligatoire, pour le nom et la couleur. Une heure sans matière (vie de classe, pause) ne se saisit pas |
+| Cours ponctuel | Créneau dont le premier et le dernier jour sont identiques |
+| Heures | Horloge du profil, à la minute, début et fin le même jour. Aucune conversion : un changement d’heure ou de fuseau ne déplace rien |
+| Semaines A et B | L’élève déclare la lettre d’une semaine, du lundi au dimanche. On alterne ensuite à chaque semaine civile, vacances comprises, sans les numéros de semaine (l’alternance casserait après une année à 53 semaines). Un nouveau repère recale à partir de sa semaine sans réécrire les précédentes. Le premier vaut aussi pour les semaines qui le précèdent. Sans repère, aucune lettre et aucun créneau A ou B |
+| Vacances et jours fériés | Inconnus : le cours reste affiché. L’élève annule la date, ou donne une fin au créneau et en crée un autre |
+| Modification d’un créneau | Vaut pour toutes ses semaines, passées comprises. Refusée, comme un changement de repère, si une annulation ou un déplacement ne tombait plus sur une date de la récurrence |
+| Déplacement | Une seule date, vers un autre jour, d’autres heures ou un autre lieu. Le jour quitté garde la mention du report |
+| Chevauchements et doublons | Acceptés sans avertissement |
+| Pictogramme | Calculé à l’affichage sur le jour prévu de l’évaluation, pour tous les types : rien n’est recopié. Une évaluation annulée n’en a pas. Il est porté par le jour, pas par un créneau |
+| Source | Seule la saisie manuelle existe. La valeur « vie scolaire » est réservée à #27 |
+| Synchronisation | L’emploi du temps reste sur l’appareil tant que #44 n’a pas tranché |
+
 Ne pas confondre l’état d’un prototype avec une fonctionnalité livrée. Les identifiants MJ historiques restent stables pour éviter de perdre les références. Les tickets liés aux dépendances externes peuvent être préparés avec un adaptateur fictif.

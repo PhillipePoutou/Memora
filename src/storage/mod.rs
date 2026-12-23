@@ -13,6 +13,7 @@ mod migrations;
 mod new_course;
 mod profiles;
 mod subjects;
+mod timetable;
 
 pub struct Store(Connection);
 

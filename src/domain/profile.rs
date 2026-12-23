@@ -103,6 +103,18 @@ pub enum Invalid {
     FinishedCycle,
     /// Séance antérieure à la date prévue.
     EarlyReview,
+    /// Heure illisible ou hors de 00:00 à 23:59.
+    Time,
+    /// Fin qui ne suit pas le début.
+    Hours,
+    /// Dernier jour d'un créneau antérieur au premier.
+    Period,
+    /// Alternance A/B sans semaine de repère.
+    MissingWeekReference,
+    /// Exception sur une date où le créneau n'a pas cours.
+    NoOccurrence,
+    /// Modification qui laisserait une exception hors de la récurrence.
+    OrphanedException,
 }
 
 impl ProfileDetails {
@@ -148,6 +160,12 @@ impl fmt::Display for Invalid {
             Self::RecallScore => "le score va de 0 à 100",
             Self::FinishedCycle => "le cycle est terminé",
             Self::EarlyReview => "la révision n'est pas encore due",
+            Self::Time => "l'heure n'est pas valide",
+            Self::Hours => "la fin doit suivre le début",
+            Self::Period => "le dernier jour précède le premier",
+            Self::MissingWeekReference => "aucune semaine A ou B n'est indiquée",
+            Self::NoOccurrence => "le créneau n'a pas cours à cette date",
+            Self::OrphanedException => "une annulation ou un déplacement ne serait plus rattaché",
         })
     }
 }
