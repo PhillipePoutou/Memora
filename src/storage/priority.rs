@@ -83,3 +83,35 @@ fn next_exam(
     )?;
     found.map(day).transpose()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{super::migrations, *};
+    use crate::usecases::{Error, priority};
+
+    /// Une valeur illisible est une erreur, pas un J oublié.
+    #[test]
+    fn an_unreadable_exam_date_is_reported() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrations::run(&mut db).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('a', 'A');
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
+             VALUES ('m', 'a', 'Maths', '#000000', 'generic', 100);
+             INSERT INTO chapters(id, profile_id, subject_id, title)
+             VALUES ('c', 'a', 'm', 'Fractions');
+             INSERT INTO cycles(id, profile_id, chapter_id, start_day, due_day)
+             VALUES ('j', 'a', 'c', '2026-12-21', '2026-12-21');
+             PRAGMA ignore_check_constraints = ON;
+             INSERT INTO exams(id, profile_id, source, subject_id, kind, day, state)
+             VALUES ('e', 'a', 'manual', 'm', 'test', 'plus tard', 'planned');
+             INSERT INTO exam_chapters VALUES ('a', 'e', 'c')",
+        )
+        .unwrap();
+        let store = Store::prepare(db).unwrap();
+        assert_eq!(
+            priority::due(&store, &ProfileId::new("a"), 1_797_854_400),
+            Err(Error::Storage(StoreError::Unreadable("date")))
+        );
+    }
+}
