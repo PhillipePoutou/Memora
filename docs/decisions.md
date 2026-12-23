@@ -309,6 +309,22 @@ Options prudentes et réversibles, à confirmer. La formule est celle du ticket,
 | Projection | Suit le profil et la charge du moment. Les séances supposées n'entrent pas dans le profil |
 | Motif enregistré | Essais retenus, coefficient, fenêtre et délai, à côté du résultat. Absent des règles version 1 |
 
+## Choix provisoires de l’aide après trois échecs (#46)
+
+Options prudentes et réversibles, à confirmer. L'écran relève de #38.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Échec | Score sous le seuil du palier, zéro compris. J0 ne compte pas. Un retard n'est pas un échec |
+| Série | Propre à un cycle, reprise après un zéro comprise. Seule une réussite la remet à zéro. Un nouveau cycle repart de zéro |
+| Moment | Dès le score confirmé, ou après le dernier score du chapitre si plusieurs J y sont dus (#16), avant de terminer la séance, pour que l'élève s'en serve en révisant. La proposition reste due à la même séance, reprise ou terminée ; les notions et les cartes sont lues à leur état actuel |
+| Une seule fois | Une proposition par série, portée par la séance du troisième échec : aucune autre séance ne la reçoit, ni au quatrième échec ni aux suivants, jusqu’à une réussite. Ce n’est pas un nombre d’affichages |
+| Refus | Rien n’est enregistré, ni proposition ni refus. L’écran ferme l’aide pour la séance. **Après un redémarrage, l’aide peut réapparaître pour la même séance, même refusée** ; de même si l’écran la redemande à la reprise ou après la validation. L’éviter demanderait une donnée de plus et une migration |
+| Validation sans séance | Un résultat écrit par `engine::complete_step` compte dans la série, mais aucune aide ne s’y propose : si c’est le troisième échec, la série n’en a pas. Aucun écran n’appelle encore `complete_step` ; l’écran (#38) devra passer par les séances |
+| Notions fragiles | Notions de la séance signalées difficiles. Les cases non cochées des séances passées ne sont pas lues. La liste peut être vide |
+| Cartes | Celles proposées dans le J (#25), recto seul. La piste n'apparaît que s'il y en a |
+| Découpage | Un conseil seulement : rien n'est découpé ni créé |
+
 ## Choix provisoires du groupement par chapitre (#16)
 
 Options prudentes et réversibles, à confirmer. L'écran relève de #38.
@@ -317,7 +333,7 @@ Options prudentes et réversibles, à confirmer. L'écran relève de #38.
 |---|---|
 | Date du groupe | Le jour où les J sont à faire : un J en retard rejoint ceux du jour, sa date prévue restant affichable |
 | Section | Une par cycle dû. Un cycle sur un chapitre ou une notion a sa propre section, même si la liste d'un cours la recoupe |
-| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible. Les supports d'un J (#25) attendent eux aussi. Pour les listes, le masquage ne vaut que pour l'ouverture et la notation de la bulle : ouvrir une séance seule, relire, cocher, signaler ou terminer rend sa liste, et l'écran doit alors vérifier que tous les scores sont là |
+| Contenu commun | La bulle ne rend aucune checklist tant qu'un de ses J n'a pas de score. Un J qui devient dû ensuite dans le chapitre les masque de nouveau. La fiche d'avant score (#8), description comprise, reste visible. Les supports d'un J (#25) et l'aide après trois échecs (#46) attendent eux aussi. Pour les listes, le masquage ne vaut que pour l'ouverture et la notation de la bulle : ouvrir une séance seule, relire, cocher, signaler ou terminer rend sa liste, et l'écran doit alors vérifier que tous les scores sont là |
 | Validation | Séance par séance. Un J terminé quitte la bulle, les autres gardent score et cases. Le cœur ne vérifie pas que la liste a été affichée avant « J terminé » |
 | Ordre | Une bulle prend la place de son J le plus prioritaire (#15), ses sections suivant le même tri |
 | Adaptation (#12) | Chaque section garde sa suite. Comme hors groupe, ses essais comptent dans le profil de la matière et sa date dans la charge des autres cycles : l'ordre de validation peut donc changer une date |

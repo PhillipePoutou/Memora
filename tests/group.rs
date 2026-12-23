@@ -19,7 +19,7 @@ use memora::{
         support::{Content, Draft},
     },
     storage::Store,
-    usecases::{Error, courses, engine, group, profiles, review, subjects, supports},
+    usecases::{Error, courses, engine, group, help, profiles, review, subjects, supports},
 };
 
 /// Midi UTC, le 21 décembre 2026.
@@ -202,6 +202,28 @@ fn the_supports_of_the_chapter_wait_for_the_last_score() {
     assert_eq!(offered(), Err(Error::Invalid(Invalid::MissingRecallScore)));
     pair.confirm(&store, section(&opened, second), 90);
     assert_eq!(offered(), Ok(vec![common.clone()]));
+}
+
+#[test]
+fn the_help_after_three_failures_waits_for_the_last_score_too() {
+    let db = TempDb::new("group-help");
+    let store = Store::open(db.path()).unwrap();
+    let pair = pair(&store);
+    let [weak, other] = &pair.cycles;
+    // Deux échecs au J3 : le troisième se joue dans la bulle, le 26.
+    run(&store, &pair.owner, weak, 3, 40);
+    run(&store, &pair.owner, weak, 4, 40);
+    let opened = group::open(&store, &pair.owner, &pair.chapter, on(5)).unwrap();
+    let id = &section(&opened, weak).review.id;
+    let confirm = |review| {
+        group::confirm_score(&store, &pair.owner, &pair.chapter, review, score(40), on(5)).unwrap()
+    };
+    let offered = || help::for_review(&store, &pair.owner, id, on(5)).map(|h| h.is_some());
+
+    confirm(id);
+    assert_eq!(offered(), Err(Error::Invalid(Invalid::MissingRecallScore)));
+    confirm(&section(&opened, other).review.id);
+    assert_eq!(offered(), Ok(true));
 }
 
 #[test]
