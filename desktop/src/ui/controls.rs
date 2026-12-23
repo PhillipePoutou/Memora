@@ -465,6 +465,8 @@ pub fn heading(id: &'static str, level: usize, text: impl Into<SharedString>) ->
         })
         .text_size(rems(if level == 1 { TITLE } else { SUBTITLE }))
         .line_height(relative(1.25))
+        .min_w_0()
+        .placed(&text)
         .child(gpui::Text::new_inaccessible(text))
 }
 
@@ -475,7 +477,38 @@ pub fn paragraph(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Sta
         .id(id)
         .role(Role::Paragraph)
         .aria_label(text.clone())
+        // Dans une rangée, le texte passe à la ligne plutôt que de sortir de la carte.
+        .min_w_0()
+        .placed(&text)
         .child(gpui::Text::new_inaccessible(text))
+}
+
+/// Retient, dans les tests, où chaque texte est posé. Sans effet dans l'application.
+pub trait Placed: Sized {
+    fn placed(self, text: &str) -> Self;
+}
+
+impl<E: ParentElement + Styled> Placed for E {
+    #[cfg(not(test))]
+    fn placed(self, _: &str) -> Self {
+        self
+    }
+
+    #[cfg(test)]
+    fn placed(self, text: &str) -> Self {
+        let text = text.to_owned();
+        let note = move |bounds, _: &mut Window, _: &mut App| {
+            PLACES.with_borrow_mut(|places| places.push((text, bounds)));
+        };
+        let note = canvas(note, |_, _, _, _| {});
+        self.relative().child(note.absolute().size_full())
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub static PLACES: std::cell::RefCell<Vec<(String, Bounds<Pixels>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Options exclusives sous un même intitulé.

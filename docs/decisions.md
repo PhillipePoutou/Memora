@@ -242,7 +242,7 @@ Options réversibles, à confirmer.
 | Plafonds (#13) | Un champ par jour. Vide : « sans limite ». 0 : « indisponible ». Les congés datés sont pris en compte et conservés, mais ne se saisissent pas encore à l’écran |
 | Plafonds changés dans une autre fenêtre | Un jour modifié ici garde sa saisie, avec la valeur enregistrée à côté et un message, et le clavier quitte le champ. Les autres jours suivent. Rien n’est écrit sans un nouvel appui |
 | Effet d’un plafond | Affiché pendant la saisie pour les jours déjà prévus qui deviendraient trop chargés, dix au plus. Enregistrer ne déplace rien |
-| Contrôles (#14) | Écran à part, après Planning. Prochains contrôles, annulés compris, puis les passés, le plus récent en tête, pour corriger une date mal saisie. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
+| Contrôles (#14) | Écran à part, « Évaluations » depuis #51. Prochains contrôles, annulés compris, puis les passés, le plus récent en tête, pour corriger une date mal saisie. On y saisit matière, chapitres, type et date ; enseignant, barème, coefficient et note ne se saisissent pas encore, et une modification les garde. Pas de retrait définitif : annuler, puis rétablir au besoin |
 | Effets d’une modification de contrôle | Si elle retire des préparations, faites ou non, elles sont listées et rien n’est écrit sans un second accord. Vaut aussi pour l’annulation. La liste vient du cœur, qui joue la modification puis l’annule. Limite connue : aperçu et écriture ne sont pas atomiques, une préparation acceptée dans une autre fenêtre entre les deux serait retirée sans avoir été montrée |
 | Préparations (#19) | La proposition s’ouvre après l’enregistrement d’un contrôle si elle n’est pas vide, et reste accessible par « Préparations ». S’ouvre aussi quand la place manque, pour le dire. Acceptée ou refusée en entier. « Marquer faite » depuis Aujourd’hui ou Contrôles, sans confirmation ni retour en arrière |
 | Déplacement d’un J (#18) | Bouton « Déplacer » sur chaque J du planning et sur chaque J sans place. Date saisie, sans glisser-déposer. Conflits affichés, puis « Déplacer quand même ». Après le déplacement ou son annulation, le planning montre la semaine du jour choisi. L’annulation se trouve sur le même écran que le déplacement |
@@ -258,9 +258,9 @@ Options réversibles, à confirmer.
 | Glissement | Par durée entière, avec des boutons, jamais après aujourd’hui ni avant la première note. Changer de durée revient à aujourd’hui |
 | Note saisie | Chiffres avec virgule ou point, deux décimales au plus. Aucun barème ni coefficient supposé |
 | Noms des boutons répétés | Palier et date du cours, ou date du contrôle, puis un rang si deux restent identiques |
-| Menu | J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
+| Menu | Remplacé par les [rubriques de #51](#choix-provisoires-de-la-navigation-et-des-thèmes-51). Auparavant : J finis et Statistiques avant Profils. Affichage perd son raccourci à chiffre. Le menu passe au-dessus de l’écran sous 36 rem de haut (26 auparavant), pour que ses dix entrées restent visibles |
 | Score d’un J terminé | À confirmer : il reste visible dans Aujourd’hui et le Planning. Seule la moyenne générale est réservée à Statistiques (#21) |
-| Emploi du temps (#22) | Écran à part, après Contrôles dans le menu. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut, portés depuis à 46 rem avec l’écran Rappels |
+| Emploi du temps (#22) | Écran à part. S’ouvre sur la semaine en cours et y revient à chaque passage, sauf saisie en cours. Les chiffres des raccourcis suivants avancent d’un rang : Profils perd le sien, et le menu passe au-dessus de l’écran sous 39 rem de haut, portés depuis à 46 rem avec l’écran Rappels |
 | Semaines A et B à l’écran | « Semaine A » ou « Semaine B » pose un repère sur la semaine affichée. « Retirer ce repère » n’apparaît que sur une semaine qui en porte un. Sans confirmation : un refus du cœur est expliqué |
 | Actions sur un cours | Annuler, déplacer et rétablir une date ; modifier ou retirer le créneau. Annuler et rétablir sans confirmation. Annuler un cours déplacé l’annule à sa date prévue, et le message la nomme. Retirer un créneau demande un accord, et le refuser rend la saisie |
 | Saisie des heures | « 08:30 », « 8:30 » ou « 8h30 » |
@@ -649,8 +649,9 @@ Options réversibles, à confirmer, surtout les dessins : la galerie de référe
 | Noms | L’écran « Contrôles » s’appelle « Évaluations ». Ce qu’on y saisit reste un contrôle, un devoir ou un oral |
 | Raccourcis | Cmd ou Ctrl + 1 à 9 ouvrent les mêmes écrans qu’avant, donc pas dans l’ordre du menu |
 | Thème | Sombre au départ, comme avant. La bascule soleil et lune écrit la préférence déjà présente dans le profil : aucune donnée nouvelle, aucune migration. Pas de suivi du thème du système |
-| Couleurs | Quatre fonds par thème, du blanc lavande au noir violet. Textes à 4,5:1 au moins sur chacun, icônes, contours et focus à 3:1 |
+| Couleurs | Quatre fonds par thème, du blanc lavande au noir violet. Textes à 4,5:1 au moins sur chacun, pictogrammes de matières, contours et focus à 3:1. Icônes de rubriques : 3:1 sur 60 % au moins de leur surface pleine, toujours avec un nom écrit |
 | Filet des cartes | Décoratif, sous 3:1 : la carte se lit sans lui. Champs et options gardent un contour à 3:1 |
+| Filtre des bibliothèques | Matière, chapitre, cours ou notion gardés en passant des Flashcards aux Fiches mémo et retour. Oublié sur tout autre écran, comme avant |
 | Bouton indisponible | Grisé, toujours atteint au clavier et annoncé « Indisponible ». Seulement pour les périodes des Statistiques, pour l’instant |
 | Logo | Écho Indigo dans le menu. Variantes monochromes dessinées, pas encore utilisées. Ni icône de lancement ni export |
 | Textes | Police du système. Corps de 15 pixels, titres de 27 et 17, précisions de 13, le tout suivant le zoom |

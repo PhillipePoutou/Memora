@@ -18,7 +18,7 @@ use gpui::{
     Pixels, QuitMode, Rems, Role, Size, Stateful, Subscription, Window, WindowBounds,
     WindowOptions, actions, canvas, div, prelude::*, px, relative, rems, size,
 };
-use memora::domain::{preferences::Theme, profile::ProfileId};
+use memora::domain::{preferences::Theme, profile::ProfileId, support::Filter};
 use std::path::PathBuf;
 
 actions!(
@@ -242,11 +242,17 @@ impl Shell {
         let section = self.sections[rank].id;
         self.state
             .update(cx, |state, _| state.set_on_screen(section));
+        // Le filtre passe des cartes aux fiches et retour, et s'oublie ailleurs.
+        if ![screens::supports::CARDS.id, screens::supports::SHEETS.id].contains(&section) {
+            self.state
+                .update(cx, |state, _| state.shelf = Filter::default());
+        }
         // Aujourd'hui rouvre sur ses bulles, pas sur une séance quittée en chemin : son
         // score confirmé et ses cases sont enregistrés. De même, Planning rouvre sur la
-        // semaine en cours, pas sur une proposition laissée sans réponse, et Contrôles sur sa
-        // liste, comme J finis, les supports et l'emploi du temps : une carte retournée ou un accord laissé sans réponse ne reste
-        // pas. Une saisie en cours, elle, est retrouvée.
+        // semaine en cours, pas sur une proposition laissée sans réponse, et Évaluations sur
+        // sa liste, comme J finis, les cartes, les fiches et l'emploi du temps : une carte
+        // retournée ou un accord laissé sans réponse ne reste pas. Une saisie en cours, elle,
+        // est retrouvée.
         let state = self.state.read(cx);
         for (section, screen) in self.sections.iter().zip(&mut self.screens) {
             let reopened = [
@@ -327,7 +333,7 @@ impl Shell {
                         .pinned(!compact),
                 );
             }
-            groups.push((*name, links));
+            groups.push((name, links));
         }
         let brand = div()
             .flex()
@@ -368,13 +374,16 @@ impl Shell {
         let last = groups.len() - 1;
         let groups = groups.into_iter().enumerate().map(|(rank, (name, links))| {
             div()
+                .id(*name)
+                .role(Role::Group)
+                .aria_label(*name)
                 .flex()
                 .flex_col()
                 .gap(rems(0.125))
                 // Les réglages, moins fréquents, restent en bas.
                 .when(rank == last, |el| el.mt_auto())
                 .when(rank != last, |el| {
-                    el.child(caption(name, colors).px_2().pb(rems(0.125)))
+                    el.child(caption(*name, colors).px_2().pb(rems(0.125)))
                 })
                 .children(links)
         });

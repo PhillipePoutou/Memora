@@ -15,7 +15,7 @@ fn date(text: &str) -> NaiveDate {
 }
 
 /// Cinq semaines de cours, de séances, de notes et de fiches, toutes inventées.
-fn fill(folder: &Folder) {
+pub(super) fn fill(folder: &Folder) {
     let now = NOW.get();
     NOW.set(now - 40 * 86_400);
     let mut session = folder.session();
@@ -332,6 +332,8 @@ mod images {
             ("long", size(px(1180.), px(1900.)), 0),
             ("petit", size(px(420.), px(620.)), 0),
             ("zoom", size(px(1180.), px(760.)), 5),
+            // La plus petite fenêtre au plus grand zoom, allongée pour tout voir.
+            ("etroit", size(px(420.), px(2400.)), 5),
             ("vide", size(px(1180.), px(760.)), 0),
         ];
         let mut lots = Vec::new();

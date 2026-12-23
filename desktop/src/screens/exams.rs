@@ -1,4 +1,4 @@
-//! Contrôles : ceux à venir et leurs préparations, les passés, la saisie, la correction et
+//! Évaluations : les contrôles à venir et leurs préparations, les passés, la saisie, la correction et
 //! l'annulation.
 use super::{
     FORM, Section, Submit, invite, new_course, preparations,

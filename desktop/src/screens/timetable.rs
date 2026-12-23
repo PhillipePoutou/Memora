@@ -392,7 +392,6 @@ impl Timetable {
             .aria_label(text.clone())
             .flex()
             .flex_col()
-            .gap_2()
             .gap_1()
             .p_3()
             .rounded(rems(0.75))

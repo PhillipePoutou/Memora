@@ -13,8 +13,8 @@ use crate::{
     state::{AppState, Landing, Loaded},
     ui::{
         controls::{
-            Button, FIGURE, SMALL, back_to_top, focus_on, heading, named_icon, panel, paragraph,
-            tag, tile,
+            Button, FIGURE, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel,
+            paragraph, tag, tile,
         },
         palette::Palette,
     },
@@ -516,7 +516,7 @@ impl Today {
                 let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
                     let day = labels::day_from(*today, date);
                     let text = labels::sentence(&format!("{day} : {}", labels::entry(entry)));
-                    let lead = Some(labels::sentence(&day));
+                    let lead = Some(labels::capitalized(&day));
                     row().child(line(("prochain", rank), entry, lead, text, colors))
                 });
                 panel(colors)
@@ -586,7 +586,7 @@ pub(super) fn line(
     let shown = Shown {
         title: card.chapter_title.clone(),
         detail: match lead {
-            Some(lead) => format!("{} {detail}", lead.replace(", ", " · ").replace('.', " ·")),
+            Some(lead) => format!("{lead} · {detail}"),
             None => detail,
         },
         late: matches!(entry.mark, Mark::Late { .. }),
@@ -634,25 +634,38 @@ fn rich_line(
             colors,
         ))
         .child(
+            // Trop étroit, l'étape passe sous le texte au lieu de l'écraser.
             div()
-                .id(id)
-                .role(Role::Paragraph)
-                .aria_label(text)
                 .flex_1()
                 .min_w_0()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x_3()
+                .gap_y_1()
                 .child(
                     div()
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .child(written(shown.title)),
+                        .id(id)
+                        .role(Role::Paragraph)
+                        .placed(&text)
+                        .aria_label(text)
+                        .flex_grow_1()
+                        .flex_basis(rems(10.))
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .child(written(shown.title)),
+                        )
+                        .child(
+                            div()
+                                .text_size(rems(SMALL))
+                                .text_color(soft)
+                                .child(written(shown.detail)),
+                        ),
                 )
-                .child(
-                    div()
-                        .text_size(rems(SMALL))
-                        .text_color(soft)
-                        .child(written(shown.detail)),
-                ),
+                .child(tag(shown.step, strong, colors)),
         )
-        .child(tag(shown.step, strong, colors))
 }
 
 /// Un J avec le pictogramme de sa matière.

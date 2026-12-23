@@ -176,10 +176,15 @@ impl Supports {
             }
             cx.notify();
         });
+        let shelf = state.read(cx).shelf.clone();
         let mut view = Self {
             library: Err("".into()),
             kind,
-            filter: Filter::default(),
+            // Un paquet n'a que des cartes.
+            filter: Filter {
+                deck: None,
+                ..shelf
+            },
             mode: Mode::List,
             front: cx.new(|cx| TextField::area("Recto", "", cx)),
             back: cx.new(|cx| TextField::area("Verso", "", cx)),
@@ -223,6 +228,8 @@ impl Supports {
     }
 
     fn refine(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, _| state.shelf = filter.clone());
         self.filter = filter;
         self.reload(cx);
     }
