@@ -921,3 +921,24 @@ async fn a_new_text_is_recorded_and_purged_marks_free_the_quota() {
     assert_eq!((bytes().await, s.count("sync_objects").await), (0, 0));
     s.end().await;
 }
+
+/// Accord donné après la sauvegarde restaurée : ses révisions ne sont pas redonnées, et il
+/// n'est pas supposé.
+#[tokio::test]
+async fn an_agreement_newer_than_the_backup_keeps_revisions_unique() {
+    let s = Service::new().await;
+    let device = Device::new(&s, &s.member(A).await).await;
+    device.agree("reviews").await;
+    let (_, before) = device.write("subject", "a", 0, json!({})).await;
+    run(&s, "DELETE FROM sync_profiles").await;
+    run(&s, "DELETE FROM consents WHERE purpose = 'sync_reviews'").await;
+    purge::replay(&s.app, "").await.unwrap();
+    let device = device.again().await;
+    assert_eq!(device.state().await["reviews"], false);
+    device.read(0).await.fails(403, "sync_inactive");
+    device.agree("reviews").await;
+    let (status, after) = device.write("subject", "a", 0, json!({})).await;
+    assert_eq!(status, "accepted");
+    assert!(after > before + 1_000_000);
+    s.end().await;
+}

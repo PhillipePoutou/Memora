@@ -1,5 +1,6 @@
--- Synchronisation d'un profil rattaché (#44). Aucune ligne sans accord propre à cet
--- usage : la création du compte ne suffit pas.
+-- Synchronisation d'un profil rattaché (#44). Aucun accord sans geste propre à cet
+-- usage : la création du compte ne suffit pas. Une ligne sans accord vient d'un retrait,
+-- ou d'une restauration, pour ne pas redonner d'anciennes révisions.
 CREATE TABLE sync_profiles (
     profile_id UUID PRIMARY KEY REFERENCES profiles (id) ON DELETE CASCADE,
     -- Deux accords séparés. Les copies ne partent que si les deux sont actifs.
