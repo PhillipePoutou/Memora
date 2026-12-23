@@ -139,8 +139,26 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
 | Reprise après zéro | Quotidienne jusqu'au palier perdu inclus. Le valider rétablit l'intervalle normal. Un nouveau zéro garde le premier palier perdu |
 | Résultats | Un par séance (date, palier, seuil, version des règles, score), gardé après l'archivage. La séance et sa checklist (#8) s'y rattacheront, les statistiques (#11) le liront |
-| Double validation | La seconde est un conflit de version et n'écrit rien. Rendre le premier résultat, par une clé de requête, relève de #8 |
+| Double validation | Sans séance, la seconde est un conflit de version et n'écrit rien. La séance (#8) rend le premier résultat à qui rejoue la même clé |
 | Profil et charge | Reçus par le moteur sans effet : ni adaptation (#12), ni choix de date selon la charge ou les indisponibilités (#17) |
+
+## Choix provisoires de la séance (#8)
+
+Options prudentes et réversibles, à confirmer.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Séance ouverte | Enregistrée dès l'ouverture : une par cycle et par version. La rouvrir, même un autre jour, rend son score et ses cases. Ni expiration ni abandon explicite |
+| Score | Confirmé une seule fois : il ne se refait pas après la révélation du cours, même s'il a été mal saisi |
+| Date de la séance | Jour où elle est terminée, même si le score a été confirmé plus tôt. Les intervalles partent de ce jour |
+| Fiche avant le score | Matière (nom, icône, couleur), numéro du J (palier visé), prévu ce jour ou en retard, reprise après zéro, titre du chapitre et description du cours, à défaut celle du chapitre. Ni titre de cours ni notion : pour un cycle sur une notion, son nom n'apparaît qu'après le score |
+| Checklist | Instantané pris à la confirmation du score : une notion ajoutée ou renommée ensuite n'y change rien. Un cycle de chapitre réunit les notions de ses cours, par date |
+| Avancement | Pourcentage entier arrondi par défaut, absent sans notion |
+| Reprise ciblée | Proposition des notions signalées difficiles, à la séance et aux suivantes. Ni cycle ni échéance ne sont créés |
+| Clé de requête | Donnée à chaque ouverture, à joindre à la validation. La rejouer rend la première séance. Un autre onglet, avec sa propre clé, reçoit un conflit |
+| Écran périmé | La validation porte la version de la séance affichée : une case changée ailleurs donne un conflit |
+| Cycle avancé sans la séance | La séance ouverte ne peut plus rien écrire. Elle est effacée si une suivante s'ouvre, sinon elle reste (cycle archivé entre-temps) |
+| Révision supplémentaire | Non livrée : une séance avant l'échéance reste refusée |
 
 ## Choix provisoires de l’emploi du temps (#22)
 

@@ -5,8 +5,9 @@ use common::TempDb;
 use memora::{
     domain::{
         capacity::NaiveDate,
-        course::{ChapterDetails, ChapterId, CourseDetails},
+        course::{ChapterDetails, ChapterId, CourseDetails, NotionDetails},
         cycle::Target,
+        engine::Score,
         exam::{ExamDetails, ExamKind, ExamState},
         preferences::Preferences,
         profile::{Invalid, ProfileDetails, ProfileId},
@@ -18,8 +19,9 @@ use memora::{
         },
     },
     storage::Store,
-    usecases::{Error, courses, exams, profiles, subjects, timetable},
+    usecases::{Error, courses, exams, profiles, review, subjects, timetable},
 };
+use rusqlite::{Connection, types::Value};
 
 fn date(day: &str) -> NaiveDate {
     day.parse().unwrap()
@@ -199,6 +201,34 @@ fn day_and_week_agree_and_a_cancelled_lesson_is_identified() {
     assert_eq!(week.iter().map(|d| d.entries.len()).sum::<usize>(), 5);
 }
 
+/// Contenu de chaque table étrangère à l'emploi du temps : cours, cycles, J,
+/// séances et leurs cases, résultats, évaluations…
+fn other_tables(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
+    let db = Connection::open(db.path()).unwrap();
+    let mut statement = db
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table'
+             AND name NOT LIKE 'timetable%' AND name <> 'week_references' ORDER BY name",
+        )
+        .unwrap();
+    let names = statement.query_map([], |r| r.get::<_, String>(0)).unwrap();
+    names
+        .map(|name| {
+            let name = name.unwrap();
+            let mut rows = db
+                .prepare(&format!("SELECT * FROM {name} ORDER BY 1, 2"))
+                .unwrap();
+            let width = rows.column_count();
+            let rows = rows
+                .query_map([], |r| (0..width).map(|i| r.get(i)).collect())
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            (name, rows)
+        })
+        .collect()
+}
+
 #[test]
 fn cancelling_a_week_b_lesson_leaves_the_next_one_and_the_reviews_alone() {
     let db = TempDb::new("week-b");
@@ -219,6 +249,26 @@ fn cancelling_a_week_b_lesson_leaves_the_next_one_and_the_reviews_alone() {
         date("2026-09-14"),
     )
     .unwrap();
+    let notion =
+        courses::add_notion(&store, &a.owner, &course.id, NotionDetails::new("Une")).unwrap();
+    // Le J0 terminé le 14 septembre à midi UTC, puis le J1 resté ouvert.
+    let noon = 1_789_387_200;
+    let score = Score::new(80).unwrap();
+    let first = review::open(&store, &a.owner, &cycle.id, noon).unwrap();
+    let id = &first.review.id;
+    let version = review::confirm_score(&store, &a.owner, id, score)
+        .unwrap()
+        .version;
+    review::finish(&store, &a.owner, id, version, &first.key, noon).unwrap();
+    let second = review::open(&store, &a.owner, &cycle.id, noon + 86_400).unwrap();
+    let id = &second.review.id;
+    review::confirm_score(&store, &a.owner, id, score).unwrap();
+    review::check(&store, &a.owner, id, &notion.id, true).unwrap();
+    let before = other_tables(&db);
+    for table in ["cycles", "cycle_results", "reviews", "review_items"] {
+        let (_, rows) = before.iter().find(|(name, _)| name == table).unwrap();
+        assert!(!rows.is_empty(), "{table} vide");
+    }
 
     // La semaine du 7 septembre est une semaine A.
     timetable::set_week(&store, &a.owner, date("2026-09-09"), Some(WeekLetter::A)).unwrap();
@@ -238,17 +288,20 @@ fn cancelling_a_week_b_lesson_leaves_the_next_one_and_the_reviews_alone() {
     assert_eq!(statuses(&store, &a, "2026-09-14"), [Status::Cancelled]);
     assert_eq!(entries(&store, &a, "2026-09-21"), []);
     assert_eq!(statuses(&store, &a, "2026-09-28"), [Status::Planned]);
-    assert_eq!(
-        courses::course(&store, &a.owner, &course.id),
-        Ok(course.clone())
-    );
-    assert_eq!(
-        courses::cycle(&store, &a.owner, &cycle.id),
-        Ok(cycle.clone())
-    );
+    assert_eq!(other_tables(&db), before);
 
-    timetable::restore(&store, &a.owner, &slot.id, slot.version, date("2026-09-14")).unwrap();
+    // Ni le rétablir, ni le déplacer, ni retirer le créneau n'y touche.
+    let monday = date("2026-09-14");
+    let slot = timetable::restore(&store, &a.owner, &slot.id, slot.version, monday).unwrap();
     assert_eq!(statuses(&store, &a, "2026-09-14"), [Status::Planned]);
+    let moved = Change::Moved {
+        date: date("2026-09-15"),
+        hours: slot.details.hours,
+        place: None,
+    };
+    let slot = timetable::change(&store, &a.owner, &slot.id, slot.version, monday, moved).unwrap();
+    timetable::delete_slot(&store, &a.owner, &slot.id, slot.version).unwrap();
+    assert_eq!(other_tables(&db), before);
 }
 
 #[test]

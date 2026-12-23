@@ -419,7 +419,7 @@ mod tests {
     /// Base venue du schéma précédent, avec deux profils et leurs matières.
     fn open() -> Store {
         let mut db = Connection::open_in_memory().unwrap();
-        migrations::run_first(&mut db, 8).unwrap();
+        migrations::run_first(&mut db, 9).unwrap();
         db.execute_batch(
             "INSERT INTO profiles(id, name) VALUES ('a', 'A'), ('b', 'B');
              INSERT INTO subjects(id, profile_id, name, color, icon, coefficient)
