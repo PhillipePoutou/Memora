@@ -24,6 +24,8 @@ where
         .map(|lesson| {
             let mut draft = new_course::draft(store, owner, now_utc)?;
             draft.subject = Some(lesson.subject.clone());
+            // La date du jour lu, même si le fuseau change entre-temps.
+            draft.course.date = date;
             Ok(Suggestion { lesson, draft })
         })
         .collect()
