@@ -52,7 +52,7 @@ Reste à faire pour macOS : remplacer `osascript` par l’interface de notificat
 
 Elle est préparée et **désactivée** : sans secrets, les paquets sortent non signés (sur macOS, signature « ad hoc », sans identité). Les secrets ne sont transmis qu’à un lancement à la demande depuis `main`. Aucun compte n’a été ouvert et aucun secret créé.
 
-Avant d’en ajouter : les placer dans un environnement GitHub limité à `main`, et déclarer cet environnement dans les tâches. Un secret de dépôt reste lisible par un workflow modifié sur une branche du dépôt.
+Avant d’en ajouter : séparer la compilation et la signature en deux tâches (un script de compilation d’une dépendance peut aujourd’hui modifier l’environnement de l’étape qui reçoit les certificats), puis les placer dans un environnement GitHub limité à `main`, et déclarer cet environnement dans les tâches. Un secret de dépôt reste lisible par un workflow modifié sur une branche du dépôt.
 
 ### macOS
 
@@ -105,6 +105,8 @@ La base porte un numéro de schéma, distinct de la version. Au premier lancemen
 ## Retour arrière
 
 Une version plus ancienne **refuse** une base ou une sauvegarde d’un schéma plus récent. Réinstaller l’ancien paquet ne suffit donc pas après une migration.
+
+**Garder chaque installateur diffusé, avec sa somme** : les artefacts expirent au bout de 7 jours et rien n’est publié. Sans lui, pas de retour arrière.
 
 Avant toute mise à niveau :
 

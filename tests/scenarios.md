@@ -291,7 +291,7 @@ Automatisés dans `pronote/src/tests`, contre un serveur fictif, sauf P27-12. L�
 
 ## Paquets du client ordinateur (#56)
 
-Joués par le workflow `Paquets`, sur une machine jetable et pour chaque système. Voir [livraison](../docs/livraison.md).
+R56-1 à R56-4 sont joués par le workflow `Paquets`, sur une machine jetable et pour chaque système (macOS : pas encore, faute de runner). R56-5 a été vérifié à la main le 23 décembre 2026. Voir [livraison](../docs/livraison.md).
 
 | ID | Geste | Résultat vérifiable |
 |---|---|---|

@@ -9,13 +9,15 @@ export DEBIAN_FRONTEND=noninteractive
 rm -f /etc/dpkg/dpkg.cfg.d/excludes
 
 apt-get update -qq
-# Hors paquet : un serveur d'affichage et Python pour l'essai lui-même.
-apt-get install -qq --yes xvfb xauth python3 >/dev/null
+# Python sert à l'essai seulement. Sans les paquets « recommandés » : les dépendances
+# déclarées doivent suffire à charger l'exécutable.
+apt-get install -qq --yes --no-install-recommends python3 >/dev/null
 
-apt-get install -qq --yes "./$old" >/dev/null
+apt-get install -qq --yes --no-install-recommends "./$old" >/dev/null
+memora-desktop --version
 python3 packaging/base.py creer
 
-apt-get install -qq --yes "./$new" >/dev/null
+apt-get install -qq --yes --no-install-recommends "./$new" >/dev/null
 test "$(dpkg-query -W -f '${Version}' memora)" = "$version-1"
 test "$(memora-desktop --version)" = "Memora $version"
 for file in /usr/share/applications/memora.desktop \
@@ -25,11 +27,12 @@ for file in /usr/share/applications/memora.desktop \
 done
 grep -q 'option-ext' /usr/share/doc/memora/LICENCES.txt
 grep -q 'The FreeType Project' /usr/share/doc/memora/LICENCES.txt
-# Chargées depuis le système, donc non livrées (avis des licences).
-for library in libasound libfontconfig; do
-  ldd /usr/bin/memora-desktop | grep -q "$library" || { echo "Non liée : $library"; exit 1; }
-done
+# Chargée depuis le système, donc non livrée (avis des licences).
+ldd /usr/bin/memora-desktop
+ldd /usr/bin/memora-desktop | grep -q libasound || { echo "Non liée : libasound"; exit 1; }
 python3 packaging/base.py intacte
+# Pour ouvrir la fenêtre : un serveur d'affichage, et le pilote logiciel recommandé.
+apt-get install -qq --yes xvfb xauth mesa-vulkan-drivers >/dev/null
 xvfb-run --auto-servernum python3 packaging/base.py demarrer /usr/bin/memora-desktop
 
 apt-get remove -qq --yes memora >/dev/null

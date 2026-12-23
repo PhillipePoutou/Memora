@@ -47,7 +47,7 @@ copyright = "Licence de Memora non choisie ; composants tiers dans LICENCES.txt.
 extended-description = "Planifier les révisions de ses cours, hors ligne."
 section = "education"
 # Aux bibliothèques liées s'ajoutent celles que GPUI charge à l'exécution.
-depends = "$auto, libvulkan1, libwayland-client0, libxkbcommon0"
+depends = "$auto, libvulkan1, libwayland-client0, libxkbcommon0, fontconfig-config, fonts-dejavu-core"
 recommends = "mesa-vulkan-drivers, xdg-desktop-portal"
 assets = [
     ["target/release/memora-desktop", "usr/bin/", "755"],

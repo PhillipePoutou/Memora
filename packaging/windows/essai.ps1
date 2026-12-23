@@ -31,6 +31,9 @@ if ($id -ne 'io.github.phillipepoutou.memora') { throw "Identifiant du raccourci
 $said = (& $exe --version | Out-String).Trim()
 if ($said -ne "Memora $Version") { throw "--version rend « $said »" }
 if ((Get-Item $exe).VersionInfo.ProductVersion -ne $Version) { throw 'Version des propriétés inattendue.' }
+if (-not (Select-String -Path "$folder\LICENCES.txt" -SimpleMatch 'Composants tiers' -Quiet)) {
+    throw 'Licences vides ou tronquées.'
+}
 python packaging/base.py intacte
 python packaging/base.py demarrer $exe
 

@@ -38,6 +38,19 @@ fi
 codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$app"
 codesign --verify --strict "$app"
 
+notarize=
+if [ "$identity" != - ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then notarize=yes; fi
+submit() {
+  xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+    --password "$APPLE_APP_PASSWORD" --wait
+}
+# Ticket agrafé à l'application aussi : le premier lancement peut être hors ligne.
+if [ -n "$notarize" ]; then
+  ditto -c -k --keepParent "$app" "$tmp/application.zip"
+  submit "$tmp/application.zip"
+  xcrun stapler staple "$app"
+fi
+
 dmg="$out/memora-$version-macos-universel.dmg"
 # hdiutil échoue parfois sur les runners avec « Resource busy ».
 for attempt in 1 2 3; do
@@ -46,9 +59,8 @@ for attempt in 1 2 3; do
   sleep 10
 done
 
-if [ "$identity" != - ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
+if [ -n "$notarize" ]; then
   codesign --force --sign "$identity" --keychain "$keychain" --timestamp "$dmg"
-  xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-    --password "$APPLE_APP_PASSWORD" --wait
+  submit "$dmg"
   xcrun stapler staple "$dmg"
 fi

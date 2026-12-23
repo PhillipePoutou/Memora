@@ -26,13 +26,13 @@ def linked(target):
     """Crates compilées dans l'exécutable de cette cible."""
     tree = run(
         "cargo", "tree", "--locked", "--manifest-path", MANIFEST, "--target", target,
-        "--edges", "normal", "--prefix", "none", "--format", "{p}",
+        "--edges", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}",
     )
     found = set()
     for line in tree.splitlines():
         words = line.split()
-        # Les macros procédurales s'exécutent à la compilation seulement.
-        if not words or "(proc-macro)" in line or words[0] in OURS:
+        # « no-proc-macro » : les macros et leurs dépendances ne servent qu'à compiler.
+        if not words or words[0] in OURS:
             continue
         found.add((words[0], words[1].removeprefix("v")))
     return found

@@ -33,7 +33,7 @@ env:
 jobs:
   macos:
     name: macOS (.dmg)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -161,7 +161,7 @@ jobs:
             -o "target/essai/memora-$OLD_VERSION-linux-amd64.deb"
       - name: Essayer l'installation et la mise à niveau sur une Ubuntu 24.04 neuve
         run: |
-          docker run --rm --volume "$PWD:/depot:ro" --workdir /depot ubuntu:24.04 \
+          docker run --rm --volume "$PWD:/depot:ro" --workdir /depot ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 \
             packaging/linux/essai.sh "target/essai/memora-$OLD_VERSION-linux-amd64.deb" \
             "target/livraison/memora-$VERSION-linux-amd64.deb" "$VERSION"
       - name: Calculer les sommes de contrôle
