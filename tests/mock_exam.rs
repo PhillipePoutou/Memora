@@ -1259,8 +1259,13 @@ fn a_moved_example_is_the_last_chosen() {
         mock_exams::choose_example(store, owner, &other, id, NOW).unwrap();
     }
     let seen = mock_exams::format(store, owner, &other, NOW).unwrap();
-    assert_eq!(seen.examples, [moved, there]);
+    assert_eq!(seen.examples, [moved.clone(), there.clone()]);
     assert_eq!(seen.total[0].value, scale(4000));
+    // Choisi de nouveau dans la même matière aussi.
+    mock_exams::choose_example(store, owner, &other, &there, NOW).unwrap();
+    let seen = mock_exams::format(store, owner, &other, NOW).unwrap();
+    assert_eq!(seen.examples, [there, moved]);
+    assert_eq!(seen.total[0].value, scale(1000));
 }
 
 /// Une copie corrigée admet plus de questions qu'un sujet blanc.

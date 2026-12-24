@@ -804,18 +804,16 @@ impl MockExams for Store {
             )?;
             if elsewhere {
                 extractions::cancel_composing(db, owner, document, now_utc)?;
-                // Réinséré ensuite : il devient le dernier choisi de sa nouvelle matière.
-                db.execute(
-                    "DELETE FROM format_examples WHERE profile_id = ? AND document_id = ?",
-                    [owner.as_str(), document.as_str()],
-                )?;
             }
+            // Réinséré ensuite, même dans sa matière : il devient le dernier choisi.
+            db.execute(
+                "DELETE FROM format_examples WHERE profile_id = ? AND document_id = ?",
+                [owner.as_str(), document.as_str()],
+            )?;
             db.execute(
                 "INSERT INTO format_examples(profile_id, document_id, subject_id, teacher,
                      school_year)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT DO UPDATE SET teacher = excluded.teacher,
-                     school_year = excluded.school_year",
+                 VALUES (?, ?, ?, ?, ?)",
                 params![
                     owner.as_str(),
                     document.as_str(),
