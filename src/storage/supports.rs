@@ -124,34 +124,7 @@ impl Supports for Store {
     }
 
     fn insert_support(&self, owner: &ProfileId, draft: &Draft) -> Result<Write<Support>> {
-        self.committed(|db| {
-            let subject = &draft.subject_id;
-            if !exists(db, "subjects", owner, subject.as_str())? {
-                return Ok(Write::Missing);
-            }
-            if let Some(deck) = &draft.deck_id {
-                done!(deck_in(db, owner, deck, subject));
-            }
-            for target in &draft.links {
-                done!(target_in(db, owner, target, subject));
-            }
-            let id: String = db.query_row(
-                "INSERT INTO supports(profile_id, subject_id, deck_id, kind)
-                 VALUES (?, ?, ?, ?) RETURNING id",
-                params![
-                    owner.as_str(),
-                    subject.as_str(),
-                    draft.deck_id.as_ref().map(DeckId::as_str),
-                    kind_name(draft.content.kind()),
-                ],
-                |r| r.get(0),
-            )?;
-            write_version(db, owner, &id, 1, &draft.content)?;
-            for target in &draft.links {
-                link(db, owner, &id, target)?;
-            }
-            require_support(db, owner, &id).map(Write::Done)
-        })
+        self.committed(|db| create(db, owner, draft))
     }
 
     fn load_support(&self, owner: &ProfileId, id: &SupportId) -> Result<Option<Support>> {
@@ -379,6 +352,36 @@ impl Supports for Store {
     }
 }
 
+/// Crée le support et ses liaisons dans la transaction de l'appelant.
+pub(super) fn create(db: &Connection, owner: &ProfileId, draft: &Draft) -> Result<Write<Support>> {
+    let subject = &draft.subject_id;
+    if !exists(db, "subjects", owner, subject.as_str())? {
+        return Ok(Write::Missing);
+    }
+    if let Some(deck) = &draft.deck_id {
+        done!(deck_in(db, owner, deck, subject));
+    }
+    for target in &draft.links {
+        done!(target_in(db, owner, target, subject));
+    }
+    let id: String = db.query_row(
+        "INSERT INTO supports(profile_id, subject_id, deck_id, kind)
+         VALUES (?, ?, ?, ?) RETURNING id",
+        params![
+            owner.as_str(),
+            subject.as_str(),
+            draft.deck_id.as_ref().map(DeckId::as_str),
+            kind_name(draft.content.kind()),
+        ],
+        |r| r.get(0),
+    )?;
+    write_version(db, owner, &id, 1, &draft.content)?;
+    for target in &draft.links {
+        link(db, owner, &id, target)?;
+    }
+    require_support(db, owner, &id).map(Write::Done)
+}
+
 impl Store {
     /// Valide les liaisons et chaque rédaction sans rien en construire, pour la
     /// sauvegarde (#42) : un texte à trous fabriqué peut en avoir des millions.
@@ -437,7 +440,7 @@ fn columns(content: &Content) -> (Cow<'_, str>, Cow<'_, str>, Option<String>) {
 }
 
 /// Texte à trous relu de ses colonnes `front` et `gaps`.
-fn segments(text: &str, gaps: &str) -> Result<Vec<Segment>> {
+pub(super) fn segments(text: &str, gaps: &str) -> Result<Vec<Segment>> {
     cut(text, ranges(gaps)).ok_or(StoreError::Unreadable("texte à trous"))
 }
 

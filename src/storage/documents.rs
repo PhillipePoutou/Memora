@@ -1,6 +1,6 @@
 use super::{
     Result, Store, StoreError, course_drafts, courses::exists, extractions, marked_copies,
-    mock_exams,
+    mock_exams, support_drafts,
 };
 use crate::{
     domain::{
@@ -168,6 +168,7 @@ fn apply(
             course_drafts::forget_text(db, owner, &document.id)?;
             marked_copies::forget_text(db, owner, &document.id)?;
             mock_exams::forget_text(db, owner, &document.id)?;
+            support_drafts::forget_text(db, owner, &document.id)?;
         }
         Change::Order(order) => {
             let known: HashSet<&PageId> = document.pages.iter().map(|page| &page.id).collect();

@@ -8,11 +8,12 @@ use super::{
     mock_exam::{Asked, Brief, Drafted, Graded, MockExamId},
     new_course::RequestKey,
     picture::Picture,
+    support_draft::{Format, Proposed, SupportDraftId},
 };
 use sha2::{Digest, Sha256};
 
 /// Version du texte d'information montré avec l'aperçu. L'augmenter quand il change.
-pub const NOTICE: i64 = 3;
+pub const NOTICE: i64 = 4;
 /// Au-delà, une demande sans réponse est abandonnée.
 pub const LIFETIME_SECONDS: i64 = 24 * 3600;
 /// Un effacement demandé en vain est abandonné : le fournisseur ne garde rien plus
@@ -31,11 +32,19 @@ pub enum About {
     Document(DocumentId),
     /// Sujet blanc à composer (#31).
     Mock(MockExamId),
+    /// Brouillon de supports (#32) : ses passages choisis.
+    Supports(SupportDraftId),
 }
 
 impl From<&DocumentId> for About {
     fn from(id: &DocumentId) -> Self {
         Self::Document(id.clone())
+    }
+}
+
+impl From<&SupportDraftId> for About {
+    fn from(id: &SupportDraftId) -> Self {
+        Self::Supports(id.clone())
     }
 }
 
@@ -51,7 +60,7 @@ impl From<&About> for About {
     }
 }
 
-/// Ce qui est demandé. #32 ajoutera ses demandes ici.
+/// Ce qui est demandé.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     /// Lire le texte des pages, sans le résumer ni le noter.
@@ -63,10 +72,18 @@ pub enum Purpose {
     Compose,
     /// Corriger un sujet blanc rempli (#31), à partir du texte relu par l'élève.
     Grade,
+    /// Proposer des cartes et des fiches tirées des passages choisis (#32).
+    Propose,
 }
 
 impl Purpose {
-    pub(crate) const ALL: [Self; 4] = [Self::Transcribe, Self::Assess, Self::Compose, Self::Grade];
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Transcribe,
+        Self::Assess,
+        Self::Compose,
+        Self::Grade,
+        Self::Propose,
+    ];
 
     pub(crate) fn code(self) -> &'static str {
         match self {
@@ -74,6 +91,7 @@ impl Purpose {
             Self::Assess => "assess",
             Self::Compose => "compose",
             Self::Grade => "grade",
+            Self::Propose => "propose",
         }
     }
 }
@@ -87,15 +105,19 @@ pub struct Request {
     /// Images masquées et recadrées, sans métadonnées, dans l'ordre du document. Pour
     /// [`Purpose::Transcribe`] seulement.
     pub pages: Vec<Picture>,
-    /// Textes relus par l'élève, dans l'ordre : sa copie, ou les exemples choisis pour
-    /// [`Purpose::Compose`]. Vide pour [`Purpose::Transcribe`].
+    /// Textes relus par l'élève, dans l'ordre : sa copie, les exemples choisis pour
+    /// [`Purpose::Compose`], ou les passages choisis pour [`Purpose::Propose`]. Vide pour
+    /// [`Purpose::Transcribe`].
     pub texts: Vec<Untrusted>,
-    /// Titres des notions de l'évaluation, ou des chapitres du sujet blanc.
+    /// Titres des notions de l'évaluation, des chapitres du sujet blanc, ou de celles
+    /// choisies avec les passages.
     pub notions: Vec<String>,
     /// Pour [`Purpose::Compose`] seulement.
     pub brief: Option<Brief>,
     /// Pour [`Purpose::Grade`] seulement : le sujet blanc et ses réponses attendues.
     pub paper: Vec<Asked>,
+    /// Pour [`Purpose::Propose`] seulement : ce qui peut être proposé.
+    pub formats: Vec<Format>,
 }
 
 /// Contenu d'une demande, montré puis envoyé tel quel.
@@ -106,6 +128,7 @@ pub(crate) struct Material {
     pub notions: Vec<String>,
     pub brief: Option<Brief>,
     pub paper: Vec<Asked>,
+    pub formats: Vec<Format>,
 }
 
 /// Passage lu. Jamais cru sur parole : l'appelant le contrôle.
@@ -140,6 +163,7 @@ pub enum Answer {
     Questions(Vec<Assessed>),
     Subject(Vec<Drafted>),
     Grades(Vec<Graded>),
+    Supports(Vec<Proposed>),
 }
 
 impl From<Vec<Drafted>> for Answer {
@@ -163,6 +187,12 @@ impl From<Vec<Read>> for Answer {
 impl From<Vec<Assessed>> for Answer {
     fn from(questions: Vec<Assessed>) -> Self {
         Self::Questions(questions)
+    }
+}
+
+impl From<Vec<Proposed>> for Answer {
+    fn from(supports: Vec<Proposed>) -> Self {
+        Self::Supports(supports)
     }
 }
 
@@ -249,6 +279,11 @@ impl Preview {
         &self.material.paper
     }
 
+    /// Les formats qui seraient demandés.
+    pub fn formats(&self) -> &[Format] {
+        &self.material.formats
+    }
+
     /// À n'appeler que sur un geste explicite de l'élève, l'aperçu sous les yeux.
     pub fn accept(self) -> Consent {
         Consent {
@@ -298,6 +333,12 @@ pub(crate) fn digest(analyst: &str, purpose: Purpose, material: &Material) -> St
             }
         }
     }
+    if purpose == Purpose::Propose {
+        add(&(material.formats.len() as u64).to_be_bytes());
+        for format in &material.formats {
+            add(format.code().as_bytes());
+        }
+    }
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -312,7 +353,8 @@ pub enum Cause {
     Refused,
     /// Réponse incomprise ou démesurée : rien n'en est gardé.
     Incompatible,
-    /// Ce qui partirait n'est plus ce que l'élève a accepté.
+    /// Ce qui partirait, ou ce dont la réponse est tirée, n'est plus ce que l'élève a
+    /// accepté.
     Changed,
     /// Une page ou ses zones ne se relisent plus sur l'appareil.
     Unreadable,
@@ -406,6 +448,7 @@ impl Task {
             notions: material.notions,
             brief: material.brief,
             paper: material.paper,
+            formats: material.formats,
         }
     }
 }

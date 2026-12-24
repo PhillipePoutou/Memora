@@ -1,9 +1,12 @@
 use super::{
-    Analyst, Answer, Assessed, Drafted, Failure, Graded, Known, Progress, Purpose, Read, Request,
+    Analyst, Answer, Assessed, Drafted, Failure, Format, Graded, Known, Progress, Proposal,
+    Proposed, Purpose, Read, Request,
 };
 use crate::domain::{
     document::{Certainty, Untrusted},
     exam_format::QuestionKind,
+    sheet::Sheet,
+    support::Segment,
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -46,7 +49,7 @@ impl FakeAnalyst {
     }
 
     /// Une phrase sûre par page, une question sans note par texte, un sujet au bon
-    /// barème, ou une correction sans points par question.
+    /// barème, une correction sans points par question, ou un support par passage.
     pub fn reading(request: &Request) -> Answer {
         match request.purpose {
             Purpose::Transcribe => (0..request.pages.len())
@@ -80,6 +83,16 @@ impl FakeAnalyst {
                     explanation: Untrusted::new("Explication fictive"),
                     fault: None,
                     certainty: Certainty::Uncertain,
+                })
+                .collect::<Vec<_>>()
+                .into(),
+            Purpose::Propose => (request.texts.iter().enumerate())
+                .zip(request.formats.iter().cycle())
+                .map(|((excerpt, quote), format)| Proposed {
+                    proposal: support(excerpt + 1, *format),
+                    excerpt,
+                    quote: quote.clone(),
+                    notion: None,
                 })
                 .collect::<Vec<_>>()
                 .into(),
@@ -140,6 +153,23 @@ impl FakeAnalyst {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn support(number: usize, format: Format) -> Proposal {
+    let (front, back) = (format!("Question fictive {number}"), "Réponse fictive");
+    match format {
+        Format::Card => Proposal::Card {
+            front,
+            back: back.into(),
+        },
+        Format::Cloze => Proposal::Cloze {
+            segments: vec![
+                Segment::Text(format!("{front} : ")),
+                Segment::Hidden(back.into()),
+            ],
+        },
+        Format::Sheet => Proposal::Sheet(Sheet::from_plain(front, back)),
     }
 }
 

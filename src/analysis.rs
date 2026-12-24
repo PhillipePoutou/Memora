@@ -14,6 +14,7 @@
 pub use crate::domain::{
     extraction::{Answer, Assessed, Purpose, Read, Request},
     mock_exam::{Drafted, Graded},
+    support_draft::{Format, Proposal, Proposed},
 };
 
 mod fake;
