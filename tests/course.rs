@@ -216,10 +216,14 @@ fn renaming_a_chapter_keeps_courses_distinct_and_cycles_attached() {
     );
     assert_eq!(cycles(&store, &owner, &target), Ok(vec![followed.clone()]));
 
-    // Corriger la date du cours ne déplace pas son cycle.
+    // Corriger la date du cours, avant toute séance, déplace le J0 (#131).
     let moved = CourseDetails::new(date(THURSDAY));
     update_course(&store, &owner, &untitled.id, untitled.version, moved).unwrap();
-    assert_eq!(cycle(&store, &owner, &followed.id), Ok(followed));
+    let shifted = cycle(&store, &owner, &followed.id).unwrap();
+    assert_eq!(
+        (&shifted.id, shifted.start, shifted.due),
+        (&followed.id, date(THURSDAY), Some(date(THURSDAY)))
+    );
 }
 
 #[test]

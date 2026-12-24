@@ -215,7 +215,8 @@ pub fn courses<S: Courses>(
     found(store.list_courses(owner, chapter))
 }
 
-/// Corriger la date d'un cours ne déplace pas ses cycles.
+/// Corriger la date d'un cours recale le J0 de ses cycles et de ceux de ses notions tant
+/// qu'aucune séance n'est validée. Ensuite, ni le cycle ni l'historique ne changent.
 pub fn update_course<S: Courses>(
     store: &S,
     owner: &ProfileId,

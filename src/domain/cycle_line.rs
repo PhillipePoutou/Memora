@@ -237,7 +237,12 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     }
     settled.retain(|mark| !reopened.contains(mark));
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
-    let keep_local = moved || local.line.evaluated();
+    // Un J0 recalé par la correction d'une date de cours l'emporte sur un déplacement ou une
+    // séance restée ouverte. Recalé des deux côtés, celui qui synchronise garde le sien, comme
+    // pour le cours.
+    let restarted = |line: &Line| base.is_some_and(|base| base.line.start_day != line.start_day);
+    let keep_local =
+        restarted(&local.line) || (!restarted(&remote.line) && (moved || local.line.evaluated()));
     let mut kept: Vec<&Line> = Vec::new();
     let candidates = [&remote.line, &local.line]
         .into_iter()
@@ -787,6 +792,26 @@ mod tests {
         let merged = merge(Some(&base), &local, &done);
         assert_eq!(tails(&merged), ["b"]);
         assert!(merged.line.shifts.is_empty() && merged.line.version == 4);
+    }
+
+    #[test]
+    fn a_restarted_j0_is_kept_over_a_move_or_an_evaluation_made_elsewhere() {
+        let base = cycle(&[]);
+        let mut restarted = base.clone();
+        restarted.line.start_day = "2026-12-20".into();
+        restarted.line.version = 2;
+        let mut touched = base.clone();
+        touched.line.created_for_test();
+        touched.line.sittings[0].score = Some(50);
+        for (local, remote) in [(&restarted, &touched), (&touched, &restarted)] {
+            let merged = merge(Some(&base), local, remote);
+            assert_eq!(merged.line.start_day, "2026-12-20");
+        }
+        // Recalé des deux côtés : celui qui synchronise garde le sien, comme pour le cours.
+        let mut other = restarted.clone();
+        other.line.start_day = "2026-12-19".into();
+        let merged = merge(Some(&base), &other, &restarted);
+        assert_eq!(merged.line.start_day, "2026-12-19");
     }
 
     impl Line {
