@@ -845,6 +845,77 @@ fn a_move_and_a_result_on_two_devices_keep_the_result() {
     assert!(a.disputes().is_empty());
 }
 
+/// Corrige la date du cours sur cet appareil.
+fn redate(device: &Device, course: &CourseId, day: &str) {
+    let shown = courses::course(&device.store, &device.owner, course).unwrap();
+    let details = CourseDetails {
+        date: date(day),
+        ..shown.details
+    };
+    courses::update_course(&device.store, &device.owner, course, shown.version, details).unwrap();
+}
+
+/// Deux appareils à jour, avec un cours daté par erreur dans le futur.
+fn future_pair() -> (Rc<RefCell<Cloud>>, Device, Device, Lesson) {
+    let cloud = Cloud::new();
+    let (a, b) = (Device::first().agree(), Device::other().agree());
+    let l = lesson(&a);
+    redate(&a, &l.course, "2027-01-20");
+    a.sync(&cloud);
+    b.sync(&cloud);
+    assert_eq!(b.cycle(&l.cycle).due, Some(date("2027-01-20")));
+    (cloud, a, b, l)
+}
+
+#[test]
+fn a_corrected_course_date_keeps_the_day_chosen_elsewhere_if_it_still_holds() {
+    let cases = [true, false].into_iter().flat_map(|first| {
+        // Une date choisie après le nouveau J0 reste, une date antérieure non.
+        [
+            (first, "2027-01-25", "2027-01-25"),
+            (first, "2027-01-24", "2027-02-10"),
+        ]
+    });
+    for (first, chosen, corrected) in cases {
+        let (cloud, a, b, l) = future_pair();
+        redate(&a, &l.course, corrected);
+        // L'autre appareil, sans le savoir, déplace le J erroné.
+        let shown = reschedule::preview(&b.store, &b.owner, &l.cycle, date(chosen), on(0));
+        reschedule::confirm(&b.store, &b.owner, &shown.unwrap(), true, on(0)).unwrap();
+        if first {
+            a.sync(&cloud);
+            converge(&cloud, &b, &a);
+        } else {
+            b.sync(&cloud);
+            converge(&cloud, &a, &b);
+        }
+        let cycle = a.cycle(&l.cycle);
+        let due = date(chosen).max(date(corrected));
+        assert_eq!(
+            (cycle.start, cycle.due),
+            (date(corrected), Some(due)),
+            "{first}"
+        );
+    }
+}
+
+#[test]
+fn a_session_validated_elsewhere_keeps_its_j0() {
+    let (cloud, a, b, l) = pair();
+    redate(&a, &l.course, "2026-12-10");
+    converge(&cloud, &a, &b);
+    assert_eq!(b.cycle(&l.cycle).start, date("2026-12-21"));
+    // Corrigé hors ligne alors qu'un autre appareil n'a que ce J0 à faire.
+    let (cloud, a, b, l) = future_pair();
+    redate(&a, &l.course, "2026-12-21");
+    let late = (date("2027-01-20") - date("2026-12-21")).num_days();
+    b.run(&l.cycle, late, 80);
+    converge(&cloud, &a, &b);
+    assert_eq!(a.scores(&l.cycle), [80]);
+    assert_eq!(a.cycle(&l.cycle).start, date("2027-01-20"));
+    assert!(a.disputes().is_empty());
+}
+
 #[test]
 fn a_cut_at_any_moment_loses_and_duplicates_nothing() {
     // Combien d'appels fait l'échange complet.

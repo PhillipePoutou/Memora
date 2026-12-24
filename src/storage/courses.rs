@@ -1,4 +1,4 @@
-use super::{Result, Store, StoreError};
+use super::{Result, Store, StoreError, redistribution::pending_moves};
 use crate::{
     domain::{
         course::{
@@ -8,6 +8,7 @@ use crate::{
         cycle::{Cycle, CycleId, CycleState, Target},
         engine::{RuleVersion, Step},
         profile::{Invalid, ProfileId},
+        redistribution::Origin,
         subject::{SubjectId, name_key},
     },
     usecases::courses::{Courses, Write},
@@ -335,6 +336,79 @@ pub(super) fn add_course(
     Ok(Write::Done(course))
 }
 
+/// La date d'un cours est corrigée : le J0 de ses cycles et de ceux de ses notions la
+/// suit, tant que la cible n'a aucune séance validée et que ce J0 était l'ancienne date.
+/// Une date choisie par l'élève (#18) est gardée si elle ne précède pas le nouveau J0 ;
+/// les autres déplacements partaient de la date erronée et sont retirés.
+fn restart_cycles(
+    db: &Connection,
+    owner: &ProfileId,
+    course: &CourseId,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<()> {
+    let mut statement = db.prepare(
+        "SELECT id, version FROM cycles c
+         WHERE profile_id = ?1 AND state = 'active' AND start_day = ?3
+             AND (course_id = ?2 OR notion_id IN
+                 (SELECT id FROM notions WHERE profile_id = ?1 AND course_id = ?2))
+             AND NOT EXISTS(SELECT 1 FROM cycles o
+                 JOIN cycle_results r ON r.profile_id = o.profile_id AND r.cycle_id = o.id
+                 WHERE o.profile_id = ?1 AND o.course_id IS c.course_id
+                     AND o.notion_id IS c.notion_id)",
+    )?;
+    let found = statement
+        .query_map(
+            params![owner.as_str(), course.as_str(), from.to_string()],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+        )?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, version) in found {
+        let cycle = CycleId::new(id);
+        let kept = pending_moves(db, owner, &cycle)?
+            .pop()
+            .filter(|last| last.origin == Origin::Manual && last.to >= to);
+        let key = [owner.as_str(), cycle.as_str()];
+        db.execute(
+            "DELETE FROM review_moves WHERE profile_id = ? AND cycle_id = ?",
+            key,
+        )?;
+        let due = kept.map_or(to, |last| last.to);
+        if let Some(last) = kept.filter(|last| last.to != to) {
+            db.execute(
+                "INSERT INTO review_moves(profile_id, cycle_id, cycle_version, origin,
+                     from_day, to_day)
+                 VALUES (?, ?, ?, 'manual', ?, ?)",
+                params![
+                    owner.as_str(),
+                    cycle.as_str(),
+                    last.cycle_version,
+                    to.to_string(),
+                    last.to.to_string()
+                ],
+            )?;
+        }
+        db.execute(
+            "UPDATE cycles SET start_day = ?, due_day = ?, version = version + 1
+             WHERE profile_id = ? AND id = ?",
+            params![
+                to.to_string(),
+                due.to_string(),
+                owner.as_str(),
+                cycle.as_str()
+            ],
+        )?;
+        // La séance commencée suit, avec son score et ses cases.
+        db.execute(
+            "UPDATE reviews SET cycle_version = cycle_version + 1
+             WHERE profile_id = ? AND cycle_id = ? AND cycle_version = ?
+                 AND request_key IS NULL",
+            params![owner.as_str(), cycle.as_str(), version],
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn add_notion(
     db: &Connection,
     owner: &ProfileId,
@@ -551,6 +625,9 @@ impl Courses for Store {
                 id.as_str()
             ],
         )?;
+        if current.details.date != details.date {
+            restart_cycles(&tx, owner, id, current.details.date, details.date)?;
+        }
         let course = require(&tx, owner, id.as_str())?;
         tx.commit()?;
         Ok(Write::Done(course))

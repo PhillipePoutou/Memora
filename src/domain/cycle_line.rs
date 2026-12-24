@@ -116,13 +116,15 @@ impl Line {
         self.shared(other) == self.outcomes.len()
     }
 
+    /// Séance restée ouverte sur la révision attendue.
+    fn open(&self) -> Option<&Sitting> {
+        let current = |s: &&Sitting| s.cycle_version == self.version && s.reason.is_none();
+        self.sittings.iter().find(current)
+    }
+
     /// L'élève a évalué une séance qu'il n'a pas encore terminée.
     fn evaluated(&self) -> bool {
-        let current = |s: &&Sitting| s.cycle_version == self.version && s.reason.is_none();
-        self.sittings
-            .iter()
-            .find(current)
-            .is_some_and(|s| s.score.is_some())
+        self.open().is_some_and(|s| s.score.is_some())
     }
 }
 
@@ -237,7 +239,11 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
     }
     settled.retain(|mark| !reopened.contains(mark));
     let moved = base.is_some_and(|base| base.line.shifts != local.line.shifts);
-    let keep_local = moved || local.line.evaluated();
+    // Un J0 recalé par la correction d'une date de cours l'emporte sur l'ancien. Recalé des deux
+    // côtés, celui qui synchronise garde le sien, comme pour le cours.
+    let restarted = |line: &Line| base.is_some_and(|base| base.line.start_day != line.start_day);
+    let keep_local =
+        restarted(&local.line) || (!restarted(&remote.line) && (moved || local.line.evaluated()));
     let mut kept: Vec<&Line> = Vec::new();
     let candidates = [&remote.line, &local.line]
         .into_iter()
@@ -271,7 +277,13 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
         }
     }
     let mut distinct = distinct.into_iter();
-    let line = distinct.next().unwrap_or_else(|| remote.line.clone());
+    let mut line = distinct.next().unwrap_or_else(|| remote.line.clone());
+    // Ce que l'autre appareil a fait sans connaître la correction suit le J0 recalé.
+    match (restarted(&local.line), restarted(&remote.line)) {
+        (true, false) => carry(&mut line, &remote.line, base),
+        (false, true) => carry(&mut line, &local.line, base),
+        _ => {}
+    }
     let joined: BTreeSet<String> = local.joined.union(&remote.joined).cloned().collect();
     let resumes = local.resumes.union(&remote.resumes);
     let mut merged = Shared {
@@ -301,6 +313,63 @@ pub fn merge(base: Option<&Shared>, local: &Shared, remote: &Shared) -> Shared {
         follow(&mut merged.line, version);
     }
     merged
+}
+
+/// Reporte sur une suite recalée ce que l'autre appareil a fait sans connaître la correction,
+/// comme sur un seul appareil : la date que l'élève a choisie ou annulée, et sa séance restée
+/// ouverte.
+fn carry(line: &mut Line, other: &Line, base: Option<&Shared>) {
+    let Some(base) = base else {
+        return;
+    };
+    if !line.outcomes.is_empty() || !other.outcomes.is_empty() {
+        return;
+    }
+    // Relevées avant que la version ne change.
+    let (here, there) = (line.open().cloned(), other.open().cloned());
+    // Date choisie qu'une suite recalée au jour `start` garde.
+    let start = line.start_day.clone();
+    let holds = |shifts: &[Shift]| {
+        let last = shifts.last();
+        last.filter(|s| s.origin == "manual" && s.to_day > start)
+            .cloned()
+    };
+    let day = |shift: Option<&Shift>| shift.map(|s| s.to_day.clone());
+    // Un choix fait en connaissant la correction reste.
+    let informed = day(line.shifts.last()) != day(holds(&base.line.shifts).as_ref());
+    if other.shifts != base.line.shifts && !informed {
+        let chosen = holds(&other.shifts);
+        line.due_day = day(chosen.as_ref()).or_else(|| Some(start.clone()));
+        // Le déplacement précède la version de la suite.
+        if let Some(chosen) = &chosen {
+            line.version = line.version.max(chosen.cycle_version + 1);
+        }
+        line.shifts = chosen
+            .map(|chosen| Shift {
+                from_day: start.clone(),
+                ..chosen
+            })
+            .into_iter()
+            .collect();
+    }
+    // La même séance continuée des deux côtés : la plus avancée. Deux séances : la notée.
+    let sitting = match (here, there) {
+        (Some(here), Some(there)) => {
+            let further = if here.id == there.id {
+                there.version > here.version
+            } else {
+                here.score.is_none() && there.score.is_some()
+            };
+            Some(if further { there } else { here })
+        }
+        (here, there) => here.or(there),
+    };
+    if let Some(mut sitting) = sitting {
+        sitting.cycle_version = line.version;
+        line.sittings
+            .retain(|s| s.cycle_version < line.version && s.id != sitting.id);
+        line.sittings.push(sitting);
+    }
 }
 
 /// Change la version d'une suite, avec sa séance ouverte.
@@ -787,6 +856,88 @@ mod tests {
         let merged = merge(Some(&base), &local, &done);
         assert_eq!(tails(&merged), ["b"]);
         assert!(merged.line.shifts.is_empty() && merged.line.version == 4);
+    }
+
+    #[test]
+    fn a_restarted_j0_is_kept_over_a_move_or_an_evaluation_made_elsewhere() {
+        let base = cycle(&[]);
+        let mut restarted = base.clone();
+        restarted.line.start_day = "2026-12-20".into();
+        restarted.line.version = 2;
+        let mut touched = base.clone();
+        touched.line.created_for_test();
+        touched.line.sittings[0].score = Some(50);
+        for (local, remote) in [(&restarted, &touched), (&touched, &restarted)] {
+            let merged = merge(Some(&base), local, remote);
+            assert_eq!(merged.line.start_day, "2026-12-20");
+        }
+        // La date choisie ailleurs reste si elle ne précède pas le nouveau J0, et la séance
+        // ouverte suit avec son score.
+        let mut moved = touched.clone();
+        moved.line.shifts.push(Shift {
+            cycle_version: 1,
+            created_utc: 0,
+            origin: "manual".into(),
+            from_day: "2026-12-30".into(),
+            to_day: "2027-01-05".into(),
+        });
+        moved.line.due_day = Some("2027-01-05".into());
+        for (local, remote) in [(&restarted, &moved), (&moved, &restarted)] {
+            let merged = merge(Some(&base), local, remote).line;
+            assert_eq!(merged.due_day.as_deref(), Some("2027-01-05"));
+            assert_eq!(merged.shifts[0].from_day, "2026-12-20");
+            let open = &merged.sittings[0];
+            assert_eq!((open.score, open.cycle_version), (Some(50), merged.version));
+        }
+        // Deux déplacements faits ailleurs : la séance ouverte sur la suite recalée reste.
+        let mut scored = restarted.clone();
+        scored.line.created_for_test();
+        scored.line.sittings[0].score = Some(50);
+        let mut twice = moved.clone();
+        twice.line.sittings.clear();
+        let mut again = twice.line.shifts[0].clone();
+        (again.cycle_version, again.to_day) = (2, "2027-01-08".into());
+        twice.line.shifts.push(again);
+        twice.line.version = 3;
+        for (local, remote) in [(&scored, &twice), (&twice, &scored)] {
+            let merged = merge(Some(&base), local, remote).line;
+            assert_eq!(merged.due_day.as_deref(), Some("2027-01-08"));
+            let open = merged.open().map(|s| s.score);
+            assert_eq!(open, Some(Some(50)));
+        }
+        // Séance déjà ouverte avant la correction, notée ailleurs : le score reste.
+        let mut opened = base.clone();
+        opened.line.created_for_test();
+        let mut recalled = restarted.clone();
+        recalled.line.created_for_test();
+        recalled.line.sittings[0].cycle_version = 2;
+        let mut noted = opened.clone();
+        (noted.line.sittings[0].score, noted.line.sittings[0].version) = (Some(70), 2);
+        for (local, remote) in [(&recalled, &noted), (&noted, &recalled)] {
+            let merged = merge(Some(&opened), local, remote).line;
+            assert_eq!(merged.sittings.len(), 1);
+            let open = merged.open().map(|s| s.score);
+            assert_eq!(open, Some(Some(70)));
+        }
+        // Annulée ailleurs, la date choisie ne revient pas.
+        let mut kept = moved.clone();
+        kept.line.start_day = "2026-12-20".into();
+        kept.line.sittings.clear();
+        let mut undone = moved.clone();
+        undone.line.shifts.clear();
+        undone.line.sittings.clear();
+        undone.line.due_day = Some("2026-12-30".into());
+        undone.line.version = 3;
+        for (local, remote) in [(&kept, &undone), (&undone, &kept)] {
+            let merged = merge(Some(&moved), local, remote).line;
+            assert_eq!(merged.due_day.as_deref(), Some("2026-12-20"));
+            assert!(merged.shifts.is_empty());
+        }
+        // Recalé des deux côtés : celui qui synchronise garde le sien, comme pour le cours.
+        let mut other = restarted.clone();
+        other.line.start_day = "2026-12-19".into();
+        let merged = merge(Some(&base), &other, &restarted);
+        assert_eq!(merged.line.start_day, "2026-12-19");
     }
 
     impl Line {

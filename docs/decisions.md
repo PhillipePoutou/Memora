@@ -107,7 +107,7 @@ Options prudentes et réversibles, à confirmer.
 | Notion en double | Titre refusé dans un même cours |
 | Ordre | Notions réordonnables. Cours classés par date, chapitres par ordre de saisie |
 | Cible d'un cycle | Un chapitre, un cours ou une notion, choisi explicitement. Suivre l'un n'ouvre ni ne ferme le cycle des autres, et rien n'empêche de suivre à la fois un chapitre et ses cours |
-| Date d'un cycle | Jour J0 donné à l'ouverture. Corriger ensuite la date du cours ne le déplace pas |
+| Date d'un cycle | Jour J0 donné à l'ouverture. Corriger ensuite la date du cours ne le recale que tant qu'aucune séance n'est validée ([détail](#date-dun-cours-corrigée-131)) |
 | Suppression et déplacement | Ni suppression de chapitre, de cours ou de notion, ni changement de parent, tant que l'effet sur les cycles et l'historique n'est pas décidé |
 
 ## Choix provisoires de la saisie rapide (#6)
@@ -150,7 +150,7 @@ Options prudentes et réversibles, à confirmer. Les seuils et intervalles reste
 | Sujet | Choix provisoire |
 |---|---|
 | Version des règles | Fixée à l'ouverture d'un cycle et gardée jusqu'à sa fin. Les cycles déjà ouverts suivent la version 1 et attendent leur J0 à leur date initiale |
-| Séance en avance | Refusée avant la date prévue (que l'élève peut avancer, #18), pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Limite connue : un cours daté par erreur dans le futur bloque son J0 jusqu'à ce jour, car corriger la date du cours ne déplace pas le cycle (#5) |
+| Séance en avance | Refusée avant la date prévue (que l'élève peut avancer, #18), pour ne pas enchaîner plusieurs paliers le même jour. La révision supplémentaire, sans effet sur le cycle, relève de #8. Un cours daté par erreur dans le futur se débloque en [corrigeant sa date](#date-dun-cours-corrigée-131) |
 | Date de la séance | Jour courant dans le fuseau du profil. Saisir après coup une séance de la veille n'est pas prévu |
 | J0 fait en retard | J1 le lendemain de la séance. Le jour initial du cycle ne change pas |
 | Zéro au J1 | Traité comme les autres : J1 devient le palier à reconquérir, puis le J3 vient à son intervalle normal |
@@ -1005,3 +1005,20 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Fichier de la base | Réécrit en entier après chaque suppression. Disque plein ou base occupée : repris au lancement suivant |
 | Coffre du système indisponible | **À confirmer.** Le profil est supprimé quand même, et son secret effacé dès que possible |
 | Sauvegarde | L’archive passe au schéma 28, sans table ni colonne de plus. Les restes à effacer n’y entrent pas |
+
+## Date d’un cours corrigée (#131)
+
+Demandé : tant qu’aucune séance n’est validée, corriger la date d’un cours recale son J0 ; ensuite, ni le cycle ni l’historique ne changent. Le reste est **à confirmer**.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Cycles recalés | Ceux du cours et de ses notions, encore ouverts, dont le J0 était l’ancienne date du cours. Un J0 donné à un autre jour reste |
+| Chapitre | Son cycle ne bouge pas : il n’est pas rattaché à un seul cours |
+| Séance validée | Jugée par cible : un cycle de notion sans séance suit, même si celui du cours en a. Un cycle repris après un cycle qui en a ne bouge pas |
+| J0 déplacé par l’élève (#18) | La date choisie est gardée si elle ne précède pas le nouveau J0, sinon retirée |
+| J0 déplacé par une redistribution (#17) | Retiré : il partait de la date erronée. Une nouvelle proposition reste possible |
+| Séance commencée | Gardée avec son score et ses cases. Elle ne se valide pas avant le nouveau J0 |
+| Remettre l’ancienne date | Recale de la même façon. Ne sont pas rendus : un J0 de notion donné exprès à la date saisie entre-temps (il suit alors le cours), une date choisie qui précédait cette date, et une redistribution retirée, qui peut être proposée de nouveau |
+| Deux appareils (#44) | Comme sur un seul : la date choisie ailleurs reste si elle ne précède pas le nouveau J0, une annulation faite ailleurs vaut, la séance ouverte suit (la plus avancée des deux). Un résultat validé ailleurs l’emporte : son J0 reste, même si la date du cours a changé. Date corrigée sur les deux appareils : celui qui synchronise garde sa suite, et perd le choix ou la séance ouverte de l’autre |
+| Cycle ouvert ailleurs, pas encore synchronisé | Il garde son J0. Ouvert pour la même cible qu’un cycle corrigé, il peut le remplacer à leur réunion, et avec lui l’ancien J0 |
+| Cours corrigés avant ce changement | Pas réparés d’office : avancer le J (#18) reste possible |

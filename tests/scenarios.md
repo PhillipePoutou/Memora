@@ -354,6 +354,26 @@ Automatisés dans `tests/sync.rs` avec un service en mémoire, et dans `sync/tes
 | S44-29 | Beaucoup de demandes d’un même compte à la fois | Les autres comptes sont servis sans attendre. Les demandes en trop reçoivent un délai |
 | S44-30 | Service tué pendant une écriture, avant puis pendant sa validation par la base | Toute écriture confirmée reste. L’écriture interrompue est absente si la validation n’était pas partie, entière sinon |
 
+## Date d’un cours corrigée et J0 (#131)
+
+Automatisés dans `tests/course_date.rs`, et dans `tests/sync.rs` pour S131-10 et S131-11.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| S131-1 | Cours daté dans le futur par erreur, corrigé à aujourd’hui | Le J0 se fait tout de suite, le J1 suit le lendemain |
+| S131-2 | Corrigé vers le passé, puis vers d’autres dates futures | Jour initial et date prévue suivent le cours |
+| S131-3 | Cycles de notions, du chapitre, d’un cours voisin | Seuls les J0 de ce cours et de ses notions, à l’ancienne date, bougent |
+| S131-4 | Au moins une séance validée, ou cycle fini puis repris | Ni cycle ni historique ne changent |
+| S131-5 | J0 déplacé par l’élève, pas avant la nouvelle date | Sa date est gardée. L’annuler rend le nouveau J0 |
+| S131-6 | J0 déplacé par l’élève avant la nouvelle date | Le J va à la nouvelle date, sans déplacement à annuler |
+| S131-7 | J0 déplacé par une redistribution acceptée | Le J va à la nouvelle date. Les plafonds peuvent proposer de nouveau |
+| S131-8 | Séance commencée, non validée | Score et cases gardés, validation possible à partir du nouveau J0 |
+| S131-9 | Sauvegarde puis restauration après correction | Même J0, même date choisie |
+| S131-10 | Corrigé sur un appareil, J déplacé sur l’autre hors ligne | Même résultat que sur un seul appareil, quel que soit l’ordre |
+| S131-11 | Corrigé sur un appareil, J0 validé sur l’autre hors ligne | Le résultat et son J0 sont gardés |
+| S131-12 | Ancienne date remise | J0, date prévue et date choisie reviennent |
+| S131-13 | Corrigé vers un jour plein | Le J y va, et la redistribution propose de le déplacer |
+
 ## Import de Pronote (#27)
 
 Automatisés dans `tests/school_import.rs`, `tests/backup.rs` et `pronote/src/tests/import.rs`, sur données fictives. Aucun n’a été joué contre un vrai serveur Pronote.
