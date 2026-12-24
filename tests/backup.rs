@@ -541,6 +541,8 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
                 "account_links",
                 "settled_lines",
                 "course_drafts",
+                "profile_removals",
+                "orphan_erasures",
             ];
             !kept.contains(&table.as_str())
                 && !table.starts_with("sync_")
@@ -1481,7 +1483,7 @@ fn results_awaiting_a_choice_travel_with_the_profile() {
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
 /// des préparations, par ceux des rappels, du rattachement, des documents, de l'import
 /// scolaire, de la synchronisation, des copies corrigées, des sujets blancs, des supports
-/// assistés et du format par enseignant, que toute version suivante doit savoir restaurer.
+/// assistés, du format par enseignant et de la suppression d'un profil, que toute version suivante doit savoir restaurer.
 /// Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
@@ -1498,6 +1500,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(25, include_bytes!("data/schema-25.memora"));
     still_restored(26, include_bytes!("data/schema-26.memora"));
     still_restored(27, include_bytes!("data/schema-27.memora"));
+    still_restored(28, include_bytes!("data/schema-28.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1533,7 +1536,7 @@ fn write_reference_archive() {
     disputed(&db, &owner);
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-27.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-28.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 

@@ -534,3 +534,24 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF18 | Copie corrigée dont l’évaluation a un barème, puis n’en a pas, avec un autre total dans son texte | Barème de l’évaluation, observé. Puis 20 supposé, et aucun total à comparer |
 | AF19 | Sujet fait quand un total se lisait encore dans un texte, puis nouveau sujet | L’ancien est identique. Le nouveau a 20 points supposés |
 | AF20 | « 1.1. », « Question 2.1 », ou liste numérotée après « Relier : » dans un exercice (`domain::exam_format`) | Aucun nombre de questions |
+
+## Supprimer un profil (#130)
+
+Automatisés dans `tests/removal.rs`, sauf mention. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| SP1 | Deux profils qui ont des lignes dans toutes les tables, le premier est supprimé | Plus une ligne de lui, ni un octet marqué dans le dossier de la base. Lignes et ordre du second identiques |
+| SP2 | Table ajoutée par une migration, absente de l’essai | L’essai échoue |
+| SP3 | Base en mode WAL, avec une lecture ouverte ailleurs | Suppression dite inachevée, puis journal vidé et plus aucune trace |
+| SP4 | Panne à chaque table, l’une après l’autre | Les deux profils intacts |
+| SP5 | Courant coupé au milieu de l’écriture du fichier (`storage::removal`) | Profil entier à l’ouverture suivante |
+| SP6 | Arrêt après la suppression, puis stockage du système verrouillé | Fichiers et secrets effacés au lancement qui le permet. Ceux de l’autre profil restent |
+| SP7 | Aperçu, puis ajout d’un document ou nouveau nom avant l’accord | Aucun changement, aperçu à revoir |
+| SP8 | Aperçu d’un profil rattaché, avec des changements et un retrait pas encore envoyés | Signalés, copie en ligne comprise |
+| SP9 | Suppression du profil actif, puis du dernier | Aucun profil actif, sans erreur |
+| SP10 | Profil et rattachement devenus illisibles | Supprimé quand même |
+| SP11 | Analyse en attente, envoi en cours et effacement déjà dû | Effacements obtenus du bon fournisseur après la suppression, retentés après une panne, abandonnés à 30 jours |
+| SP12 | Suppression pendant un échange, que le service rende une page ou demande de tout relire, puis nouvel échange | Le profil ne revient pas, rien n’est écrit en ligne. L’élève peut le rouvrir depuis son compte |
+| SP13 | Jeton de Pronote de deux profils, coffre d’abord indisponible (`pronote/src/tests/vault.rs`) | Seul celui du profil supprimé part, au second essai |
+| SP14 | Base déjà passée par la 0030 (`storage::migrations`), archives des schémas 15 à 28 (`tests/backup.rs`) | Rien ne change, et tout se restaure |

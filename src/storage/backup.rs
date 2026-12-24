@@ -94,8 +94,9 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         21 | 22 => Some(SCHEMA_21),
         // Le schéma 24 n'ajoute que les copies corrigées, le 25 que les sujets blancs, le 26 que
         // les brouillons de supports, et le 27 que le rangement des exemples par enseignant et
-        // année. Ils restent sur l'appareil aussi.
-        23..=27 => Some(SCHEMA_23),
+        // année, le 28 que les suites d'une suppression de profil. Ils restent sur l'appareil
+        // aussi.
+        23..=28 => Some(SCHEMA_23),
         _ => None,
     }
 }
@@ -1305,11 +1306,18 @@ mod tests {
                  WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
                 "active_profile",
             );
-            // Ce qui ne concerne que cet appareil et son compte. L'analyse (#28) et les
+            // Ce qui ne concerne que cet appareil et son compte, ou un profil supprimé (#130). L'analyse (#28) et les
             // brouillons de cours (#29) y restent aussi, comme les copies corrigées
             // (#30), les sujets blancs (#31) et les brouillons de supports (#32).
             tables.retain(|table| {
-                !["account_links", "settled_lines", "course_drafts"].contains(&table.as_str())
+                ![
+                    "account_links",
+                    "settled_lines",
+                    "course_drafts",
+                    "profile_removals",
+                    "orphan_erasures",
+                ]
+                .contains(&table.as_str())
                     && !table.starts_with("sync_")
                     && !table.starts_with("extraction")
                     && !table.starts_with("cop")

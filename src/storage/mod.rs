@@ -43,6 +43,7 @@ mod priority;
 mod profiles;
 mod redistribution;
 mod reminders;
+mod removal;
 mod reschedule;
 mod review;
 mod school_import;
