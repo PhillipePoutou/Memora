@@ -531,3 +531,4 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF15 | Année « 2025/2026 », date, « Page 1 sur 2 », « x / 2 » (`domain::exam_format`) | Le total juste reste lu |
 | AF16 | 4 000 contrôles composés au hasard, dont le vrai total est connu, avec bonus, titres de leçon et exercices sans numéro (`domain::exam_format`) | Total et nombre justes ou absents. Un contrôle sans exercice hors numéro est toujours lu |
 | AF17 | « Compréhension : » et ses questions après un exercice bonus, « Traiter l’un des deux exercices », « /20 » sous un titre de leçon (`domain::exam_format`) | Aucun total, aucun total, puis 20 si la somme le confirme |
+| AF18 | Numérotation avec un trou, points des questions différents de ceux de l’exercice, titre sans numéro ni points, « Traite un seul des deux exercices » (`domain::exam_format`) | Aucun total |

@@ -791,21 +791,40 @@ fn is_optional(line: &[Token]) -> bool {
         )
 }
 
-/// Tout n'est pas à traiter : « 3 exercices au choix », « Traiter l'un des deux sujets »,
-/// « Exercice A ou B », ou « OU » seul entre deux exercices.
+/// Tout n'est peut-être pas à traiter : « 3 exercices au choix », « l'un des deux sujets »,
+/// « un seul des deux exercices », « l'exercice 1 ou l'exercice 2 », « OU » seul.
 fn is_choice(line: &[Token]) -> bool {
+    const TASKS: [&str; 8] = [
+        "exercice",
+        "exercices",
+        "sujet",
+        "sujets",
+        "probleme",
+        "problemes",
+        "partie",
+        "parties",
+    ];
     let pair = |first: &[&str], second: &[&str]| {
         (line.windows(2)).any(|two| is_word(two.first(), first) && is_word(two.get(1), second))
     };
-    let several = has(line, &["exercices", "sujets", "problemes", "parties"]);
     let picks = line.iter().any(
         |token| matches!(token, Token::Word(word) if word.starts_with("choisi") || word == "parmi"),
     );
-    pair(&["au"], &["choix"])
+    let tasks = line
+        .iter()
+        .filter(|token| is_word(Some(token), &TASKS))
+        .count();
+    let several = has(line, &["exercices", "sujets", "problemes", "parties"]);
+    let words = line
+        .iter()
+        .filter(|token| matches!(token, Token::Word(_)))
+        .count();
+    pair(&["au", "votre", "ton"], &["choix"])
         || (several && (picks || pair(&["un", "une"], &["des"])))
-        || (is_word(line.first(), &["exercice", "exercices", "sujet"])
-            && is_word(line.get(2), &["ou"]))
-        || matches!(line, [Token::Word(word)] if word == "ou")
+        || (tasks > 0 && pair(&["un", "une"], &["seul", "seule"]))
+        || (tasks > 1 && has(line, &["ou", "soit"]))
+        || (is_word(line.first(), &TASKS) && is_word(line.get(2), &["ou"]))
+        || (words <= 2 && is_word(line.first(), &["ou"]))
 }
 
 /// Numéro d'une question : « 2. » ou « Question 2 ».
@@ -939,6 +958,8 @@ struct Block {
     named: bool,
     /// Il porte le numéro 1.
     first: bool,
+    /// « Exercice 2 », « Partie B », « Exercice III ».
+    number: Option<u32>,
     points: Option<u32>,
     /// Somme des points de ses « a) », « b) ».
     parts: u32,
@@ -989,6 +1010,86 @@ fn least<'a>(blocks: impl Iterator<Item = &'a Block> + Clone) -> u32 {
         .into_iter()
         .max()
         .unwrap_or(0)
+}
+
+/// Numéro d'un élément : « Exercice n°2 », « Partie B », « Exercice III », « 4. ».
+fn ordinal(start: Start, line: &[Token]) -> Option<u32> {
+    let after = &line[usize::from(start != Start::Number)..];
+    let token = after.iter().find(|token| {
+        !matches!(token, Token::Sign(_)) && !is_word(Some(token), &["n", "no", "numero"])
+    })?;
+    match token {
+        Token::Number(number) => (number % 100 == 0).then_some(number / 100),
+        Token::Word(word) => {
+            let roman = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"];
+            let letters = ["a", "b", "c", "d", "e", "f", "g", "h"];
+            [roman, letters].iter().find_map(|known| {
+                let at = known.iter().position(|known| known == word)?;
+                u32::try_from(at + 1).ok()
+            })
+        }
+        Token::Sign(_) => None,
+    }
+}
+
+/// Largeur de chaque élément, du plus large au moins large. Des exercices peuvent former une
+/// partie, ou l'inverse : la première venue est la plus large.
+fn ranks(blocks: &[Block]) -> Vec<usize> {
+    let first = |start| blocks.iter().position(|block| block.start == start);
+    let parted = matches!((first(Start::Part), first(Start::Exercise)),
+        (Some(part), Some(exercise)) if part < exercise);
+    (blocks.iter())
+        .map(|block| match block.start {
+            Start::Exercise => usize::from(parted),
+            Start::Part => usize::from(!parted),
+            Start::Question => 2,
+            Start::Number => 3,
+        })
+        .collect()
+}
+
+/// Chaque niveau est numéroté sans trou, et ne reprend à 1 que dans un nouvel élément plus
+/// large.
+fn is_ordered(blocks: &[Block]) -> bool {
+    // Dernier numéro de chaque niveau, et si un élément plus large s'est ouvert depuis.
+    let mut last: [(u32, bool); 4] = [(0, true); 4];
+    blocks.iter().zip(ranks(blocks)).all(|(block, rank)| {
+        let (before, open) = last[rank];
+        for deeper in &mut last[rank + 1..] {
+            deeper.1 = true;
+        }
+        let Some(number) = block.number else {
+            return false;
+        };
+        last[rank] = (number, false);
+        number == before + 1 || (open && number == 1)
+    })
+}
+
+/// Toute la structure se comprend : elle est ordonnée, et les points d'un élément sont
+/// exactement ceux de ses questions, si elles en portent. Sinon un exercice sans numéro s'y
+/// cache peut-être.
+fn is_understood(blocks: &[Block]) -> bool {
+    let ranks = ranks(blocks);
+    let balanced = blocks.iter().enumerate().all(|(at, block)| {
+        let Some(points) = block.points else {
+            return true;
+        };
+        let inside: Vec<(&Block, usize)> = (blocks[at + 1..].iter())
+            .zip(ranks[at + 1..].iter().copied())
+            .take_while(|(_, rank)| *rank > ranks[at])
+            .collect();
+        let level = (inside.iter().filter(|(block, _)| block.points.is_some()))
+            .map(|(_, rank)| *rank)
+            .min();
+        let within = level.is_none_or(|level| {
+            (inside.iter().filter(|(_, rank)| *rank == level))
+                .try_fold(0_u32, |sum, (block, _)| sum.checked_add(block.points?))
+                == Some(points)
+        });
+        within && (block.parts == 0 || block.parts == points)
+    });
+    balanced && is_ordered(blocks)
 }
 
 /// Somme des points d'un même niveau, le plus large qui en porte. `None` s'il en manque à
@@ -1112,6 +1213,8 @@ impl Sample {
         let (mut room, mut drawn, mut stray) = (None, 0_u32, false);
         // « Exercice 1 » vient de s'ouvrir : la ligne qui suit est son titre.
         let mut fresh = false;
+        // Une ligne qui a l'air d'un titre, sans numéro : la somme n'est plus sûre.
+        let mut strange = false;
         // « /20 » sous le titre de la leçon : le total, si la somme le confirme.
         let mut crown: Vec<(u32, bool)> = Vec::new();
         // « Bonus » seul sur sa ligne : ce qui suit en fait peut-être partie.
@@ -1128,6 +1231,7 @@ impl Sample {
         let mut prose = String::from(" ");
         // La ligne d'avant laisse des points seuls sur leur ligne sans équivoque.
         let mut leads = true;
+        let mut opening = true;
         for raw in texts.iter().flat_map(|text| text.as_untrusted().lines()) {
             if raw.trim().is_empty() {
                 continue;
@@ -1229,6 +1333,8 @@ impl Sample {
             let bare = !line.iter().any(
                 |token| matches!(token, Token::Word(word) if !["point", "points", "pt", "pts"].contains(&word.as_str())),
             );
+            // « (10 points) » dès la première ligne est peut-être à l'exercice qui suit.
+            let top = std::mem::take(&mut opening);
             let led = std::mem::replace(
                 &mut leads,
                 begins.is_some()
@@ -1262,6 +1368,21 @@ impl Sample {
             }
             // « Compréhension », après l'exercice bonus, ouvre peut-être un autre exercice.
             stray |= extra.is_some() && (!ended || next == Some(1));
+            // « Compréhension » ou « Écriture : » : un titre, ou rien qui se comprenne.
+            let count = words(raw).len();
+            let capital = (raw.chars().find(|c| c.is_alphabetic())).is_some_and(char::is_uppercase);
+            let closed = raw.trim_end().ends_with(['.', '?', '!']);
+            let known = (is_title(&line) && !is_discipline(&line))
+                || has(&line, &["calculatrice", "page", "annee"])
+                || raw.trim_end().ends_with('!');
+            strange |= begins.is_none()
+                && started
+                && !first
+                && !given
+                && !bare
+                && !known
+                && capital
+                && (count <= 2 || (count <= 8 && !closed));
             if is_choice(&line) {
                 (unclear, uncounted) = (true, true);
             }
@@ -1365,7 +1486,8 @@ impl Sample {
             } else if !started {
                 // « Présentation : 1 point » n'est pas le total. « On note M le milieu
                 // (2 points) » est déjà une question.
-                let large = found.iter().all(|n| *n >= 1000);
+                // « Géographie (10 points) » est peut-être un exercice, « Maths …/10 » non.
+                let large = found.iter().all(|n| *n >= if unit { 2000 } else { 1000 });
                 // « Géographie /6 » est peut-être un exercice.
                 uncounted |= is_title(&line) && found.is_empty() && !points.is_empty();
                 if has(&line, &PAPERS) && !notation {
@@ -1373,7 +1495,7 @@ impl Sample {
                 } else if large
                     && !notation
                     && is_title(&line)
-                    && (!bare || led || found == [10_000])
+                    && (!bare || (led && !(unit && top)) || found == [10_000])
                 {
                     // « Nom : … /20 », « Mathématiques …/20 », ou « 100 points » d'un brevet.
                     maybe.extend(found);
@@ -1402,6 +1524,7 @@ impl Sample {
                     start,
                     named: is_named_part(&line),
                     first: line.first() == Some(&Token::Number(100)),
+                    number: ordinal(start, &line),
                     points,
                     parts: 0,
                 });
@@ -1444,7 +1567,10 @@ impl Sample {
         uncounted |= doubled;
         // Le total sous le titre de la leçon ne vaut que confirmé par la somme.
         let alone = labelled.iter().all(Vec::is_empty) && heads.is_empty() && maybe.is_empty();
+        let understood = !strange && is_understood(&blocks);
+        uncounted |= strange || !is_ordered(&blocks);
         let proved = alone
+            && understood
             && !unclear
             && apart.is_empty()
             && loose.is_empty()
@@ -1455,7 +1581,8 @@ impl Sample {
             unclear |= !crown.is_empty();
             loose.extend(crown.iter().map(|(top, _)| *top));
         }
-        let sum = summed(&blocks).filter(|_| !unclear && !uncounted && apart.is_empty());
+        let sum =
+            summed(&blocks).filter(|_| understood && !unclear && !uncounted && apart.is_empty());
         // Un total annoncé doit être seul, et couvrir les points lus. Sinon la ligne détaille
         // un barème, ou ne parle que d'une partie : le total manque.
         labelled.retain(|found: &Vec<u32>| !found.is_empty());
@@ -1479,7 +1606,7 @@ impl Sample {
         let least = add(least_of_all(&blocks, &cuts), beside).max(outside);
         // « Maths …/20 » que la somme de tout ce qui se lit confirme.
         let read = summed(&blocks).map(|sum| add(sum, beside));
-        let whole = !doubled && read.is_some_and(|sum| told == [sum]);
+        let whole = understood && !doubled && read.is_some_and(|sum| told == [sum]);
         // « Géographie (10 points) » en tête, que la somme ne confirme pas.
         uncounted |= !certain && !maybe.is_empty() && !whole && read.is_some();
         let total = match told[..] {
@@ -1920,7 +2047,7 @@ mod tests {
             ),
             (
                 "Histoire\n1. Un (5 pts)\n2. Deux (5 pts)\nGéographie\n3. Trois (10 pts)",
-                scale(2000),
+                None,
             ),
             (
                 "Note : …/20\nChercher : /10\nRaisonner : /10\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
@@ -2080,15 +2207,11 @@ mod tests {
         ];
         for body in bodies {
             for section in sections {
-                let mut texts = vec![
+                for text in [
                     format!("{body}\n{section}"),
                     format!("Note : …/10\n{body}\n{section}"),
-                ];
-                // En tête, « Géographie (10 pts) » est la matière et son total.
-                if !section.starts_with("Géographie") {
-                    texts.push(format!("{section}\n{body}"));
-                }
-                for text in texts {
+                    format!("{section}\n{body}"),
+                ] {
                     let total = read(&text).total;
                     assert!(total.is_none() || total == scale(2000), "{text}");
                 }
@@ -2157,6 +2280,57 @@ mod tests {
             ),
             (
                 "Exercice 1 (10 pts)\nExercice A ou B\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            // Relevés à la cinquième relecture.
+            (
+                "Traite un seul des deux exercices.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            (
+                "Traiter l'exercice 1 ou l'exercice 2.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            (
+                "Tu feras soit l'exercice 1, soit l'exercice 2.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            (
+                "Traiter deux exercices de votre choix.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            (
+                "Exercice 1 (10 pts)\nOu bien\nExercice 2 (10 pts)",
+                None,
+                None,
+            ),
+            (
+                "Exercice 1 (8 points)\nExercice 2 (7 points)\nExpression écrite.\n1. Un (1 pt)\n2. Deux (4 pts)",
+                None,
+                None,
+            ),
+            (
+                "Exercice 1 (8 points)\nExercice 2 (7 points)\nExpression écrite\n1. Un (1 pt)\n2. Deux (4 pts)",
+                None,
+                None,
+            ),
+            (
+                "Exercice 1 (8 points)\nExercice 2 (7 points)\nCompréhension :\n1. Un (1 pt)\n2. Deux (4 pts)",
+                None,
+                None,
+            ),
+            (
+                "(10 points)\nExercice 1\n(10 points)\nExercice 2",
+                None,
+                None,
+            ),
+            (
+                "Exercice 1 (5 pts)\nExercice 2 : Conjuguer avoir au futur. (5 pts)\nÉcriture\n1. Un (2 pts)\n2. Deux (2 pts)",
                 None,
                 None,
             ),
@@ -2387,11 +2561,25 @@ mod tests {
                     "Partie rédaction",
                     "II. Écriture",
                     "Problème : la piscine",
+                    "Géographie",
+                    "EMC",
+                    "Expression écrite.",
+                    "Écriture :",
+                    "Partie B : écriture",
                 ];
                 let (title, points) = (titles[pick(titles.len())], 4 + pick(7));
+                let form = pick(10);
+                // Sans aucun point ni numéro, en tête, rien ne le distingue d'un titre.
+                let at = if form < 8 {
+                    pick(parts.len() + 1)
+                } else {
+                    1 + pick(parts.len())
+                };
                 parts.insert(
-                    pick(parts.len() + 1),
-                    match pick(8) {
+                    at,
+                    match form {
+                        8 => (title.to_owned(), points, 1),
+                        9 => (format!("{title}\nRaconter un souvenir."), points, 1),
                         5 => (format!("{title}\n({points} points)"), points, 1),
                         6 => (
                             format!("{title}{}\n1. Lire.\n2. Dire.", mark(points, 0)),
