@@ -1019,6 +1019,6 @@ Demandé : tant qu’aucune séance n’est validée, corriger la date d’un co
 | J0 déplacé par une redistribution (#17) | Retiré : il partait de la date erronée. Une nouvelle proposition reste possible |
 | Séance commencée | Gardée avec son score et ses cases. Elle ne se valide pas avant le nouveau J0 |
 | Remettre l’ancienne date | Recale de la même façon. Ne sont pas rendus : un J0 de notion donné exprès à la date saisie entre-temps (il suit alors le cours), une date choisie qui précédait cette date, et une redistribution retirée, qui peut être proposée de nouveau |
-| Deux appareils (#44) | Comme sur un seul : la date choisie ailleurs reste si elle ne précède pas le nouveau J0, la séance ouverte suit. Un résultat validé ailleurs l’emporte : son J0 reste, même si la date du cours a changé |
+| Deux appareils (#44) | Comme sur un seul : la date choisie ailleurs reste si elle ne précède pas le nouveau J0, une annulation faite ailleurs vaut, la séance ouverte suit (la plus avancée des deux). Un résultat validé ailleurs l’emporte : son J0 reste, même si la date du cours a changé. Date corrigée sur les deux appareils : celui qui synchronise garde sa suite, et perd le choix ou la séance ouverte de l’autre |
 | Cycle ouvert ailleurs, pas encore synchronisé | Il garde son J0. Ouvert pour la même cible qu’un cycle corrigé, il peut le remplacer à leur réunion, et avec lui l’ancien J0 |
 | Cours corrigés avant ce changement | Pas réparés d’office : avancer le J (#18) reste possible |
