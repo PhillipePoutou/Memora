@@ -47,7 +47,7 @@ Options prudentes et réversibles, à confirmer.
 | Médecine | PASS, LAS ou numéro d’année, à partir de 1 |
 | Profil créé avant l’ajout du fuseau | Europe/Paris, modifiable. Le niveau reste à compléter |
 | Préférence d’affichage illisible | Valeur par défaut, sans effacer la valeur enregistrée. Choisir ce même défaut n’est pas vu comme un changement : il faut passer par une autre valeur pour remplacer celle qui est illisible |
-| Suppression d’un profil | Non proposée. La base refuse d’effacer un profil qui possède des données |
+| Suppression d’un profil | Possible depuis #130, par une opération dédiée ([choix provisoires](#choix-provisoires-de-la-suppression-dun-profil-130)). Un simple effacement de la ligne reste refusé par la base |
 
 ## Choix provisoires des matières (#4)
 
@@ -988,6 +988,23 @@ Tous **à confirmer**. Voir [livraison](livraison.md).
 | Sujets de Memora | Jamais dans le profil. Reconnus à leur rattachement, même défait, à la phrase imprimée, ou à la moitié de leurs énoncés. **À confirmer** : une vraie copie rattachée par erreur à un sujet blanc doit être importée de nouveau pour servir d’exemple. Limite : une photo jamais rattachée, sans cette phrase et dont les énoncés sont courts, réécrits ou mal lus, ne se reconnaît pas |
 | Données d’avant | Rangées sous l’enseignant de la matière et l’année en cours. Un sujet blanc plus ancien n’a pas ce rangement : il ne sert pas aux comparaisons |
 | Sauvegarde et synchronisation (#44) | **À confirmer.** N’y entrent pas : exemples, enseignant et année de leur rangement, indications, sujets de Memora reconnus, comparaisons. L’archive passe au schéma 27 sans table ni colonne de plus. Y entrent, comme avant : les matières et les évaluations, avec le nom de l’enseignant, et les documents dans une sauvegarde qui les demande. Un profil restauré repart donc du format générique, et ne sait plus qu’une photo venait d’un sujet blanc, sauf à la phrase imprimée |
+
+## Choix provisoires de la suppression d’un profil (#130)
+
+**À confirmer.** Options prudentes et réversibles. Fonctionnement dans [Supprimer un profil](suppression-profil.md). Aucun écran n’existe.
+
+| Sujet | Choix provisoire |
+|---|---|
+| Portée | L’appareil seulement. Aucune corbeille ni annulation : la sauvegarde proposée avant est le seul retour |
+| Accord | Donné sur un aperçu. Si le nom, les quantités ou le rattachement ont changé depuis, rien n’est supprimé. Un texte modifié sans changer les quantités ne se voit pas |
+| Copie en ligne | **À confirmer.** Elle reste, et l’aperçu le dit. L’effacer est une demande à part. Aucune trace du profil en ligne n’est gardée sur l’appareil |
+| Retrait d’accord pas encore reçu par le service | **À confirmer.** Signalé dans l’aperçu, puis abandonné si l’élève supprime quand même. Le garder demanderait de conserver le rattachement d’un profil supprimé |
+| Effacements dus à un fournisseur d’analyse | Gardés sans le profil, 30 jours au plus comme les autres |
+| Profil actif supprimé | Aucun autre ne s’ouvre seul |
+| Attente demandée par Pronote | **À confirmer.** Elle part avec le profil qui l’a reçue |
+| Fichier de la base | Réécrit en entier après chaque suppression. Disque plein ou base occupée : repris au lancement suivant |
+| Coffre du système indisponible | **À confirmer.** Le profil est supprimé quand même, et son secret effacé dès que possible |
+| Sauvegarde | L’archive passe au schéma 28, sans table ni colonne de plus. Les restes à effacer n’y entrent pas |
 
 ## Date d’un cours corrigée (#131)
 

@@ -50,3 +50,56 @@ fn without_secret_service_nothing_is_kept() {
     );
     assert!(vault.load(&profile).is_err() && vault.delete(&profile).is_err());
 }
+
+/// Suppression d'un profil (#130) : son jeton part, même si le coffre était d'abord
+/// indisponible. Celui de l'autre profil reste.
+#[test]
+fn a_removed_profile_leaves_no_secret() {
+    use memora::{
+        domain::{
+            preferences::Preferences,
+            profile::ProfileDetails,
+            program::{CollegeGrade, Program},
+            removal::Trace,
+        },
+        storage::Store,
+        usecases::{
+            profiles,
+            removal::{self, StillThere, Traces},
+        },
+    };
+
+    struct Device<'a>(Option<&'a dyn Vault>);
+    impl Traces for Device<'_> {
+        fn erase_files(&self, _: &ProfileId) -> Result<(), StillThere> {
+            Ok(())
+        }
+        fn erase_secrets(&self, removed: &ProfileId) -> Result<(), StillThere> {
+            let vault = self.0.ok_or(StillThere)?;
+            vault.delete(removed).map_err(|VaultUnavailable| StillThere)
+        }
+    }
+
+    let store = Store::open(":memory:").unwrap();
+    let vault = crate::MemoryVault::default();
+    let [a, b] = ["A", "B"].map(|name| {
+        let details = ProfileDetails {
+            name: name.into(),
+            program: Some(Program::College(CollegeGrade::Troisieme)),
+            establishment: None,
+            time_zone: "Europe/Paris".parse().unwrap(),
+            preferences: Preferences::default(),
+        };
+        let id = profiles::create(&store, details).unwrap().id;
+        vault.save(&id, &Secret::new("jeton fictif")).unwrap();
+        id
+    });
+    let shown = removal::preview(&store, &a).unwrap();
+    removal::remove(&store, &shown.confirm(), 0).unwrap();
+    let locked = removal::finish(&store, &Device(None));
+    assert_eq!(locked, Ok(vec![Trace::Secrets]));
+    assert!(vault.load(&a).unwrap().is_some());
+    assert_eq!(removal::finish(&store, &Device(Some(&vault))), Ok(vec![]));
+    assert!(vault.load(&a).unwrap().is_none());
+    assert!(vault.load(&b).unwrap().is_some());
+}

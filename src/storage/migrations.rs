@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0028_mock_exams.sql"),
     include_str!("migrations/0029_support_drafts.sql"),
     include_str!("migrations/0030_format_scope.sql"),
+    include_str!("migrations/0031_profile_removal.sql"),
 ];
 
 /// Schéma que cette version écrit.
@@ -100,6 +101,7 @@ mod tests {
         11177282271075361331,
         18103255802243802650,
         11400543868382086912,
+        2769593934554338682,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -513,5 +515,29 @@ mod tests {
             assert_eq!(count(&db, &sql), i64::from(year), "{day}");
         }
         assert_eq!(count(&db, journal), noted);
+    }
+
+    /// La 0031 n'ajoute que deux tables vides : un effacement dû reste à son profil.
+    #[test]
+    fn a_base_already_at_0030_receives_the_removals() {
+        let mut db = Connection::open_in_memory().unwrap();
+        run_first(&mut db, 27).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO extraction_erasures VALUES ('p', 'k', 'f', NULL, 1, 2);",
+        )
+        .unwrap();
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        for (table, expected) in [
+            ("profiles", 1),
+            ("extraction_erasures", 1),
+            ("profile_removals", 0),
+            ("orphan_erasures", 0),
+        ] {
+            let sql = format!("SELECT count(*) FROM {table}");
+            let count: i64 = db.query_row(&sql, [], |r| r.get(0)).unwrap();
+            assert_eq!(count, expected, "{table}");
+        }
     }
 }

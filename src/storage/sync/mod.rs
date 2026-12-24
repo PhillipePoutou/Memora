@@ -209,6 +209,16 @@ fn restart(db: &Connection, owner: &ProfileId) -> Result<()> {
     mark_all(db, owner)
 }
 
+/// Faux si le profil est supprimé (#130) ou son rattachement oublié pendant un échange : il
+/// n'y a plus rien à ranger ni à relire.
+fn followed(db: &Connection, owner: &ProfileId) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sync_profiles WHERE profile_id = ?)",
+        [owner.as_str()],
+        |r| r.get(0),
+    )?)
+}
+
 fn exists(db: &Connection, owner: &ProfileId) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?)",
@@ -645,6 +655,9 @@ impl Syncs for Store {
 
     fn relist(&self, owner: &ProfileId) -> Result<()> {
         let tx = self.writing()?;
+        if !followed(&tx, owner)? {
+            return Ok(());
+        }
         restart(&tx, owner)?;
         tx.execute(
             "UPDATE sync_profiles SET relisting = 2 WHERE profile_id = ?",
@@ -793,6 +806,9 @@ impl Syncs for Store {
 
     fn settle(&self, owner: &ProfileId) -> Result<Settled> {
         let tx = self.writing()?;
+        if !followed(&tx, owner)? {
+            return Ok(Settled::Done);
+        }
         let settled = apply::settle(&tx, owner)?;
         if settled == Settled::Done {
             tx.commit()?;

@@ -216,7 +216,12 @@ fn every_column_is_either_sent_or_withheld_by_name() {
             noted.push(child.table.into());
         }
     }
-    let device = ["active_profile", "account_links"];
+    let device = [
+        "active_profile",
+        "account_links",
+        "profile_removals",
+        "orphan_erasures",
+    ];
     let mut tables = names(
         "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE ?",
         "sqlite_%",
