@@ -533,3 +533,4 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF17 | « Compréhension : » et ses questions après un exercice bonus, « Traiter l’un des deux exercices », « /20 » sous un titre de leçon (`domain::exam_format`) | Aucun nombre, aucun nombre, puis le nombre si la somme confirme l’en-tête |
 | AF18 | Copie corrigée dont l’évaluation a un barème, puis n’en a pas, avec un autre total dans son texte | Barème de l’évaluation, observé. Puis 20 supposé, et aucun total à comparer |
 | AF19 | Sujet fait quand un total se lisait encore dans un texte, puis nouveau sujet | L’ancien est identique. Le nouveau a 20 points supposés |
+| AF20 | « 1.1. », « Question 2.1 », ou liste numérotée après « Relier : » dans un exercice (`domain::exam_format`) | Aucun nombre de questions |

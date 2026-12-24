@@ -959,6 +959,24 @@ fn opens_part(line: &[Token]) -> bool {
     is_part(&rest[signs.count()..])
 }
 
+/// « 1.1. Citer », « Question 2.1 » : une numérotation à deux niveaux, qui ne se compte pas.
+/// « 12.12.2025 » est une date.
+fn is_nested(raw: &str) -> bool {
+    let line = plain(raw);
+    let line = line.trim_start();
+    let line = (line
+        .strip_prefix("question")
+        .or_else(|| line.strip_prefix('q')))
+    .unwrap_or(line);
+    let mut parts = (line.split_whitespace().next().unwrap_or("")).split('.');
+    let digits = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
+    parts.next().is_some_and(digits)
+        && (parts.next()).is_some_and(|part| part.starts_with(|c: char| c.is_ascii_digit()))
+        && !parts
+            .next()
+            .is_some_and(|part| part.len() == 4 && digits(part))
+}
+
 /// Une question, un exercice ou une partie, et les points qu'il porte.
 struct Block {
     start: Start,
@@ -1115,8 +1133,7 @@ fn summed(blocks: &[Block]) -> Option<u32> {
     if blocks.first().is_some_and(|block| rank(block) > level) {
         return None;
     }
-    // Plus de points dedans que l'élément n'en porte, ou une numérotation qui y reprend à 1 :
-    // un exercice sans numéro s'y cache.
+    // Plus de points dedans que l'élément n'en porte : un exercice sans numéro s'y cache.
     let hides = blocks.iter().enumerate().any(|(at, block)| {
         let Some(points) = block.points else {
             return false;
@@ -1124,10 +1141,7 @@ fn summed(blocks: &[Block]) -> Option<u32> {
         let inside: Vec<&Block> = (blocks[at + 1..].iter())
             .take_while(|next| rank(next) > rank(block))
             .collect();
-        let restarts = inside.iter().all(|b| b.start == Start::Number)
-            && inside.iter().any(|b| b.points.is_some())
-            && inside.iter().filter(|b| b.first).count() > 1;
-        restarts || block.parts > points || least(inside.into_iter()) > points
+        block.parts > points || least(inside.into_iter()) > points
     });
     if hides {
         return None;
@@ -1204,6 +1218,8 @@ impl Sample {
         let (mut room, mut drawn, mut stray) = (None, 0_u32, false);
         // « Exercice 1 » vient de s'ouvrir : la ligne qui suit est son titre.
         let mut fresh = false;
+        // La ligne d'avant finit par « : ». Dans un exercice, « 1. » ouvre peut-être une liste.
+        let mut lists = false;
         // Une ligne qui a l'air d'un titre, sans numéro : la somme n'est plus sûre.
         let mut strange = false;
         // « /20 » sous le titre de la leçon : le total, si la somme le confirme.
@@ -1238,6 +1254,16 @@ impl Sample {
             let line = tokens(&line);
             let mut begins = start(&line);
             let bonus = is_bonus(&line);
+            uncounted |= is_nested(raw);
+            // « Exercice 1 : » n'annonce pas de liste, « Exercice 1 : Relier : » si.
+            let colons = raw.matches(':').count();
+            let ends = raw.trim_end().ends_with(':') && (begins.is_none() || colons > 1);
+            uncounted |= std::mem::replace(&mut lists, ends)
+                && begins == Some(Start::Number)
+                && number_of(&line) == Some(1)
+                && blocks
+                    .iter()
+                    .any(|block| matches!(block.start, Start::Exercise | Start::Part));
             if let Some(start) = begins {
                 let wide = matches!(start, Start::Exercise | Start::Part);
                 // « Compréhension », puis « 1. » : dans l'exercice d'avant, ou un autre ?
@@ -1556,7 +1582,6 @@ impl Sample {
             && !unclear
             && !apart
             && !loose
-            && beside.is_empty()
             && matches!(crown[..], [(top, _)] if summed(&blocks) == Some(top));
         uncounted |= !proved && crown.iter().any(|(_, bare)| !bare);
         // Ces points ne donnent jamais le total (#49) : ils disent seulement si une ligne
@@ -2114,6 +2139,36 @@ mod tests {
             ),
         ] {
             assert_eq!(read(text).questions, questions, "{text}");
+        }
+    }
+
+    /// Mieux vaut aucun nombre qu'un nombre faux.
+    #[test]
+    fn a_nested_number_or_a_list_gives_no_number() {
+        for text in [
+            "Exercice 1\n1.1. Calculer A.\n1.2. Calculer B.\nExercice 2\n2.1. Tracer.\n2.2. Lire.\n2.3. Dire.",
+            "Exercice 1\n1.1 Calculer A.\n1.2 Calculer B.\nExercice 2\n2.1 Tracer.",
+            "Exercice 1\nQuestion 1.1 : citer.\nQuestion 1.2 : tracer.\nExercice 2\nQ2.1) Lire.",
+            "Partie A\n1.1. Citer.\nPartie B\n2.1. Tracer.",
+            "1. Lire le texte.\n1.1. Citer.\n1.2. Tracer.\n2. Conclure.",
+            "Exercice 1 (10 points)\nCompléter la liste :\n1. un\n2. deux\n3. trois\nExercice 2 (10 points)\nRelier :\n1. A\n2. B\n3. C",
+            "Exercice 1 : Relier :\n1. A\n2. B\nExercice 2 : Tracer :\n1. C\n2. D",
+            // Absent à tort : rien ne le distingue d'une liste.
+            "Exercice 1\nRépondre aux questions :\n1. Citer.\n2. Tracer.",
+        ] {
+            assert_eq!(read(text).questions, None, "{text}");
+        }
+        for (text, questions) in [
+            ("Le 12.12.2025\n1. Citer.\n2. Tracer.", 2),
+            ("12.12.2025\n1. Citer.\n2. Tracer.", 2),
+            ("Répondre aux questions :\n1. Citer.\n2. Tracer.", 2),
+            (
+                "Exercice 1 :\n1. Citer.\n2. Tracer.\nExercice 2 :\n1. Lire.",
+                3,
+            ),
+            ("1. Calculer :\n2. Tracer 2.5 cm.", 2),
+        ] {
+            assert_eq!(read(text).questions, Some(questions), "{text}");
         }
     }
 
