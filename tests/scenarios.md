@@ -550,8 +550,8 @@ Automatisés dans `tests/removal.rs`, sauf mention. Aucun écran n’existe.
 | SP7 | Aperçu, puis ajout d’un document ou nouveau nom avant l’accord | Aucun changement, aperçu à revoir |
 | SP8 | Aperçu d’un profil rattaché, avec des changements et un retrait pas encore envoyés | Signalés, copie en ligne comprise |
 | SP9 | Suppression du profil actif, puis du dernier | Aucun profil actif, sans erreur |
-| SP10 | Profil devenu illisible | Supprimé quand même |
+| SP10 | Profil et rattachement devenus illisibles | Supprimé quand même |
 | SP11 | Analyse en attente, envoi en cours et effacement déjà dû | Effacements obtenus du bon fournisseur après la suppression, retentés après une panne, abandonnés à 30 jours |
-| SP12 | Suppression pendant un échange, puis nouvel échange | Le profil ne revient pas, rien n’est écrit en ligne. L’élève peut le rouvrir depuis son compte |
+| SP12 | Suppression pendant un échange, que le service rende une page ou demande de tout relire, puis nouvel échange | Le profil ne revient pas, rien n’est écrit en ligne. L’élève peut le rouvrir depuis son compte |
 | SP13 | Jeton de Pronote de deux profils, coffre d’abord indisponible (`pronote/src/tests/vault.rs`) | Seul celui du profil supprimé part, au second essai |
 | SP14 | Base déjà passée par la 0030 (`storage::migrations`), archives des schémas 15 à 28 (`tests/backup.rs`) | Rien ne change, et tout se restaure |

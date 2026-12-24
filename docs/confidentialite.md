@@ -164,9 +164,9 @@ Compte sans connexion pendant 12 mois : message d’avertissement, puis effaceme
 
 **[Règle]** Une demande adressée à l’exploitant reçoit une réponse en un mois au plus, prolongeable de deux mois si elle est complexe ([RGPD, art. 12.3][rgpd3]). Elle passe par un contact privé, jamais par un ticket public.
 
-**Manque actuel** : ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée, un résultat de révision ou le déplacement d’un J déjà révisé ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations (#14) avec leurs préparations (#19), les créneaux et les repères de semaine (#22), les cartes, fiches et paquets (#25), ainsi qu’un déplacement annulé avant la séance (#18), le peuvent ; comme les documents (#28), et l’espace libéré est maintenant réécrit (point 7 ci-dessus). La matrice décrit la cible.
+**Manque actuel** : ni une matière, ni une ligne de l’historique des programmes, ni un chapitre, un cours, une notion, un cycle, une séance terminée, un résultat de révision ou le déplacement d’un J déjà révisé ne peuvent être supprimés ([décisions #3, #4 et #5](decisions.md)). Les évaluations (#14) avec leurs préparations (#19), les créneaux et les repères de semaine (#22), les cartes, fiches et paquets (#25), ainsi qu’un déplacement annulé avant la séance (#18), le peuvent ; comme les documents (#28), et l’espace libéré est maintenant réécrit (point 7 ci-dessus). La matrice décrit la cible. C’est à résoudre avant toute mise en service.
 
-**Suppression d’un profil (#130)** : le cœur efface le profil entier, une matière ou un chapitre compris, avec ses secrets et ses fichiers, puis réécrit le fichier de la base ([fonctionnement et limites](suppression-profil.md)). L’écran manque encore : c’est à faire avant toute mise en service.
+**Suppression d’un profil (#130)** : le cœur efface le profil entier, une matière ou un chapitre compris, puis réécrit le fichier de la base. Il demande au client d’effacer les secrets et les fichiers gardés ailleurs, et le lui redemande jusqu’à ce que ce soit fait ([fonctionnement et limites](suppression-profil.md)). Aucun client ne le fait encore, et l’écran manque : c’est à faire avant toute mise en service.
 
 ## Sauvegardes
 

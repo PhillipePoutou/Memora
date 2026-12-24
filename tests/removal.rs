@@ -419,15 +419,26 @@ fn the_preview_tells_what_goes_and_an_old_one_is_refused() {
     assert_eq!(kinds, Content::ALL);
     for (kind, count) in &shown.contents {
         let expected = match kind {
-            Content::Documents | Content::Drafts => 2,
+            Content::Documents | Content::Formats | Content::Drafts => 2,
             _ => 1,
         };
         assert_eq!(*count, expected, "{kind:?}");
     }
-    assert_eq!(Content::MockExams.saved(), Saved::Never);
+    let lost = Content::ALL
+        .into_iter()
+        .filter(|c| c.saved() == Saved::Never);
+    let never = [
+        Content::Copies,
+        Content::Formats,
+        Content::MockExams,
+        Content::Drafts,
+    ];
+    assert_eq!(lost.collect::<Vec<_>>(), never);
     assert_eq!(shown.owed_erasures, 3);
     assert_eq!((shown.unsent, shown.withdrawal_unsent), (1, false));
-    assert!(matches!(&shown.link, Link::Attached { remote, .. } if remote.as_str() == REMOTE_A));
+    assert!(
+        matches!(&shown.link, Some(Link::Attached { remote, .. }) if remote.as_str() == REMOTE_A)
+    );
 
     let confirmed = shown.clone().confirm();
     let raw = sql(&db);
@@ -471,9 +482,13 @@ fn the_preview_tells_what_goes_and_an_old_one_is_refused() {
 fn a_damaged_profile_can_be_removed() {
     let desk = Desk::new("removal-damaged");
     sql(&desk.db)
-        .execute_batch("UPDATE profiles SET time_zone = 'Mars/Olympus' WHERE id = 'pa'")
+        .execute_batch(
+            "UPDATE profiles SET time_zone = 'Mars/Olympus' WHERE id = 'pa';
+             UPDATE account_links SET remote_id = 'abîmé' WHERE profile_id = 'pa'",
+        )
         .unwrap();
     assert!(desk.store.load(&desk.a).is_err());
+    assert_eq!(removal::preview(&desk.store, &desk.a).unwrap().link, None);
     desk.remove(&desk.a);
     assert_eq!(desk.store.load(&desk.a), Ok(None));
 }
@@ -537,6 +552,8 @@ fn provider_erasures_outlive_the_profile() {
 struct Service<'a> {
     account: AccountId,
     during: Box<dyn Fn() + 'a>,
+    /// Le service demande de tout relire au lieu de rendre une page.
+    expired: bool,
     writes: usize,
 }
 
@@ -564,6 +581,9 @@ impl Remote for Service<'_> {
     }
     fn pull(&mut self, _: &RemoteProfileId, _: &Position) -> Result<Page, RemoteError> {
         (self.during)();
+        if self.expired {
+            return Err(RemoteError::CursorExpired);
+        }
         Ok(Page {
             objects: Vec::new(),
             next: 9,
@@ -585,6 +605,12 @@ impl Remote for Service<'_> {
 /// service. L'élève peut le rouvrir lui-même depuis son compte.
 #[test]
 fn synchronization_never_brings_the_profile_back_by_itself() {
+    for expired in [false, true] {
+        removed_during_an_exchange(expired);
+    }
+}
+
+fn removed_during_an_exchange(expired: bool) {
     let desk = Desk::new("removal-sync");
     let store = &desk.store;
     sql(&desk.db)
@@ -594,6 +620,7 @@ fn synchronization_never_brings_the_profile_back_by_itself() {
     let mut service = Service {
         account: account.clone(),
         during: Box::new(|| desk.remove(&desk.a)),
+        expired,
         writes: 0,
     };
     let ended = sync::run(store, &mut service, &desk.a);

@@ -15,6 +15,10 @@ pub enum Content {
     /// Cartes et fiches.
     Supports,
     Documents,
+    /// Questions, points et rattachement des copies corrigées. Leurs photos sont des documents.
+    Copies,
+    /// Exemples et indications sur les contrôles d'un professeur.
+    Formats,
     MockExams,
     /// Brouillons de cours et de supports.
     Drafts,
@@ -23,6 +27,8 @@ pub enum Content {
 /// Ce qu'une sauvegarde faite juste avant garderait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Saved {
+    /// Pour les fiches, leurs images suivent le choix `Pictures`, et celles des anciennes
+    /// rédactions ne sont jamais gardées.
     Always,
     /// Seulement avec `Pictures::WithDocuments`.
     WithDocuments,
@@ -31,7 +37,7 @@ pub enum Saved {
 }
 
 impl Content {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Subjects,
         Self::Courses,
         Self::Cycles,
@@ -40,6 +46,8 @@ impl Content {
         Self::Slots,
         Self::Supports,
         Self::Documents,
+        Self::Copies,
+        Self::Formats,
         Self::MockExams,
         Self::Drafts,
     ];
@@ -47,7 +55,7 @@ impl Content {
     pub fn saved(self) -> Saved {
         match self {
             Self::Documents => Saved::WithDocuments,
-            Self::MockExams | Self::Drafts => Saved::Never,
+            Self::Copies | Self::Formats | Self::MockExams | Self::Drafts => Saved::Never,
             _ => Saved::Always,
         }
     }
@@ -61,8 +69,9 @@ pub struct Preview {
     /// Dans l'ordre de `Content::ALL`, zéros compris.
     pub contents: Vec<(Content, u64)>,
     /// Copie en ligne éventuelle. Elle reste : l'effacer est une demande à part, sur le
-    /// compte (`Client::erase` de `memora-sync`).
-    pub link: Link,
+    /// compte (`Client::erase` de `memora-sync`). `None` : rattachement illisible, qui
+    /// n'empêche pas de supprimer.
+    pub link: Option<Link>,
     /// Objets changés ici que le service n'a pas reçus : ils seront perdus.
     pub unsent: u64,
     /// Un retrait d'accord, avec ou sans effacement en ligne, n'est pas encore arrivé au

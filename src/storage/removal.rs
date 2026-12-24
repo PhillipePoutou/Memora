@@ -24,6 +24,11 @@ fn counted(content: Content) -> &'static str {
         Content::Slots => "SELECT count(*) FROM timetable_slots WHERE profile_id = ?1",
         Content::Supports => "SELECT count(*) FROM supports WHERE profile_id = ?1",
         Content::Documents => "SELECT count(*) FROM documents WHERE profile_id = ?1",
+        Content::Copies => "SELECT count(*) FROM copies WHERE profile_id = ?1",
+        Content::Formats => {
+            "SELECT (SELECT count(*) FROM format_examples WHERE profile_id = ?1)
+                 + (SELECT count(*) FROM format_hints WHERE profile_id = ?1)"
+        }
         Content::MockExams => "SELECT count(*) FROM mock_exams WHERE profile_id = ?1",
         Content::Drafts => {
             "SELECT (SELECT count(*) FROM course_drafts WHERE profile_id = ?1)
@@ -53,7 +58,11 @@ fn preview(db: &Connection, owner: &ProfileId) -> Result<Option<Preview>> {
         contents: (Content::ALL.into_iter())
             .map(|content| Ok((content, count(db, counted(content), owner)?)))
             .collect::<Result<_>>()?,
-        link: accounts::read(db, owner)?.map_or(Link::LocalOnly, |(_, link)| link),
+        link: match accounts::read(db, owner) {
+            Ok(found) => Some(found.map_or(Link::LocalOnly, |(_, link)| link)),
+            Err(StoreError::Unreadable(_)) => None,
+            Err(cause) => return Err(cause),
+        },
         unsent: count(
             db,
             "SELECT count(*) FROM (

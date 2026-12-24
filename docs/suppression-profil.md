@@ -7,11 +7,11 @@ Le cœur et les services sont prêts. **Aucun écran n’existe**, et aucun clie
 | Étape | Appel |
 |---|---|
 | 1. Montrer ce qui part et ce qui reste | `removal::preview` |
-| 2. Proposer une sauvegarde | `backup::export`. `Content::saved` dit ce qu’elle garde, ce qu’elle ne garde qu’avec les documents, et ce qui est perdu dans tous les cas |
+| 2. Proposer une sauvegarde | `backup::export`. `Content::saved` dit ce qu’elle garde, ce qu’elle ne garde qu’avec les documents, et ce qui est perdu dans tous les cas : copies corrigées, exemples de contrôles, sujets blancs, brouillons. Les images des fiches suivent le choix `Pictures` |
 | 3. Signaler la copie en ligne | `Preview::link`, `unsent` et `withdrawal_unsent` |
 | 4. Fermer ce qui travaille pour ce profil | Séance ouverte, analyse, échange, et session Pronote : encore ouverte, elle pourrait enregistrer un nouveau jeton après coup |
 | 5. Au geste de l’élève seulement | `Preview::confirm`, puis `removal::remove` |
-| 6. Aussitôt après, et à chaque lancement | `removal::finish`, hors du fil d’affichage |
+| 6. Aussitôt après, et à chaque lancement | `removal::finish`, hors du fil d’affichage. La base est verrouillée pendant sa réécriture : attendre la fin avant de laisser écrire l’élève |
 | 7. Tant que `removal::next_owed` rend une heure | `removal::erase_owed`, une fois pour tout l’appareil |
 
 `remove` répond `Conflict`, sans rien écrire, si le nom, les quantités ou le rattachement ont changé depuis l’aperçu : le montrer de nouveau. Aucun autre profil ne devient actif : revenir au choix du profil.
@@ -39,6 +39,8 @@ Dans la base, il ne reste ensuite que les effacements encore dus à un fournisse
 
 ## Limites
 
+- Le compte en ligne et la synchronisation sont mis de côté : aucun effacement en ligne n’est proposé avec la suppression. L’état local de synchronisation, lui, part entièrement.
+- Si l’élève supprime le profil pendant un échange, des accords ou retraits qu’il avait déjà donnés peuvent encore être annoncés au service. Fermer l’échange avant (étape 4).
 - L’espace libéré sur le disque n’est pas réécrit : le journal de SQLite, supprimé après chaque écriture, peut y laisser une trace. L’usure des disques SSD et les sauvegardes du système sont hors de portée.
 - Une archive exportée appartient à l’élève : elle reste.
 
