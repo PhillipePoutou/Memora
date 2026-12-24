@@ -526,6 +526,7 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF10 | Autre élève, même matière et même enseignant (T16, I11) | Rien de visible : format vide, copie introuvable |
 | AF11 | Base déjà passée par la 0029 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |
 | AF12 | Points d’un exercice sans numéro écrits autrement : « /10 », « 10 points », « (sur 10) », « (10 p.) », « dont 2 de bonus » (`domain::exam_format`) | Ni total ni nombre de questions. « Note : …/20 » reste lu, « Note : …/10 » trop petit ne l’est pas |
-| AF14 | Exercice ou question bonus, avec ou sans numéro (`domain::exam_format`) | Hors de la somme et du nombre. « Note : …/20 » reste lu |
-| AF15 | Année « 2025/2026 », date, « Page 1 sur 2 », « x / 2 » (`domain::exam_format`) | Le total juste reste lu |
 | AF13 | Évaluation d’une copie déplacée dans l’année, avec dix exemples déjà choisis | Dix exemples au plus, les derniers choisis |
+| AF14 | Exercice ou question bonus, « Bonus-malus » en titre, exercice sans numéro après un bonus, exercices au choix ou facultatifs (`domain::exam_format`) | Bonus hors de la somme et du nombre, titre compté, puis aucun total |
+| AF15 | Année « 2025/2026 », date, « Page 1 sur 2 », « x / 2 » (`domain::exam_format`) | Le total juste reste lu |
+| AF16 | 4 000 contrôles composés au hasard, dont le vrai total est connu (`domain::exam_format`) | Total et nombre justes ou absents. Un contrôle sans exercice hors numéro est toujours lu |
