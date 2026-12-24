@@ -58,6 +58,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T16 | Brouillon de supports d'un autre profil de l'appareil | #32 | stockage | automatisé | `tests/support_draft.rs::t16_another_profile_reaches_no_draft` |
 | T16 | Document d'un autre compte | #43, #44 | intégration | en attente | Aucun document n’est envoyé au service. L’isolation des comptes et des profils est vérifiée par le job « serveur » |
 | T16 | Sujet blanc d'un autre profil de l'appareil | #31 | stockage | automatisé | `tests/mock_exam.rs::t16_another_profile_reaches_no_subject` |
+| T16 | Profil d'enseignant et copies d'un autre élève, même matière et même enseignant | #49 | stockage | automatisé | `tests/mock_exam.rs::another_student_of_the_same_teacher_sees_nothing` |
 | T17 | Note très basse après une auto-évaluation élevée, avec un fournisseur fictif | #30 | stockage | automatisé | `tests/marked_copy.rs::t17_a_low_copy_after_a_high_self_assessment_is_explained_and_can_be_refused` |
 | T17 | Même situation, avec un vrai fournisseur et un écran | #30 | IA | en attente | Aucun fournisseur choisi, aucun écran |
 | T18 | Import Pronote répété, puis cours annulé | #27 | stockage | automatisé | `tests/school_import.rs::t18_a_repeated_import_adds_nothing_and_shows_a_cancellation`, `tests/school_import.rs::a_correction_by_the_student_survives_the_next_imports` |

@@ -32,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0027_marked_copies.sql"),
     include_str!("migrations/0028_mock_exams.sql"),
     include_str!("migrations/0029_support_drafts.sql"),
+    include_str!("migrations/0030_format_scope.sql"),
 ];
 
 /// Schéma que cette version écrit.
@@ -98,6 +99,7 @@ mod tests {
         11719155587848236407,
         11177282271075361331,
         18103255802243802650,
+        11400543868382086912,
     ];
 
     fn fingerprint(sql: &str) -> u64 {
@@ -357,8 +359,8 @@ mod tests {
         db.execute_batch(
             "INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan)
              VALUES ('m', 'p', 's', 0, '{}');
-             INSERT INTO format_examples VALUES ('p', 'd', 's');
-             INSERT INTO format_hints VALUES ('p', 's', '{}');
+             INSERT INTO format_examples VALUES ('p', 'd', 's', NULL, 2026);
+             INSERT INTO format_hints VALUES ('p', 's', '', 2026, '{}');
              INSERT INTO extractions(profile_id, request_key, mock_id, purpose, analyst, notice,
                  digest, consented_utc, state, next_utc)
              VALUES ('p', 'c', 'm', 'compose', 'f', 3, 'x', 1, 'sending', 9999999999);
@@ -425,7 +427,7 @@ mod tests {
             "SELECT * FROM extraction_copies",
             "SELECT * FROM mock_exams",
             "SELECT * FROM mock_sources",
-            "SELECT * FROM format_examples",
+            "SELECT profile_id, document_id, subject_id FROM format_examples",
             "SELECT * FROM extraction_erasures",
         ];
         let before = kept.map(|sql| rows(&db, sql));
@@ -458,5 +460,58 @@ mod tests {
         assert!(rows(&db, kept[0]).is_empty() && rows(&db, kept[1]).is_empty());
         let owed = "SELECT request_key FROM extraction_erasures";
         assert_eq!(rows(&db, owed), [vec!["b".to_owned().into()]]);
+    }
+
+    /// La 0030 range l'existant sous l'enseignant de la matière et l'année en cours, sans
+    /// rien perdre ni noter au journal.
+    #[test]
+    fn a_base_already_at_0029_receives_the_scopes() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        run_first(&mut db, 26).unwrap();
+        db.execute_batch(
+            "INSERT INTO profiles(id, name) VALUES ('p', 'Élève');
+             INSERT INTO account_links(profile_id, account_id, remote_id) VALUES ('p', 'a', 'r');
+             INSERT INTO sync_profiles(profile_id, reviews) VALUES ('p', 1);
+             INSERT INTO subjects(id, profile_id, name, color, icon, coefficient, teacher)
+             VALUES ('s', 'p', 'Maths', '#000000', 'generic', 100, 'Fictif'),
+                 ('t', 'p', 'Latin', '#000000', 'generic', 100, NULL);
+             INSERT INTO documents(id, profile_id) VALUES ('d', 'p'), ('e', 'p'), ('f', 'p');
+             INSERT INTO format_examples VALUES ('p', 'd', 's'), ('p', 'e', 't');
+             INSERT INTO format_hints VALUES ('p', 's', '{}'), ('p', 't', '{}');
+             INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan)
+             VALUES ('m', 'p', 's', 0, '{}');
+             INSERT INTO mock_copies(profile_id, document_id, mock_id) VALUES ('p', 'f', 'm');",
+        )
+        .unwrap();
+        let count =
+            |db: &Connection, sql: &str| -> i64 { db.query_row(sql, [], |r| r.get(0)).unwrap() };
+        let journal = "SELECT count(*) FROM sync_changes";
+        let noted = count(&db, journal);
+        run(&mut db).unwrap();
+        assert_eq!(version(&db), LATEST);
+        for sql in [
+            "SELECT count(*) FROM format_examples WHERE document_id = 'd' AND teacher = 'Fictif'",
+            "SELECT count(*) FROM format_examples WHERE document_id = 'e' AND teacher IS NULL",
+            "SELECT count(*) FROM format_hints WHERE subject_id = 's' AND teacher = 'Fictif'",
+            "SELECT count(*) FROM format_hints WHERE subject_id = 't' AND teacher = ''",
+            "SELECT count(*) FROM mock_papers WHERE document_id = 'f'",
+        ] {
+            assert_eq!(count(&db, sql), 1, "{sql}");
+        }
+        // La même règle en SQL et dans le cœur.
+        use crate::domain::exam_format::SchoolYear;
+        for day in [
+            "2026-07-31",
+            "2026-08-01",
+            "2026-12-31",
+            "2027-01-01",
+            "2027-03-31",
+        ] {
+            let sql = format!("SELECT CAST(strftime('%Y', '{day}', '-7 months') AS INTEGER)");
+            let year = SchoolYear::of(day.parse().unwrap()).start();
+            assert_eq!(count(&db, &sql), i64::from(year), "{day}");
+        }
+        assert_eq!(count(&db, journal), noted);
     }
 }

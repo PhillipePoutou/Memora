@@ -6,6 +6,7 @@ pub mod backup;
 pub mod batch;
 pub mod capacity;
 pub mod color;
+pub mod comparison;
 pub mod course;
 pub mod course_draft;
 pub mod cycle;

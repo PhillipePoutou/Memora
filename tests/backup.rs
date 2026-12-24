@@ -1480,8 +1480,9 @@ fn results_awaiting_a_choice_travel_with_the_profile() {
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
 /// des préparations, par ceux des rappels, du rattachement, des documents, de l'import
-/// scolaire, de la synchronisation, des copies corrigées, des sujets blancs et des supports assistés, que toute version
-/// suivante doit savoir restaurer. Données fictives.
+/// scolaire, de la synchronisation, des copies corrigées, des sujets blancs, des supports
+/// assistés et du format par enseignant, que toute version suivante doit savoir restaurer.
+/// Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(15, include_bytes!("data/schema-15.memora"));
@@ -1496,6 +1497,7 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(24, include_bytes!("data/schema-24.memora"));
     still_restored(25, include_bytes!("data/schema-25.memora"));
     still_restored(26, include_bytes!("data/schema-26.memora"));
+    still_restored(27, include_bytes!("data/schema-27.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1531,7 +1533,7 @@ fn write_reference_archive() {
     disputed(&db, &owner);
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-26.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-27.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
@@ -2162,8 +2164,9 @@ fn documents_leave_only_when_asked() {
              INSERT INTO copy_questions(profile_id, document_id, origin, version,
                  document_version, content)
              VALUES ('{0}', '{1}', 'student', 1, 1, '[\"ZZQUESTION\"]');
-             INSERT INTO format_examples VALUES ('{0}', '{1}', '{2}');
-             INSERT INTO format_hints VALUES ('{0}', '{2}', '\"ZZINDICE\"');
+             INSERT INTO format_examples VALUES ('{0}', '{1}', '{2}', 'ZZENSEIGNANT', 2026);
+             INSERT INTO format_hints VALUES ('{0}', '{2}', 'ZZENSEIGNANT', 2026, '\"ZZINDICE\"');
+             INSERT INTO mock_papers VALUES ('{0}', '{1}');
              INSERT INTO mock_exams(id, profile_id, subject_id, created_utc, plan, questions)
              VALUES ('{2}', '{0}', '{2}', 0, '\"ZZCOMMANDE\"', '\"ZZSUJET\"');
              INSERT INTO mock_copies VALUES ('{0}', '{1}', '{2}', 'ZZBLANC');
@@ -2194,6 +2197,7 @@ fn documents_leave_only_when_asked() {
         "ZZRATTACHEMENT",
         "ZZQUESTION",
         "ZZINDICE",
+        "ZZENSEIGNANT",
         "ZZCOMMANDE",
         "ZZSUJET",
         "ZZBLANC",

@@ -480,7 +480,7 @@ Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention
 | SB27 | Copie corrigée de plus de 30 questions choisie comme exemple | Sujet ramené à 30 questions |
 | SB28 | Annulation de la lecture d’un exemple, ou sujet supprimé pendant la lecture d’une copie | L’autre tâche continue |
 | SB29 | Exemple réécrit pendant l’attente | Réponse jetée |
-| SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours », barème détaillé ou points de soin dans un exemple (`domain::exam_format`) | Ni total ni durée inventés |
+| SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours », « Note : …/20 », barème détaillé dans un exemple (`domain::exam_format`) | Aucun total, aucune durée inventée |
 | SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |
 
 ## Supports assistés (#32)
@@ -507,3 +507,29 @@ Automatisés dans `tests/support_draft.rs`, avec un fournisseur fictif. Aucun é
 | SA16 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
 | SA17 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
 | SA18 | Base déjà passée par la 0028, avec des analyses et un sujet blanc | Tâches, ordre, copies et sujets gardés (`storage::migrations`) |
+
+## Affiner les sujets blancs (#49)
+
+Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| AF1 | Exercice sans numéro, avec ou sans ses points, avant ou après les autres, titre sur deux lignes, « B. » ou « II. » (`domain::exam_format`) | Aucun nombre de questions deviné |
+| AF2 | Total écrit dans un exemple, « Note : …/20 », « Contrôle de maths sur 20 », « Total : …/4 », ou somme des exercices (`domain::exam_format`) | Aucun total observé : 20, dit supposé et demandé |
+| AF3 | Contrôle réel ajouté après un sujet composé | Le format et le sujet suivants changent, avec fréquences et sources. L’ancien sujet est identique |
+| AF4 | Exemple retiré, puis dernier exemple retiré | Il disparaît des observations, puis format générique |
+| AF5 | Autre enseignant, enseignant effacé, nom écrit autrement, 31 juillet puis 1er août | Profils séparés, indications comprises. Même nom, même profil. Les autres exemples sont signalés |
+| AF6 | Copie corrigée d’une évaluation de l’an dernier, ou d’un remplaçant | Rangée selon son évaluation |
+| AF7 | Dix exemples d’un enseignant, puis un autre enseignant | Place pour dix autres |
+| AF8 | Sujet de Memora : photo rattachée, détachée, jamais rattachée, choisie avant relecture, sujet supprimé | Refusé, ou écarté dès que le texte le montre |
+| AF9 | Copie validée, puis non validée, sans sujet blanc, autre enseignant ou autre année | Comparaison juste, refus, ou aucune. Ni sujet, ni format, ni évaluation, ni J changé |
+| AF10 | Autre élève, même matière et même enseignant (T16, I11) | Rien de visible : format vide, copie introuvable |
+| AF11 | Base déjà passée par la 0029 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |
+| AF12 | Points d’un exercice sans numéro écrits autrement : « /10 », « 10 points », « (sur 10) », « (10 p.) », « dont 2 de bonus » (`domain::exam_format`) | Aucun nombre de questions |
+| AF13 | Évaluation d’une copie déplacée dans l’année, avec dix exemples déjà choisis | Dix exemples au plus, les derniers choisis |
+| AF14 | Exercice ou question bonus, « Bonus-malus » en titre, exercice sans numéro après un bonus, exercices au choix ou facultatifs (`domain::exam_format`) | Bonus non compté, titre compté, puis aucun nombre |
+| AF15 | Année « 2025/2026 », date, « Page 1 sur 2 », « Bon courage ! » (`domain::exam_format`) | Le nombre juste reste lu |
+| AF16 | 4 000 contrôles composés au hasard, dont le vrai nombre de questions est connu, avec bonus, titres de leçon et exercices sans numéro (`domain::exam_format`) | Nombre juste ou absent. Un contrôle sans exercice hors numéro est toujours lu |
+| AF17 | « Compréhension : » et ses questions après un exercice bonus, « Traiter l’un des deux exercices », « /20 » sous un titre de leçon (`domain::exam_format`) | Aucun nombre, aucun nombre, puis le nombre si la somme confirme l’en-tête |
+| AF18 | Copie corrigée dont l’évaluation a un barème, puis n’en a pas, avec un autre total dans son texte | Barème de l’évaluation, observé. Puis 20 supposé, et aucun total à comparer |
+| AF19 | Sujet fait quand un total se lisait encore dans un texte, puis nouveau sujet | L’ancien est identique. Le nouveau a 20 points supposés |

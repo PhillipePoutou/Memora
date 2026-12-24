@@ -13,11 +13,13 @@ use super::{
     Error,
     courses::{Write, written},
     documents::Documents,
+    profiles::{self, Profiles},
 };
 use crate::domain::{
+    comparison::Comparison,
     course::ChapterId,
     document::DocumentId,
-    exam_format::{Format, Hints},
+    exam_format::{Format, Hints, SchoolYear},
     marked_copy::Seen,
     mock_exam::{FilledCopy, Mark, MockExam, MockExamId, Settings},
     profile::{Invalid, ProfileId},
@@ -28,11 +30,14 @@ use crate::domain::{
 pub trait MockExams {
     type Error;
 
+    /// Le range sous l'enseignant actuel de la matière et cette année. Choisi de nouveau, il
+    /// y est rangé de nouveau.
     fn insert_example(
         &self,
         owner: &ProfileId,
         subject: &SubjectId,
         document: &DocumentId,
+        year: SchoolYear,
         now_utc: i64,
     ) -> Result<Write<()>, Self::Error>;
     /// Faux si le document n'était pas un exemple.
@@ -42,16 +47,19 @@ pub trait MockExams {
         document: &DocumentId,
         now_utc: i64,
     ) -> Result<bool, Self::Error>;
-    /// Relu des exemples à chaque appel. `None` si la matière n'existe pas.
+    /// Pour l'enseignant actuel de la matière. Relu des exemples à chaque appel. `None` si
+    /// la matière n'existe pas.
     fn load_format(
         &self,
         owner: &ProfileId,
         subject: &SubjectId,
+        year: SchoolYear,
     ) -> Result<Option<(Format, Hints)>, Self::Error>;
     fn save_hints(
         &self,
         owner: &ProfileId,
         subject: &SubjectId,
+        year: SchoolYear,
         hints: &Hints,
     ) -> Result<bool, Self::Error>;
     /// Fige le format, les exemples lus et les notions des chapitres.
@@ -61,8 +69,16 @@ pub trait MockExams {
         subject: &SubjectId,
         chapters: &[ChapterId],
         settings: Settings,
+        year: SchoolYear,
         now_utc: i64,
     ) -> Result<Write<MockExam>, Self::Error>;
+    /// N'écrit rien. `Done(None)` sans sujet blanc composé pour le même enseignant et la
+    /// même année.
+    fn compare_copy(
+        &self,
+        owner: &ProfileId,
+        document: &DocumentId,
+    ) -> Result<Write<Option<Comparison>>, Self::Error>;
     fn load_mock(
         &self,
         owner: &ProfileId,
@@ -114,17 +130,34 @@ fn found<T, E>(read: Result<Option<T>, E>) -> Result<T, Error<E>> {
     read.map_err(Error::Storage)?.ok_or(Error::NotFound)
 }
 
+fn year<S: Profiles>(
+    store: &S,
+    owner: &ProfileId,
+    now_utc: i64,
+) -> Result<SchoolYear, Error<S::Error>> {
+    profiles::today(store, owner, now_utc).map(SchoolYear::of)
+}
+
 /// Choisit un document comme exemple de cette matière : un ancien sujet, ou une copie
 /// corrigée. Il ne compte qu'une fois son texte relu par l'élève. Pris à une autre matière,
 /// il en arrête les compositions en cours, comme [`drop_example`].
-pub fn choose_example<S: MockExams>(
+///
+/// Il est rangé sous l'enseignant actuel de la matière et l'année scolaire en cours. Une
+/// copie corrigée suit l'enseignant et la date de son évaluation. Après un changement
+/// d'enseignant, le choisir de nouveau le range sous le nouveau. Un sujet blanc de Memora est
+/// refusé, ou ne compte pas s'il n'est reconnu qu'ensuite.
+pub fn choose_example<S, E>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
     document: &DocumentId,
     now_utc: i64,
-) -> Result<(), Error<S::Error>> {
-    written(store.insert_example(owner, subject, document, now_utc))
+) -> Result<(), Error<E>>
+where
+    S: MockExams<Error = E> + Profiles<Error = E>,
+{
+    let year = year(store, owner, now_utc)?;
+    written(store.insert_example(owner, subject, document, year, now_utc))
 }
 
 /// Le document reste, mais ne part plus : les compositions en cours d'après lui sont
@@ -140,33 +173,50 @@ pub fn drop_example<S: MockExams>(
         .map_err(Error::Storage)
 }
 
-/// Format des contrôles de cette matière. [`Format::asks`] liste ce qu'il reste à demander
+/// Format des contrôles de cette matière, pour son enseignant actuel et l'année scolaire en
+/// cours : [`Format::aside`] liste les exemples des autres. [`Format::asks`] liste ce qu'il reste à demander
 /// à l'élève, et [`Format::is_generic`] dit qu'aucun exemple ne le confirme.
-pub fn format<S: MockExams>(
+pub fn format<S, E>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
-) -> Result<Format, Error<S::Error>> {
-    found(store.load_format(owner, subject)).map(|(format, _)| format)
+    now_utc: i64,
+) -> Result<Format, Error<E>>
+where
+    S: MockExams<Error = E> + Profiles<Error = E>,
+{
+    let year = year(store, owner, now_utc)?;
+    found(store.load_format(owner, subject, year)).map(|(format, _)| format)
 }
 
-pub fn hints<S: MockExams>(
+pub fn hints<S, E>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
-) -> Result<Hints, Error<S::Error>> {
-    found(store.load_format(owner, subject)).map(|(_, hints)| hints)
+    now_utc: i64,
+) -> Result<Hints, Error<E>>
+where
+    S: MockExams<Error = E> + Profiles<Error = E>,
+{
+    let year = year(store, owner, now_utc)?;
+    found(store.load_format(owner, subject, year)).map(|(_, hints)| hints)
 }
 
-/// Remplace ce que l'élève dit des contrôles de son professeur. Une observation l'emporte.
-pub fn set_hints<S: MockExams>(
+/// Remplace ce que l'élève dit des contrôles de son professeur actuel, cette année. Une
+/// observation l'emporte.
+pub fn set_hints<S, E>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
     hints: Hints,
-) -> Result<(), Error<S::Error>> {
+    now_utc: i64,
+) -> Result<(), Error<E>>
+where
+    S: MockExams<Error = E> + Profiles<Error = E>,
+{
     let hints = hints.normalized().map_err(Error::Invalid)?;
-    match store.save_hints(owner, subject, &hints) {
+    let year = year(store, owner, now_utc)?;
+    match store.save_hints(owner, subject, year, &hints) {
         Ok(true) => Ok(()),
         Ok(false) => Err(Error::NotFound),
         Err(cause) => Err(Error::Storage(cause)),
@@ -175,21 +225,38 @@ pub fn set_hints<S: MockExams>(
 
 /// Prépare un sujet, encore sans question. N'envoie rien : la suite est
 /// [`extractions::preview`](super::extractions::preview) avec son identifiant.
-pub fn prepare<S: MockExams>(
+pub fn prepare<S, E>(
     store: &S,
     owner: &ProfileId,
     subject: &SubjectId,
     chapters: &[ChapterId],
     settings: Settings,
     now_utc: i64,
-) -> Result<MockExam, Error<S::Error>> {
+) -> Result<MockExam, Error<E>>
+where
+    S: MockExams<Error = E> + Profiles<Error = E>,
+{
     let mut chapters = chapters.to_vec();
     chapters.sort_by(|a, b| a.as_str().cmp(b.as_str()));
     chapters.dedup();
     if chapters.is_empty() {
         return Err(Error::Invalid(Invalid::NoChapter));
     }
-    written(store.insert_mock(owner, subject, &chapters, settings, now_utc))
+    let year = year(store, owner, now_utc)?;
+    written(store.insert_mock(owner, subject, &chapters, settings, year, now_utc))
+}
+
+/// Compare une vraie copie validée au dernier sujet blanc composé pour la même matière, le
+/// même enseignant et la même année : types, structure, barème et difficulté observée.
+/// `None` s'il n'y en a pas. Refusé tant que l'élève n'a pas relu toutes les questions de la
+/// copie. N'écrit rien : la copie n'affine le format que si l'élève la choisit comme
+/// exemple, avec [`choose_example`].
+pub fn compare<S: MockExams>(
+    store: &S,
+    owner: &ProfileId,
+    document: &DocumentId,
+) -> Result<Option<Comparison>, Error<S::Error>> {
+    written(store.compare_copy(owner, document))
 }
 
 pub fn open<S: MockExams>(

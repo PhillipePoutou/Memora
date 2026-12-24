@@ -92,9 +92,10 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         20 => Some(SCHEMA_20),
         // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
         21 | 22 => Some(SCHEMA_21),
-        // Le schéma 24 n'ajoute que les copies corrigées, le 25 que les sujets blancs, et le 26
-        // que les brouillons de supports, qui restent sur l'appareil aussi.
-        23..=26 => Some(SCHEMA_23),
+        // Le schéma 24 n'ajoute que les copies corrigées, le 25 que les sujets blancs, le 26 que
+        // les brouillons de supports, et le 27 que le rangement des exemples par enseignant et
+        // année. Ils restent sur l'appareil aussi.
+        23..=27 => Some(SCHEMA_23),
         _ => None,
     }
 }

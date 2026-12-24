@@ -211,9 +211,9 @@ pub enum Invalid {
     NothingToAdapt,
     /// Nombre de questions ou durée hors bornes.
     MockSettings,
-    /// Trop de sujets d'exemple pour une matière.
+    /// Trop de sujets d'exemple pour une matière, un enseignant et une année.
     TooManyExamples,
-    /// La copie d'un sujet blanc n'est ni un exemple, ni une vraie copie.
+    /// Un sujet blanc de Memora, rempli ou non, n'est ni un exemple, ni une vraie copie.
     FilledMockCopy,
     /// Le document est déjà un exemple, ou la copie d'une vraie évaluation.
     DocumentInUse,
@@ -223,6 +223,8 @@ pub enum Invalid {
     MockComposed,
     /// Un exemple a été supprimé depuis la préparation du sujet.
     MissingExample,
+    /// Les questions de la copie ne sont pas toutes relues par l'élève.
+    UnvalidatedCopy,
     /// Un caractère manque aux polices du PDF.
     Unprintable,
     /// Supports assistés sans aucun passage choisi.
@@ -345,11 +347,14 @@ impl fmt::Display for Invalid {
             Self::MockSettings => {
                 "le nombre de questions va de 1 à 30, et la durée de 1 à 300 minutes"
             }
-            Self::TooManyExamples => "cette matière a déjà dix exemples",
-            Self::FilledMockCopy => "ce document est la copie d'un sujet blanc",
+            Self::TooManyExamples => {
+                "cette matière a déjà dix exemples pour cet enseignant et cette année"
+            }
+            Self::FilledMockCopy => "ce document vient d'un sujet blanc de Memora",
             Self::DocumentInUse => "ce document sert déjà d'exemple ou de copie d'une évaluation",
             Self::NoFilledCopy => "le document n'est rattaché à aucun sujet blanc",
             Self::MockComposed => "ce sujet blanc est déjà prêt",
+            Self::UnvalidatedCopy => "relis d'abord toutes les questions de cette copie",
             Self::MissingExample => "un exemple a été supprimé : prépare un nouveau sujet",
             Self::Unprintable => "le sujet contient un caractère qui ne s'imprime pas",
             Self::NoExcerpt => "aucun passage n'est choisi",

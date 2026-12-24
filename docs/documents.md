@@ -73,7 +73,7 @@ Retirer une page efface les questions. Supprimer le document ou l’évaluation 
 `usecases::mock_exams` va des exemples choisis à la copie remplie. Aucun écran, aucun fournisseur : la composition et la correction se testent avec le faux.
 
 1. `choose_example` choisit un document comme exemple d’une matière : un ancien sujet, ou une copie corrigée. Il ne compte qu’une fois son texte relu par l’élève.
-2. `format` relit ces exemples sur l’appareil, par des règles fixes : types de questions, nombre, total, durée. Chaque valeur porte son origine : `Observed` avec les documents où elle a été vue, `Declared` si l’élève l’a dite par `set_hints`, `Supposed` sinon. `frequency` donne « 3 exemples sur 4 », `asks` ce qu’il reste à demander sur le professeur, `is_generic` dit qu’aucun exemple ne confirme rien, et `notice` donne la phrase à montrer si tout ou partie est supposé. La durée n’est jamais supposée.
+2. `format` relit ces exemples sur l’appareil, par des règles fixes : types de questions, nombre, durée. Le total ne se lit jamais dans leur texte : il vient du barème de l’évaluation d’une copie corrigée. Chaque valeur porte son origine : `Observed` avec les documents où elle a été vue, `Declared` si l’élève l’a dite par `set_hints`, `Supposed` sinon. `frequency` donne « 3 exemples sur 4 », `asks` ce qu’il reste à demander sur le professeur, `is_generic` dit qu’aucun exemple ne confirme rien, et `notice` donne la phrase à montrer si tout ou partie est supposé. La durée n’est jamais supposée.
 3. `prepare` fige une commande : chapitres, notions, format et exemples du moment. Deux réglages seulement : la difficulté, et le nombre de questions ou la densité.
 4. `Purpose::Compose` suit le chemin des autres demandes, avec l’identifiant du sujet à la place de celui d’un document (`About`). Partent les textes relus des exemples figés, les titres des notions et la consigne (`Brief`) : matière, chapitres, types, nombre, total, durée et difficulté. Un exemple retiré depuis ne part plus : la demande est refusée. Si un nom, une notion ou un exemple change pendant l’attente, la réponse est jetée.
 5. `MockExam::student_pdf` et `answer_pdf` donnent deux fichiers. Le cœur ne les enregistre pas : le client les écrit où l’élève le demande.
@@ -85,7 +85,16 @@ Retirer une page efface les questions. Supprimer le document ou l’évaluation 
 
 **Note indicative.** `FilledCopy::total` refait la somme des points montrés. Il n’y a de total que si chaque question est sûre ou confirmée par l’élève ; sinon `ToVerify` liste celles à vérifier. Une correction n’est sûre que si la réponse citée se lit dans la copie, signes compris. Rien ne relie ce total à une évaluation, une moyenne ou un J. Un même document n’est jamais à la fois copie d’un sujet blanc et vraie copie ou exemple.
 
-Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, annule la composition en cours. Supprimer un sujet efface ses corrections et annule ses tâches ; les photos restent des documents. Pour #49 : les exemples restent choisis par matière et le format se recalcule à chaque lecture, donc une nouvelle copie l’affine sans rien perdre de ses sources.
+Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, annule la composition en cours. Supprimer un sujet efface ses corrections et annule ses tâches ; les photos restent des documents.
+
+## Affiner le format (#49)
+
+`usecases::mock_exams`, sans écran.
+
+- **Rangement.** Chaque exemple a une matière, un enseignant et une année scolaire (`Scope`). `format`, `hints`, `set_hints` et `prepare` portent sur l’enseignant actuel de la matière et l’année en cours. `Format::aside` liste les exemples rangés ailleurs ; `choose_example` les range de nouveau.
+- **Calcul.** Le format se relit des exemples à chaque appel. En ajouter ou en retirer un change le suivant. Un sujet déjà préparé garde le sien. Sans exemple, `is_generic`.
+- **Comparaison.** `compare` met une vraie copie validée face au dernier sujet blanc composé pour le même enseignant et la même année : types, nombre de questions, barème de chacune, total (celui de son évaluation), durée, part des points obtenus. Elle n’écrit rien.
+- **Sujets de Memora.** `choose_example` les refuse. Reconnus après coup, quand l’élève en relit le texte, ils passent dans `Format::generated` et ne comptent pas. La table `mock_papers` retient les documents reconnus, sans leur texte, même leur sujet supprimé.
 
 ## Supports assistés (#32)
 
