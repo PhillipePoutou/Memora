@@ -81,7 +81,7 @@ const APART: &[Sorted] = &[
     (
         "extractions",
         "",
-        "request_key document_id mock_id purpose analyst notice digest consented_utc state cause \
+        "request_key document_id mock_id draft_id purpose analyst notice digest consented_utc state cause \
          reference attempts next_utc",
     ),
     (
@@ -127,6 +127,22 @@ const APART: &[Sorted] = &[
         "mock_gradings",
         "",
         "document_id origin version document_version text_version content",
+    ),
+    // Brouillons de supports (#32) : seuls les supports validés partent, comme saisis.
+    (
+        "support_drafts",
+        "",
+        "id course_id version created_utc updated_utc formats notions dropped",
+    ),
+    (
+        "support_draft_excerpts",
+        "",
+        "draft_id position document_id text",
+    ),
+    (
+        "support_draft_items",
+        "",
+        "id draft_id position excerpt quote notion_id content edited support_id",
     ),
     // Import de Pronote (#27) : accord, connexion et correspondances restent ici.
     (

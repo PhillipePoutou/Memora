@@ -26,6 +26,7 @@ use crate::{
         picture::Picture,
         profile::{Invalid, ProfileId},
         redaction,
+        support_draft::{self, Format, Proposed},
     },
 };
 
@@ -39,17 +40,21 @@ pub enum Stamp {
     /// Commande d'un sujet blanc, figée. Une page changée ou un exemple supprimé annule
     /// la tâche dans la même transaction.
     Plan,
+    /// Brouillon de supports. Sa sélection est fixe : il n'est valable que si elle est
+    /// encore entièrement dans ses sources.
+    Excerpts,
 }
 
-/// Document prêt à être masqué, ou copie prête à être analysée, lu d'un seul tenant.
+/// Document prêt à être masqué, copie ou passages prêts à partir, lus d'un seul tenant.
 pub struct Outgoing {
     pub stamp: Stamp,
-    /// `None` si l'image ou les zones d'une page ne se relisent plus. Vide pour une copie.
+    /// `None` si l'image ou les zones d'une page ne se relisent plus. Vide sans image.
     pub pages: Option<Vec<(PageId, Picture, PageEdit)>>,
     pub texts: Vec<Untrusted>,
     pub notions: Vec<(NotionId, String)>,
     pub brief: Option<Brief>,
     pub paper: Vec<Asked>,
+    pub formats: Vec<Format>,
 }
 
 /// Suite d'une tâche, à écrire si elle est encore là où elle a été lue.
@@ -69,6 +74,8 @@ pub enum Step {
     /// Correction d'un sujet blanc, aux mêmes conditions.
     Grade(Stamp, Vec<Mark>),
     Compose(Vec<MockQuestion>),
+    /// Suggestions plausibles, à trier en les enregistrant. Le brouillon est relu avant.
+    Propose(Vec<Proposed>),
     Fail(Cause),
 }
 
@@ -113,7 +120,7 @@ pub trait Extractions {
         outgoing: &Outgoing,
         now_utc: i64,
     ) -> Result<Write<Task>, Self::Error>;
-    /// Dernière tâche du document. `Ok(None)` si le document n'existe pas.
+    /// Dernière tâche de ce document ou brouillon. `Ok(None)` s'il n'existe pas.
     fn last_extraction(
         &self,
         owner: &ProfileId,
@@ -229,6 +236,7 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
         notions: titles.collect(),
         brief: outgoing.brief.clone(),
         paper: outgoing.paper.clone(),
+        formats: outgoing.formats.clone(),
     })
 }
 
@@ -240,6 +248,8 @@ fn redacted(outgoing: &Outgoing) -> Option<Material> {
 /// les noms de la matière et des chapitres.
 /// Pour [`Purpose::Grade`], c'est la copie d'un sujet blanc : partent son texte relu, le
 /// sujet et ses réponses attendues.
+/// Pour [`Purpose::Propose`], `about` est un brouillon de supports : seuls partent ses
+/// passages, les titres des notions choisies et les formats.
 pub fn preview<S: Extractions>(
     store: &S,
     analyst: Option<&dyn Analyst>,
@@ -281,7 +291,7 @@ pub fn request<S: Extractions>(
     written(store.insert_extraction(owner, consent, &outgoing, now_utc))
 }
 
-/// Dernière tâche du document, s'il y en a eu une.
+/// Dernière tâche du document ou du brouillon, s'il y en a eu une.
 pub fn status<S: Extractions>(
     store: &S,
     owner: &ProfileId,
@@ -360,7 +370,7 @@ fn exchange<S: Extractions>(
     let outgoing = store.load_outgoing(owner, &task.about, task.purpose);
     let outgoing = match outgoing.map_err(Error::Storage)? {
         Write::Done(outgoing) => outgoing,
-        // Copie détachée, ou texte à relire.
+        // Copie détachée, texte à relire, ou passage disparu.
         Write::Refused(_) => return fail(&task, Cause::Changed),
         Write::Missing | Write::Stale => return Ok(None),
     };
@@ -446,6 +456,10 @@ fn exchange<S: Extractions>(
                         mock_exam::composed(raw, brief, &notions, &outgoing.texts)
                             .map_or_else(Step::Fail, Step::Compose)
                     })
+                }
+                (Purpose::Propose, Answer::Supports(raw)) => {
+                    let (texts, notions) = (outgoing.texts.len(), outgoing.notions.len());
+                    support_draft::plausible(&raw, texts, notions).then_some(Step::Propose(raw))
                 }
                 _ => None,
             };

@@ -127,6 +127,34 @@ impl Check<'_> {
     }
 }
 
+/// Crée la fiche et ses liaisons dans la transaction de l'appelant.
+pub(super) fn create(
+    db: &Connection,
+    owner: &ProfileId,
+    subject: &SubjectId,
+    sheet: &Sheet,
+    links: &[Target],
+) -> Result<Write<Support>> {
+    if !exists(db, "subjects", owner, subject.as_str())? {
+        return Ok(Write::Missing);
+    }
+    for target in links {
+        done!(target_in(db, owner, target, subject));
+    }
+    let id: String = db.query_row(
+        "INSERT INTO supports(profile_id, subject_id, kind) VALUES (?, ?, 'sheet')
+         RETURNING id",
+        [owner.as_str(), subject.as_str()],
+        |r| r.get(0),
+    )?;
+    let blocks = stored(db, owner, &id, sheet)?;
+    write_version(db, owner, &id, 1, sheet, &blocks)?;
+    for target in links {
+        link(db, owner, &id, target)?;
+    }
+    require_support(db, owner, &id).map(Write::Done)
+}
+
 impl Sheets for Store {
     type Error = StoreError;
 
@@ -137,26 +165,7 @@ impl Sheets for Store {
         sheet: &Sheet,
         links: &[Target],
     ) -> Result<Write<Support>> {
-        self.committed(|db| {
-            if !exists(db, "subjects", owner, subject.as_str())? {
-                return Ok(Write::Missing);
-            }
-            for target in links {
-                done!(target_in(db, owner, target, subject));
-            }
-            let id: String = db.query_row(
-                "INSERT INTO supports(profile_id, subject_id, kind) VALUES (?, ?, 'sheet')
-                 RETURNING id",
-                [owner.as_str(), subject.as_str()],
-                |r| r.get(0),
-            )?;
-            let blocks = stored(db, owner, &id, sheet)?;
-            write_version(db, owner, &id, 1, sheet, &blocks)?;
-            for target in links {
-                link(db, owner, &id, target)?;
-            }
-            require_support(db, owner, &id).map(Write::Done)
-        })
+        self.committed(|db| create(db, owner, subject, sheet, links))
     }
 
     fn load_sheet(

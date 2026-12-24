@@ -55,6 +55,7 @@ L'horloge est un instant donné à chaque appel et le fuseau celui du profil fic
 | T16 | Isolation entre profils de l'appareil | #3 | stockage | automatisé | `tests/privacy.rs::a_forged_identifier_reaches_no_profile`, `tests/support.rs::another_profile_reaches_nothing`, `tests/sheet.rs::another_profile_reaches_no_sheet` |
 | T16 | Document d'un autre profil de l'appareil, et sa suppression | #28 | stockage | automatisé | `tests/document.rs::t16_another_profile_reaches_no_document_and_the_owner_can_delete_it`, `tests/extraction.rs::t16_another_profile_reaches_no_extraction`, `tests/document.rs::a_deleted_document_leaves_nothing_in_the_file` |
 | T16 | Copie corrigée d'un autre profil de l'appareil | #30 | stockage | automatisé | `tests/marked_copy.rs::t16_another_profile_reaches_no_copy` |
+| T16 | Brouillon de supports d'un autre profil de l'appareil | #32 | stockage | automatisé | `tests/support_draft.rs::t16_another_profile_reaches_no_draft` |
 | T16 | Document d'un autre compte | #43, #44 | intégration | en attente | Aucun document n’est envoyé au service. L’isolation des comptes et des profils est vérifiée par le job « serveur » |
 | T16 | Sujet blanc d'un autre profil de l'appareil | #31 | stockage | automatisé | `tests/mock_exam.rs::t16_another_profile_reaches_no_subject` |
 | T16 | Profil d'enseignant et copies d'un autre élève, même matière et même enseignant | #49 | stockage | automatisé | `tests/mock_exam.rs::another_student_of_the_same_teacher_sees_nothing` |

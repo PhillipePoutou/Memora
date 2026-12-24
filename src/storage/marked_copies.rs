@@ -172,6 +172,7 @@ pub(super) fn assessable(
             .collect(),
         brief: None,
         paper: Vec::new(),
+        formats: Vec::new(),
     }))
 }
 

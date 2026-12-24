@@ -92,9 +92,10 @@ fn shape(schema: i64) -> Option<&'static [Spec]> {
         20 => Some(SCHEMA_20),
         // Le schéma 22 n'ajoute que les brouillons de cours, qui restent sur l'appareil.
         21 | 22 => Some(SCHEMA_21),
-        // Le schéma 24 n'ajoute que les copies corrigées, et le 25 que les sujets blancs,
-        // puis leur rangement par enseignant et année. Ils restent sur l'appareil aussi.
-        23..=26 => Some(SCHEMA_23),
+        // Le schéma 24 n'ajoute que les copies corrigées, le 25 que les sujets blancs, le 26 que
+        // les brouillons de supports, et le 27 que le rangement des exemples par enseignant et
+        // année. Ils restent sur l'appareil aussi.
+        23..=27 => Some(SCHEMA_23),
         _ => None,
     }
 }
@@ -1305,8 +1306,8 @@ mod tests {
                 "active_profile",
             );
             // Ce qui ne concerne que cet appareil et son compte. L'analyse (#28) et les
-            // brouillons de cours (#29) y restent aussi, comme les copies corrigées (#30)
-            // et les sujets blancs (#31).
+            // brouillons de cours (#29) y restent aussi, comme les copies corrigées
+            // (#30), les sujets blancs (#31) et les brouillons de supports (#32).
             tables.retain(|table| {
                 !["account_links", "settled_lines", "course_drafts"].contains(&table.as_str())
                     && !table.starts_with("sync_")
@@ -1314,6 +1315,7 @@ mod tests {
                     && !table.starts_with("cop")
                     && !table.starts_with("mock_")
                     && !table.starts_with("format_")
+                    && !table.starts_with("support_draft")
             });
             let mut listed: Vec<String> = specs.iter().map(|spec| spec.name.to_owned()).collect();
             tables.sort();

@@ -591,6 +591,7 @@ pub(super) fn composable(
         notions,
         brief: Some(mock.plan.brief(mock.subject, chapters)),
         paper: Vec::new(),
+        formats: Vec::new(),
     }))
 }
 
@@ -719,6 +720,7 @@ pub(super) fn gradable(
         notions: Vec::new(),
         brief: None,
         paper: copy.mock.questions.iter().map(Asked::from).collect(),
+        formats: Vec::new(),
     }))
 }
 

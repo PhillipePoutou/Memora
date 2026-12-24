@@ -529,8 +529,8 @@ fn dump(db: &TempDb) -> Vec<(String, Vec<Vec<Value>>)> {
 
 /// Lignes d'un profil, sans son identifiant, qui seul change à la restauration. Le
 /// profil actif, le rattachement à un compte, la synchronisation (`tests/account.rs`,
-/// `tests/sync.rs`), l'analyse des documents, les brouillons de cours, les copies
-/// corrigées et les sujets blancs restent sur l'appareil.
+/// `tests/sync.rs`), l'analyse des documents, les brouillons de cours et de supports, les
+/// copies corrigées et les sujets blancs restent sur l'appareil.
 fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
     let owner = Value::Text(owner.as_str().to_owned());
     dump(db)
@@ -548,6 +548,7 @@ fn content(db: &TempDb, owner: &ProfileId) -> Vec<(String, Vec<Vec<Value>>)> {
                 && !table.starts_with("cop")
                 && !table.starts_with("mock_")
                 && !table.starts_with("format_")
+                && !table.starts_with("support_draft")
         })
         .map(|(table, rows)| {
             let rows = rows
@@ -1479,8 +1480,9 @@ fn results_awaiting_a_choice_travel_with_the_profile() {
 
 /// Archives écrites par le premier schéma, par celui des fiches en blocs, par celui
 /// des préparations, par ceux des rappels, du rattachement, des documents, de l'import
-/// scolaire, de la synchronisation, des copies corrigées et des sujets blancs, que toute version
-/// suivante doit savoir restaurer. Données fictives.
+/// scolaire, de la synchronisation, des copies corrigées, des sujets blancs, des supports
+/// assistés et du format par enseignant, que toute version suivante doit savoir restaurer.
+/// Données fictives.
 #[test]
 fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(15, include_bytes!("data/schema-15.memora"));
@@ -1494,6 +1496,8 @@ fn an_archive_of_an_earlier_schema_is_still_restored() {
     still_restored(23, include_bytes!("data/schema-23.memora"));
     still_restored(24, include_bytes!("data/schema-24.memora"));
     still_restored(25, include_bytes!("data/schema-25.memora"));
+    still_restored(26, include_bytes!("data/schema-26.memora"));
+    still_restored(27, include_bytes!("data/schema-27.memora"));
 }
 
 fn still_restored(schema: i64, bytes: &[u8]) {
@@ -1529,7 +1533,7 @@ fn write_reference_archive() {
     disputed(&db, &owner);
     with_document(&store, &owner);
     let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-25.memora.new");
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/schema-27.memora.new");
     backup::export(&store, &owner, J0, Pictures::WithDocuments, &path).unwrap();
 }
 
@@ -2168,7 +2172,17 @@ fn documents_leave_only_when_asked() {
              INSERT INTO mock_copies VALUES ('{0}', '{1}', '{2}', 'ZZBLANC');
              INSERT INTO mock_gradings(profile_id, document_id, origin, version,
                  document_version, content)
-             VALUES ('{0}', '{1}', 'student', 1, 1, '\"ZZPOINTS\"')",
+             VALUES ('{0}', '{1}', 'student', 1, 1, '\"ZZPOINTS\"');
+             INSERT INTO courses(id, profile_id, chapter_id, day)
+             VALUES ('{2}', '{0}', '{2}', '2026-12-21');
+             INSERT INTO support_drafts(id, profile_id, course_id, created_utc, updated_utc,
+                 formats, notions)
+             VALUES ('ZZSUPPORTS', '{0}', '{2}', 0, 0, '[]', '[]');
+             INSERT INTO support_draft_excerpts
+             VALUES ('{0}', 'ZZSUPPORTS', 0, '{1}', 'ZZPASSAGE');
+             INSERT INTO support_draft_items(profile_id, draft_id, position, excerpt, quote,
+                 content)
+             VALUES ('{0}', 'ZZSUPPORTS', 0, 0, 'ZZEXTRAIT', 'ZZSUGGESTION')",
             owner.as_str(),
             id.as_str(),
             "f".repeat(32)
@@ -2190,6 +2204,10 @@ fn documents_leave_only_when_asked() {
         "ZZPOINTS",
         "mock_",
         "format_",
+        "ZZSUPPORTS",
+        "ZZPASSAGE",
+        "ZZEXTRAIT",
+        "ZZSUGGESTION",
     ] {
         assert!(!written.contains(absent), "{absent}");
     }

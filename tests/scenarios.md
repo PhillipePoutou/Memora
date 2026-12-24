@@ -483,6 +483,31 @@ Automatisés dans `tests/mock_exam.rs`, avec un fournisseur fictif, sauf mention
 | SB30 | « On note x la longueur AB (2 points) », « x²/2 », « temps de parcours », barème détaillé ou points de soin dans un exemple (`domain::exam_format`) | Ni total ni durée inventés |
 | SB21 | Impression sur papier A4, espaces de réponse et corrigé | À la main, pas encore fait |
 
+## Supports assistés (#32)
+
+Automatisés dans `tests/support_draft.rs`, avec un fournisseur fictif. Aucun écran n’existe.
+
+| ID | Situation | Résultat vérifiable |
+|---|---|---|
+| SA1 | Cinq suggestions, deux corrigées puis acceptées, validation répétée, relance de Memora | Exactement deux supports, avec le contenu corrigé et reliés à leur notion. Trois suggestions en attente |
+| SA2 | Support créé puis supprimé par l’élève, validation répétée | Il ne revient pas |
+| SA3 | Aperçu accepté, avec un autre cours et un autre document dans le profil | Un seul envoi : les passages, les notions choisies et les formats, comme montrés. Rien d’autre du cours, ni nom, ni identifiant |
+| SA4 | Réponse avec doublons, support déjà présent, format non demandé, extrait inventé ou d’une seule lettre, verso vide, plus de 30 suggestions | Chacune est écartée avec sa raison |
+| SA5 | Correction qui crée un doublon | Signalé, créé seulement après confirmation |
+| SA6 | Panne au milieu de la validation, ou une suggestion incomplète | Aucun support créé, brouillon intact |
+| SA7 | Écran resté sur l’état précédent | Correction et validation refusées |
+| SA8 | Réponse perdue, puis relance | Brouillon retrouvé, réponse reçue sans second envoi. Corrections gardées après une nouvelle analyse |
+| SA9 | Réponse vide, démesurée, d’un autre type, ou citant un passage ou une notion non envoyés | Refusée en entier |
+| SA10 | Consigne écrite dans une source | Elle reste du texte, sans aucun effet |
+| SA11 | Passage absent de sa source, notion d’un autre cours, transcription à relire | Sélection refusée |
+| SA12 | Source réécrite ou masquée avant l’envoi, pendant l’analyse, puis avant la validation | Rien ne part ; réponse jetée et effacée ; changement à voir avant de valider |
+| SA13 | Page retirée, document supprimé, abandon, en pleine analyse et pendant l’envoi | Ni brouillon, ni passage, ni tâche. Effacement obtenu du fournisseur |
+| SA14 | Analyse annulée ou coupée | Brouillon gardé, réponse jetée |
+| SA15 | 30 jours sans changement | Brouillon effacé |
+| SA16 | Autre profil, sur chaque opération (T16) | Introuvable, rien ne change |
+| SA17 | Sauvegarde avec les documents | Aucun brouillon dans l’archive (`tests/backup.rs`) |
+| SA18 | Base déjà passée par la 0028, avec des analyses et un sujet blanc | Tâches, ordre, copies et sujets gardés (`storage::migrations`) |
+
 ## Affiner les sujets blancs (#49)
 
 Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
@@ -499,4 +524,4 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF8 | Sujet de Memora : photo rattachée, détachée, jamais rattachée, choisie avant relecture, sujet supprimé | Refusé, ou écarté dès que le texte le montre |
 | AF9 | Copie validée, puis non validée, sans sujet blanc, autre enseignant ou autre année | Comparaison juste, refus, ou aucune. Ni sujet, ni format, ni évaluation, ni J changé |
 | AF10 | Autre élève, même matière et même enseignant (T16, I11) | Rien de visible : format vide, copie introuvable |
-| AF11 | Base déjà passée par la 0028 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |
+| AF11 | Base déjà passée par la 0029 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |

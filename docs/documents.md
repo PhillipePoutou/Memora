@@ -96,9 +96,22 @@ Masquer, retirer ou supprimer un exemple, ou le donner à une autre matière, an
 - **Comparaison.** `compare` met une vraie copie validée face au dernier sujet blanc composé pour le même enseignant et la même année : types, nombre de questions, barème de chacune, total, durée, part des points obtenus. Elle n’écrit rien.
 - **Sujets de Memora.** `choose_example` les refuse. Reconnus après coup, quand l’élève en relit le texte, ils passent dans `Format::generated` et ne comptent pas. La table `mock_papers` retient les documents reconnus, sans leur texte, même leur sujet supprimé.
 
+## Supports assistés (#32)
+
+`usecases::support_drafts` propose des cartes recto-verso, des textes à trous et des fiches à partir de passages choisis. Aucun écran, aucun fournisseur : tout se teste avec le faux.
+
+1. `start` enregistre la sélection : un cours, des passages, les notions du cours auxquelles relier les suggestions, et les formats voulus. Un passage est une partie du résumé de ce cours, ou du texte **relu par l’élève** d’un de ses documents. Rien ne part.
+2. L’analyse suit le même chemin que les autres avec `Purpose::Propose` : aperçu, accord, tâche. Elle porte sur le brouillon (`About::Supports`) et non sur un document. Seuls partent les passages choisis, les titres des notions choisies et les formats. Si un passage n’est plus dans sa source, ou si une notion choisie a disparu, rien ne part ; après l’envoi, la réponse est jetée.
+3. Chaque suggestion cite son passage et un extrait exact de ce passage, de 12 caractères au moins s’il n’est pas le passage entier. Celles à écarter le sont une par une, et `SupportDraft::dropped` dit lesquelles et pourquoi : brouillon plein (`Limit`), semblable à une autre suggestion (`Duplicate`) ou à un support de la matière (`Existing`, avec ce support), extrait introuvable (`Unsourced`), format non demandé (`Format`), incomplète (`Incomplete`). Une réponse vide, démesurée, ou qui cite un passage ou une notion non envoyés est refusée en entier.
+4. `edit` corrige une suggestion, même encore incomplète, et `remove` la retire. `Suggestion::twin` montre un doublon apparu depuis. Une nouvelle analyse du même brouillon ajoute ses suggestions sans toucher aux corrections. Elle peut reproposer l’original d’une suggestion corrigée ou retirée.
+5. `accept` crée les supports des seules suggestions choisies, comme la saisie manuelle, reliés à leur notion ou à défaut au cours. Tout ou rien, dans une transaction. Un doublon demande une confirmation. Chaque suggestion garde l’identifiant de son support : répéter la validation, même après un arrêt brutal, rend les mêmes supports et ne recrée pas celui que l’élève a supprimé.
+6. `list` retrouve les brouillons après une panne, `discard` en abandonne un. Les supports déjà créés restent.
+
+Un passage réécrit ou une notion disparue depuis se signale (`outdated`) : un écran qui ne l’a pas montré ne peut plus valider. Supprimer un document ou en retirer une page efface les brouillons qui le citent, même en pleine analyse, et l’effacement est demandé au fournisseur. Un cours qui disparaîtrait de la base aussi, même si rien ne le permet aujourd’hui. Un brouillon est effacé 30 jours après son dernier changement, au premier `open` ou `list` suivant.
+
 ## Ajouter un fournisseur, ou une demande
 
 - Fournisseur : implémenter `analysis::Analyst` dans une crate à part, comme `memora-pronote`. Le cœur reste sans réseau. Conditions préalables : I12 et les [contrôles avant mise en service](confidentialite.md#contrôles-avant-toute-mise-en-service).
 - #29 lit le texte du cahier par `Purpose::Transcribe` et en tire son [brouillon](#brouillon-de-cours-29).
 - Une version qui ne connaît pas un type de demande le laisse en base, sans retenir les tâches suivantes, et l’abandonne après 24 heures.
-- #32 ajoute une valeur à `Purpose` et à `Answer`, comme #30 et #31. Accord, empreinte, file, reprise et effacement ne changent pas. Une tâche porte sur un document ou un sujet blanc (`About`) : une autre cible demande une valeur de plus et une migration.
+- Une nouvelle demande ajoute une valeur à `Purpose` et à `Answer`, comme #30, #31 et #32. Accord, empreinte, file, reprise et effacement ne changent pas. Une tâche porte sur un document, un sujet blanc ou un brouillon de supports (`About`) : une autre cible demande une valeur et une colonne d’`extractions` de plus. Cette table se refait alors avec toutes celles qui en dépendent, et avec son déclencheur `extraction_lost` (voir la migration 0029).

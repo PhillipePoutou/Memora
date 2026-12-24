@@ -160,7 +160,7 @@ fn bullet(line: &str) -> Option<&str> {
 
 /// Au plus `max` caractères, coupés entre deux mots si possible. Un caractère affiché
 /// n'est jamais fendu, et ses accents empilés comptent dans la borne.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     let mut count = 0;
     let Some((end, _)) = text.grapheme_indices(true).find(|(_, grapheme)| {
         count += grapheme.chars().count();
