@@ -525,3 +525,5 @@ Automatisés dans `tests/mock_exam.rs`, sauf mention. Aucun écran n’existe.
 | AF9 | Copie validée, puis non validée, sans sujet blanc, autre enseignant ou autre année | Comparaison juste, refus, ou aucune. Ni sujet, ni format, ni évaluation, ni J changé |
 | AF10 | Autre élève, même matière et même enseignant (T16, I11) | Rien de visible : format vide, copie introuvable |
 | AF11 | Base déjà passée par la 0029 (`storage::migrations`) | Exemples et indications gardés et rangés. Rien n’est noté au journal de synchronisation |
+| AF12 | Points d’un exercice sans numéro écrits autrement : « /10 », « 10 points », « (sur 10) », « (10 p.) », « dont 2 de bonus » (`domain::exam_format`) | Ni total ni nombre de questions. « Note : …/20 » reste lu, « Note : …/10 » trop petit ne l’est pas |
+| AF13 | Évaluation d’une copie déplacée dans l’année, avec dix exemples déjà choisis | Dix exemples au plus, les derniers choisis |

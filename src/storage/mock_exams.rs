@@ -453,12 +453,15 @@ fn format(db: &Connection, owner: &ProfileId, subject: &SubjectId, scope: Scope)
     let papers = own_papers(db, owner)?;
     let (mut samples, mut unread) = (Vec::new(), Vec::new());
     let (mut aside, mut generated) = (Vec::new(), Vec::new());
+    let mut kept = 0;
     for (id, chosen) in examples(db, owner, subject)? {
         let copy = marked_copies::read_copy(db, owner, &id)?;
-        if !scoped(copy.as_ref(), chosen).matches(&scope) {
+        // Une évaluation déplacée peut amener ici plus d'exemples qu'il ne s'en choisit.
+        if kept == MAX_EXAMPLES || !scoped(copy.as_ref(), chosen).matches(&scope) {
             aside.push(id);
             continue;
         }
+        kept += 1;
         let texts = verified(db, owner, &id)?.map(passages);
         if is_generated(db, owner, &id, texts.as_deref().unwrap_or(&[]), &papers)? {
             generated.push(id);

@@ -1427,6 +1427,27 @@ fn past_examples_leave_room_for_the_new_teacher() {
     assert_eq!(desk.format().examples, [more]);
 }
 
+/// Une évaluation déplacée dans l'année n'y fait pas entrer un onzième exemple.
+#[test]
+fn a_moved_exam_never_exceeds_the_limit() {
+    let desk = Desk::new("refine-moved");
+    let exam = desk.exam("2026-05-18", None);
+    let old = desk.real_copy(&exam, REAL, &[500; 4], true);
+    desk.choose(&old, NOW).unwrap();
+    let recent: Vec<_> = (0..MAX_EXAMPLES)
+        .map(|_| desk.example("1. Citer"))
+        .collect();
+    let mut details = exam.details.clone();
+    details.date = "2026-12-18".parse().unwrap();
+    exams::update(&desk.store, &desk.owner, &exam.id, exam.version, details).unwrap();
+    let seen = desk.format();
+    assert_eq!(seen.examples.len(), MAX_EXAMPLES);
+    assert!(recent.iter().all(|id| seen.examples.contains(id)));
+    assert_eq!(seen.aside, [old]);
+    let sent = desk.prepare(Settings::default()).plan.format.examples;
+    assert_eq!(sent, seen.examples);
+}
+
 /// Un sujet de Memora n'apprend jamais rien au profil, par aucun chemin.
 #[test]
 fn a_subject_made_by_memora_never_feeds_the_format() {
