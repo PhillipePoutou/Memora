@@ -8,7 +8,7 @@ Le cœur et les services sont prêts. **Aucun écran n’existe**, et aucun clie
 |---|---|
 | 1. Montrer ce qui part et ce qui reste | `removal::preview` |
 | 2. Proposer une sauvegarde | `backup::export`. `Content::saved` dit ce qu’elle garde, ce qu’elle ne garde qu’avec les documents, et ce qui est perdu dans tous les cas : copies corrigées, exemples de contrôles, sujets blancs, brouillons. Les images des fiches suivent le choix `Pictures` |
-| 3. Signaler la copie en ligne | `Preview::link`, `unsent` et `withdrawal_unsent` |
+| 3. Signaler la copie en ligne | `Preview::link`, `unsent` et `withdrawal_unsent`. Ne jamais la présenter comme une sauvegarde : elle peut être vide ou partielle, même avec `unsent` à zéro |
 | 4. Fermer ce qui travaille pour ce profil | Séance ouverte, analyse, échange, et session Pronote : encore ouverte, elle pourrait enregistrer un nouveau jeton après coup |
 | 5. Au geste de l’élève seulement | `Preview::confirm`, puis `removal::remove` |
 | 6. Aussitôt après, et à chaque lancement | `removal::finish`, hors du fil d’affichage. La base est verrouillée pendant sa réécriture : attendre la fin avant de laisser écrire l’élève |

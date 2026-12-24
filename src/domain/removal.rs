@@ -72,7 +72,9 @@ pub struct Preview {
     /// compte (`Client::erase` de `memora-sync`). `None` : rattachement illisible, qui
     /// n'empêche pas de supprimer.
     pub link: Option<Link>,
-    /// Objets changés ici que le service n'a pas reçus : ils seront perdus.
+    /// Objets changés ici que le service n'a pas reçus : ils seront perdus. Zéro ne veut pas
+    /// dire que tout est en ligne : sans accord de synchronisation, rien n'est compté, et
+    /// documents, copies ou emploi du temps ne partent jamais.
     pub unsent: u64,
     /// Un retrait d'accord, avec ou sans effacement en ligne, n'est pas encore arrivé au
     /// service. Supprimer maintenant l'abandonne : proposer d'abord un échange.
