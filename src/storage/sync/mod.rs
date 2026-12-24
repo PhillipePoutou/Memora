@@ -793,6 +793,15 @@ impl Syncs for Store {
 
     fn settle(&self, owner: &ProfileId) -> Result<Settled> {
         let tx = self.writing()?;
+        // Profil supprimé (#130) ou rattachement oublié pendant l'échange : rien à ranger.
+        let followed: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_profiles WHERE profile_id = ?)",
+            [owner.as_str()],
+            |r| r.get(0),
+        )?;
+        if !followed {
+            return Ok(Settled::Done);
+        }
         let settled = apply::settle(&tx, owner)?;
         if settled == Settled::Done {
             tx.commit()?;

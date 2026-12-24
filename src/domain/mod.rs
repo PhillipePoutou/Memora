@@ -36,6 +36,7 @@ pub mod program;
 pub mod redaction;
 pub mod redistribution;
 pub mod reminder;
+pub mod removal;
 pub mod reschedule;
 pub mod review;
 pub mod school_import;

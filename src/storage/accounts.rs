@@ -120,7 +120,7 @@ fn profile(db: &Connection, owner: &ProfileId) -> Result<Option<(i64, String)>> 
 }
 
 /// Clé de la demande et rattachement.
-fn read(db: &Connection, owner: &ProfileId) -> Result<Option<(String, Link)>> {
+pub(super) fn read(db: &Connection, owner: &ProfileId) -> Result<Option<(String, Link)>> {
     let found: Option<(String, String, Option<String>)> = db
         .query_row(
             "SELECT request_key, account_id, remote_id FROM account_links WHERE profile_id = ?",

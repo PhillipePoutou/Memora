@@ -81,7 +81,8 @@ fn a_forged_identifier_reaches_no_profile() {
 
 /// Règle de l'ADR 001, vérifiée aussi pour les tables des migrations à venir.
 /// Une relation sans clé étrangère déclarée échappe à ce test. Une table virtuelle
-/// (index de recherche) y échoue : l'exempter ici après avoir vérifié son accès.
+/// (index de recherche) y échoue : l'exempter ici après avoir vérifié son accès. Exemptées :
+/// les suites d'une suppression (#130), qui ne portent aucun contenu (`tests/removal.rs`).
 #[test]
 fn every_table_belongs_to_a_profile() {
     let db = TempDb::new("owner");
@@ -94,7 +95,8 @@ fn every_table_belongs_to_a_profile() {
     };
     let tables = names(
         "SELECT name FROM sqlite_schema
-         WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?",
+         WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> ?
+             AND name NOT IN ('profile_removals', 'orphan_erasures')",
         "profiles",
     );
     assert!(!tables.is_empty());

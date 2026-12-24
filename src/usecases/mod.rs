@@ -30,6 +30,7 @@ pub mod priority;
 pub mod profiles;
 pub mod redistribution;
 pub mod reminders;
+pub mod removal;
 pub mod reschedule;
 pub mod review;
 pub mod school_import;
