@@ -73,7 +73,7 @@ jobs:
   # Sous Windows, les essais attendent surtout les écritures forcées sur le disque, qui se
   # font à la file : lancer plus de fils n'y change rien. Ils sont donc répartis sur
   # plusieurs machines (#56). La part `sync` porte le plus long groupe, seul ; les autres
-  # se partagent tout le reste, lu dans Cargo pour qu'aucun nouveau fichier ne manque.
+  # se partagent tout le reste, lu dans Cargo pour qu'aucun nouveau fichier de tests/ ne manque.
   essais-windows:
     name: essais Windows (${{ matrix.part }})
     runs-on: windows-latest
@@ -81,10 +81,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Les parts numérotées vont de 0 à PARTS - 1.
+        # `sync`, puis des numéros qui se suivent à partir de 0.
         part: [sync, 0, 1, 2]
-    env:
-      PARTS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,11 +100,14 @@ jobs:
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
           PART: ${{ matrix.part }}
+          TOTAL: ${{ strategy.job-total }}
         run: |
           if [ "$PART" = sync ]; then
             cargo test -p memora --locked --test sync
             exit
           fi
+          # Toutes les parts sauf `sync` : compté dans la matrice, rien à tenir à jour.
+          parts=$((TOTAL - 1))
           liste=$(cargo metadata --no-deps --locked --format-version 1 |
             jq -r '.packages[] | select(.name == "memora") | .targets[]
                    | select(.kind == ["test"] and .name != "sync") | .name' |
@@ -114,7 +115,7 @@ jobs:
           cibles=()
           rang=0
           for nom in $liste; do
-            if (( rang % PARTS == PART )); then cibles+=(--test "$nom"); fi
+            if (( rang % parts == PART )); then cibles+=(--test "$nom"); fi
             rang=$((rang + 1))
           done
           test ${#cibles[@]} -gt 0
