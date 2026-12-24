@@ -868,12 +868,19 @@ fn future_pair() -> (Rc<RefCell<Cloud>>, Device, Device, Lesson) {
 }
 
 #[test]
-fn a_corrected_course_date_beats_a_move_or_an_open_session_made_elsewhere() {
-    for first in [true, false] {
+fn a_corrected_course_date_keeps_the_day_chosen_elsewhere_if_it_still_holds() {
+    let cases = [true, false].into_iter().flat_map(|first| {
+        // Une date choisie après le nouveau J0 reste, une date antérieure non.
+        [
+            (first, "2027-01-25", "2027-01-25"),
+            (first, "2027-01-24", "2027-02-10"),
+        ]
+    });
+    for (first, chosen, corrected) in cases {
         let (cloud, a, b, l) = future_pair();
-        redate(&a, &l.course, "2026-12-21");
-        // L'autre appareil, sans le savoir, touche au J erroné.
-        let shown = reschedule::preview(&b.store, &b.owner, &l.cycle, date("2027-01-25"), on(0));
+        redate(&a, &l.course, corrected);
+        // L'autre appareil, sans le savoir, déplace le J erroné.
+        let shown = reschedule::preview(&b.store, &b.owner, &l.cycle, date(chosen), on(0));
         reschedule::confirm(&b.store, &b.owner, &shown.unwrap(), true, on(0)).unwrap();
         if first {
             a.sync(&cloud);
@@ -883,16 +890,18 @@ fn a_corrected_course_date_beats_a_move_or_an_open_session_made_elsewhere() {
             converge(&cloud, &a, &b);
         }
         let cycle = a.cycle(&l.cycle);
-        let day = date("2026-12-21");
-        assert_eq!((cycle.start, cycle.due), (day, Some(day)), "{first}");
+        let due = date(chosen).max(date(corrected));
+        assert_eq!(
+            (cycle.start, cycle.due),
+            (date(corrected), Some(due)),
+            "{first}"
+        );
     }
 }
 
 #[test]
 fn a_session_validated_elsewhere_keeps_its_j0() {
     let (cloud, a, b, l) = pair();
-    let c = Device::other().agree();
-    c.sync(&cloud);
     redate(&a, &l.course, "2026-12-10");
     converge(&cloud, &a, &b);
     assert_eq!(b.cycle(&l.cycle).start, date("2026-12-21"));

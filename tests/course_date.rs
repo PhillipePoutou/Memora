@@ -240,6 +240,29 @@ fn a_redistributed_j0_goes_back_to_the_corrected_day() {
     d.correct(&course, 4);
     d.dates(&id, 4, 4);
     assert_eq!(d.postponed(&id), None);
+    // Corrigé vers un jour plein : le plafond propose de nouveau de le déplacer.
+    d.correct(&course, 1);
+    let again = redistribution::preview(&d.store, &d.owner, on(0)).unwrap();
+    assert!(again.moves.iter().any(|m| m.item.card.cycle_id == id));
+}
+
+#[test]
+fn putting_the_old_date_back_undoes_the_correction() {
+    let d = Desk::new("date-undone");
+    let (course, id) = d.followed("Cours", 30);
+    for chosen in [None, Some(35)] {
+        if let Some(chosen) = chosen {
+            d.choose(&id, chosen);
+        }
+        let before = (d.cycle(&id), d.postponed(&id));
+        d.correct(&course, 2);
+        d.correct(&course, 30);
+        let after = d.cycle(&id);
+        assert_eq!(
+            (after.start, after.due, after.step, d.postponed(&id)),
+            (before.0.start, before.0.due, before.0.step, before.1)
+        );
+    }
 }
 
 #[test]
@@ -255,7 +278,7 @@ fn a_started_session_keeps_its_score_and_its_boxes() {
     review::confirm_score(&d.store, &d.owner, &review_id, score).unwrap();
     let kept = review::check(&d.store, &d.owner, &review_id, &notion, true).unwrap();
 
-    d.correct(&course, 8);
+    d.correct(&course, 1);
     // Reprise, mais pas validable avant le nouveau J0.
     let resumed = review::open(&d.store, &d.owner, &id, on(0)).unwrap();
     assert_eq!(resumed.review, kept);
