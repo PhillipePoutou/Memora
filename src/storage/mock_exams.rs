@@ -435,14 +435,14 @@ fn hints(db: &Connection, owner: &ProfileId, subject: &SubjectId, scope: &Scope)
 }
 
 /// Ce que montre un exemple. Une copie corrigée (#30) en dit plus que son texte : son
-/// barème, et ses questions une fois relues par l'élève.
+/// barème, et ses questions une fois relues par l'élève. Le total ne vient que de là.
 fn sample(document: &DocumentId, texts: &[Untrusted], copy: Option<&MarkedCopy>) -> Sample {
     let mut sample = Sample::read(document.clone(), texts);
     if let Some(copy) = copy {
         if copy.is_validated() {
             sample.questions = Some(copy.current().len());
         }
-        sample.total = copy.exam.details.scale.or(sample.total);
+        sample.total = copy.exam.details.scale;
     }
     sample
 }

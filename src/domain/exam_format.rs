@@ -24,6 +24,9 @@ pub const GENERIC: &str = "Format générique : aucun exemple ne le confirme.";
 
 /// À montrer quand les exemples laissent une part à supposer.
 const PARTIAL: &str = "Format en partie supposé : les exemples ne montrent pas tout.";
+/// Le total en fait partie. Il vaut alors [`USUAL_TOTAL`].
+const TOTAL_SUPPOSED: &str =
+    "Format en partie supposé, dont le total de 20 points : rien ne le confirme.";
 
 /// Format supposé sans exemple ni indication.
 const USUAL_KINDS: [QuestionKind; 2] = [QuestionKind::Recall, QuestionKind::Exercise];
@@ -129,6 +132,7 @@ pub struct Sample {
     pub document: DocumentId,
     pub kinds: Vec<QuestionKind>,
     pub questions: Option<usize>,
+    /// Barème de l'évaluation d'une copie corrigée. Jamais lu dans le texte (#49).
     pub total: Option<Scale>,
     pub minutes: Option<u32>,
 }
@@ -236,7 +240,11 @@ impl Format {
             Some(GENERIC)
         } else {
             // Une durée inconnue n'est pas supposée : elle manque.
-            self.asks().iter().any(guessed).then_some(PARTIAL)
+            let asks = self.asks();
+            if asks.contains(&Ask::Total) {
+                return Some(TOTAL_SUPPOSED);
+            }
+            asks.iter().any(guessed).then_some(PARTIAL)
         }
     }
 
@@ -981,23 +989,6 @@ fn carries_on(raw: &str) -> bool {
     raw.starts_with(char::is_lowercase) && text.ends_with(['.', '?', '!']) && words(text).len() > 1
 }
 
-/// Points que portent au moins tous les éléments. Ce qui précède le premier exercice n'est
-/// pas dedans, ni ce qui suit un problème sans numéro, dont `cuts` donne la place.
-fn least_of_all(blocks: &[Block], cuts: &[usize]) -> u32 {
-    let wide = |block: &Block| matches!(block.start, Start::Exercise | Start::Part);
-    let mut sum = 0_u32;
-    let mut from = 0;
-    for to in cuts.iter().copied().chain([blocks.len()]) {
-        let piece = &blocks[from..to];
-        let first = piece.iter().position(wide).unwrap_or(0);
-        for part in [&piece[..first], &piece[first..]] {
-            sum = sum.saturating_add(least(part.iter()));
-        }
-        from = to;
-    }
-    sum
-}
-
 /// Points que portent au moins ces éléments : ceux d'un même niveau ne se recouvrent pas.
 fn least<'a>(blocks: impl Iterator<Item = &'a Block> + Clone) -> u32 {
     let of = |start| {
@@ -1194,15 +1185,15 @@ impl Sample {
     /// manque, plutôt que d'être deviné.
     pub(crate) fn read(document: DocumentId, texts: &[Untrusted]) -> Self {
         let mut blocks: Vec<Block> = Vec::new();
-        let (mut heads, mut labelled, mut loose) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut heads, mut labelled) = (Vec::new(), Vec::new());
+        // Des points en tête qu'aucun titre de contrôle n'explique.
+        let mut loose = false;
         // Points qu'aucun numéro ne porte, une fois les questions commencées.
-        let mut apart: Vec<u32> = Vec::new();
+        let mut apart = false;
         // Points qui s'ajoutent sûrement à ceux des questions, titre reconnu ou non, et ceux
         // que la question ou l'exercice en cours peut contenir.
         let mut beside: Vec<(u32, bool)> = Vec::new();
         let mut within = 0_u32;
-        // Exercices sans numéro ni points : ce qui les suit n'est pas dans celui d'avant.
-        let mut cuts: Vec<usize> = Vec::new();
         // La ligne d'avant est l'un d'eux : ses points sont peut-être à la ligne.
         let mut heading = false;
         // L'exercice ou la question en cours est un bonus : rien n'en compte.
@@ -1225,7 +1216,6 @@ impl Sample {
         let mut named_part = false;
         // Un exercice sans numéro ni points, puis sans question numérotée.
         let (mut unclear, mut open, mut uncounted) = (false, false, false);
-        let mut headed = 0;
         let mut maybe = Vec::new();
         let mut lasts = None;
         let mut prose = String::from(" ");
@@ -1281,7 +1271,6 @@ impl Sample {
                         if !stray {
                             beside.push((drawn - points, true));
                         }
-                        cuts.push(blocks.len());
                         extra = None;
                     }
                 }
@@ -1461,13 +1450,7 @@ impl Sample {
             // Avant les questions, « Raisonner : /5 » détaille plutôt le total.
             let unit = has(&line, &["point", "points", "pt", "pts", "p"]);
             let headed_by = std::mem::replace(&mut heading, titled && points.is_empty());
-            if heading {
-                cuts.push(blocks.len());
-            }
             let below = bare && begins.is_none() && most > 0;
-            if below && headed_by {
-                cuts.pop();
-            }
             let own = below && (headed_by || (started && !led && most > within));
             // « Partie rédaction » après un exercice.
             let part = is_named_part(&line)
@@ -1479,8 +1462,7 @@ impl Sample {
                 uncounted |= own && !headed_by;
             }
             if begins.is_none() && labels_total(&line, started) {
-                headed += usize::from(!started && !found.is_empty());
-                labelled.push(found);
+                labelled.extend(found);
             } else if !started && bonus {
                 // Hors du total.
             } else if !started {
@@ -1507,7 +1489,7 @@ impl Sample {
                         is_title(&line)
                     };
                     uncounted |= unit && own && !found.is_empty();
-                    loose.extend(found);
+                    loose |= !found.is_empty();
                 }
             } else if is_word(line.first(), &["total", "bareme"]) {
                 // « Total exercice 1 : 5 points » répète ce qui est déjà compté.
@@ -1542,7 +1524,7 @@ impl Sample {
                     block.points = Some(*points);
                 } else {
                     // « Problème (10 points) » : rien ne dit où ces points se comptent.
-                    apart.push(*points);
+                    apart = true;
                     uncounted |= bare;
                     if carries_on(raw) && *points > within {
                         // La fin d'une consigne sans numéro.
@@ -1551,7 +1533,7 @@ impl Sample {
                     }
                 }
             } else {
-                apart.extend(found);
+                apart |= !found.is_empty();
             }
         }
         uncounted |= open;
@@ -1565,28 +1547,20 @@ impl Sample {
             (named_part || alone) && blocks.iter().any(|block| block.start == Start::Exercise);
         unclear |= doubled;
         uncounted |= doubled;
-        // Le total sous le titre de la leçon ne vaut que confirmé par la somme.
-        let alone = labelled.iter().all(Vec::is_empty) && heads.is_empty() && maybe.is_empty();
+        // « /20 » sous le titre de la leçon n'est un en-tête que confirmé par la somme.
+        let alone = labelled.is_empty() && heads.is_empty() && maybe.is_empty();
         let understood = !strange && is_understood(&blocks);
         uncounted |= strange || !is_ordered(&blocks);
         let proved = alone
             && understood
             && !unclear
-            && apart.is_empty()
-            && loose.is_empty()
+            && !apart
+            && !loose
             && beside.is_empty()
             && matches!(crown[..], [(top, _)] if summed(&blocks) == Some(top));
-        if !proved {
-            uncounted |= crown.iter().any(|(_, bare)| !bare);
-            unclear |= !crown.is_empty();
-            loose.extend(crown.iter().map(|(top, _)| *top));
-        }
-        let sum =
-            summed(&blocks).filter(|_| understood && !unclear && !uncounted && apart.is_empty());
-        // Un total annoncé doit être seul, et couvrir les points lus. Sinon la ligne détaille
-        // un barème, ou ne parle que d'une partie : le total manque.
-        labelled.retain(|found: &Vec<u32>| !found.is_empty());
-        let labelled = labelled.concat();
+        uncounted |= !proved && crown.iter().any(|(_, bare)| !bare);
+        // Ces points ne donnent jamais le total (#49) : ils disent seulement si une ligne
+        // d'en-tête est un exercice sans numéro.
         let certain = !labelled.is_empty() || !heads.is_empty();
         let told: Vec<u32> = match (labelled.is_empty(), heads.is_empty()) {
             (false, _) => labelled,
@@ -1597,36 +1571,14 @@ impl Sample {
         uncounted |= maybe.iter().any(|n| told.first() != Some(n));
         // Au-delà de 20 et du total, « Le nuage contient 25 points » est une donnée d'énoncé.
         let most = told.iter().copied().max().unwrap_or(0).max(2000);
-        let add = |sum: u32, n: u32| sum.saturating_add(n);
-        let outside =
-            (apart.iter().filter(|n| **n <= most).chain(&loose)).fold(0, |a, n| add(a, *n));
         let beside = (beside.iter())
             .filter(|(points, titled)| *titled || *points <= most)
-            .fold(0, |a, (n, _)| add(a, *n));
-        let least = add(least_of_all(&blocks, &cuts), beside).max(outside);
+            .fold(0_u32, |sum, (points, _)| sum.saturating_add(*points));
         // « Maths …/20 » que la somme de tout ce qui se lit confirme.
-        let read = summed(&blocks).map(|sum| add(sum, beside));
+        let read = summed(&blocks).map(|sum| sum.saturating_add(beside));
         let whole = understood && !doubled && read.is_some_and(|sum| told == [sum]);
         // « Géographie (10 points) » en tête, que la somme ne confirme pas.
         uncounted |= !certain && !maybe.is_empty() && !whole && read.is_some();
-        let total = match told[..] {
-            // Des points hors des questions, pour le soin par exemple, manquent à la somme.
-            [] => sum.filter(|_| loose.is_empty()),
-            // « Français …/10 » puis « Rédaction (10 points) » : une partie, ou le tout.
-            _ if !certain
-                && !whole
-                && !(read.is_none() && loose.is_empty() && apart.is_empty() && !unclear) =>
-            {
-                None
-            }
-            [one] => sum.is_none_or(|sum| one >= sum).then_some(one),
-            // Répété : confirmé par la somme, ou rappel de l'en-tête.
-            [one, ..] if told.iter().all(|other| *other == one) => {
-                (sum.map_or(headed == 1, |sum| sum == one)).then_some(one)
-            }
-            _ => None,
-        }
-        .filter(|total| *total >= least);
         // Des exercices avec questions et d'autres sans : combien en compter ne se sait pas.
         let holds: Vec<bool> = (blocks.iter().enumerate())
             .filter(|(_, block)| block.start == Start::Exercise)
@@ -1653,7 +1605,7 @@ impl Sample {
                 .collect(),
             // Un exercice sans numéro n'est pas compté : le nombre manque.
             questions: questions.filter(|count| *count <= MAX_ASKED && !uncounted),
-            total: total.and_then(|total| Scale::from_hundredths(total).ok()),
+            total: None,
             minutes: lasts,
         }
     }
@@ -1679,7 +1631,7 @@ mod tests {
              Exercice 2 (12 points)\n1) Rédiger la conclusion.",
         );
         assert_eq!(found.questions, Some(3));
-        assert_eq!((found.total, found.minutes), (scale(2000), Some(90)));
+        assert_eq!((found.total, found.minutes), (None, Some(90)));
         let kinds = [
             QuestionKind::Recall,
             QuestionKind::Exercise,
@@ -1688,221 +1640,29 @@ mod tests {
         assert_eq!(found.kinds, kinds);
     }
 
+    /// Aucun total ne vient d'un texte, même annoncé (#49).
     #[test]
-    fn a_total_is_read_not_guessed() {
-        for (text, total) in [
-            ("Note : …/20\n1. Citer 3/4 des pays", scale(2000)),
-            (
-                "Interrogation /10\n1. (4 points)\n2. (6 points)",
-                scale(1000),
-            ),
-            ("1. Combien font 3/4 ?\n2. Le 12/01/2026", None),
-            ("1. Seule question (4 points)", None),
-            ("1. Un (2,5 pts)\n2. Deux (2,5 pts)", scale(500)),
-            (
-                "1. Placer 3 points non alignés. (2 pts)\n2. Tracer. (4 pts)",
-                scale(600),
-            ),
-            (
-                "Interrogation /20\nExercice 1\nOn note x la longueur AB. Exprimer l'aire. (2 points)",
-                scale(2000),
-            ),
-            ("On note M le milieu. Placer M. (2 points)", None),
-            ("1. Étudier f(x) = x²/2\n2. Étudier g(x) = x³/3", None),
-            ("Note : 14/20\n1. Citer", scale(2000)),
-            ("Contrôle (   )/20\n1. Citer", scale(2000)),
-            (
-                "1. Citer (2 pts)\n2. Tracer (2 pts)\nTotal : …/5",
-                scale(500),
-            ),
-            ("1. Placer 3 points.\n2. Relier 2 points.", None),
-            (
-                "Barème : Exercice 1 (5 points), Exercice 2 (7 points)\n1. Citer",
-                None,
-            ),
-            ("Barème : 6 pts / 8 pts / 6 pts\n1. Citer", None),
-            (
-                "Soin (2 points)\nExercice 1 (8 points)\nExercice 2 (10 points)",
-                None,
-            ),
-            ("Présentation : 1 point\n1. Citer", None),
-            (
-                "Exercice 1\n1. Un (10 pts)\nTotal : 10 points\nExercice 2\n1. Deux (10 pts)\nTotal : 10 points",
-                None,
-            ),
-            (
-                "1. Un (5 pts)\nTotal exercice 1 : 5 points\n2. Deux (5 pts)",
-                scale(1000),
-            ),
-            ("15-12-2026 Contrôle de maths /20\n1. Citer", scale(2000)),
-            ("Exercice 1 /5\nExercice 2 /15", scale(2000)),
-            (
-                "Question 1 (4 points)\na) Un (2 points)\nb) Deux (2 points)\nQuestion 2 (6 points)",
-                scale(1000),
-            ),
-            (
-                "Note : …/20\n1. (10 points)\na) (4 pts)\nb) (6 pts)\n2. (10 points)",
-                scale(2000),
-            ),
-            (
-                "Exercice 1 (10 points)\nPartie A (4 points)\nPartie B (6 points)\nExercice 2 (10 points)",
-                scale(2000),
-            ),
-            (
-                "Exercice 1 (5 points)\nExercice 2 (5 points)\nExercice 3\n1. (4 pts)\n2. (6 pts)",
-                None,
-            ),
-            (
-                "Exercice 1\nPartie A (4 pts)\nPartie B (6 pts)\nExercice 2\n1. (10 pts)",
-                None,
-            ),
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (8 pts)\nExercice 3 (7 points dont 2 de bonus)",
-                None,
-            ),
-            ("1. a) (2 pts)\nb) (2 pts)\n2. (4 pts)", None),
-            (
-                "1. Lire le texte\npuis citer. (3 pts)\n2. Tracer. (4 pts)",
-                scale(700),
-            ),
-            (
-                "1. Lire. \nCiter. (3 pts)\nTracer. (2 pts)\n2. Dire. (4 pts)",
-                None,
-            ),
-            ("Partie 1/2\nPartie 2/2", None),
-            ("Restituer : /5\nRaisonner : /5\n1. Citer", None),
-            ("Présentation : …/2\n1. Citer", None),
-            ("Barème : 8/12\n1. Citer", None),
-            ("Chaque exercice est noté sur 10\n1. Citer", None),
-            (
-                "1. Un (5 pts)\n2. Deux (5 pts)\nBonus (2 points)",
-                scale(1000),
-            ),
-            (
-                "Mathématiques – 20 points\nExercice 1 (8 points)\nExercice 2 (12 points)",
-                scale(2000),
-            ),
-            ("2025-2026\nContrôle de maths /20\n1. Citer", scale(2000)),
-            (
-                "Question 1 : a) (2 pts)\nb) (2 pts)\nQuestion 2 (4 pts)",
-                None,
-            ),
-            (
-                "Question 1. a) (2 pts)\nb) (2 pts)\nQuestion 2 (4 pts)",
-                None,
-            ),
-            ("Partie A. (4 points)\nPartie B. (6 points)", scale(1000)),
-            ("Nom : ………… /20\n1. Citer", scale(2000)),
-            ("Nom : Prénom : /10\n1. Citer", scale(1000)),
-            ("Mathématiques 3e B …/20\n1. Citer", scale(2000)),
-            ("Restituer : /10\nRaisonner : /10\n1. Citer", None),
-            (
-                "Note : …/10\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nTotal : 10 points",
-                scale(1000),
-            ),
-            ("Note : …/20\n1. Citer\nTotal : …/20", scale(2000)),
-            ("1. Un\nTotal : 10 points\n2. Deux\nTotal : 10 points", None),
-            (
-                "Partie A (10 points)\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nPartie B (10 points)",
-                None,
-            ),
-            ("1. Un (5 pts)\n2. Deux\nBonus (2 points)", None),
-            (
-                "Partie A (5 points)\nPartie B (5 points)\nExercice (10 points)",
-                None,
-            ),
-            (
-                "Partie A\nExercice 1 (10 pts)\nPartie B\nExercice 2 (10 pts)",
-                scale(2000),
-            ),
-            (
-                "Compréhension : …/10\nExpression : …/5\nLangue : …/5\n1. Citer",
-                None,
-            ),
-            ("Nom : … Prénom : … Présentation : …/1\n1. Citer", None),
-            ("Nom : … Soin : /2\n1. Citer", None),
-            ("Travail en classe : 2 points\n1. Citer", None),
-            ("Rien de tout cela", None),
-            // Un exercice sans numéro : ses points manquent à la somme.
-            (
-                "Exercice 1 (5 points)\nExercice 2 (5 points)\nProblème (10 points)",
-                None,
-            ),
-            (
-                "Rédaction (10 points)\nExercice 1 (5 points)\nExercice 2 (5 points)",
-                None,
-            ),
-            ("1. Un (5 pts)\n2. Deux\nRédaction (10 points)", None),
-            ("1. Un (5 pts)\n2. Deux\nproblème ouvert (10 points)", None),
-            ("1. Un (5 pts)\n2. Deux\nProblème\n(10 points)", None),
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nB. Rédaction (10 points)",
-                None,
-            ),
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nII. Rédaction (10 points)",
-                None,
-            ),
-            ("Exercice 1 (5 pts)\nExercice 2 (5 pts)\nProblème", None),
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nGéographie\n1. Un (5 pts)\n2. Deux (5 pts)",
-                None,
-            ),
-            (
-                "1. Un (5 pts)\n2. Deux (5 pts)\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
-                None,
-            ),
-            (
-                "Rédaction …/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
-                None,
-            ),
-            (
-                "Rédaction\n…/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)",
-                None,
-            ),
-            ("Français …/10\n1. Citer\nRédaction (10 points)", None),
-            (
-                "Note : …/20\nExercice 1 (5 pts)\nExercice 2 (5 pts)\nProblème (10 points)",
-                scale(2000),
-            ),
-            ("1. Lire\n(3 pts)\n2. Tracer. (4 pts)", scale(700)),
-            // Une compétence seule n'est pas le total.
-            ("Raisonner : …/10\n1. Citer", None),
-            // Un total annoncé plus petit que ce qui se lit.
-            (
-                "Note : …/10\nPartie A (10 points)\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nPartie B (10 points)",
-                None,
-            ),
-            // Le total annoncé ne couvre pas un exercice sans numéro.
-            (
-                "Note : …/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)\nProblème (10 points)",
-                None,
-            ),
-            (
-                "Note : …/10\nExercice 1 (5 pts)\nCiter (2 pts)\nTracer (3 pts)\nExercice 2 (5 pts)",
-                scale(1000),
-            ),
-            // Un vrai bonus reste hors du total.
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nQuestion bonus (2 points)",
-                scale(1000),
-            ),
-            // Un énoncé numéroté qui parle de points n'en porte pas.
-            (
-                "Exercice 1 (5 pts)\n1. Placer 3 points.\na) Relier 2 points.\nExercice 2 (5 pts)\n1. Calculer AB/2",
-                scale(1000),
-            ),
-            ("Date : 05/12\n1. Un (5 pts)\n2. Deux (5 pts)", scale(1000)),
-            (
-                "Maths 20 points au total\n1. Un (5 pts)\n2. Deux (5 pts)",
-                None,
-            ),
-            ("Total : 20\n1. Un (5 pts)\n2. Deux (5 pts)", None),
-            ("Contrôle n°3 /20\n1. Citer", scale(2000)),
-            ("Contrôle no 3 /20\n1. Citer", scale(2000)),
+    fn a_text_never_gives_a_total() {
+        for text in [
+            "Note : …/20\n1. Citer",
+            "Note : 14/20\n1. Citer",
+            "Contrôle de maths sur 20\n1. Citer",
+            "Brevet blanc\n100 points\n1. Citer",
+            "1. Citer (2 pts)\n2. Tracer (2 pts)\nTotal : …/4",
+            "Exercice 1 (8 points)\nExercice 2 (12 points)",
+            "Barème : exercice 1 : 10 points, exercice 2 : 10 points\nExercice 1\nExercice 2",
         ] {
-            assert_eq!(read(text).total, total, "{text}");
+            let seen = read(text);
+            assert_eq!(seen.total, None, "{text}");
+            let found = Format::new(&[seen], Vec::new(), &Hints::default());
+            assert_eq!(found.total[0].origin, Origin::Supposed, "{text}");
+            assert_eq!(Some(found.total[0].value), scale(2000));
+            assert!(found.asks().contains(&Ask::Total));
         }
+    }
+
+    #[test]
+    fn a_number_and_a_duration_are_read_not_guessed() {
         for (text, minutes) in [
             ("Durée de l'épreuve : 55 min\n1. Citer", Some(55)),
             ("Temps conseillé : 1 h", Some(60)),
@@ -1963,13 +1723,10 @@ mod tests {
                 format!("Exercice 1 /5\nExercice 2 /5\n{title}"),
                 format!("{title}\nExercice 1 (5 points)\nExercice 2 (5 points)"),
             ] {
-                let seen = read(&text);
-                assert_eq!((seen.total, seen.questions), (None, None), "{text}");
-                let told = read(&format!("Note : …/20\n{text}"));
-                assert_eq!(told.total, scale(2000), "{text}");
+                assert_eq!(read(&text).questions, None, "{text}");
             }
         }
-        // Un bonus n'entre ni dans la somme, ni dans le nombre, ni contre le total annoncé.
+        // Un bonus n'entre pas dans le nombre.
         for bonus in [
             "Exercice bonus (2 points)",
             "Exercice bonus\n(2 points)",
@@ -1980,83 +1737,9 @@ mod tests {
         ] {
             let text = format!("Exercice 1 (10 points)\nExercice 2 (10 points)\n{bonus}");
             for text in [format!("Note : …/20\n{text}"), text] {
-                let seen = read(&text);
-                assert_eq!(
-                    (seen.total, seen.questions),
-                    (scale(2000), Some(2)),
-                    "{text}"
-                );
+                assert_eq!(read(&text).questions, Some(2), "{text}");
             }
         }
-        for (text, total) in [
-            (
-                "1. Un (5 pts)\n2. Deux (5 pts)\n3. Bonus : tracer (1 point)",
-                scale(1000),
-            ),
-            (
-                "Exercice 1 (5 pts)\nExercice bonus (2 pts)\nExercice 2 (5 pts)",
-                scale(1000),
-            ),
-            (
-                "1. Un (5 pts)\n2. Deux (5 pts)\nBonus\n3. Trois (2 pts)",
-                None,
-            ),
-            (
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nExercice bonus (2 pts)\nProblème (10 points)",
-                None,
-            ),
-            (
-                "Exercice 1 (10 pts)\nExercice 2 (5 pts)\nPartie rédaction (5 pts)",
-                None,
-            ),
-            // Ce qui ressemble à des points sans en être.
-            (
-                "Mathématiques …/20\nAnnée scolaire 2025/2026\n1. Citer",
-                scale(2000),
-            ),
-            (
-                "Mathématiques …/20\nVendredi 12/12/2025\n1. Citer",
-                scale(2000),
-            ),
-            (
-                "Lycée fictif, le 05/12\n1. Un (5 pts)\n2. Deux (5 pts)",
-                scale(1000),
-            ),
-            (
-                "Exercice 1 : fonctions /5\nExercice 2 : suites /5\nLes trois points A, B et C sont alignés.",
-                scale(1000),
-            ),
-            (
-                "Bonus (1 point)\n1. Un (5 pts)\n2. Deux (5 pts)",
-                scale(1000),
-            ),
-            (
-                "Note : …/10\n1. Un (5 pts)\n2. Deux (5 pts)\nExercice (10 points)",
-                None,
-            ),
-            ("1. Un (5 pts)\n2. Deux (5 pts)\nPage 1 sur 2", scale(1000)),
-            ("1. Un (5 pts)\nPage 1/6\n2. Deux (5 pts)", scale(1000)),
-            ("Nom : …/20\nExercice 1\nCalculer x / 2", scale(2000)),
-            (
-                "Nom : …/20\n1. Citer\nUn sac contient 3 boules sur 10.",
-                scale(2000),
-            ),
-            (
-                "Contrôle sur 20\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
-                scale(2000),
-            ),
-            (
-                "Histoire\n1. Un (5 pts)\n2. Deux (5 pts)\nGéographie\n3. Trois (10 pts)",
-                None,
-            ),
-            (
-                "Note : …/20\nChercher : /10\nRaisonner : /10\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
-                scale(2000),
-            ),
-        ] {
-            assert_eq!(read(text).total, total, "{text}");
-        }
-        // Un total annoncé qui ne couvre pas tous les points lus.
         for title in [
             "Géographie : 10 points",
             "Géographie /10",
@@ -2068,44 +1751,12 @@ mod tests {
                 format!("Exercice 1 (5 points)\nExercice 2 (5 points)\n{title}"),
                 format!("1. Un (5 points)\n2. Deux (5 points)\n{title}"),
             ] {
-                let seen = read(&text);
-                assert_eq!((seen.total, seen.questions), (None, None), "{text}");
-                let told = |total| read(&format!("Note : …/{total}\n{text}")).total;
-                assert_eq!((told(10), told(20)), (None, scale(2000)), "{text}");
+                assert_eq!(read(&text).questions, None, "{text}");
             }
         }
-        for title in [
-            "Partie rédaction (10 points)",
-            "Exercice au choix /10",
-            "Dictée 10",
-            "Problème\n/10",
-            "Problème\n10 points",
-            "Problème\n1. Un (4 pts)\n2. Deux (6 pts)",
-        ] {
-            for body in [
-                "Exercice 1 (5 pts)\nExercice 2 (5 pts)",
-                "Exercice 1 : fonctions /5\nExercice 2 : suites /5",
-            ] {
-                let told = |total| read(&format!("Note : …/{total}\n{body}\n{title}")).total;
-                assert_eq!((told(10), told(20)), (None, scale(2000)), "{body}\n{title}");
-            }
-        }
-        for title in [
-            "Géographie",
-            "Histoire et géographie",
-            "Étude de texte (un point)",
-        ] {
-            let text = format!("Exercice 1 (5 pts)\nExercice 2 (5 pts)\n{title}");
-            assert_eq!(read(&text).total, None, "{text}");
-        }
-        for title in ["Étude de texte 10 points", "Étude de texte (10 points)"] {
-            let text = format!("Note : …/10\n{title}\nExercice 1 (5 pts)\nExercice 2 (5 pts)");
-            assert_eq!(read(&text).total, None, "{text}");
-        }
-        // Au-delà de 30 questions, le nombre manque et la somme reste juste.
+        // Au-delà de 30 questions, le nombre manque.
         let long: String = (1..=40).map(|n| format!("{n}. Citer (0,5 pt)\n")).collect();
-        let long = read(&long);
-        assert_eq!((long.questions, long.total), (None, scale(2000)));
+        assert_eq!(read(&long).questions, None);
         let none = read("Calculatrice autorisée");
         assert_eq!(
             (none.kinds, none.questions, none.minutes),
@@ -2139,6 +1790,16 @@ mod tests {
         assert_eq!(found.asks(), [Ask::Minutes]);
         assert_eq!(found.notice(), None);
         let partial = Format::new(&samples, Vec::new(), &Hints::default());
+        assert_eq!(partial.notice(), Some(TOTAL_SUPPOSED));
+        let mut counted = samples.clone();
+        counted
+            .iter_mut()
+            .for_each(|sample| sample.questions = None);
+        let hints = Hints {
+            total: scale(1000),
+            ..Hints::default()
+        };
+        let partial = Format::new(&counted, Vec::new(), &hints);
         assert_eq!(partial.notice(), Some(PARTIAL));
 
         let generic = Format::new(&[], Vec::new(), &Hints::default());
@@ -2150,10 +1811,10 @@ mod tests {
         assert_eq!(generic.asks(), all);
     }
 
-    /// Chaque forme d'exercice sans numéro, dans chaque forme de contrôle sur 10 : jamais
-    /// un total de 10. Et une ligne sans points ne fait perdre aucun total juste.
+    /// Chaque forme d'exercice sans numéro, dans chaque forme de contrôle : il n'est jamais
+    /// oublié du nombre. Et une ligne sans points ne fait perdre aucun nombre juste.
     #[test]
-    fn no_unnumbered_exercise_is_left_out_of_a_total() {
+    fn no_unnumbered_exercise_is_left_out_of_the_number() {
         let bodies = [
             "Exercice 1 (5 points)\nExercice 2 (5 points)",
             "Exercice 1 (5 points)\n1. Citer (2 pts)\n2. Tracer (3 pts)\nExercice 2 (5 points)\n1. Dire\n2. Lire",
@@ -2206,17 +1867,19 @@ mod tests {
             "Les trois points A, B et C sont alignés.",
         ];
         for body in bodies {
+            let alone = read(body).questions;
             for section in sections {
                 for text in [
                     format!("{body}\n{section}"),
                     format!("Note : …/10\n{body}\n{section}"),
+                    format!("Note : …/20\n{body}\n{section}"),
                     format!("{section}\n{body}"),
                 ] {
-                    let total = read(&text).total;
-                    assert!(total.is_none() || total == scale(2000), "{text}");
+                    let seen = read(&text).questions;
+                    // « Problème (10 points) », puis « 1. » : les questions sont les siennes.
+                    let its_own = text.starts_with(section) && body.starts_with("1.");
+                    assert!(seen.is_none() || seen != alone || its_own, "{text}");
                 }
-                let text = format!("Note : …/20\n{body}\n{section}");
-                assert_eq!(read(&text).total, scale(2000), "{text}");
             }
             for line in harmless {
                 for text in [
@@ -2225,298 +1888,237 @@ mod tests {
                     format!("Note : …/10\n{body}\n{line}"),
                     format!("Mathématiques …/10\n{line}\n{body}"),
                 ] {
-                    assert_eq!(read(&text).total, scale(1000), "{text}");
+                    assert_eq!(read(&text).questions, alone, "{text}");
                 }
             }
         }
     }
 
-    /// Textes trouvés en relecture : total et nombre de questions attendus.
+    /// Textes trouvés en relecture : nombre de questions attendu.
     #[test]
     fn a_bonus_a_choice_and_a_header_are_told_apart() {
-        for (text, total, questions) in [
+        for (text, questions) in [
             // Un titre qui parle de bonus n'en est pas un.
             (
                 "Exercice 1 : Fonctions (7 points)\nExercice 2 : Géométrie (7 points)\nExercice 3 : Bonus-malus (6 points)",
-                scale(2000),
                 Some(3),
             ),
             (
                 "1. Un (10 points)\n2. Un bonus de 5 % est versé. Calculer le salaire. (5 points)\n3. Trois (5 points)",
-                scale(2000),
                 Some(3),
             ),
-            // Après un bonus, ce qui n'en fait pas sûrement partie rend le total douteux.
+            // Après un bonus, ce qui n'en fait pas sûrement partie rend le nombre douteux.
             (
                 "Exercice 1 (5 pts)\nExercice 2 (5 pts)\nExercice bonus (2 pts)\nCompréhension\n1. Un (5 pts)\n2. Deux (5 pts)",
-                None,
                 None,
             ),
             (
                 "Note : …/10\nExercice 1 (5 pts)\nExercice 2 (5 pts)\nExercice bonus (2 pts)\nCompréhension\n1. Un (5 pts)\n2. Deux (5 pts)",
                 None,
-                None,
             ),
             (
                 "1. Un (5 pts)\n2. Deux (5 pts)\nExercice bonus (2 pts)\n3. Trois (10 pts)",
-                None,
                 None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nExercice 3 facultatif (2 points)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nExercice 3 (+2 points)",
-                None,
                 None,
             ),
             // Tout n'est pas à traiter.
             (
                 "Traiter 3 exercices au choix parmi les 4.\nExercice 1 (7 pts)\nExercice 2 (7 pts)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice A ou B\nExercice 2 (10 pts)",
-                None,
                 None,
             ),
             // Relevés à la cinquième relecture.
             (
                 "Traite un seul des deux exercices.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
                 None,
-                None,
             ),
             (
                 "Traiter l'exercice 1 ou l'exercice 2.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
-                None,
                 None,
             ),
             (
                 "Tu feras soit l'exercice 1, soit l'exercice 2.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
                 None,
-                None,
             ),
             (
                 "Traiter deux exercices de votre choix.\nExercice 1 (10 pts)\nExercice 2 (10 pts)",
                 None,
-                None,
             ),
-            (
-                "Exercice 1 (10 pts)\nOu bien\nExercice 2 (10 pts)",
-                None,
-                None,
-            ),
+            ("Exercice 1 (10 pts)\nOu bien\nExercice 2 (10 pts)", None),
             (
                 "Exercice 1 (8 points)\nExercice 2 (7 points)\nExpression écrite.\n1. Un (1 pt)\n2. Deux (4 pts)",
-                None,
                 None,
             ),
             (
                 "Exercice 1 (8 points)\nExercice 2 (7 points)\nExpression écrite\n1. Un (1 pt)\n2. Deux (4 pts)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (8 points)\nExercice 2 (7 points)\nCompréhension :\n1. Un (1 pt)\n2. Deux (4 pts)",
                 None,
-                None,
             ),
-            (
-                "(10 points)\nExercice 1\n(10 points)\nExercice 2",
-                None,
-                None,
-            ),
+            ("(10 points)\nExercice 1\n(10 points)\nExercice 2", None),
             (
                 "Exercice 1 (5 pts)\nExercice 2 : Conjuguer avoir au futur. (5 pts)\nÉcriture\n1. Un (2 pts)\n2. Deux (2 pts)",
-                None,
                 None,
             ),
             // Relevés à la quatrième relecture.
             (
                 "Exercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nCompréhension de l'écrit :\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
                 None,
-                None,
             ),
             (
                 "Note : …/10\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nCompréhension de l'écrit :\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
-                None,
                 None,
             ),
             (
                 "Exercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nÉtude de la langue.\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
                 None,
-                None,
             ),
             (
                 "Note : …/10\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nÉtude de la langue.\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
-                None,
                 None,
             ),
             (
                 "Exercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nLire le texte suivant et répondre aux questions.\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
                 None,
-                None,
             ),
             (
                 "Note : …/10\nExercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\nLire le texte suivant et répondre aux questions.\n1. Citer (4 pts)\n2. Expliquer (6 pts)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (4 pts)\nExercice 2 (6 pts)\nExercice bonus (2 pts)\n1. Un (1 pt)\n2. Deux (1 pt)",
-                scale(1000),
                 Some(2),
             ),
             (
                 "Exercice 1 (8 points)\nLe théorème de Thalès\n1. Citer.\n2. Calculer AB.\nExercice 2 (12 points)\n1. Tracer.\n2. Lire.",
-                scale(2000),
                 Some(4),
             ),
             (
                 "Exercice 1 (8 points)\nDocument 1\n1. Citer.\n2. Calculer AB.\nExercice 2 (12 points)\n1. Tracer.\n2. Lire.",
-                scale(2000),
                 Some(4),
             ),
             (
                 "Exercice 1 (8 points)\nFigure\n1. Citer.\n2. Calculer AB.\nExercice 2 (12 points)\n1. Tracer.\n2. Lire.",
-                scale(2000),
                 Some(4),
             ),
             (
                 "Exercice 1 (8 points)\nAB = 5 cm\n1. Citer.\n2. Calculer AB.\nExercice 2 (12 points)\n1. Tracer.\n2. Lire.",
-                scale(2000),
                 Some(4),
             ),
             (
                 "Exercice 1 (8 points)\nSoit ABC un triangle\n1. Citer.\n2. Calculer AB.\nExercice 2 (12 points)\n1. Tracer.\n2. Lire.",
-                scale(2000),
                 Some(4),
             ),
             (
                 "Contrôle de mathématiques\nFractions et décimaux\n/20\nExercice 1 (8 points)\nExercice 2 (12 points)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Chapitre 3 : Les fractions /20\nExercice 1 (8 points)\nExercice 2 (12 points)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Devoir surveillé n°3 (1 heure) /20\nExercice 1 (8 points)\nExercice 2 (12 points)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Durée de l'épreuve : 2 h 00     20 points\nExercice 1 (8 points)\nExercice 2 (12 points)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Le candidat choisit 3 exercices parmi les 4 exercices suivants.\nExercice 1 (7 pts)\nExercice 2 (7 pts)\nExercice 3 (7 pts)\nExercice 4 (7 pts)",
                 None,
-                None,
             ),
             (
                 "Traiter l'un des deux exercices suivants.\nExercice 1 (7 pts)\nExercice 2 (7 pts)\nExercice 3 (7 pts)\nExercice 4 (7 pts)",
-                None,
                 None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nOU\nExercice 3 (10 pts)",
                 None,
-                None,
             ),
             (
                 "1. Choisir la bonne réponse. (5 pts)\n2. Deux (5 pts)",
-                scale(1000),
                 Some(2),
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nExercice 3 (hors barème, 2 points)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nExercice 3 optionnel (2 points)",
                 None,
-                None,
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nQuestion bonus : trouver x.\n(1 point)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Exercice 1 (10 pts)\nExercice 2 (10 pts)\nQuestion bonus pour les plus rapides (2 points)",
-                scale(2000),
                 Some(2),
             ),
             (
                 "Rédaction soignée exigée.\nExercice 1 (10 pts)\nExercice 2 (10 pts)\nProblème : Paul achète 3 kg de pommes.",
-                scale(2000),
                 Some(2),
             ),
-            ("Contrôle n°2 sur 6\n1. Citer", None, Some(1)),
-            // Un total seul sur sa ligne, sous son en-tête.
-            ("Note :\n/20\n1. Citer", scale(2000), Some(1)),
-            ("Contrôle de maths\n/20\n1. Citer", scale(2000), Some(1)),
+            ("Contrôle n°2 sur 6\n1. Citer", Some(1)),
+            // Des points seuls sur leur ligne, sous l'en-tête, ne sont pas un exercice.
+            ("Note :\n/20\n1. Citer", Some(1)),
+            ("Contrôle de maths\n/20\n1. Citer", Some(1)),
             (
                 "Contrôle n°3 : Théorème de Pythagore\n…/20\nExercice 1 (12 pts)\nExercice 2 (8 pts)",
-                scale(2000),
                 Some(2),
             ),
-            ("Durée : 1 h\n/20\n1. Citer", scale(2000), Some(1)),
-            ("Brevet blanc\n100 points\n1. Citer", scale(10_000), Some(1)),
-            ("Contrôle de maths sur 20\n1. Citer", scale(2000), Some(1)),
-            ("Devoir surveillé sur 20\n1. Citer", scale(2000), Some(1)),
-            ("Interro n°2 /20\n1. Citer", scale(2000), Some(1)),
-            ("EPS /20\n1. Citer", scale(2000), Some(1)),
-            ("Musique …/20\n1. Citer", scale(2000), Some(1)),
-            (
-                "Sciences économiques et sociales …/20\n1. Citer",
-                scale(2000),
-                Some(1),
-            ),
-            ("DS n°2/6\n1. Citer", None, Some(1)),
+            ("Durée : 1 h\n/20\n1. Citer", Some(1)),
+            ("Brevet blanc\n100 points\n1. Citer", Some(1)),
+            ("Contrôle de maths sur 20\n1. Citer", Some(1)),
+            ("Devoir surveillé sur 20\n1. Citer", Some(1)),
+            ("Interro n°2 /20\n1. Citer", Some(1)),
+            ("EPS /20\n1. Citer", Some(1)),
+            ("Musique …/20\n1. Citer", Some(1)),
+            ("Sciences économiques et sociales …/20\n1. Citer", Some(1)),
+            ("DS n°2/6\n1. Citer", Some(1)),
             // Une donnée d'énoncé n'est pas un barème.
             (
                 "Note : …/20\nExercice 1\nCompléter : 2/3 = …/12\n3/5 = …/25",
-                scale(2000),
                 Some(1),
             ),
             (
                 "Note : …/20\n1. Lire\nLe nuage contient 25 points\nScore final : 80 points",
-                scale(2000),
                 None,
             ),
             (
                 "Note : …/20\nExercice 1 (10 pts)\nPaul a 45 points, Marie 30 points\nLongueur (50)\nExercice 2 (10 pts)",
-                scale(2000),
                 None,
             ),
             // Le nombre manque s'il ne couvre pas tous les exercices.
             (
                 "Exercice 1 (5 pts)\n1. Un\n2. Deux\nExercice 2 (5 pts)",
-                scale(1000),
                 None,
             ),
             (
                 "1. Un (5 pts)\n2. Deux (5 pts)\nRédige un texte\ndans lequel tu racontes un souvenir. (10 points)",
                 None,
-                None,
             ),
         ] {
-            let seen = read(text);
-            assert_eq!((seen.total, seen.questions), (total, questions), "{text}");
+            assert_eq!(read(text).questions, questions, "{text}");
         }
     }
 
-    /// Des contrôles composés au hasard, dont le vrai total est connu : ce qui est lu est
-    /// juste ou manque, et un contrôle sans surprise est toujours lu.
+    /// Des contrôles composés au hasard, dont le vrai nombre de questions est connu : il
+    /// est juste ou manque, et un contrôle sans surprise est toujours lu.
     #[test]
     fn a_composed_paper_is_read_right_or_not_at_all() {
         let mut seed = 7_u64;
@@ -2628,11 +2230,6 @@ mod tests {
             let body: Vec<&str> = parts.iter().map(|part| part.0.as_str()).collect();
             let text = format!("{head}{told}{}", body.join("\n"));
             let seen = read(&text);
-            let total = scale(u32::try_from(total).unwrap() * 100);
-            assert!(
-                seen.total == total || (!plain && seen.total.is_none()),
-                "{text}"
-            );
             // « II. Écriture », puis « 1. » : la question peut en faire partie, ou la suivre.
             let either = !plain && style == 3;
             let counted = either || seen.questions == Some(questions);

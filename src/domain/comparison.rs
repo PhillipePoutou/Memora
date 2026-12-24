@@ -26,6 +26,7 @@ pub struct Comparison {
     pub questions: Pair<usize>,
     /// Barème de chaque question, dans l'ordre. Absent s'il reste à vérifier.
     pub points: Pair<Vec<Option<Scale>>>,
+    /// Pour la copie, le barème de son évaluation. Absent s'il n'est pas renseigné.
     pub total: Pair<Option<Scale>>,
     pub minutes: Pair<Option<u32>>,
     /// Difficulté observée : part des points obtenus par l'élève, en pourcentage arrondi par
@@ -74,7 +75,7 @@ impl Comparison {
                 mock: mock.questions.iter().map(|q| Some(q.points)).collect(),
             },
             total: Pair {
-                real: copy.exam.details.scale.or(sample.total),
+                real: copy.exam.details.scale,
                 mock: Some(mock.plan.total),
             },
             minutes: Pair {

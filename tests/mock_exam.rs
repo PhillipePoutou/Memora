@@ -33,7 +33,7 @@ use pictures::page;
 use rusqlite::{Connection, types::Value};
 
 const NOW: i64 = 1_797_854_400;
-/// Trois questions, 10 points, une heure.
+/// Trois questions, une heure. Son total de 10 points n'est jamais lu (#49).
 const PAPER: &str = "Durée : 1 h\nNote : …/10\n1. Définir une suite arithmétique. (3 points)\n\
     2. Calculer le terme u10. (3 points)\n3. Démontrer que u est croissante. (4 points)";
 const FILLED: &str = "1. Une liste de nombres\n2. Il vaut 21\n3.";
@@ -150,7 +150,16 @@ impl Desk {
         id
     }
 
+    /// L'élève dit que les contrôles sont sur 10, sauf s'il a déjà dit autre chose.
+    fn out_of_ten(&self) {
+        let hints = mock_exams::hints(&self.store, &self.owner, &self.subject, NOW).unwrap();
+        let total = hints.total.or(Some(scale(1000)));
+        let hints = Hints { total, ..hints };
+        mock_exams::set_hints(&self.store, &self.owner, &self.subject, hints, NOW).unwrap();
+    }
+
     fn prepare(&self, settings: Settings) -> MockExam {
+        self.out_of_ten();
         let chapters = [self.chapter.clone()];
         mock_exams::prepare(
             &self.store,
@@ -545,14 +554,20 @@ fn the_format_keeps_its_sources_and_says_what_it_supposes() {
     assert!(!seen.is_generic());
     assert_eq!(seen.examples, [second.clone(), first.clone()]);
     assert_eq!(seen.unread, [blank]);
-    assert_eq!(seen.total[0].value, scale(1000));
-    assert_eq!(seen.frequency(&seen.total[0]), Some((2, 2)));
+    // « Note : …/10 » n'est pas lu : 20 reste une hypothèse (#49).
+    assert_eq!(seen.total[0].value, scale(2000));
+    assert_eq!(seen.total[0].origin, Origin::Supposed);
+    assert_eq!(seen.frequency(&seen.total[0]), None);
+    assert!(seen.notice().is_some());
     assert_eq!(seen.minutes[0].value, 60);
     assert_eq!(
         seen.minutes[0].origin,
         Origin::Observed(vec![first.clone()])
     );
-    assert_eq!(seen.asks(), []);
+    assert_eq!(seen.asks(), [Ask::Total]);
+    desk.out_of_ten();
+    assert_eq!(format().total[0].origin, Origin::Declared);
+    assert_eq!((format().asks(), format().notice()), (vec![], None));
 
     // Un exemple retiré, changé ou supprimé ne compte plus.
     desk.mask(&first);
@@ -577,11 +592,65 @@ fn a_marked_copy_teaches_its_scale() {
     let mut details = ExamDetails::new(desk.subject.clone(), vec![desk.chapter.clone()], kind, day);
     details.scale = Some(scale(4000));
     let exam = exams::create(&desk.store, &desk.owner, details).unwrap();
-    let id = desk.example("1. Citer. 3/4\n2. Calculer. 2/4");
+    let id = desk.example("Note : …/8\n1. Citer. 3/4\n2. Calculer. 2/4");
     marked_copies::attach(&desk.store, &desk.owner, &id, &exam.id).unwrap();
     let format = mock_exams::format(&desk.store, &desk.owner, &desk.subject, NOW).unwrap();
     assert_eq!(format.total[0].value, scale(4000));
     assert_eq!(format.total[0].origin, Origin::Observed(vec![id]));
+}
+
+/// Une évaluation sans barème : ni sa copie ni son texte ne donnent de total (#49).
+#[test]
+fn a_copy_without_a_scale_shows_no_total() {
+    let desk = Desk::new("mock-no-scale");
+    let day = "2026-12-20".parse().unwrap();
+    let chapters = vec![desk.chapter.clone()];
+    let details = ExamDetails::new(desk.subject.clone(), chapters, ExamKind::Test, day);
+    let exam = exams::create(&desk.store, &desk.owner, details).unwrap();
+    let copy = desk.real_copy(&exam, &format!("Note : …/20\n{REAL}"), &[500; 4], true);
+    desk.choose(&copy, NOW).unwrap();
+    let seen = desk.format();
+    assert_eq!(
+        seen.questions[0].origin,
+        Origin::Observed(vec![copy.clone()])
+    );
+    assert_eq!(seen.total[0].origin, Origin::Supposed);
+    desk.composed();
+    let found = mock_exams::compare(&desk.store, &desk.owner, &copy).unwrap();
+    assert_eq!(found.unwrap().total.real, None);
+}
+
+/// Un sujet fait quand le total se lisait encore dans un texte reste tel quel. Rien n'en
+/// passe au format ni au sujet suivants (#49).
+#[test]
+fn a_total_once_read_in_a_text_stays_in_its_old_subject() {
+    let desk = Desk::new("mock-old-total");
+    let mock = desk.composed();
+    let example = mock.plan.format.examples[0].clone();
+    let changed = desk.sql().execute(
+        "UPDATE mock_exams SET plan = json_set(plan, '$.seen_total[0][1]', json(?))",
+        [format!("{{\"observed\":[\"{}\"]}}", example.as_str())],
+    );
+    assert_eq!(changed, Ok(1));
+    let old = desk.open(&mock.id);
+    let origin = |mock: &MockExam| mock.plan.format.total[0].origin.clone();
+    assert_eq!(origin(&old), Origin::Observed(vec![example]));
+    assert_eq!(old.questions, mock.questions);
+
+    let hints = Hints::default();
+    mock_exams::set_hints(&desk.store, &desk.owner, &desk.subject, hints, NOW).unwrap();
+    let seen = desk.format();
+    assert_eq!(seen.total.len(), 1);
+    assert_eq!(seen.total[0].origin, Origin::Supposed);
+    assert_eq!(seen.total[0].value, scale(2000));
+    let chapters = [desk.chapter.clone()];
+    let settings = Settings::default();
+    let (store, owner) = (&desk.store, &desk.owner);
+    let next = mock_exams::prepare(store, owner, &desk.subject, &chapters, settings, NOW).unwrap();
+    assert_eq!(origin(&next), Origin::Supposed);
+    assert_eq!(next.plan.total, scale(2000));
+    assert!(next.plan.format.notice().is_some());
+    assert_eq!(desk.open(&mock.id), old);
 }
 
 #[test]
@@ -1251,21 +1320,21 @@ fn cancelling_a_document_leaves_the_subject_running() {
 fn a_moved_example_is_the_last_chosen() {
     let desk = Desk::new("moved");
     let (store, owner) = (&desk.store, &desk.owner);
-    let moved = desk.example("Contrôle /40\n1. Citer");
+    let moved = desk.example("Contrôle\n1. Citer\n2. Tracer");
     let details = SubjectDetails::new("Histoire", PALETTE[1]);
     let other = subjects::create(store, owner, details).unwrap().id;
-    let there = desk.document(Some("Contrôle /10\n1. Citer"));
+    let there = desk.document(Some("Contrôle\n1. Citer"));
     for id in [&there, &moved] {
         mock_exams::choose_example(store, owner, &other, id, NOW).unwrap();
     }
     let seen = mock_exams::format(store, owner, &other, NOW).unwrap();
     assert_eq!(seen.examples, [moved.clone(), there.clone()]);
-    assert_eq!(seen.total[0].value, scale(4000));
+    assert_eq!(seen.questions[0].value, 2);
     // Choisi de nouveau dans la même matière aussi.
     mock_exams::choose_example(store, owner, &other, &there, NOW).unwrap();
     let seen = mock_exams::format(store, owner, &other, NOW).unwrap();
     assert_eq!(seen.examples, [there, moved]);
-    assert_eq!(seen.total[0].value, scale(1000));
+    assert_eq!(seen.questions[0].value, 1);
 }
 
 /// Une copie corrigée admet plus de questions qu'un sujet blanc.
