@@ -36,6 +36,7 @@ mod sheet_view;
 pub mod sounds;
 #[cfg(test)]
 pub use sheet_view::image as sheet_image;
+mod books;
 pub mod statistics;
 pub mod subjects;
 pub mod supports;
@@ -162,7 +163,11 @@ pub const TOPICS: [(&str, &[Topic]); 4] = [
                 id: "menu-mes-cours",
                 title: "Mes cours",
                 drawing: drawing::COURSES,
-                sections: &[subjects::SECTION.id, new_course::SECTION.id],
+                sections: &[
+                    books::SECTION.id,
+                    subjects::SECTION.id,
+                    new_course::SECTION.id,
+                ],
             },
             Topic {
                 id: "menu-emploi-du-temps",
@@ -239,6 +244,7 @@ pub fn sections() -> Vec<Section> {
         timetable::SECTION,
         new_course::SECTION,
         subjects::SECTION,
+        books::SECTION,
         supports::CARDS,
         supports::SHEETS,
         limits::SECTION,

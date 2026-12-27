@@ -37,6 +37,7 @@ use std::{
 };
 
 mod backup;
+mod books;
 mod cards;
 mod exams_and_moves;
 mod gallery;

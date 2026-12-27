@@ -59,7 +59,7 @@ fn reactivate(session: &Session) {
 }
 
 /// Un profil avec un J fini de Maths, « Fractions ».
-fn with_archive(folder: &Folder) -> Session {
+pub(super) fn with_archive(folder: &Folder) -> Session {
     with_course(folder, TODAY, "Somme");
     let session = folder.session();
     finish_all(&session);
