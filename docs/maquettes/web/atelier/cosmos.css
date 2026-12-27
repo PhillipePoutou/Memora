@@ -1,0 +1,68 @@
+#cosmos{display:none}
+body[data-theme] aside{z-index:3;gap:22px;padding:24px 12px}
+body[data-theme] .logo{display:flex;width:37px;height:37px;background:none;box-shadow:none}
+.logo canvas{width:100%;height:100%}.brand{font-size:21px}
+#nav .toon{width:27px;height:27px;flex:none;stroke:none;stroke-linecap:round;stroke-linejoin:round}
+#nav button{padding:9px 10px;gap:11px;border-radius:13px;font-size:14px}
+#nav button:hover{background:#9e87ed22}#nav button.active{background:#9871ff30}
+#nav button .ico{width:27px;color:var(--accent)}
+@media(min-width:701px){body[data-theme] .shell{grid-template-columns:222px minmax(0,1fr)}aside .brand span:last-child,#nav button span:last-child,.profile div:last-child{display:block}#nav button{justify-content:flex-start}}
+@media(max-width:700px){body[data-theme] .shell{grid-template-columns:56px minmax(0,1fr)}body[data-theme] aside{padding:16px 4px;gap:15px}aside .brand span:last-child,#nav button span:last-child,.profile div:last-child{display:none}aside .brand,.profile,#nav button{justify-content:center;padding:0;margin:0}#nav button{height:44px}}
+.immersive #cosmos{display:block;position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.immersive #main{position:relative;max-width:none;min-width:0;width:100%;padding:28px 4%}
+.immersive:not(.light) aside{background:#0b0c1de8;backdrop-filter:blur(20px);border-color:#ffffff17}
+.immersive .today{color:white;margin-bottom:0}.immersive .today p{color:#d5d9f6}
+.immersive .space{height:max(460px,calc(100svh - 209px));display:block;min-height:0;border:none;background:none;box-shadow:none;border-radius:0;padding:0;overflow:visible}
+.immersive .space .orbit:first-of-type{top:50%;border:1px solid #d5d0ff63;box-shadow:0 0 15px #cea7ff16,inset 0 0 12px #9a8eff15}
+.immersive .orbit.second{display:none}
+.immersive .space .planet{top:50%;width:clamp(155px,17vw,224px);height:auto;aspect-ratio:1;background:radial-gradient(ellipse at 29% 15%,#ffecff 0,#e7b5ff 6%,#975bff 24%,#6330dd 46%,#311589 70%,#130740 87%);box-shadow:inset 4px 4px 9px #fff9,inset -5px -5px 15px #8266ff,0 0 22px #ae78ff94,0 0 75px #8543ff85,0 0 150px #8342ff60;text-shadow:0 2px 6px #391170;font-size:clamp(19px,2vw,26px)}
+.immersive .halo{inset:-12px;mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+.immersive .space .moon:nth-of-type(n){position:absolute;display:flex;white-space:nowrap;max-width:215px;border-radius:38px;backdrop-filter:blur(16px);padding:8px 15px 8px 8px}
+.immersive:not(.light) .moon{background:#11132be8;border-color:#cdd7ff47}
+.immersive .moon .emblem{margin:0;box-shadow:inset 2px 3px 6px #fff9,inset -3px -4px 6px #0002,0 0 15px color-mix(in srgb,var(--tone) 30%,transparent)}
+.immersive .demo{color:white;position:relative;z-index:1;margin:12px 0 34px}
+.immersive .sky{position:fixed;inset:0;pointer-events:none;z-index:-1}
+.immersive .complete{isolation:auto;overflow:visible}
+.immersive .endtext{bottom:0;text-shadow:0 2px 8px #000}
+.immersive .endtext button{background:#12112dcc}
+.immersive .today{position:relative;z-index:1}
+.immersive .lower{position:relative}
+.immersive .star{animation:twinkle 4s infinite alternate}
+.star:nth-child(3n){animation-delay:-2s}@keyframes twinkle{to{opacity:.07}}
+@media(max-width:1050px){.immersive .space .moon:nth-of-type(n){max-width:151px;padding:6px;gap:5px}.immersive .moon b{max-width:94px;font-size:12px}.immersive .emblem{width:33px;height:33px}.immersive .space .planet{width:138px}}
+@media(max-width:850px){.immersive .space .moon:nth-of-type(n){transform:var(--pos)!important}}
+@media(max-width:730px){.immersive #main{padding:18px 3%}.immersive .space{height:max(380px,calc(100svh - 246px))}.immersive .demo{margin-top:8px;gap:8px}.immersive .demo strong{font-size:12px}.immersive .today h1{font-size:26px}.immersive .today p{font-size:13px}.immersive .today .primary{padding:9px 13px}.immersive .endtext b{font-size:18px}}
+.immersive .space.narrow .moon:nth-of-type(n){display:grid;justify-items:center;gap:0;max-width:74px;padding:5px 7px;border-radius:20px;text-align:center}.narrow .moon b{font-size:10px;max-width:58px}.narrow .moon small{font-size:10px;margin:0}.narrow .moon .emblem{height:26px;width:26px;font-size:12px}.immersive .space.narrow .planet{width:clamp(88px,29vw,140px);font-size:15px;gap:2px}.narrow .planet small{font-size:11px}.narrow .planet .play{font-size:15px}
+@media(prefers-reduced-motion:reduce){.immersive .star{animation:none}}
+.immersive #main{isolation:isolate}.immersive #cosmos{z-index:-2}.immersive .complete .sky{z-index:-1}
+.moon .short{display:none}.narrow .moon .short{display:inline}.narrow .moon .long{display:none}@media(max-width:1050px){.moon .short{display:inline}.moon .long{display:none}}
+.immersive .stage.space{animation:none;translate:none;transform:none}
+.immersive #cosmos{animation:drift 24s ease-in-out -10s infinite alternate;transform-origin:47% 54%}
+@keyframes drift{from{transform:scale(1.10) translate(-3%,2%)}to{transform:scale(1.20) translate(4%,-2%) rotate(2deg)}}
+.immersive .narrow .planet .play{width:24px;height:24px;margin:0}.narrow .play svg{width:14px;height:14px}
+.immersive .complete .endtext{transition:none}
+@media(prefers-reduced-motion:reduce){.immersive #cosmos{animation:none}}
+.immersive .space #launch.planet{isolation:isolate;background:#151333;box-shadow:-7px -9px 26px #ac8bff55,-14px -22px 75px #8054e557,8px 18px 38px #05051e75;gap:6px;letter-spacing:-.7px;font-weight:680;scale:1;text-shadow:0 2px 9px #060423;transition:box-shadow .3s}
+#launch canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;z-index:-1;pointer-events:none}
+.immersive #launch small{color:#e1e3ff;letter-spacing:.25px}
+.immersive #launch .play{display:grid;place-items:center;filter:drop-shadow(0 1px 5px #1a1638);margin-bottom:1px}
+.immersive #launch .play svg{width:24px;height:24px}
+.immersive #launch .halo{background:conic-gradient(#dbfaff,#83cfff var(--progress),transparent var(--progress));inset:-9px;opacity:.85}
+.immersive .space #launch.planet:hover{box-shadow:-9px -10px 40px #ba9aff75,0 0 95px #844af669}
+.immersive .narrow #launch.planet{gap:1px}
+.immersive .narrow #launch .play svg{width:15px;height:15px}
+@media(prefers-reduced-motion:no-preference){
+ .immersive .space .star{pointer-events:none;animation:swim 15s ease-in-out infinite alternate,twinkle 3s ease-in-out infinite alternate;width:2px;height:2px}
+ .immersive .space .star:nth-child(3n){animation-duration:10s,4s;animation-delay:-6s,-1s;box-shadow:0 0 5px 1px #8fd7ff}
+ .immersive .space .star:nth-child(4n){animation-duration:18s,6s;animation-delay:-11s,-3s;width:3px;height:3px}
+ .immersive .space:not(.complete):before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse 29% 21% at 39% 45%,#7356ff42,transparent),radial-gradient(ellipse 21% 30% at 65% 52%,#3697ff30,transparent);animation:mist 16s ease-in-out -6s infinite alternate}
+}
+@keyframes swim{from{transform:translate(-28px,24px)}to{transform:translate(42px,-30px)}}
+@keyframes mist{from{transform:translate(-9%,-12%) rotate(-12deg)}to{transform:translate(9%,10%) rotate(10deg)}}
+.immersive #main{overflow:clip}
+#motion{border:1px solid var(--line);border-radius:50%;height:44px;width:44px;display:grid;place-items:center;background:var(--panel);color:var(--accent)}
+#motion:hover{background:var(--soft)}
+.space .current{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;mix-blend-mode:screen;mask-image:radial-gradient(ellipse 66% 65%,black 55%,transparent)}
+.immersive.moving #cosmos{animation:drift 17s ease-in-out -7s infinite alternate}
+.immersive:not(.moving) #cosmos,.immersive:not(.moving) .space .star,.immersive:not(.moving) .space:before{animation-play-state:paused}
+@media(max-width:390px){#motion,#modeSwitch{width:37px;height:37px}}

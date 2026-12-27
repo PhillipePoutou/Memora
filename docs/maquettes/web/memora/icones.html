@@ -1,0 +1,28 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memora · Icônes de navigation</title>
+<style>
+@font-face{font-family:M;src:url(1.ttf)}@font-face{font-family:M;src:url(3.ttf);font-weight:600}@font-face{font-family:M;src:url(5.ttf);font-weight:800}
+*{box-sizing:border-box}body{margin:0;color:#f6f5ff;background:radial-gradient(ellipse at 70% -30%,#272049,transparent 58%),#0e0e1c;min-height:100vh;font:400 14px M,sans-serif;--side:226px}button,a{font:inherit;color:inherit;cursor:pointer;background:none;border:0;text-decoration:none}button:focus-visible,a:focus-visible{outline:2px solid #ba9eff}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);background:#121220e8;border-right:1px solid #ffffff0f;padding:25px 14px;overflow:auto;scrollbar-width:thin}header,nav button,.bar,.toggle,.tool,.back,.brand,.card,footer{display:flex;align-items:center}
+.brand{font-size:21px;font-weight:800;letter-spacing:-.7px;gap:11px;padding:0 10px 24px}.brand canvas{width:37px;border-radius:30%}
+nav button{gap:14px;width:100%;padding:0 13px;height:clamp(38px,5.42vh,55px);font-size:13px;font-weight:600;color:#c5c4d6;border-radius:12px}
+nav svg{width:25px;flex-shrink:0}nav hr{border:0;border-top:1px solid #ffffff0f;margin:10px 9px}
+nav button:hover,.toggle button:hover,.tool:hover{background:#ffffff09;color:white}nav .active{background:#8665ff26;color:#ece3ff;box-shadow:inset 0 0 0 1px #b996ff29}
+main{margin-left:var(--side);padding:30px clamp(22px,5vw,86px) 36px}section{max-width:1080px;margin:auto}
+header,.bar,footer{justify-content:space-between;gap:14px;flex-wrap:wrap}.back,.tool{gap:9px;font-size:13px;color:#c5c1dc;font-weight:600}.back:hover{color:white}.tool{border:1px solid #ffffff19;border-radius:12px;padding:9px 13px}.lucide{width:17px;height:17px;flex-shrink:0}
+h1{font-size:clamp(29px,3vw,44px);line-height:1.13;letter-spacing:-.05em;margin:32px 0 22px}
+.toggle{border-radius:14px;background:#09091999;padding:4px;border:1px solid #ffffff12;gap:2px}
+.toggle button{padding:10px 17px;border-radius:10px;color:#b8b6ce;font-weight:600;font-size:13px}
+.toggle [aria-pressed=true]{background:#42326b;color:#f7f3ff;box-shadow:inset 0 0 0 1px #b49bff36}
+#rest{color:#aaa6c1;font-size:13px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-top:24px}
+.card{position:relative;flex-direction:column;justify-content:center;gap:15px;min-height:clamp(145px,19vh,208px);border:1px solid #ffffff10;border-radius:21px;background:radial-gradient(ellipse 66% 80% at 50% 35%,color-mix(in srgb,var(--c) 9%,transparent),transparent),#191928;color:#dfdeef;font-weight:600;transition:.18s}
+.card>svg:first-child{width:clamp(58px,5.2vw,84px);transition:transform .24s}.card .lucide{position:absolute;top:14px;right:14px;opacity:0;color:#c8c1de}.card:hover,.card.on{border-color:color-mix(in srgb,var(--c) 54%,transparent);background-color:#201e33}.card:hover .lucide,.on .lucide{opacity:1}.card:hover>svg:first-child{transform:translateY(-3px) scale(1.09)}
+footer{color:#9996b2;margin-top:21px;font-size:12px}.compact{--side:80px}.compact nav span,.compact .brand span{display:none}.compact nav button,.compact .brand{justify-content:center;padding-inline:0}
+dialog{background:#19182d;color:white;border:1px solid #ffffff20;border-radius:25px;width:min(410px,92vw);text-align:center;padding:24px}dialog::backdrop{background:#040313b8;backdrop-filter:blur(9px)}.big{padding:25px 0 4px}.big svg{width:155px}dialog h2{margin:14px 0 23px}.download{display:inline-flex;align-items:center;gap:9px;background:#7753db;padding:12px 17px;border-radius:13px;font-weight:600}dialog .toggle{justify-content:center;margin:0 auto 22px;width:fit-content}
+@media(max-width:1050px){body{--side:198px}main{padding:24px}.grid{gap:11px}aside{padding-inline:9px}nav button{gap:9px}}
+@media(max-width:850px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:650px){body,.compact{--side:60px}aside{padding:16px 5px}nav span,.brand span,#size,#rest{display:none}nav button,.brand{justify-content:center;padding-inline:0}main{padding:20px 12px}.grid{grid-template-columns:repeat(2,1fr);gap:9px;margin-top:16px}.card{font-size:12px;min-height:127px;gap:10px;border-radius:16px}.toggle button{padding:9px 8px;font-size:12px}.toggle{width:100%;justify-content:space-evenly}h1{margin:25px 0 17px}.card .lucide{display:none}}
+</style></head>
+<body><aside><div class="brand"><span>Memora</span></div><nav></nav></aside><main><section><header><a class="back" href="index.html"><i data-lucide="arrow-left"></i>Retour à la maquette</a><button class="tool" id="size"></button></header>
+<h1>Icônes de navigation</h1><div class="bar"><div class="toggle"></div><span id="rest">11 rubriques</span></div><div class="grid"></div><footer>Choisis une icône pour l’agrandir et comparer les styles.</footer></section></main>
+<dialog><header><button class="tool" aria-label="Précédente" onclick="selectIcon((idx+icons.length-1)%icons.length)"><i data-lucide="chevron-left"></i></button><button class="tool" aria-label="Suivante" onclick="selectIcon((idx+1)%icons.length)"><i data-lucide="chevron-right"></i></button><button class="tool" aria-label="Fermer" onclick="dlg.close()"><i data-lucide="x"></i></button></header><div class="big"></div><h2></h2><div class="toggle"></div><a class="download"><i data-lucide="download"></i>Télécharger en SVG</a></dialog>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="relief.js"></script><script src="icones.js"></script></body></html>
