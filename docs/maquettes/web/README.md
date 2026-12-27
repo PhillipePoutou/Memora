@@ -37,7 +37,7 @@ Les variantes et archives de Méthodolo J et de l’atelier sont accessibles dep
 
 ## Conservation
 
-Les dix dossiers reprennent les versions disponibles des dix projets, avec un prénom remplacé par « Élève » et deux liens entre projets rendus locaux. Les anciennes révisions de chaque hébergement ne sont pas incluses. Le fichier SHA256SUMS permet de vérifier les 105 fichiers des prototypes par `sha256sum -c SHA256SUMS`.
+Les dix dossiers reprennent les versions disponibles des dix projets, avec un prénom remplacé par « Élève » et deux liens entre projets rendus locaux et trois liens de retour adaptés au sous-dossier. Les anciennes révisions de chaque hébergement ne sont pas incluses. Le fichier SHA256SUMS permet de vérifier les 105 fichiers des prototypes par `sha256sum -c SHA256SUMS`.
 
 Dépendances embarquées : [Lucide 0.468.0](LICENSE-Lucide.txt) et [Manrope](LICENSE-Manrope.txt).
 
