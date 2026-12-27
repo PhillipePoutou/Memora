@@ -33,7 +33,16 @@ async fn books_show_linked_material_without_revealing_answers(cx: &mut TestAppCo
     let folder = Folder::new();
     super::gallery::fill(&folder);
     let (_, mut w) = launch(&folder, cx).await;
+    w.simulate_resize(size(px(1180.), px(900.)));
     open_in(&mut w, "Mes cours", "Bibliothèque");
+    w.run_until_parked();
+    let first = w.debug_bounds("livre-0").unwrap();
+    let third = w.debug_bounds("livre-2").unwrap();
+    assert_eq!(first.top(), third.top());
+    assert!(third.left() > first.right());
+    w.simulate_resize(size(px(1000.), px(900.)));
+    w.run_until_parked();
+    assert!(w.debug_bounds("livre-2").unwrap().top() > w.debug_bounds("livre-0").unwrap().top());
     choose(&mut w, "Ouvrir Mathématiques");
     choose(&mut w, "01   Théorème de Thalès");
     sees(

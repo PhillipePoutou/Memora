@@ -148,7 +148,7 @@ impl Books {
         .spoken(format!("Personnaliser {}", s.details.name))
         .quiet()
     }
-    fn grid(&self, shelf: &Shelf, c: Palette, cx: &Context<Self>) -> Div {
+    fn grid(&self, shelf: &Shelf, c: Palette, window: &Window, cx: &Context<Self>) -> Div {
         let count: usize = shelf.catalog.iter().map(|(_, list)| list.len()).sum();
         let mut page = div().flex().flex_col().gap_5().child(
             paragraph(
@@ -171,6 +171,13 @@ impl Books {
                 c,
             ));
         }
+        // Laisser une marge à l'arrondi des tiers avant le retour à la ligne.
+        // Le minimum en rem permet de descendre à une colonne au zoom.
+        let fraction = if window.viewport_size().width > gpui::px(1120.) {
+            0.33
+        } else {
+            0.49
+        };
         let mut grid = div().flex().flex_wrap().gap_y_6();
         for (i, (s, list)) in shelf.catalog.iter().enumerate() {
             let id = s.id.clone();
@@ -196,12 +203,14 @@ impl Books {
                     .flex()
                     .flex_col()
                     .gap_4()
-                    .w(gpui::relative(1. / 3.))
+                    .debug_selector(move || format!("livre-{i}"))
+                    .w(gpui::relative(fraction))
                     .min_w(rems(13.))
                     .max_w_full()
-                    .flex_grow(1.)
+                    .when(window.viewport_size().width < gpui::px(600.), |el| {
+                        el.flex_grow(1.)
+                    })
                     .px_2()
-                    .when(shelf.catalog.len() < 3, |el| el.w(rems(18.)).flex_grow(0.))
                     .child(open)
                     .child(
                         row()
@@ -241,7 +250,7 @@ fn total(n: usize) -> String {
     format!("{n} chapitre{}", if n == 1 { "" } else { "s" })
 }
 impl Render for Books {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Une rubrique masquée n'a pas à relire le catalogue à chaque saisie.
         let state = self.state.read(cx);
         let c = state.colors();
@@ -287,9 +296,16 @@ impl Render for Books {
             page = page.child(paragraph("fil", SECTION.title).text_color(c.muted))
         }
         let title = book.map_or("Mes cours", |(_, (s, _))| s.details.name.as_str());
-        let mut header = row()
-            .justify_between()
-            .child(heading("titre", 1, title.to_owned()));
+        let mut header = row().justify_between().child(
+            row()
+                .when_some(book, |el, (i, _)| {
+                    el.child(crate::ui::drawing::colored(
+                        art::DESIGNS[shelf.covers[i].motif].1,
+                        2.,
+                    ))
+                })
+                .child(heading("titre", 1, title.to_owned())),
+        );
         let mut years = row();
         for (rank, &y) in shelf.years.iter().rev().enumerate() {
             years = years.child(
@@ -365,7 +381,7 @@ impl Render for Books {
             }
             page
         } else {
-            page.child(header).child(self.grid(shelf, c, cx))
+            page.child(header).child(self.grid(shelf, c, window, cx))
         }
     }
 }
