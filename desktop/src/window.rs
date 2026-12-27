@@ -9,7 +9,7 @@ use crate::{
         controls::{
             BODY, Button, PageScroll, back_to_top, caption, heading, paragraph, scroll_page,
         },
-        drawing::{LOGO, colored, sky},
+        drawing::{ECHO, LOGO, colored, sky},
         palette::Palette,
         slider, text_field,
     },
@@ -140,6 +140,7 @@ pub struct Shell {
     focus: FocusHandle,
     /// L'écran affiché, sans le menu : Tab y repart de son premier contrôle.
     content: FocusHandle,
+    echo_open: bool,
     sections: Vec<Section>,
     /// Écrans du profil ouvert, construits à leur premier affichage.
     screens: Vec<Option<AnyView>>,
@@ -232,6 +233,7 @@ impl Shell {
             state,
             focus,
             content,
+            echo_open: false,
             sections,
             owner,
             rounds,
@@ -326,6 +328,7 @@ impl Shell {
                 *screen = None;
             }
         }
+        self.echo_open = false;
         self.content.focus(window, cx);
         back_to_top(cx);
         cx.notify();
@@ -536,6 +539,24 @@ impl Shell {
         Some(notice)
     }
 
+    fn echo(&self, compact: bool, colors: Palette, cx: &mut Context<Self>) -> Div {
+        let toggle = cx.listener(|this, _, _, cx| {
+            this.echo_open = !this.echo_open;
+            cx.notify();
+        });
+        let label = if self.echo_open {
+            "Fermer Écho"
+        } else {
+            "Écho"
+        };
+        div().flex().flex_col().items_end().gap_2().py_1().pr_3()
+            .when(self.echo_open, |el| el.child(
+                paragraph("aide-echo", "Tab pour avancer, Maj + Tab pour revenir et Entrée pour choisir. Dans Aujourd’hui, Commencer ouvre le J prioritaire.")
+                    .role(Role::Status).max_w(rems(24.)).p_3().rounded_xl().bg(colors.soft)
+            ))
+            .child(Button::new("echo", label, colors, toggle).drawing(ECHO).quiet().pinned(!compact))
+    }
+
     fn unavailable(&self, cause: String, colors: Palette, cx: &mut Context<Self>) -> Div {
         let retry = cx.listener(|this, _, _, cx| this.state.update(cx, AppState::retry));
         div()
@@ -619,28 +640,42 @@ impl Render for Shell {
                     })
                     .child(
                         div()
-                            .id("page")
                             .flex_1()
                             .min_w_0()
-                            .overflow_y_scroll()
-                            .track_scroll(&scroll)
-                            .when(menu && compact, |el| {
-                                el.child(self.menu(compact, colors, cx))
-                            })
+                            .flex()
+                            .flex_col()
                             .child(
                                 div()
-                                    .id("ecran")
-                                    .role(Role::Main)
-                                    .aria_label(title)
-                                    .track_focus(&self.content)
-                                    .p(margin)
-                                    .w_full()
-                                    .max_w(rems(WIDEST))
-                                    .mx_auto()
-                                    .child(measure(menu && compact, margin))
-                                    .children(siblings)
-                                    .child(page),
-                            ),
+                                    .id("page")
+                                    .min_h_0()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_y_scroll()
+                                    .track_scroll(&scroll)
+                                    .when(menu && compact, |el| {
+                                        el.child(self.menu(compact, colors, cx))
+                                    })
+                                    .child(
+                                        div()
+                                            .id("ecran")
+                                            .role(Role::Main)
+                                            .aria_label(title)
+                                            .track_focus(&self.content)
+                                            .p(margin)
+                                            .w_full()
+                                            .max_w(rems(WIDEST))
+                                            .mx_auto()
+                                            .child(measure(menu && compact, margin))
+                                            .children(siblings)
+                                            .child(page)
+                                            .when(menu && compact, |el| {
+                                                el.child(self.echo(compact, colors, cx))
+                                            }),
+                                    ),
+                            )
+                            .when(menu && !compact, |el| {
+                                el.child(self.echo(compact, colors, cx))
+                            }),
                     ),
             )
     }

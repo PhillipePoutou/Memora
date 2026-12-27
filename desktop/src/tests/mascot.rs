@@ -238,11 +238,10 @@ async fn it_fits_the_smallest_window(cx: &mut TestAppContext) {
     assert_eq!(place.size.width, place.size.height);
 }
 
-/// Au centre d'Aujourd'hui, elle ne pousse rien sur l'anneau : la mascotte et le texte tiennent
-/// dans le cercle, coins compris, à toutes les tailles.
+/// Le réseau reste dans l’anneau et la mascotte dans le pied, même avec une préparation.
 #[gpui::test]
-async fn it_never_overflows_the_centre(cx: &mut TestAppContext) {
-    for (prepared, sizes) in [(false, [64, 112]), (true, [64, 64])] {
+async fn the_brain_and_the_mascot_have_separate_spaces(cx: &mut TestAppContext) {
+    for prepared in [false, true] {
         let folder = Folder::new();
         with_course(&folder, "2026-12-23", "");
         if prepared {
@@ -253,41 +252,22 @@ async fn it_never_overflows_the_centre(cx: &mut TestAppContext) {
         finish(w);
         land(w);
         sees(w, &["Bravo"]);
-        let (drawing, spare) = if prepared {
+        let drawing = if prepared {
             sees(w, &["1 préparation reste à faire."]);
-            // Une ligne de réserve : à plusieurs, le texte s'allonge un peu.
-            ("dessin-mascotte-neutre-nuit", 20.)
+            "dessin-mascotte-neutre-nuit"
         } else {
-            (REST, 0.)
+            REST
         };
-        let mut seen = std::collections::BTreeSet::new();
-        for step in 0..140 {
-            // Menu à côté ou au-dessus : les diamètres ne se suivent pas pareil.
-            let width = if step % 2 == 0 { 1180. } else { 820. };
-            w.simulate_resize(size(px(width), px(560. + 3. * step as f32)));
+        for (width, height) in [(420., 420.), (820., 680.), (1180., 960.)] {
+            w.simulate_resize(size(px(width), px(height)));
             tree(w);
-            let (Some(content), Some(mascot)) =
-                (w.debug_bounds("centre-contenu"), w.debug_bounds(drawing))
-            else {
-                continue; // en liste, ou sans elle
-            };
-            let disc = w.debug_bounds("centre").unwrap();
-            let height = f32::from(content.size.height) + spare;
-            let corner = f32::from(content.size.width).hypot(height) / 2.;
-            // L'anneau fait 9 px.
-            let radius = f32::from(disc.size.width) / 2. - 9.;
-            assert!(
-                corner <= radius,
-                "{prepared} {:?} {:?}",
-                disc.size,
-                content.size
-            );
-            seen.insert(f32::from(mascot.size.width) as i32);
+            let brain = w.debug_bounds("dessin-reseau").unwrap();
+            let mascot = w.debug_bounds(drawing).unwrap();
+            assert!(mascot.top() >= brain.bottom());
+            if let Some(disc) = w.debug_bounds("centre") {
+                assert!(brain.size.width + px(18.) <= disc.size.width);
+            }
         }
-        assert!(
-            seen.iter().eq(&std::collections::BTreeSet::from(sizes)),
-            "{seen:?}"
-        );
     }
 }
 

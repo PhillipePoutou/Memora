@@ -13,8 +13,8 @@ use crate::{
     state::{AppState, Landing, Loaded},
     ui::{
         controls::{
-            Button, FIGURE, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel,
-            paragraph, tag, tile,
+            Button, Placed, SMALL, back_to_top, focus_on, heading, named_icon, panel, paragraph,
+            tag, tile,
         },
         mascot::{Mascot, Played},
         palette::Palette,
@@ -35,6 +35,7 @@ use memora::domain::{
     preferences::CardSize,
     preparation::PreparationId,
     subject::IconId,
+    timetable::Entry as Lesson,
     today::{Surface, visible_capacity},
 };
 
@@ -48,15 +49,13 @@ pub const SECTION: Section = Section {
 /// Prochains J affichés, tous jours confondus.
 const AHEAD: usize = 10;
 
-/// Diamètres du centre où la mascotte et le texte tiennent sous l'anneau, courbure comprise :
-/// en grand, puis en petit. Une préparation qui reste allonge le texte.
-const ROOMY: u32 = 330;
-const SNUG: u32 = 285;
-const SNUG_WAITING: u32 = 340;
-
 struct Today {
     state: Entity<AppState>,
     agenda: Loaded<Agenda>,
+    lessons: Loaded<Vec<Lesson>>,
+    history: bool,
+    progress: FocusHandle,
+    close: FocusHandle,
     revision: u64,
     returns: u64,
     /// Séance affichée à la place des bulles.
@@ -68,7 +67,7 @@ struct Today {
     arrivals: usize,
     /// Le dernier J du jour vient d'être terminé ici.
     ended: bool,
-    /// Mouvement de la mascotte, le même au centre et en liste.
+    /// Mouvement de la mascotte dans le pied de la scène.
     played: Entity<Played>,
     /// « Commencer », où le clavier revient après une séance.
     start: FocusHandle,
@@ -101,6 +100,18 @@ fn share(done: usize, total: usize) -> f32 {
     }
 }
 
+fn lessons(state: &AppState) -> Loaded<Vec<Lesson>> {
+    state.load_with(|session| {
+        let board = session.timetable(false, None)?;
+        Ok(board
+            .days
+            .iter()
+            .flat_map(super::agenda::lessons)
+            .cloned()
+            .collect())
+    })
+}
+
 impl Today {
     fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         let changes = cx.observe(&state, |this, state, cx| {
@@ -109,6 +120,15 @@ impl Today {
                 this.revision = state.revision();
                 let before = this.agenda.as_ref().ok().map(|agenda| agenda.today);
                 this.agenda = read(state);
+                this.lessons = lessons(state);
+                if this
+                    .agenda
+                    .as_ref()
+                    .ok()
+                    .is_none_or(|a| Some(a.today) != before || a.done.is_empty())
+                {
+                    this.history = false;
+                }
                 let agenda = this.agenda.as_ref().ok();
                 let today = agenda.map(|agenda| agenda.today);
                 if today != before || agenda.is_some_and(|agenda| !agenda.groups.is_empty()) {
@@ -128,6 +148,10 @@ impl Today {
         });
         let mut view = Self {
             agenda: read(state.read(cx)),
+            lessons: lessons(state.read(cx)),
+            history: false,
+            progress: cx.focus_handle().tab_stop(true),
+            close: cx.focus_handle().tab_stop(true),
             revision: state.read(cx).revision(),
             returns: state.read(cx).returns(),
             review: None,
@@ -178,7 +202,19 @@ impl Today {
             this.review = None;
             this.welcome(cx);
             back_to_top(cx);
-            focus_on(&this.start, window, cx);
+            let finished = this
+                .agenda
+                .as_ref()
+                .is_ok_and(|a| a.groups.is_empty() && !a.done.is_empty());
+            focus_on(
+                if finished {
+                    &this.progress
+                } else {
+                    &this.start
+                },
+                window,
+                cx,
+            );
             cx.notify();
         });
         self.arrival = None;
@@ -287,32 +323,11 @@ impl Today {
         mascot.map(|mascot| mascot.still(again).remembered(&self.played))
     }
 
-    /// Progression, puis « Commencer » ou l'état du jour.
+    /// « Commencer » précède toujours les bulles dans l’ordre de tabulation.
     fn summary(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let done = agenda.done.len();
         let total = done + count(&agenda.groups);
         let mut content = Vec::new();
-        if total > 0 {
-            content.push(
-                div()
-                    .id("progression")
-                    .role(Role::Paragraph)
-                    .aria_label(labels::progress(done, total))
-                    .line_height(relative(1.2))
-                    .child(
-                        div()
-                            .text_size(rems(FIGURE))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .child(gpui::Text::new_inaccessible(
-                                format!("{done}/{total}").into(),
-                            )),
-                    )
-                    .child(gpui::Text::new_inaccessible(
-                        format!("J terminé{}", plural(total)).into(),
-                    ))
-                    .into_any_element(),
-            );
-        }
         // Un jour vide n'est pas une journée achevée, et celle-ci attend l'arrivée du
         // dernier J. Les préparations ne sont pas des J, mais restent à faire.
         let waiting = match preparations_left(agenda) {
@@ -399,27 +414,16 @@ impl Today {
                 before: arrival.before,
             })
         });
-        let mascot = self.mascot(agenda, cx);
-        let diameter = surface.brain_diameter;
-        let waiting = preparations_left(agenda) > 0;
-        let mascot = mascot.and_then(|mascot| match diameter {
-            ROOMY.. if !waiting => Some(mascot),
-            SNUG.. if !waiting => Some(mascot.small()),
-            SNUG_WAITING.. => Some(mascot.small()),
-            // Le texte occupe déjà tout le centre.
-            _ => None,
-        });
-        // Poussé vers le bas, le texte se resserre pour suivre le cercle.
-        let width = if mascot.is_some() { 0.6 } else { 1. };
         let centre = div()
             .flex()
             .flex_col()
             .items_center()
-            .gap_2()
-            .max_w(rems(diameter as f32 * width / 16.))
             .debug_selector(|| "centre-contenu".into())
-            .children(mascot)
-            .children(self.summary(agenda, colors, cx));
+            .child(scene::brain(
+                surface.brain_diameter as f32 * (if left > 0 { 0.034 } else { 0.044 }),
+                left == 0 && flight.is_none(),
+            ))
+            .when(left > 0, |el| el.children(self.summary(agenda, colors, cx)));
         let title = match left {
             0 => "Journée".into(),
             left => format!("À faire aujourd’hui ({left})"),
@@ -430,6 +434,73 @@ impl Today {
             .aria_label(title)
             .child(scene::core(surface, centre))
             .children(bubbles)
+    }
+
+    fn progress(&self, agenda: &Agenda, colors: Palette, cx: &mut Context<Self>) -> Div {
+        let done = agenda.done.len();
+        let total = done + count(&agenda.groups);
+        let text = format!("{done}/{total} J terminé{}", plural(total));
+        let spoken = labels::progress(done, total);
+        let mut bar = row();
+        if total > 0 {
+            let percent = format!("{:.0} %", 100. * share(done, total));
+            bar = bar.child(
+                div()
+                    .flex_none()
+                    .size(rems(3.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(colors.accent)
+                    .text_color(colors.accent)
+                    .text_size(rems(0.75))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(gpui::Text::new_inaccessible(percent.into())),
+            );
+        }
+        if done > 0 {
+            let open = cx.listener(|this, _, window, cx| {
+                this.history = true;
+                back_to_top(cx);
+                focus_on(&this.close, window, cx);
+                cx.notify();
+            });
+            bar = bar.child(
+                Button::new("progression", format!("{text} ›"), colors, open)
+                    .spoken(format!("{spoken} · Voir les J terminés aujourd’hui"))
+                    .tracked(&self.progress),
+            );
+        } else if total > 0 {
+            bar = bar.child(paragraph("progression", spoken).text_color(colors.muted));
+        }
+        bar.when(agenda.groups.is_empty(), |bar| {
+            bar.children(self.summary(agenda, colors, cx))
+        })
+        .children(self.mascot(agenda, cx).map(Mascot::small))
+    }
+
+    /// #136 : conserver une entrée par séance, sans créer de J.
+    fn notes(&self, colors: Palette) -> Div {
+        let panel = panel(colors)
+            .child(heading("indications", 2, "À retenir aujourd’hui"))
+            .child(paragraph("question", "Qu’a précisé ton professeur ?"));
+        match &self.lessons {
+            Ok(lessons) if lessons.is_empty() => panel.child(
+                paragraph("sans-seance", "Aucun cours prévu dans ton emploi du temps.")
+                    .text_color(colors.muted),
+            ),
+            Ok(lessons) => panel.child(row().children(lessons.iter().enumerate().map(
+                |(i, lesson)| {
+                    paragraph(("seance", i), super::agenda::lesson_label(lesson))
+                        .rounded_xl()
+                        .bg(colors.soft)
+                        .px_3()
+                        .py_2()
+                },
+            ))),
+            Err(error) => panel.child(unreadable(error.clone(), &self.state, colors)),
+        }
     }
 
     fn complete(&mut self, id: &PreparationId, cx: &mut Context<Self>) {
@@ -525,50 +596,45 @@ impl Today {
                     subjects::SECTION.id,
                 )
             };
-            return page.child(match self.state.read(cx).mascot(Situation::Welcome) {
-                Some(mascot) => {
-                    let mascot = Some(mascot.into_any_element());
-                    invite_with(mascot, text, button, section, &self.state, colors)
-                }
-                None => invite(text, button, section, &self.state, colors),
-            });
+            return page
+                .child(div().flex().justify_center().child(scene::brain(9., true)))
+                .child(match self.state.read(cx).mascot(Situation::Welcome) {
+                    Some(mascot) => {
+                        let mascot = Some(mascot.into_any_element());
+                        invite_with(mascot, text, button, section, &self.state, colors)
+                    }
+                    None => invite(text, button, section, &self.state, colors),
+                })
+                .child(self.notes(colors));
         }
         let page = match stage {
             Some(surface) => {
                 let size = self.state.read(cx).preferences().card_size;
                 let next = groups.get(self.places.len()..).unwrap_or_default();
                 page.child(self.orbit(agenda, surface, size, colors, cx))
+                    .child(self.progress(agenda, colors, cx))
+                    .child(self.notes(colors))
                     .children(Self::queue("Ensuite", next, colors, cx))
             }
             None => page
                 .child(
-                    panel(colors).child(beside(
-                        self.mascot(agenda, cx),
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_start()
-                            .gap_3()
-                            .children(self.summary(agenda, colors, cx)),
-                    )),
+                    div()
+                        .flex()
+                        .justify_center()
+                        .child(scene::brain(6., groups.is_empty())),
                 )
-                .children(Self::queue("À faire aujourd’hui", groups, colors, cx)),
+                .when(!groups.is_empty(), |el| {
+                    el.child(
+                        row()
+                            .justify_center()
+                            .children(self.summary(agenda, colors, cx)),
+                    )
+                })
+                .child(self.progress(agenda, colors, cx))
+                .children(Self::queue("À faire aujourd’hui", groups, colors, cx))
+                .child(self.notes(colors)),
         };
         page.children(self.preparations(preparations, colors, cx))
-            .children((!done.is_empty()).then(|| {
-                let title = format!("Terminés aujourd’hui ({})", done.len());
-                panel(colors)
-                    .child(heading("titre-faits", 2, title))
-                    .children(done.iter().enumerate().map(|(rank, entry)| {
-                        row().child(line(
-                            ("fait", rank),
-                            entry,
-                            None,
-                            labels::entry(entry),
-                            colors,
-                        ))
-                    }))
-            }))
             .children((!shown.is_empty()).then(|| {
                 let shown = shown.into_iter().enumerate().map(|(rank, (date, entry))| {
                     let day = labels::day_from(*today, date);
@@ -775,6 +841,32 @@ impl Render for Today {
         let title = heading("titre", 1, SECTION.title);
         match &self.agenda {
             Ok(agenda) => {
+                if self.history {
+                    let close = cx.listener(|this, _, window, cx| {
+                        this.history = false;
+                        focus_on(&this.progress, window, cx);
+                        cx.notify();
+                    });
+                    return page.items_end().child(
+                        panel(colors)
+                            .w_full()
+                            .max_w(rems(34.))
+                            .child(heading("titre-faits", 1, "J terminés aujourd’hui"))
+                            .child(
+                                Button::new("fermer-faits", "Revenir à Aujourd’hui", colors, close)
+                                    .tracked(&self.close),
+                            )
+                            .children(agenda.done.iter().enumerate().map(|(rank, entry)| {
+                                row().child(line(
+                                    ("fait", rank),
+                                    entry,
+                                    None,
+                                    labels::entry(entry),
+                                    colors,
+                                ))
+                            })),
+                    );
+                }
                 let state = self.state.clone();
                 let add = move |_: &_, _: &mut Window, cx: &mut App| {
                     state.update(cx, |state, cx| state.visit(new_course::SECTION.id, cx));

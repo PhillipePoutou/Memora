@@ -1,5 +1,5 @@
 //! Les bulles des J du jour autour du centre, l'anneau de progression et l'arrivée d'un J
-//! terminé. Le centre est un simple disque, en attendant le cerveau (#52).
+//! terminé. Le cerveau statique occupe le même cadre au repos et en activité.
 use crate::{
     labels,
     orbit::Area,
@@ -21,6 +21,18 @@ use std::{f32::consts::TAU, time::Duration};
 pub const FLIGHT: Duration = Duration::from_millis(1650);
 /// Part de l'animation où le J a atteint le centre, qui s'éclaire et fait avancer l'anneau.
 const ARRIVAL: f32 = 0.65;
+
+/// Point de remplacement par la scène interactive #52. Taille en rem, zoom compris.
+pub fn brain(side: f32, resting: bool) -> Div {
+    use crate::ui::drawing::{Drawing, colored};
+    let network = Drawing {
+        name: "reseau",
+        svg: include_str!("../../../assets/interface/reseau.svg"),
+    };
+    div()
+        .opacity(if resting { 0.58 } else { 1. })
+        .child(colored(network, side))
+}
 
 /// Un J terminé qui rejoint le centre.
 pub struct Flight {
@@ -76,6 +88,18 @@ pub fn scene(
         .mx_auto()
         .w(length(surface.width as f32))
         .h(length(surface.height as f32));
+    // Halo fixe, sans horloge ni mouvement quand la journée est au repos.
+    let base = base.children((0..12).map(|i| {
+        let spread = (surface.height.min(surface.width) as f32 - disc.width) * i as f32 / 24.;
+        at(Area {
+            x: disc.x - spread,
+            y: disc.y - spread,
+            width: disc.width + 2. * spread,
+            height: disc.height + 2. * spread,
+        })
+        .rounded_full()
+        .bg(colors.accent.opacity(0.013))
+    }));
     let links: Vec<(Area, Hsla)> = links
         .into_iter()
         .map(|(area, color)| (area, paint(color)))
@@ -147,8 +171,8 @@ fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette)
                 let edge = (x + (from_x - x) * share, y + (from_y - y) * share);
                 stroke(
                     &[place((from_x, from_y)), place(edge)],
-                    scale * 3.,
-                    color,
+                    scale * 2.,
+                    color.opacity(0.8),
                     window,
                 );
             }
@@ -159,9 +183,9 @@ fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette)
                     .map(|turn| place((x + radius * turn.sin(), y - radius * turn.cos())))
                     .collect()
             };
-            stroke(&arc(1.), scale * 9., colors.line, window);
+            stroke(&arc(1.), scale * 5., colors.line, window);
             if progress > 0. {
-                stroke(&arc(progress.min(1.)), scale * 9., colors.accent, window);
+                stroke(&arc(progress.min(1.)), scale * 5., colors.accent, window);
             }
         },
     );
@@ -272,10 +296,14 @@ impl RenderOnce for Bubble {
             .flex_col()
             .justify_center()
             .px_3()
-            .rounded(rems(0.9))
+            .rounded(rems(1.55))
             .border_1()
-            .border_color(if self.late { c.danger } else { c.border })
-            .bg(c.panel)
+            .border_color(paint(self.color.readable_on(c.theme)))
+            .bg(gpui::linear_gradient(
+                145.,
+                gpui::linear_color_stop(c.soft, 0.),
+                gpui::linear_color_stop(c.panel, 1.),
+            ))
             .text_size(rems(text))
             .line_height(rems(text * 1.25))
             .cursor_pointer()

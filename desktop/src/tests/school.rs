@@ -32,6 +32,30 @@ fn slots(session: &Session) -> Vec<Slot> {
     session.timetable(true, None).unwrap().slots
 }
 
+#[gpui::test]
+async fn home_and_agenda_keep_each_lesson_without_adding_reviews(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    let mut session = folder.session();
+    session.create(details("Alix")).unwrap();
+    session
+        .add_subject(SubjectDetails::new("Maths", PALETTE[0]))
+        .unwrap();
+    add_slot(&session, "Maths", Rhythm::Weekly, "14:00", "15:00");
+    add_slot(&session, "Maths", Rhythm::Weekly, "08:00", "09:00");
+    let before = reviews(&session);
+    let (_, mut window) = launch(&folder, cx).await;
+    let expected = ["08:00 – 09:00 · Maths", "14:00 – 15:00 · Maths"];
+    sees(&mut window, &expected);
+    sees(&mut window, &["Nouveau J", "Qu’a précisé ton professeur ?"]);
+    misses(&mut window, "Commencer");
+    choose(&mut window, "Écho");
+    sees(&mut window, &["Maj + Tab"]);
+    choose(&mut window, "Agenda");
+    sees(&mut window, &expected);
+    misses(&mut window, "Maj + Tab");
+    assert_eq!(before, reviews(&session));
+}
+
 fn statuses(session: &Session, date: &str) -> Vec<Status> {
     let board = session.timetable(false, Some(day(date))).unwrap();
     board.days[0].entries.iter().map(|e| e.status).collect()
