@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="394" height="694" viewBox="0 0 394 694" role="img" aria-labelledby="titre description">
+<title id="titre">Emploi du temps du jour</title>
+<desc id="description">Référence de disposition. Six cours et une pause. Noms, groupe et salles fictifs.</desc>
+<rect width="394" height="694" fill="white"/>
+<g font-family="Arial,sans-serif" font-size="13" fill="#121720">
+<text x="310" y="15" fill="#006657">Tout voir ↗</text>
+<g fill="#008776"><circle cx="106" cy="36" r="12"/><circle cx="286" cy="36" r="12"/></g>
+<path d="M108 31l-5 5 5 5M284 31l5 5-5 5" fill="none" stroke="white" stroke-width="1.5"/>
+<rect x="130" y="24" width="132" height="24" rx="12" stroke="#008776" fill="none"/>
+<text x="139" y="40">lun. 04 janv.</text>
+<path d="M242 32h10v9h-10zM242 35h10M244 30v4M250 30v4" stroke="#777" fill="none"/>
+<text x="197" y="72" text-anchor="middle" fill="#006657" font-weight="bold">Semaine SP</text>
+<g transform="translate(0 88)">
+<rect x="58" width="7" height="86" rx="3.5" fill="#ffd267"/>
+<g text-anchor="end"><text x="54" y="16">8h30</text><text x="54" y="78">9h25</text></g>
+<text x="69" y="16" font-weight="bold">LCA GREC</text>
+<text x="69" y="31">Camille A.</text><text x="69" y="46">Groupe A</text><text x="69" y="61">Salle A</text>
+</g>
+<g transform="translate(0 190)">
+<rect x="58" width="7" height="71" rx="3.5" fill="#37ac67"/>
+<g text-anchor="end"><text x="54" y="16">9h30</text><text x="54" y="63">10h25</text></g>
+<text x="69" y="16" font-weight="bold">SCIENCES VIE &amp; TERRE</text>
+<text x="69" y="31">Lou B.</text><text x="69" y="46">Labo B</text>
+</g>
+<g transform="translate(0 277)">
+<rect x="58" width="7" height="71" rx="3.5" fill="#e23b21"/>
+<g text-anchor="end"><text x="54" y="16">10h45</text><text x="54" y="63">12h10</text></g>
+<text x="69" y="16" font-weight="bold">MATHÉMATIQUES</text>
+<text x="69" y="31">Alex C.</text><text x="69" y="46">Salle C</text>
+</g>
+<g transform="translate(0 364)">
+<rect x="58" width="7" height="39" rx="3.5" fill="#e2e2e2"/>
+<g text-anchor="end"><text x="54" y="16">12h10</text></g>
+<text x="69" y="16" font-style="italic" fill="#666">Pas de cours</text>
+
+</g>
+<g transform="translate(0 419)">
+<rect x="58" width="7" height="71" rx="3.5" fill="#144b96"/>
+<g text-anchor="end"><text x="54" y="16">13h10</text><text x="54" y="63">14h05</text></g>
+<text x="69" y="16" font-weight="bold">ARTS PLASTIQUES</text>
+<text x="69" y="31">Sam D.</text><text x="69" y="46">Atelier D</text>
+</g>
+<g transform="translate(0 506)">
+<rect x="58" width="7" height="71" rx="3.5" fill="#a4d8df"/>
+<g text-anchor="end"><text x="54" y="16">14h10</text><text x="54" y="63">16h20</text></g>
+<text x="69" y="16" font-weight="bold">FRANÇAIS</text>
+<text x="69" y="31">Charlie E.</text><text x="69" y="46">Salle E</text>
+</g>
+<g transform="translate(0 593)">
+<rect x="58" width="7" height="70" rx="3.5" fill="#f19534"/>
+<g text-anchor="end"><text x="54" y="16">16h20</text><text x="54" y="62">17h20</text></g>
+<text x="69" y="16" font-weight="bold">PHYSIQUE-CHIMIE</text>
+<text x="69" y="31">Lou F.</text><text x="69" y="46">Labo F</text>
+</g>
+<text x="197" y="685" text-anchor="middle" font-size="11" fill="#677080">Référence de disposition · Données fictives</text>
+</g></svg>
