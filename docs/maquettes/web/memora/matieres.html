@@ -1,0 +1,65 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memora · Illustrations des matières</title>
+<style>
+@font-face{font-family:M;src:url(1.ttf)}@font-face{font-family:M;src:url(3.ttf);font-weight:600}@font-face{font-family:M;src:url(5.ttf);font-weight:800}
+*{box-sizing:border-box}body{margin:0;color:#f6f5ff;background:radial-gradient(ellipse at 70% -30%,#272049,transparent 58%),#0e0e1c;min-height:100vh;font:400 14px M,sans-serif;--side:226px}button,a{font:inherit;color:inherit;cursor:pointer;background:none;border:0;text-decoration:none}button:focus-visible,a:focus-visible{outline:2px solid #ba9eff}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);background:#121220e8;border-right:1px solid #ffffff0f;padding:25px 14px;overflow:auto;scrollbar-width:thin}header,nav button,.bar,.toggle,.tool,.back,.brand,.card,footer{display:flex;align-items:center}
+.brand{font-size:21px;font-weight:800;letter-spacing:-.7px;gap:11px;padding:0 10px 24px}.brand canvas{width:37px;border-radius:30%}
+nav button{gap:14px;width:100%;padding:0 13px;height:clamp(38px,5.42vh,55px);font-size:13px;font-weight:600;color:#c5c4d6;border-radius:12px}
+nav svg{width:25px;flex-shrink:0}nav hr{border:0;border-top:1px solid #ffffff0f;margin:10px 9px}
+nav button:hover,.toggle button:hover,.tool:hover{background:#ffffff09;color:white}nav .active{background:#8665ff26;color:#ece3ff;box-shadow:inset 0 0 0 1px #b996ff29}
+main{margin-left:var(--side);padding:30px clamp(22px,5vw,86px) 36px}section{max-width:1080px;margin:auto}
+header,.bar,footer{justify-content:space-between;gap:14px;flex-wrap:wrap}.back,.tool{gap:9px;font-size:13px;color:#c5c1dc;font-weight:600}.back:hover{color:white}.tool{border:1px solid #ffffff19;border-radius:12px;padding:9px 13px}.lucide{width:17px;height:17px;flex-shrink:0}
+h1{font-size:clamp(29px,3vw,44px);line-height:1.13;letter-spacing:-.05em;margin:32px 0 22px}
+.toggle{border-radius:14px;background:#09091999;padding:4px;border:1px solid #ffffff12;gap:2px}
+.toggle button{padding:10px 17px;border-radius:10px;color:#b8b6ce;font-weight:600;font-size:13px}
+.toggle [aria-pressed=true]{background:#42326b;color:#f7f3ff;box-shadow:inset 0 0 0 1px #b49bff36}
+#rest{color:#aaa6c1;font-size:13px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-top:24px}
+.card{position:relative;flex-direction:column;justify-content:center;gap:15px;min-height:clamp(145px,19vh,208px);border:1px solid #ffffff10;border-radius:21px;background:radial-gradient(ellipse 66% 80% at 50% 35%,color-mix(in srgb,var(--c) 9%,transparent),transparent),#191928;color:#dfdeef;font-weight:600;transition:.18s}
+.card>svg:first-child{width:clamp(58px,5.2vw,84px);transition:transform .24s}.card .lucide{position:absolute;top:14px;right:14px;opacity:0;color:#c8c1de}.card:hover,.card.on{border-color:color-mix(in srgb,var(--c) 54%,transparent);background-color:#201e33}.card:hover .lucide,.on .lucide{opacity:1}.card:hover>svg:first-child{transform:translateY(-3px) scale(1.09)}
+footer{color:#9996b2;margin-top:21px;font-size:12px}.compact{--side:80px}.compact nav span,.compact .brand span{display:none}.compact nav button,.compact .brand{justify-content:center;padding-inline:0}
+dialog{background:#19182d;color:white;border:1px solid #ffffff20;border-radius:25px;width:min(410px,92vw);text-align:center;padding:24px}dialog::backdrop{background:#040313b8;backdrop-filter:blur(9px)}.big{padding:25px 0 4px}.big svg{width:155px}dialog h2{margin:14px 0 23px}.download{display:inline-flex;align-items:center;gap:9px;background:#7753db;padding:12px 17px;border-radius:13px;font-weight:600}dialog .toggle{justify-content:center;margin:0 auto 22px;width:fit-content}
+@media(max-width:1050px){body{--side:198px}main{padding:24px}.grid{gap:11px}aside{padding-inline:9px}nav button{gap:9px}}
+@media(max-width:850px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:650px){body,.compact{--side:60px}aside{padding:16px 5px}nav span,.brand span,#size,#rest{display:none}nav button,.brand{justify-content:center;padding-inline:0}main{padding:20px 12px}.grid{grid-template-columns:repeat(2,1fr);gap:9px;margin-top:16px}.card{font-size:12px;min-height:127px;gap:10px;border-radius:16px}.toggle button{padding:9px 8px;font-size:12px}.toggle{width:100%;justify-content:space-evenly}h1{margin:25px 0 17px}.card .lucide{display:none}}
+body{--side:0px!important}main{padding-top:22px}section{max-width:1130px}.brand{padding:0}.grid{margin-top:19px;gap:14px}.card{min-height:clamp(170px,22vh,237px);gap:10px;padding:12px 0;background:radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--c) 9%,transparent),transparent 74%),#191929}.card>svg:first-child{width:clamp(94px,12vh,155px)}.subjectArt{filter:drop-shadow(0 2px 3px #09072512);overflow:visible}.accent,.bubble{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:no-preference){.card:hover .accent,.big .accent{animation:tilt .65s ease-in-out}.card:hover .bubble,.big .bubble{animation:lift 1.85s ease-in-out infinite}}
+@keyframes tilt{30%{transform:rotate(-9deg) translateY(-4px)}65%{transform:rotate(5deg)}}
+
+@keyframes lift{50%{translate:0 -6px}}
+h1{margin:0}.bar{margin-top:30px}.big{padding-top:10px}.big svg{width:205px}dialog h2{margin-bottom:6px}dialog p{margin:0 0 24px;color:#c5c0db}.mini .card>svg:first-child{width:32px}.mini .card{min-height:106px}.mini .grid{margin-top:48px}
+@media(max-width:650px){.brand span{display:inline}.brand{font-size:16px;gap:6px}.brand canvas{width:30px}.tool{font-size:12px;padding:8px}.grid{gap:9px}.card{min-height:145px}.card>svg:first-child{width:83px}.card .lucide{display:none}.bar{margin-top:19px}.toggle{width:auto}.toggle button{padding-inline:13px}}
+.options{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#test{font-size:13px;border-radius:12px;padding:12px;color:#ccc6df;border:1px solid #ffffff24}
+#test[aria-pressed=true]{background:#42326b;color:white}
+.card,.big{isolation:isolate;overflow:hidden;position:relative}
+.big{border-radius:16px}
+.test .card:before,.test .big:before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(124deg,#2c2459 0 32px,#6250a6 32px 55px,#a463a0 55px 69px,#334978 69px 97px);background-size:230px 100%;mask-image:linear-gradient(black 66%,transparent 89%);transition:background-position 1s ease}
+.test .big:before{mask-image:none}
+.test .card:hover:before,.test .big:hover:before{background-position:92px 0}
+@media(prefers-reduced-motion:reduce){.test .card:before,.test .big:before{transition:none}}
+.lens{position:absolute;left:50%;margin-left:0;translate:-50% 0;pointer-events:none;z-index:-1;transition:transform .24s}.card:hover .lens{transform:translateY(-3px) scale(1.09)}.big{display:grid;place-items:center;padding:12px 0}.subjectArt{filter:drop-shadow(0 4px 3px #09062350)}.card{background:#1b1b2c}.card:hover,.card.on{border-color:#ffffff30}
+</style></head>
+<body><main><section><header><a class="brand" href="/"><span>Memora</span></a><a href="cours.html" class="tool">Voir les classeurs <i data-lucide="arrow-up-right"></i></a></header>
+<div class="bar"><h1>Les matières</h1><div class="options"><button id="test" aria-pressed="false" onclick="this.setAttribute('aria-pressed',document.body.classList.toggle('test'))">Fond rayé</button><div class="toggle"><button aria-pressed="true" onclick="sizeArt(false)">Illustrations</button><button aria-pressed="false" onclick="sizeArt(true)">Format J</button></div></div></div>
+<div class="grid"></div><footer>Clique sur une matière pour voir son illustration en grand.</footer></section></main>
+<dialog><header><button class="tool" aria-label="Précédente" onclick="step(-1)"><i data-lucide="chevron-left"></i></button><button class="tool" aria-label="Suivante" onclick="step(1)"><i data-lucide="chevron-right"></i></button><button class="tool" aria-label="Fermer" onclick="dlg.close()"><i data-lucide="x"></i></button></header><div class="big"></div><h2></h2><p></p><a class="download"><i data-lucide="download"></i>Télécharger en SVG</a></dialog>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="matieres.js"></script>
+<script>
+const $=q=>document.querySelector(q),dlg=$('dialog')
+let idx=0
+$('.brand').prepend(art())
+$('.grid').innerHTML=[0,1,3,5,2,6,4,8,9,7,10,11].map(i=>'<button class="card" style="--c:'+subjects[i][2]+'" onclick="openArt('+i+')">'+drawing(i)+'<span>'+subjects[i][0]+'</span><i data-lucide="maximize-2"></i></button>').join('')
+function sizeArt(s){document.body.classList.toggle('mini',s);document.querySelectorAll('.toggle button').forEach((el,k)=>el.setAttribute('aria-pressed',k===+s))}
+const order=[0,1,3,5,2,6,4,8,9,7,10,11]
+function openArt(i){
+ idx=i;let [n,d]=subjects[i]
+ $('.big').innerHTML=drawing(i);$('h2').textContent=n;$('dialog p').textContent=d
+ $('.download').href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent($('.big').innerHTML)
+ $('.download').download='Memora-'+n+'.svg'
+ if(!dlg.open)dlg.showModal()
+ fitGlass($(".big svg"),i)
+}
+function step(n){openArt(order[(order.indexOf(idx)+n+12)%12])}
+dlg.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft')step(e.key==='ArrowRight'?1:-1)}
+lucide.createIcons()
+</script><script src="lens.js"></script></body></html>

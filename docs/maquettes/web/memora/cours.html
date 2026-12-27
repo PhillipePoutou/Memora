@@ -1,0 +1,8 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memora · Mes cours</title><link rel="stylesheet" href="today.css"><link rel="stylesheet" href="cours.css"><link rel="stylesheet" href="nav.css"><link rel="stylesheet" href="school.css">
+<body><svg width="0" height="0" style="position:absolute"><defs></defs></svg>
+<aside><div class="brand"><a id="logo" href="identite.html" title="Identité graphique"></a><strong>Memora</strong><button id="fold" aria-label="Réduire le menu" onclick="fold()"><i data-lucide="panel-left"></i></button></div><nav></nav></aside>
+<main><header><span id="crumb">Bibliothèque</span></header><section id="view"></section></main>
+<div id="assistant"><div id="hint"></div><button id="scene" aria-label="Ouvrir Écho" popovertarget="echoMenu"><canvas id="figure" width="720" height="600"></canvas></button><button id="hide" aria-label="Masquer Écho" onclick="hideEcho(true)">×</button></div>
+<section popover id="echoMenu" aria-label="Écho"><div><strong>Écho</strong><button popovertarget="echoMenu" popovertargetaction="hide" aria-label="Fermer Écho">×</button></div><p>Que veux-tu réviser ?</p><button class="choice" onclick="go(5)">Flashcards</button> <button class="choice" onclick="go(6)">Fiches mémo</button></section>
+<dialog id="detail"></dialog>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="menu.js"></script><script src="matieres.js"></script><script src="school.js"></script><script src="cours.js"></script><script src="today.js"></script><script src="globe.js"></script><script src="relief.js"></script><script src="nav.js"></script><script src="scene.js"></script></body></html>

@@ -1,0 +1,48 @@
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;background:#050717;color:#fafaff;font:15px system-ui,sans-serif;isolation:isolate;overflow-x:hidden}
+#cosmos{position:fixed;inset:0;width:100%;height:100%;z-index:-3;opacity:.51;filter:saturate(.67)}
+#cosmos{animation:drift 36s linear infinite alternate}
+@keyframes drift{from{transform:scale(1.05) translate(-1.6%,1%)}to{transform:scale(1.15) translate(3%,-2%)}}
+header,.brand,button,a,.choice,#list,.launch,.moon{display:flex;align-items:center}
+button,a{cursor:pointer;border:none;background:none;font:inherit;color:inherit;justify-content:center;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid #c9caff;outline-offset:3px}
+header{height:78px;border-bottom:1px solid #ffffff14;padding:0 4vw;gap:19px;background:#06081388}
+.brand{font-size:23px;font-weight:770;letter-spacing:-1px;gap:11px}.brand canvas{width:37px;height:37px}
+.divider{height:21px;width:1px;background:#ffffff30}.subtitle,header a{color:#c3c6de;font-size:14px}
+#pause,header a,.choice>button{height:40px;border-radius:22px;border:1px solid #ffffff2b;background:#14162999}
+#pause,.choice>button{width:40px;margin-left:auto}header a{padding:0 17px;font-weight:540}
+header button:hover,header a:hover,.choice>button:hover{background:#ffffff1a}
+main{position:relative;min-height:485px}
+.title{position:absolute;top:24px;left:4vw;pointer-events:none}
+h1{font-size:clamp(25px,2.4vw,36px);letter-spacing:-1.5px;margin:0}
+p{color:#b4b8d5;margin:5px 0}
+#space{position:absolute;inset:48px 3% 12px;width:min(94%,1220px);margin:auto}
+.planet,.moon{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.planet{height:auto;aspect-ratio:1;width:min(31vw,37svh,410px);border-radius:100%;padding:0;isolation:isolate}
+.planet:before{content:'';position:absolute;inset:-1%;border-radius:50%;box-shadow:0 0 50px var(--aura),0 0 135px var(--aura);z-index:-2}
+#globe{position:absolute;inset:0;width:100%;height:100%;z-index:-1;object-fit:contain;transition:opacity .25s}
+.launch{position:absolute;bottom:15%;border-radius:32px;gap:10px;padding:13px 22px;background:#050919ac;border:1px solid #ffffff45;backdrop-filter:blur(8px);font-size:17px;font-weight:660;letter-spacing:-.3px;white-space:nowrap;transition:transform .23s}
+.planet:hover .launch{transform:scale(1.06);background:#101325d9}
+.moon{border:1px solid #ffffff32;background:#0e1227cc;box-shadow:0 6px 23px #0002;backdrop-filter:blur(15px);border-radius:36px;gap:12px;padding:9px 18px 9px 9px;white-space:nowrap;text-align:left;font-size:15px;font-weight:620;letter-spacing:-.2px}
+.moon small{display:block;color:#bec1d8;font-size:13px;font-weight:480;margin-top:3px}
+.moon i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--tone);color:#141428}
+.moon:hover{border-color:var(--tone)}.moon svg{width:24px;height:24px}
+footer{padding:12px 10px 4svh;display:flex;justify-content:center}
+.choice{gap:18px}.choice>button{margin:0;font:28px/1 Arial;padding:0 0 3px}
+#list{border-radius:28px;border:1px solid #ffffff24;background:#101327de;box-shadow:0 12px 40px #0003;padding:8px;gap:4px}
+#list button{width:clamp(98px,9vw,140px);height:89px;gap:7px;flex-direction:column;border-radius:21px;font-size:13px;font-weight:550;color:#c5c6db;border:1px solid transparent}
+#list canvas{width:44px;height:44px;object-fit:contain;transition:transform .2s}
+#list button:hover canvas{transform:scale(1.13)}
+#list button[aria-pressed=true]{background:#9990ff29;border-color:#a89bfd99;color:white}
+dialog{background:#14162d;border:1px solid #ffffff2e;color:white;border-radius:26px;padding:30px;width:min(420px,94%)}dialog::backdrop{background:#040519a6;backdrop-filter:blur(8px)}
+dialog h2{margin:15px 0 24px}dialog p{line-height:1.55}.close{position:absolute;right:15px;top:10px;font-size:26px}.done{background:#d6c6ff;color:#18152a;border-radius:15px;padding:13px;font-weight:700;width:100%;margin-top:22px}input{width:100%;accent-color:#c8afff;margin:18px 0}output{font-size:30px;font-weight:600}
+@media(max-width:930px){.moon{font-size:13px;padding:7px 10px 7px 7px;gap:6px}.moon i{width:32px;height:32px}.moon b{display:block;max-width:96px;text-overflow:ellipsis;overflow:hidden}.planet{width:min(27vw,31svh)}.launch{padding:9px 13px;font-size:14px}}
+@media(max-width:680px){header{height:60px;gap:9px}.brand{font-size:19px;gap:6px}.brand canvas{width:30px;height:30px}header a{font-size:12px;padding:0 11px}.divider,.subtitle,.choice>button{display:none}.title{top:12px;display:flex;align-items:center;gap:14px}.title p{font-size:12px}#space{inset:58px 0 4px;width:100%}main{min-height:414px}.planet{width:min(48vw,25svh)}.moon{flex-direction:column;gap:3px;border-radius:20px;text-align:center;padding:6px;font-size:11px}.moon small{font-size:11px;margin:0}.moon b{max-width:62px}.moon i{height:24px;width:24px}.moon svg{width:17px;height:17px}.launch{font-size:13px;padding:7px 10px;gap:5px}#list{gap:0;padding:4px;border-radius:19px}#list button{width:27vw;height:69px;gap:5px;font-size:clamp(9px,2.7vw,13px);padding:0;border-radius:15px}#list canvas{width:33px;height:33px}footer{padding:5px 0 15px}}
+#globe{transform:scale(1.038)}.planet:before{inset:1%}body:not(.moving) #cosmos{animation-play-state:paused}
+@media(max-width:680px){.planet{width:min(45vw,24svh)}.moon{max-width:72px}}@media(min-width:681px) and (max-height:740px){.planet{width:min(28vw,31svh)}}
+#globe{border-radius:50%;transform:none}
+.planet:before{inset:1%;box-shadow:0 0 42px var(--aura),0 0 116px var(--aura)}
+.launch{bottom:50%;transform:translateY(50%);background:transparent;backdrop-filter:none;border:0;text-shadow:0 1px 12px #100531;font-size:clamp(19px,2.1vw,30px);letter-spacing:-.7px;flex-direction:column;gap:7px}
+.launch svg{width:24px;filter:drop-shadow(0 1px 6px #24154199)}
+.planet:hover .launch{transform:translateY(50%) scale(1.05);background:transparent}
+@media(max-width:680px){.launch{font-size:17px}.launch svg{width:18px}}

@@ -1,0 +1,47 @@
+#cosmos{display:none}
+body[data-theme] aside{z-index:3;gap:22px;padding:24px 12px}
+body[data-theme] .logo{display:flex;width:37px;height:37px;background:none;box-shadow:none}
+.logo canvas{width:100%;height:100%}.brand{font-size:21px}
+#nav .toon{width:27px;height:27px;flex:none;stroke:none;stroke-linecap:round;stroke-linejoin:round}
+#nav button{padding:9px 10px;gap:11px;border-radius:13px;font-size:14px}
+#nav button:hover{background:#9e87ed22}#nav button.active{background:#9871ff30}
+#nav button .ico{width:27px;color:var(--accent)}
+@media(min-width:701px){body[data-theme] .shell{grid-template-columns:222px minmax(0,1fr)}aside .brand span:last-child,#nav button span:last-child,.profile div:last-child{display:block}#nav button{justify-content:flex-start}}
+@media(max-width:700px){body[data-theme] .shell{grid-template-columns:56px minmax(0,1fr)}body[data-theme] aside{padding:16px 4px;gap:15px}aside .brand span:last-child,#nav button span:last-child,.profile div:last-child{display:none}aside .brand,.profile,#nav button{justify-content:center;padding:0;margin:0}#nav button{height:44px}}
+body[data-theme]:not(.light){--sidebar:#0c0d1d;--bg:#101126;--panel:#191a32;--line:#ffffff16;--muted:#adafc9;--soft:#302845;--accent:#dbb8ff}
+.immersive #main{padding:0;max-width:none;width:100%;min-width:0}
+.vista{position:relative;isolation:isolate;color:#fff;height:clamp(435px,55svh,720px);padding:27px 5%;overflow:hidden;background:#101126}
+#dawn{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.moving #dawn{animation:floatSky 25s ease-in-out infinite alternate}
+@keyframes floatSky{from{transform:scale(1.015)}to{transform:scale(1.08) translate(-1%,1%)}}
+.vista .today{display:flex;justify-content:space-between;align-items:center;margin:0}
+.vista .today h1{font-size:clamp(24px,2.1vw,36px);letter-spacing:-1.3px}
+#motion,.vista #modeSwitch,.vista .today #new{border:1px solid #ffffff3b;background:#14142b55;color:white!important;height:41px;border-radius:27px;backdrop-filter:blur(16px);display:grid;place-items:center}
+#motion,.vista #modeSwitch{width:41px}
+.vista .today button:hover{filter:brightness(1.5)}
+.vista .today #new{font-size:14px;padding:0 18px}
+.summary{position:absolute;top:51%;transform:translateY(-42%);left:5%}
+.summary h2{font-size:clamp(42px,5.25vw,90px);line-height:1.15;letter-spacing:-.062em;margin:8px 0 17px;font-weight:650}
+.date{font-size:15px;color:#edddff;font-weight:500}.date:first-letter{text-transform:uppercase}
+.progression{display:flex;align-items:center;gap:14px;font-size:14px;color:#f2eaff}.meter{width:clamp(92px,12vw,210px);background:#ffffff33;height:6px;border-radius:9px;overflow:hidden}.meter div{height:100%;background:#ffbb99;border-radius:9px}
+#launch{margin-top:33px;padding:16px 27px;background:#fff0df;color:#251830;border-radius:40px;font-size:17px;font-weight:730;display:flex;align-items:center;gap:12px;box-shadow:0 6px 25px #fe967436;transition:transform .2s}
+#launch:hover,.lesson:hover{transform:translateY(-4px)}#launch svg{width:17px}
+.below{padding:0 5% 32px}.row{display:flex;align-items:center;justify-content:space-between}
+.sectionTitle{margin:12px 0 19px}.sectionTitle h2{font-size:24px;letter-spacing:-.9px;margin:0}
+.lessons{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.lesson{--t:169,153,255;text-align:left;background:linear-gradient(140deg,rgba(var(--t),.19),rgba(var(--t),.04)),var(--panel);border:1px solid rgba(var(--t),.22);border-radius:22px;padding:19px;display:flex;flex-direction:column;transition:transform .22s;min-width:0;min-height:208px;overflow-wrap:anywhere}
+.l1{--t:79,213,216}.l2{--t:255,164,112}.l3{--t:247,135,194}.l4{--t:112,164,255}.l5{--t:121,231,144}
+.lesson .row{width:100%}.lesson svg{width:41px;height:41px;padding:7px;stroke:rgb(var(--t));stroke-linecap:round;stroke-linejoin:round;stroke-width:2.4;fill:none;border-radius:13px;background:rgba(var(--t),.16)}
+.lesson strong{font-size:14px;color:rgb(var(--t));font-weight:700}
+.light .lesson strong,.light .lesson svg{filter:brightness(.58)}
+.lesson b{font-size:clamp(15px,1.3vw,20px);letter-spacing:-.5px;margin:18px 0 5px}
+.lesson small{color:var(--muted);font-size:14px;margin-bottom:16px}
+.foot{margin-top:auto;color:var(--muted);font-size:13px}.foot span{font-size:19px;color:var(--ink)}
+.lower{margin-top:25px}.light .vista:after{content:'';position:absolute;inset:85% 0 0;background:linear-gradient(transparent,var(--bg));z-index:-1}
+.shoot{position:absolute;top:10%;left:56%;width:112px;height:2px;background:linear-gradient(90deg,white,transparent);transform:rotate(-26deg);opacity:0;z-index:-1}.two{left:98%;top:24%}
+.moving .shoot{animation:streak 9s linear infinite}.moving .two{animation-delay:-4s}
+@keyframes streak{0%{opacity:0}4%{opacity:.9}17%,100%{opacity:0;transform:translate(-300px,146px) rotate(-26deg)}}
+.vista .complete{background:transparent;border:none;height:82%;position:relative;overflow:hidden;border-radius:20px}.vista .sky{opacity:.9}
+@media(max-width:1130px){.lessons{grid-template-columns:repeat(2,1fr)}.lesson{min-height:178px}.lesson b{margin-top:12px}}
+@media(max-width:830px){.vista{padding:19px 4%;height:430px}.vista .today h1{font-size:21px}.vista .today #new{padding:0 10px}.actionsTop{gap:5px}.summary{top:60%}.summary h2{font-size:39px}.date{font-size:13px}}
+@media(max-width:560px){.vista .today{flex-wrap:wrap;gap:14px}.vista .today h1{width:100%}.summary{top:65%}.summary h2{font-size:34px}.lessons{gap:9px}.lesson{padding:12px;border-radius:15px}.lesson small{font-size:12px}.lesson svg{width:32px;height:32px}.sectionTitle h2{font-size:17px}.sectionTitle .link{font-size:11px;padding:0}.below{padding:0 3% 20px}.progression{font-size:12px}.foot{font-size:11px}.lower{grid-template-columns:1fr}}

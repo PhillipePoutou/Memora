@@ -1,0 +1,61 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Memora · Les couleurs d’Écho</title>
+<style>
+@font-face{font-family:M;src:url(1.ttf)}@font-face{font-family:M;src:url(3.ttf);font-weight:600}@font-face{font-family:M;src:url(5.ttf);font-weight:800}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 42% -20%,#2c214d,transparent 58%),#0e0e1b;min-height:100vh;color:#fbf9ff;font:14px M,sans-serif}main{max-width:1320px;padding:26px 4vw 44px;margin:auto}button,a{color:inherit;cursor:pointer;font:inherit;display:inline-flex;align-items:center;gap:8px;text-decoration:none;background:none;border:0;padding:0;justify-content:center}button:focus-visible,a:focus-visible{outline:3px solid #bcafff;outline-offset:3px}svg,canvas{display:block;width:100%;height:auto}.lucide{width:18px;height:18px}header,.line,.brand,.links,.actions,.swatches,.caption,.sample,.controls{display:flex;align-items:center;gap:12px}header,.line,.caption,.sample{justify-content:space-between}.brand{font-size:21px;font-weight:800;letter-spacing:-.7px}.brand canvas{width:37px}.links{color:#c6bedc;font-weight:600;font-size:13px}.links a:hover{color:white}header{border-bottom:1px solid #ffffff15;padding-bottom:20px}h1{font-size:clamp(30px,3.8vw,52px);margin:0;letter-spacing:-.055em;line-height:1.15}.line{margin:36px 0 24px}.pill,.square,.primary{border-radius:14px;background:#ffffff0b;border:1px solid #ffffff1a;padding:12px 16px;font-weight:600;font-size:13px}.square{padding:10px;border-radius:12px}.primary{background:#7954e8}.pill:hover,.square:hover{background:#ffffff19}.primary:hover{background:#8966ed}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.card{position:relative;min-width:0;background:#1a192c;border-radius:23px;border:1px solid #ffffff14;overflow:hidden}.card.selected{border-color:#b096ff;box-shadow:0 0 0 2px #ad94ff30}.pick{display:block;width:100%;text-align:left}.stage{position:relative;display:grid;place-items:center;aspect-ratio:1.02;background:radial-gradient(ellipse at 48% 58%,var(--tone),transparent 80%),linear-gradient(140deg,#ffffff07,transparent),var(--bg)}.stage svg{width:65%;filter:drop-shadow(0 14px 14px #08021952);transition:transform .23s}.pick:hover .stage svg{transform:translateY(-3px)}.letter,.zoom{position:absolute;top:13px;font-size:13px;font-weight:800}.letter{left:16px;color:#fffd}.zoom{right:13px;padding:4px;color:#fff9}.zoom:hover{color:white}.caption{font-size:clamp(16px,1.55vw,21px);font-weight:800;letter-spacing:-.5px;padding:16px 17px 11px}.radio{width:18px;height:18px;border:1.5px solid #77728c;border-radius:50%}.selected .radio{background:#d4beff;border:4px solid #8964f1}.swatches{gap:4px;padding:0 17px 18px}.swatches span{height:8px;flex:1;background:var(--sw);border-radius:3px}.paper .stage,.paper .sample,.paper .large{background:#f2f2f7;color:#181827}.paper .letter,.paper .zoom{color:#484354}.sample{margin-top:24px;padding:22px 26px;background:#171728;border:1px solid #ffffff17;border-radius:22px;gap:24px;flex-wrap:wrap}.sample .brand svg{width:37px}.sample .brand{margin-right:22px}.controls{gap:24px}.sizes{display:flex;align-items:center;gap:20px}.sizes svg{width:var(--size)}.sizes span{display:flex;align-items:center;gap:7px}.sizes small{opacity:.68}.actions{flex-wrap:wrap}.sample .square{color:#bbb2d4}.paper .sample .square{color:#312a48;border-color:#312a4833}.sample .primary{color:white}dialog{border:1px solid #ffffff24;background:#1a192c;color:white;border-radius:26px;padding:18px;width:min(460px,94vw)}dialog::backdrop{background:#060611c9;backdrop-filter:blur(10px)}.large{display:grid;place-items:center;border-radius:15px;background:#10101c;padding:22px}.large svg{width:min(100%,40vh)}dialog h2{margin:0}dialog .line{margin:0 0 16px}dialog .actions{margin-top:16px;justify-content:space-between}.codes{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;margin:17px auto}.codes button{font:13px monospace;justify-content:start}.codes span{width:22px;height:22px;border-radius:7px;border:1px solid #ffffff26}#note{height:20px;text-align:center;color:#cbb9ff;margin-top:12px}
+@media(max-width:980px){.cards{grid-template-columns:1fr 1fr}.stage{aspect-ratio:1.55}.stage svg{width:47%}.sample{justify-content:center}.controls{gap:10px}}
+@media(max-width:600px){main{padding:18px 14px}.line{margin:24px 0 18px;gap:8px}.pill{padding:10px;font-size:12px}.cards{gap:10px}.stage{aspect-ratio:1}.stage svg{width:69%}.card{border-radius:17px}.letter{top:7px;left:10px;font-size:11px}.zoom{top:3px;right:4px}.zoom .lucide{width:14px}.caption{padding:11px 10px 8px;gap:5px}.swatches{padding:0 10px 12px}.radio{width:14px;height:14px}.sample{margin-top:14px;padding:16px;gap:14px}.sizes span:first-child,.sizes small{display:none}.brand{font-size:19px}.links{font-size:12px}.sample .brand{margin-right:10px}.actions{gap:7px}.primary{padding:11px 12px}.links .lucide{display:none}h1{font-size:26px}.sample .square{padding:9px}}
+@media(prefers-reduced-motion:reduce){.stage svg{transition:none}}
+</style></head>
+<body><main><header><a class="brand" href="/" id="home">Memora</a><div class="links"><a href="identite.html">Indigo · Logo actuel <i data-lucide="arrow-up-right"></i></a></div></header>
+<div class="line"><h1>Les couleurs d’Écho</h1><button class="pill" id="theme" aria-pressed="false"></button></div>
+<section class="cards" aria-label="Choisir une palette"></section>
+<section class="sample" aria-label="Aperçu à taille réelle"><div class="controls"><div class="brand" id="mini"></div><div class="sizes"></div></div><div class="actions"><button class="square prev" aria-label="Logo précédent"><i data-lucide="chevron-left"></i></button><button class="square next" aria-label="Logo suivant"><i data-lucide="chevron-right"></i></button><button class="primary save"><i data-lucide="download"></i><span></span></button></div></section><div id="note" role="status"></div>
+<dialog aria-labelledby="name"><div class="line"><h2 id="name"></h2><button class="square" id="close" aria-label="Fermer"><i data-lucide="x"></i></button></div><div class="large"></div><div class="codes"></div><div class="actions"><button class="square prev" aria-label="Logo précédent"><i data-lucide="chevron-left"></i></button><button class="primary save"><i data-lucide="download"></i>PNG · 1 024 px</button><button class="square next" aria-label="Logo suivant"><i data-lucide="chevron-right"></i></button></div></dialog></main>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="echo-palettes.js"></script>
+<script>
+const find=s=>document.querySelector(s),all=s=>document.querySelectorAll(s),dlg=find('dialog')
+let current=0
+find('#home').prepend(art())
+looks.forEach(([key,name,desc,colors,bg],i)=>{
+ const box=document.createElement('article')
+ box.className='card'
+ box.style.setProperty('--tone',colors[1]+'55')
+ box.style.setProperty('--bg',bg)
+ box.innerHTML='<button class="pick" aria-label="'+name+' · '+desc+'"><span class="stage"><span class="letter">'+key+'</span>'+echoSVG(i)+'</span><span class="caption">'+name+'<span class="radio"></span></span><span class="swatches">'+colors.map(c=>'<span style="--sw:'+c+'"></span>').join('')+'</span></button><button class="zoom" aria-label="Agrandir '+name+'"><i data-lucide="maximize-2"></i></button>'
+ box.querySelector('.pick').onclick=()=>select(i)
+ box.querySelector('.zoom').onclick=()=>{select(i);dlg.showModal()}
+ find('.cards').append(box)
+})
+function select(i){
+ current=(i+4)%4
+ all('.card').forEach((el,k)=>{el.classList.toggle('selected',k===current);el.querySelector('.pick').setAttribute('aria-pressed',k===current)})
+ const [key,name,desc,colors]=looks[current]
+ find('#mini').innerHTML=echoSVG(current)+'Memora'
+ find('.sizes').innerHTML=[64,32,20].map(n=>'<span style="--size:'+n+'px">'+echoSVG(current)+'<small>'+n+' px</small></span>').join('')
+ find('.sample .save span').textContent=name+' · PNG'
+ find('#name').textContent=key+' · '+name
+ find('.large').innerHTML=echoSVG(current)
+ find('.codes').innerHTML=colors.map(c=>'<button title="Copier la couleur"><span style="background:'+c+'"></span>'+c+'</button>').join('')
+ all('.codes button').forEach((b,k)=>b.onclick=async()=>{try{await navigator.clipboard.writeText(colors[k]);b.lastChild.textContent='Copié'}catch{b.lastChild.textContent=colors[k]}})
+}
+function theme(light){
+ document.body.classList.toggle('paper',light)
+ find('#theme').setAttribute('aria-pressed',light)
+ find('#theme').innerHTML='<i data-lucide="'+(light?'moon':'sun')+'"></i>'+(light?'Fond sombre':'Fond clair')
+ lucide.createIcons()
+}
+find('#theme').onclick=()=>theme(!document.body.classList.contains('paper'))
+all('.prev').forEach(b=>b.onclick=()=>select(current-1))
+all('.next').forEach(b=>b.onclick=()=>select(current+1))
+document.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')select(current+(e.key==='ArrowLeft'?-1:1))}
+find('#close').onclick=()=>dlg.close()
+dlg.onclick=e=>{if(e.target===dlg){const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()}}
+all('.save').forEach(b=>b.onclick=async()=>{
+ const i=current,img=new Image(),a=document.createElement('a'),cv=document.createElement('canvas')
+ cv.width=cv.height=1024
+ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(echoSVG(i))
+ await img.decode();cv.getContext('2d').drawImage(img,0,0)
+ a.href=cv.toDataURL();a.download='Memora-Echo-'+looks[i][1]+'.png';a.click()
+})
+theme(false);select(2)
+</script></body></html>

@@ -1,0 +1,10 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memora · Studio graphique</title><link rel="stylesheet" href="style.css"></head><body class="dark">
+<header><div class="brand"><span id="mark"></span>Memora</div><div class="top"><a href="logos.html" style="color:inherit;text-decoration:none;font-weight:600">Palettes</a><button onclick="theme()" id="theme" aria-label="Thème sombre"></button><button onclick="downloadMark()" class="save"><i data-lucide="download"></i> Télécharger le logo</button></div></header>
+<main><section class="stage glass"><div class="head"><div><small>MASCOTTE IA</small><h1>Écho</h1><span id="mood"></span></div><button id="pause" onclick="toggle()" aria-label="Pause"></button></div>
+<div class="scene" id="scene"><div class="shadow"></div><canvas id="figure" width="720" height="600" aria-label="Écho, forme vivante violette"></canvas></div>
+<div class="controls"><div class="caption"><strong id="level"></strong><span id="credit"></span></div><div id="steps"></div></div></section>
+<div class="right"><section class="glass logos"><div class="head"><h2>Icône de Memora</h2><span id="selection"></span></div><div id="marks"></div></section>
+<section class="glass review"><div class="head"><h2>Révisions du jour</h2><span id="progress"></span></div><div id="content"></div></section>
+</div></main>
+<footer><a style="color:var(--accent)" href="navigation.html">Tester la navigation →</a><button onclick="reset()"><i data-lucide="rotate-ccw"></i> Recommencer</button></footer>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="app.js"></script><script src="scene.js"></script></body></html>

@@ -1,0 +1,9 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Memora · Navigation</title><link rel="stylesheet" href="nav.css">
+<body><svg width="0" height="0" style="position:absolute"><defs></defs></svg>
+<aside><div class="brand"><a id="logo" href="identite.html" title="Identité graphique"></a><strong>Memora</strong><button id="fold" aria-label="Réduire le menu" onclick="fold()"><i data-lucide="panel-left"></i></button></div><nav></nav></aside>
+<main><header><span id="crumb">Bibliothèque</span></header><section id="view"></section></main>
+<div id="assistant"><div id="hint"></div><button id="scene" aria-label="Ouvrir Écho" popovertarget="echoMenu"><canvas id="figure" width="720" height="600"></canvas></button><button id="hide" aria-label="Masquer Écho" onclick="hideEcho(true)">×</button></div>
+<footer><div><label>Icônes</label><div id="styles"><button onclick="styleNav(0)">B · Relief</button><button onclick="styleNav(1)">C · Verre</button></div></div><div><label>Transition</label><div id="effects"></div></div><button class="replay" onclick="go(page)" aria-label="Rejouer la transition"><i data-lucide="rotate-ccw"></i> Rejouer</button></footer>
+<section popover id="echoMenu" aria-label="Écho"><div><strong>Écho</strong><button popovertarget="echoMenu" popovertargetaction="hide" aria-label="Fermer Écho">×</button></div><p>Que veux-tu réviser ?</p><button class="choice" onclick="go(5)">Flashcards</button> <button class="choice" onclick="go(6)">Fiches mémo</button></section>
+<dialog id="detail"></dialog>
+<script src="lucide.js"></script><script src="mark.js"></script><script src="menu.js"></script><script src="relief.js"></script><script src="matieres.js"></script><script src="nav.js"></script><script src="scene.js"></script></body></html>
