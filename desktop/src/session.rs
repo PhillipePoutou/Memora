@@ -42,6 +42,7 @@ use std::{
 };
 
 pub mod backup;
+pub mod books;
 mod records;
 mod school;
 mod sheets;
@@ -156,6 +157,7 @@ pub struct Section {
 }
 
 pub struct Session {
+    folder: PathBuf,
     clock: Clock,
     store: Store,
     profiles: Vec<ProfileSummary>,
@@ -188,6 +190,7 @@ impl Session {
             None => (None, None),
         };
         let session = Self {
+            folder: folder.into(),
             clock,
             store,
             profiles,
