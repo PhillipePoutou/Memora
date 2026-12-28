@@ -35,6 +35,24 @@ fn wait(w: &mut VisualTestContext, time: Duration) {
     w.run_until_parked();
 }
 
+#[gpui::test]
+async fn immersion_controls_leave_the_review_queue_alone(cx: &mut TestAppContext) {
+    let folder = Folder::new();
+    with_course(&folder, "2026-12-23", "");
+    let (_, mut window) = launch(&folder, cx).await;
+    let w = &mut window;
+    choose(w, "Aperçu de l’immersion");
+    sees(w, &["Commencer", "0 J terminé sur 1"]);
+    finish(w);
+    land(w);
+    choose(w, "Rejouer l’immersion");
+    sees(w, &["Bravo", "1 J terminé sur 1"]);
+    command(w, "2");
+    command(w, "1");
+    misses(w, "Bravo");
+    misses(w, "Rejouer l’immersion");
+}
+
 /// Sans J à faire, l'accueil a la mascotte ; dès qu'un J attend, elle laisse la place.
 #[gpui::test]
 async fn it_welcomes_then_makes_room_for_reviews(cx: &mut TestAppContext) {

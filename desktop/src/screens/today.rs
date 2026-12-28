@@ -134,6 +134,7 @@ impl Today {
                 let today = agenda.map(|agenda| agenda.today);
                 if today != before || agenda.is_some_and(|agenda| !agenda.groups.is_empty()) {
                     this.ended = false;
+                    this.brain.settle();
                 }
                 let back = this.returns != state.returns();
                 // Pendant une sauvegarde, la séance n'est pas relue : le retour dans la
@@ -220,6 +221,7 @@ impl Today {
             cx.notify();
         });
         self.arrival = None;
+        self.brain.settle();
         back_to_top(cx);
         view.update(cx, |view, cx| view.focus(window, cx));
         self.review = Some((view, closed));
@@ -243,18 +245,18 @@ impl Today {
         };
         let done = agenda.done.len();
         let total = done + count(&agenda.groups);
-        // La célébration du jour (#53) partira d'ici, après l'arrivée du dernier J.
-        self.ended = agenda.groups.is_empty();
+        self.ended = finished > 0 && done > 0 && agenda.groups.is_empty();
         self.played = cx.new(|_| Played::default());
         let held = |place: &Option<ChapterId>| place.as_ref() == Some(&landing.chapter);
         let place = self.places.iter().position(held);
         let Some(place) = place.filter(|_| !cx.reduce_motion()) else {
+            self.after_arrival(cx);
             return;
         };
         let timer = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(scene::FLIGHT).await;
             let _ = this.update(cx, |this, cx| {
-                this.arrival = None;
+                this.after_arrival(cx);
                 cx.notify();
             });
         });
@@ -266,6 +268,13 @@ impl Today {
             before: share(done.saturating_sub(finished), total),
             _landing: timer,
         });
+    }
+
+    fn after_arrival(&mut self, cx: &Context<Self>) {
+        self.arrival = None;
+        if self.ended && !cx.reduce_motion() {
+            self.brain.immerse();
+        }
     }
 
     /// Ouvre un J choisi. Le second clic d'un double-clic sur « Revenir » n'en ouvre pas.
@@ -464,6 +473,7 @@ impl Today {
         }
         if done > 0 {
             let open = cx.listener(|this, _, window, cx| {
+                this.brain.settle();
                 this.history = true;
                 back_to_top(cx);
                 focus_on(&this.close, window, cx);
@@ -476,6 +486,23 @@ impl Today {
             );
         } else if total > 0 {
             bar = bar.child(paragraph("progression", spoken).text_color(colors.muted));
+        }
+        if !cx.reduce_motion() && self.arrival.is_none() && total > 0 {
+            let label = if self.ended {
+                "Rejouer l’immersion"
+            } else {
+                "Aperçu de l’immersion"
+            };
+            bar = bar.child(Button::new(
+                "apercu-immersion",
+                label,
+                colors,
+                cx.listener(|this, _, _, cx| {
+                    back_to_top(cx);
+                    this.brain.immerse();
+                    cx.notify();
+                }),
+            ));
         }
         bar.when(agenda.groups.is_empty(), |bar| {
             bar.children(self.summary(agenda, colors, cx))
@@ -843,7 +870,9 @@ impl Render for Today {
             let first: Vec<_> = first.map(|group| group.chapter.clone()).collect();
             if !self.places.is_empty() && self.places.len() != capacity {
                 // Les places ont changé : celle du départ n'est plus la même.
-                self.arrival = None;
+                if self.arrival.is_some() {
+                    self.after_arrival(cx);
+                }
             }
             orbit::settle(&mut self.places, &first, capacity);
         }
