@@ -50,6 +50,7 @@ pub const SECTION: Section = Section {
 const AHEAD: usize = 10;
 
 struct Today {
+    brain: scene::Brain,
     state: Entity<AppState>,
     agenda: Loaded<Agenda>,
     lessons: Loaded<Vec<Lesson>>,
@@ -147,6 +148,7 @@ impl Today {
             cx.notify();
         });
         let mut view = Self {
+            brain: scene::Brain::default(),
             agenda: read(state.read(cx)),
             lessons: lessons(state.read(cx)),
             history: false,
@@ -419,9 +421,10 @@ impl Today {
             .flex_col()
             .items_center()
             .debug_selector(|| "centre-contenu".into())
-            .child(scene::brain(
+            .child(self.brain.view(
                 surface.brain_diameter as f32 * (if left > 0 { 0.034 } else { 0.044 }),
                 left == 0 && flight.is_none(),
+                Some((surface, &links)),
             ))
             .when(left > 0, |el| el.children(self.summary(agenda, colors, cx)));
         let title = match left {
@@ -432,7 +435,7 @@ impl Today {
             .id("orbite")
             .role(Role::Group)
             .aria_label(title)
-            .child(scene::core(surface, centre))
+            .child(self.brain.core(surface, centre))
             .children(bubbles)
     }
 
@@ -597,7 +600,12 @@ impl Today {
                 )
             };
             return page
-                .child(div().flex().justify_center().child(scene::brain(9., true)))
+                .child(
+                    div()
+                        .flex()
+                        .justify_center()
+                        .child(self.brain.view(9., true, None)),
+                )
                 .child(match self.state.read(cx).mascot(Situation::Welcome) {
                     Some(mascot) => {
                         let mascot = Some(mascot.into_any_element());
@@ -605,6 +613,7 @@ impl Today {
                     }
                     None => invite(text, button, section, &self.state, colors),
                 })
+                .child(self.brain.controls(colors, cx))
                 .child(self.notes(colors));
         }
         let page = match stage {
@@ -613,16 +622,16 @@ impl Today {
                 let next = groups.get(self.places.len()..).unwrap_or_default();
                 page.child(self.orbit(agenda, surface, size, colors, cx))
                     .child(self.progress(agenda, colors, cx))
+                    .child(self.brain.controls(colors, cx))
                     .child(self.notes(colors))
                     .children(Self::queue("Ensuite", next, colors, cx))
             }
             None => page
-                .child(
-                    div()
-                        .flex()
-                        .justify_center()
-                        .child(scene::brain(6., groups.is_empty())),
-                )
+                .child(div().flex().justify_center().child(self.brain.view(
+                    6.,
+                    groups.is_empty(),
+                    None,
+                )))
                 .when(!groups.is_empty(), |el| {
                     el.child(
                         row()
@@ -632,6 +641,7 @@ impl Today {
                 })
                 .child(self.progress(agenda, colors, cx))
                 .children(Self::queue("À faire aujourd’hui", groups, colors, cx))
+                .child(self.brain.controls(colors, cx))
                 .child(self.notes(colors)),
         };
         page.children(self.preparations(preparations, colors, cx))
