@@ -71,6 +71,15 @@ struct Camera {
     drag: Option<Point<Pixels>>,
     last: Option<Instant>,
     light: f32,
+    immersion: Option<Instant>,
+    elapsed: f32,
+    light_at_entry: f32,
+    slow_frames: u8,
+}
+
+fn ramp(start: f32, end: f32, t: f32) -> f32 {
+    let u = ((t - start) / (end - start)).clamp(0., 1.);
+    u * u * (3. - 2. * u)
 }
 
 impl Camera {
@@ -86,6 +95,29 @@ impl Camera {
     }
     fn tick(&mut self, now: Instant, rest: bool, reduced: bool) -> bool {
         let last = self.last.replace(now);
+        if let Some(start) = self.immersion {
+            // Le délai de mise en page ne doit pas avancer la première image.
+            let start = if last.is_none() {
+                self.immersion = Some(now);
+                now
+            } else {
+                start
+            };
+            self.elapsed = now.duration_since(start).as_secs_f32();
+            if reduced || self.elapsed >= 10. {
+                self.immersion = None;
+                self.elapsed = 0.;
+                self.light = if rest { 0.49 } else { 1. };
+                return !rest && !reduced && !self.paused;
+            }
+            if last.is_some_and(|then| now.duration_since(then).as_millis() > 45) {
+                self.slow_frames = self.slow_frames.saturating_add(1);
+            }
+            self.light = self.light_at_entry
+                + (1. - self.light_at_entry) * ramp(0., 1., self.elapsed)
+                - 0.51 * ramp(8.9, 10., self.elapsed);
+            return true;
+        }
         let dt = last.map_or(0., |then| now.duration_since(then).as_secs_f32().min(0.08));
         self.light = if !rest {
             1.
@@ -105,8 +137,24 @@ impl Camera {
         let (x, z) = (c * x + s * z, c * z - s * x);
         let (s, c) = self.pitch.sin_cos();
         let (y, z) = (c * y - s * z, s * y + c * z);
-        let perspective = 1. / (1. - 0.15 * z);
-        [x * perspective, y * perspective, z]
+        let travel = ramp(0., 5.15, self.elapsed) * (1. - ramp(5.15, 8.65, self.elapsed));
+        if travel == 0. {
+            let perspective = 1. / (1. - 0.15 * z);
+            return [x * perspective, y * perspective, z];
+        }
+        let approach = (-4.2 * travel).exp();
+        let distance = 6.666667 * approach - 0.16 * (1. - approach) - z;
+        let perspective = (0.32 + 6.346667 * approach) / distance.max(0.06);
+        let sweep = ramp(2., 7., self.elapsed);
+        [
+            (x - travel * (0.28 + 0.19 * sweep)) * perspective,
+            (y + travel * (0.14 - 0.13 * sweep)) * perspective,
+            if distance < 0.06 {
+                f32::NEG_INFINITY
+            } else {
+                z
+            },
+        ]
     }
 }
 
@@ -125,6 +173,19 @@ pub struct Brain(Rc<RefCell<Camera>>);
 type Orbit<'a> = (Surface, &'a [(Area, Color)]);
 
 impl Brain {
+    pub fn immerse(&self) {
+        let mut camera = self.0.borrow_mut();
+        camera.light_at_entry = camera.light;
+        camera.immersion = Some(Instant::now());
+        camera.last = None;
+        camera.slow_frames = 0;
+    }
+
+    pub fn settle(&self) {
+        let mut camera = self.0.borrow_mut();
+        camera.immersion = None;
+        camera.elapsed = 0.;
+    }
     pub fn core(&self, surface: Surface, content: impl IntoElement) -> Div {
         let camera = self.clone();
         super::core(surface, content).child(
@@ -173,7 +234,11 @@ impl Brain {
                     let mut camera = camera.0.borrow_mut();
                     match id {
                         "recentrer" => camera.reset(),
-                        "pause-cerveau" => camera.paused = !camera.paused,
+                        "pause-cerveau" => {
+                            camera.paused = !camera.paused;
+                            camera.immersion = None;
+                            camera.elapsed = 0.;
+                        }
                         _ => camera.turn(dx, dy),
                     }
                     window.refresh();
@@ -257,10 +322,20 @@ impl Brain {
                     move |bounds, _, window, cx| {
                         let scroll = scroll(cx, window.rem_size() * diameter);
                         let mut camera = brain.0.borrow_mut();
-                        if camera.tick(Instant::now(), rest, cx.reduce_motion()) && scroll < 1. {
+                        let still = cx.reduce_motion() || !window.is_window_active();
+                        if camera.tick(Instant::now(), rest, still) && scroll < 1. {
                             window.request_animation_frame();
                         }
-                        camera.draw(bounds, scroll, &links, window);
+                        if camera.immersion.is_some() {
+                            window.with_content_mask(
+                                Some(gpui::ContentMask { bounds }),
+                                |window| {
+                                    camera.draw(bounds, scroll, &links, window);
+                                },
+                            );
+                        } else {
+                            camera.draw(bounds, scroll, &links, window);
+                        }
                     },
                 )
                 .size_full(),
@@ -311,12 +386,49 @@ impl Camera {
         // Regrouper les arêtes par profondeur pour limiter les appels de dessin.
         let mut paths: [gpui::PathBuilder; 6] =
             std::array::from_fn(|_| gpui::PathBuilder::stroke(px(0.75)));
-        for &(i, j) in &MODEL.edges {
+        let stride = if self.immersion.is_some() && self.slow_frames >= 3 {
+            2
+        } else {
+            1
+        };
+        for &(i, j) in MODEL.edges.iter().step_by(stride) {
             let (p, z) = nodes[i];
+            if !z.is_finite() || !nodes[j].1.is_finite() {
+                continue;
+            }
             let bucket =
                 usize::from(MODEL.nodes[i][0] > 0.) * 3 + ((z + 1.) * 1.5).clamp(0., 2.) as usize;
             paths[bucket].move_to(p);
             paths[bucket].line_to(nodes[j].0);
+        }
+        // Fibres traversant les lobes, avec une impulsion qui parcourt chaque connexion.
+        let detail = ramp(0.4, 2.8, self.elapsed) * (1. - ramp(7., 8.65, self.elapsed));
+        if detail > 0. {
+            for i in (0..17 * 26).step_by(13 * stride) {
+                let a = MODEL.nodes[i];
+                let b = MODEL.nodes[17 * 26 + (i + 117) % (17 * 26)];
+                let t = (self.elapsed * 0.68 + i as f32 * 0.073).fract();
+                let pulse = std::array::from_fn(|k| a[k] + t * (b[k] - a[k]));
+                let screen = |v| {
+                    let [x, y, z] = self.project(v);
+                    z.is_finite()
+                        .then_some(origin + point(scale * x, scale * y))
+                };
+                let color = tint(i);
+                if let (Some(a), Some(b)) = (screen(a), screen(b)) {
+                    stroke(&[a, b], px(1.), color.opacity(0.36 * detail * fade), window);
+                }
+                if let Some(p) = screen(pulse) {
+                    let r = px(2.);
+                    window.paint_quad(
+                        fill(
+                            Bounds::new(p - point(r, r), size(r * 2., r * 2.)),
+                            color.opacity(detail * fade),
+                        )
+                        .corner_radii(r),
+                    );
+                }
+            }
         }
         for (i, path) in paths.into_iter().enumerate() {
             let color = gpui::hsla(
@@ -329,7 +441,10 @@ impl Camera {
                 window.paint_path(path, color);
             }
         }
-        for (i, (p, z)) in nodes.into_iter().enumerate() {
+        for (i, (p, z)) in nodes.into_iter().enumerate().step_by(stride) {
+            if !z.is_finite() || !bounds.contains(&p) {
+                continue;
+            }
             let pulse = (self.phase * 3. - MODEL.nodes[i][1] * 5. - MODEL.nodes[i][0] * 3.)
                 .cos()
                 .max(0.)
@@ -352,6 +467,40 @@ impl Camera {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn immersion_enters_the_volume_then_lights_and_puts_the_same_view_to_sleep() {
+        let start = Instant::now();
+        let mut camera = Camera::default();
+        camera.turn(0.31, -0.12);
+        camera.tick(start, false, false);
+        let initial = camera.project(MODEL.nodes[20]);
+        camera.light_at_entry = camera.light;
+        camera.immersion = Some(start);
+        let frame =
+            |camera: &mut Camera, ms| camera.tick(start + Duration::from_millis(ms), true, false);
+        assert!(frame(&mut camera, 0));
+        assert_eq!(camera.project(MODEL.nodes[20]), initial);
+        assert_eq!(camera.light, 1.);
+        assert!(frame(&mut camera, 5150));
+        assert!(
+            MODEL
+                .nodes
+                .iter()
+                .any(|&v| !camera.project(v)[2].is_finite())
+        );
+        assert!(frame(&mut camera, 8800));
+        assert_eq!(camera.project(MODEL.nodes[20]), initial);
+        assert_eq!(camera.light, 1.);
+        assert!(frame(&mut camera, 9500));
+        assert!((0.49..1.).contains(&camera.light));
+        assert!(!frame(&mut camera, 10000));
+        assert!(!frame(&mut camera, 11000));
+        assert_eq!(camera.light, 0.49);
+        camera.immersion = Some(start + Duration::from_secs(11));
+        assert!(!camera.tick(start + Duration::from_secs(12), true, true));
+        assert!(camera.immersion.is_none());
+    }
 
     #[test]
     fn scroll_is_reversible_and_never_zooms_in_reduced_motion() {
