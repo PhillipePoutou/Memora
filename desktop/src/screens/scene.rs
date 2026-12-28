@@ -1,5 +1,5 @@
 //! Les bulles des J du jour autour du centre, l'anneau de progression et l'arrivée d'un J
-//! terminé. Le cerveau statique occupe le même cadre au repos et en activité.
+//! terminé. Le réseau conserve son orientation entre deux rendus.
 use crate::{
     labels,
     orbit::Area,
@@ -22,17 +22,8 @@ pub const FLIGHT: Duration = Duration::from_millis(1650);
 /// Part de l'animation où le J a atteint le centre, qui s'éclaire et fait avancer l'anneau.
 const ARRIVAL: f32 = 0.65;
 
-/// Point de remplacement par la scène interactive #52. Taille en rem, zoom compris.
-pub fn brain(side: f32, resting: bool) -> Div {
-    use crate::ui::drawing::{Drawing, colored};
-    let network = Drawing {
-        name: "reseau",
-        svg: include_str!("../../../assets/interface/reseau.svg"),
-    };
-    div()
-        .opacity(if resting { 0.58 } else { 1. })
-        .child(colored(network, side))
-}
+mod network;
+pub use network::Brain;
 
 /// Un J terminé qui rejoint le centre.
 pub struct Flight {
@@ -160,7 +151,8 @@ fn arrived(time: f32) -> f32 {
 fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette) -> Div {
     let lines = canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
+            let fade = 1. - network::scroll(cx, window.rem_size() * (disc.width / 16.));
             let scale = window.rem_size() / 16.;
             let place = |(x, y): (f32, f32)| bounds.origin + point(scale * x, scale * y);
             let (x, y) = middle(disc);
@@ -172,7 +164,7 @@ fn drawing(disc: Area, links: Vec<(Area, Hsla)>, progress: f32, colors: Palette)
                 stroke(
                     &[place((from_x, from_y)), place(edge)],
                     scale * 2.,
-                    color.opacity(0.8),
+                    color.opacity(0.8 * fade),
                     window,
                 );
             }
