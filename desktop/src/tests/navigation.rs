@@ -60,11 +60,15 @@ async fn the_shown_topic_and_tab_are_told_to_screen_readers(cx: &mut TestAppCont
     for name in ["Réglages", "Plafonds"] {
         assert!(tabs.iter().any(|tab| tab == name), "{tabs:?}");
     }
-    // Sans écran derrière, aucune entrée.
-    let shown = shown(w);
-    for absent in ["Agenda", "Écho"] {
-        assert!(!shown.iter().any(|s| s == absent), "{absent}");
-    }
+    sees(w, &["Agenda"]);
+    assert!(
+        !TOPICS
+            .iter()
+            .flat_map(|(_, topics)| topics.iter())
+            .any(|t| t.title == "Écho")
+    );
+    choose(w, "Agenda");
+    sees(w, &["Cette semaine", "Aucun cours ni évaluation."]);
 }
 
 #[gpui::test]

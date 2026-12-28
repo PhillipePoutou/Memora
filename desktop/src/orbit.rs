@@ -14,8 +14,8 @@ pub struct Area {
     pub height: f32,
 }
 
-/// Titre, date et marge au-dessus des bulles d'Aujourd'hui.
-const HEADER: f32 = 92.;
+/// Titre, date, progression et marges autour des bulles d'Aujourd'hui.
+const FRAME: f32 = 164.;
 /// Largeur d'un écran sans ses marges : la page n'en dépasse pas 60 rem.
 const WIDEST: f32 = 912.;
 /// Au-delà, les bulles s'éloigneraient du centre sans être plus nombreuses.
@@ -27,7 +27,7 @@ const SMALLEST_CENTER: u32 = 160;
 /// à l'aperçu. Le centre se resserre s'il fait ainsi de la place à d'autres bulles. `None`
 /// si aucune ne tient : les J restent alors en liste.
 pub fn stage(width: f32, height: f32, size: CardSize) -> Option<Surface> {
-    let usual = surface(width.min(WIDEST), (height - HEADER).min(TALLEST));
+    let usual = surface(width.min(WIDEST), (height - FRAME).min(TALLEST));
     let widest = usual.brain_diameter;
     let mut best = None;
     let mut most = 0;

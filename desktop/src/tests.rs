@@ -355,8 +355,11 @@ async fn the_preview_only_counts_the_room_left_by_the_menu(cx: &mut TestAppConte
         window.run_until_parked();
         window.update(|window, cx| page_size(window, cx))
     };
-    // Menu de 14 rem à gauche, marges de 1,5 rem.
-    assert_eq!(room(&mut window), size(1180. - 224. - 48., 760. - 48.));
+    // Menu de 14 rem à gauche, marges de 1,5 rem et 44 px réservés à Écho.
+    assert_eq!(
+        room(&mut window),
+        size(1180. - 224. - 48., 760. - 48. - 44.)
+    );
     window.simulate_resize(size(px(420.), px(420.)));
     let small = room(&mut window);
     assert_eq!(small.width, 420. - 24.);
@@ -598,14 +601,26 @@ async fn a_j_goes_from_a_new_profile_to_its_next_due_date_without_a_mouse(cx: &m
 
     // Même jour, application relancée.
     let (_, mut window) = launch(&folder, cx).await;
+    sees(&mut window, &[upcoming]);
+    choose(&mut window, "1 J terminé sur 1");
     sees(
         &mut window,
         &[
-            "Terminés aujourd’hui (1)",
+            "J terminés aujourd’hui",
             "J0 · Mathématiques · Fractions · cours du 23/12/2026 · 49 %",
-            upcoming,
         ],
     );
+    assert_eq!(
+        focused(&mut window).as_deref(),
+        Some("Revenir à Aujourd’hui")
+    );
+    press(&mut window, "enter");
+    assert!(
+        focused(&mut window)
+            .unwrap()
+            .starts_with("1 J terminé sur 1")
+    );
+    sees(&mut window, &[upcoming, "Qu’a précisé ton professeur ?"]);
     window.update(|window, _| window.remove_window());
 
     // Le lendemain, le J1 est à faire, puis renvoie au J3.
@@ -777,10 +792,7 @@ async fn a_review_finished_elsewhere_is_not_counted_twice(cx: &mut TestAppContex
     other.finish_review(&same.sections[0].session).unwrap();
 
     choose(w, "J terminé");
-    sees(
-        w,
-        &["Modifié entre-temps", "Terminés aujourd’hui (1)", "Demain"],
-    );
+    sees(w, &["Modifié entre-temps", "1 J terminé sur 1", "Demain"]);
     assert_eq!(folder.session().agenda().unwrap().done.len(), 1);
 }
 
@@ -1205,7 +1217,7 @@ async fn two_reviews_of_a_chapter_share_a_session_and_go_their_own_way(cx: &mut 
         ],
     );
     press(w, "enter");
-    sees(w, &["Terminés aujourd’hui (2)"]);
+    sees(w, &["2 J terminés sur 2"]);
 }
 
 #[gpui::test]

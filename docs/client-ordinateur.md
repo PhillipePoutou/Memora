@@ -4,7 +4,8 @@ Client GPUI pour Windows, macOS et Linux, dans le crate `desktop`. Il couvre le 
 
 | Écran | Contenu |
 |---|---|
-| Aujourd’hui | Bulles des J du jour reliées au centre, qui porte la progression et « Commencer ». Les J sans place suivent en liste, puis les préparations du jour, les terminés et dix prochaines échéances. Les J d’un même chapitre partagent une bulle et une séance : fiche, un score par J, puis notions à cocher, aide après trois échecs, et suite de chacun |
+| Aujourd’hui | « Commencer » ouvre le premier J prioritaire. Les J d’un même chapitre partagent une bulle et une séance avec un score par J. La progression sous le cerveau ouvre les validations du jour en lecture seule. La page affiche aussi les séances du jour, les J sans place, les préparations et les dix prochaines échéances. |
+| Agenda | Cours maintenus et évaluations de la semaine du profil actif, en lecture seule |
 | Planning | Semaine ou mois : graphique de charge, puis chaque jour en toutes lettres. Si aujourd’hui ou l’un des six jours suivants est trop chargé, répartition proposée, à accepter ou refuser en entier, et J sans place à trancher. Chaque J peut être déplacé, après l’aperçu des conflits, et le déplacement annulé |
 | Évaluations | Contrôles à venir et passés : saisie, modification, annulation, enseignant, barème, coefficient, note, absence ou rendu sans note. Préparations proposées, acceptées en bloc, puis marquées faites |
 | Emploi du temps | Cours du jour ou de la semaine, semaines A et B, à part des J. Créneaux, annulation, déplacement et retrait d’un cours. Contrôles du jour, avec leur détail |
@@ -29,11 +30,15 @@ Un menu vertical, avec le logo, la bascule du thème et une icône en couleur pa
 |---|---|---|
 | Réviser | Aujourd’hui, Planning, J finis, Statistiques | Un chacune |
 | Cours | Mes cours | Matières, Nouveau J |
-| Cours | Emploi du temps, Évaluations | Un chacune |
+| Cours | Emploi du temps, Agenda, Évaluations | Un chacune |
 | Mémoriser | Flashcards, Fiches mémo | Un chacune |
 | En bas | Réglages | Affichage, Profils, Plafonds, Rappels, Sons, Sauvegarde |
 
-Deux rubriques du produit n’ont pas encore d’écran et ne s’affichent pas : Agenda et Écho. « Mes cours » ne montre pas encore la liste des cours par matière et chapitre. Dans une petite fenêtre, le menu passe au-dessus de la page, icônes et noms gardés.
+Écho ouvre une aide clavier en bas à droite. Dans une petite fenêtre, le menu passe au-dessus de la page, icônes et noms gardés, et Écho suit le contenu.
+
+Sur l’accueil, le dessin neuronal statique laisse sa place à la future scène interactive (#52). « À retenir aujourd’hui » affiche les séances maintenues, même sans révision. La saisie des indications reste à intégrer (#136), tout comme l’annulation d’une validation (#8).
+
+Rendu GPUI Windows avec le profil fictif de la galerie en [thème sombre](captures/accueil-sombre.png) et en [thème clair](captures/accueil-clair.png).
 
 ## Lancer
 

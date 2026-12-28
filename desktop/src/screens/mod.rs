@@ -14,6 +14,7 @@ use gpui::{
     prelude::*, rems,
 };
 
+mod agenda;
 pub mod archives;
 pub mod backup;
 mod batch;
@@ -123,8 +124,7 @@ pub struct Topic {
     pub sections: &'static [&'static str],
 }
 
-/// Le menu, par groupes. Agenda et Écho n'ont pas encore d'écran : leurs icônes attendent
-/// dans `assets/navigation`, mais rien ne s'affiche.
+/// Le menu, par groupes. Écho reste hors de la navigation.
 pub const TOPICS: [(&str, &[Topic]); 4] = [
     (
         "Réviser",
@@ -169,6 +169,12 @@ pub const TOPICS: [(&str, &[Topic]); 4] = [
                 title: "Emploi du temps",
                 drawing: drawing::TIMETABLE,
                 sections: &[timetable::SECTION.id],
+            },
+            Topic {
+                id: "menu-agenda",
+                title: "Agenda",
+                drawing: drawing::AGENDA,
+                sections: &[agenda::SECTION.id],
             },
             Topic {
                 id: "menu-evaluations",
@@ -237,6 +243,7 @@ pub fn sections() -> Vec<Section> {
         planning::SECTION,
         exams::SECTION,
         timetable::SECTION,
+        agenda::SECTION,
         new_course::SECTION,
         subjects::SECTION,
         supports::CARDS,
@@ -285,8 +292,7 @@ mod tests {
                 assert_eq!(section.title, topic.title);
             }
         }
-        for absent in ["Agenda", "Écho"] {
-            assert!(topics().all(|topic| topic.title != absent));
-        }
+        assert_eq!(topics().count(), 11);
+        assert!(topics().all(|topic| topic.title != "Écho"));
     }
 }
